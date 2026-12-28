@@ -5,7 +5,7 @@
   import { onMount, tick } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import Aviso from '../components/base/Aviso.svelte'
-  import Boton from '../components/base/Boton.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import Estado from '../components/base/Estado.svelte'
   import EstadoVacio from '../components/base/EstadoVacio.svelte'
@@ -106,20 +106,18 @@
 </EncabezadoPantalla>
 
 {#if !e.cargado && e.error}
-  <div role="alert" data-testid="lotes-error">
-    <EstadoVacio titulo="No se pudieron cargar los lotes." icono="atencion" />
-    <div class="flex justify-center"><Boton data-testid="lotes-reintentar" onclick={() => void lotesTarjeta.cargar()}>Reintentar</Boton></div>
-  </div>
+  <ErrorCarga mensaje="No se pudieron cargar los lotes." testid="lotes-error" onReintentar={() => void lotesTarjeta.cargar()} />
 {:else if e.cargado}
   <div class="flex min-h-0 flex-1 gap-3">
     <Panel etiqueta="Lotes de tarjeta" class="min-w-0 flex-1" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
       {#if e.error}
-        <Aviso tipo="error" titulo="No se pudieron cargar los lotes." texto="Se muestra lo último que se supo." rol="alert" accion={{ texto: 'Reintentar', onclick: () => void lotesTarjeta.cargar() }} />
+        <ErrorCarga mensaje="No se pudieron cargar los lotes." texto="Se muestra lo último que se supo." onReintentar={() => void lotesTarjeta.cargar()} />
       {/if}
       {#if aviso}
         <Aviso tipo={aviso.tipo} titulo={aviso.texto} rol="status" testid="lotes-aviso" onCerrar={() => (aviso = null)} />
       {/if}
       <FilaBotones
+        variante="pildoras"
         class="shrink-0 self-start"
         semantica="pestanas"
         etiqueta="Qué lotes se ven"
@@ -147,7 +145,7 @@
           etiqueta="Lotes de tarjeta"
           testid="tabla-lotes"
           testidFila={() => 'lote-fila'}
-          altoFila={38}
+          altoFila={40}
           {columnas}
           {filas}
           clave={claveLoteTarjeta}
@@ -159,7 +157,7 @@
             {:else if c.id === 'cuenta'}{l.cuentaNombre}
             {:else if c.id === 'cierres'}{cuandoCerro(l.cierres)}
             {:else if c.id === 'pagos'}{l.cantidadPagos}
-            {:else if c.id === 'sistema'}{formatearPantalla(l.esperadoCentavos)}
+            {:else if c.id === 'sistema'}<b>{formatearPantalla(l.esperadoCentavos)}</b>
             {:else if c.id === 'anotado'}{l.declaradoCentavos === null ? '—' : formatearPantalla(l.declaradoCentavos)}
             {:else if l.diferenciaCentavos === null}—
             {:else if l.diferenciaCentavos === 0}{formatearPantalla(0)}

@@ -50,6 +50,14 @@
   let error = $state<string | null>(null)
   let ocupado = $state(false)
   let campoNombre = $state<HTMLInputElement>()
+  // El error de un dato va debajo de su campo, con el foco ahí; `error` queda para lo que no es de un dato.
+  let errorCampo = $state<{ campo: 'nombre' | 'limite' | 'saldo'; mensaje: string } | null>(null)
+  let campoLimite = $state<HTMLInputElement>()
+  let campoSaldo = $state<HTMLInputElement>()
+  function marcarCampo(campo: 'nombre' | 'limite' | 'saldo', mensaje: string): void {
+    errorCampo = { campo, mensaje }
+    ;({ nombre: campoNombre, limite: campoLimite, saldo: campoSaldo })[campo]?.focus()
+  }
   // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el campo está a la vista en la ventana.
   let pin = $state('')
   let campoPin = $state<HTMLInputElement>()
@@ -96,16 +104,17 @@
     ev?.preventDefault()
     error = null
     errorPlazo = null
+    errorCampo = null
     const n = nombre.trim()
     if (n === '') {
-      error = 'Ingresá el nombre del cliente.'
+      marcarCampo('nombre', 'Ingresá el nombre del cliente.')
       return
     }
     let limiteCentavos = 0
     if (limite.trim() !== '') {
       const l = parsearCentavos(sinComaFinal(limite))
       if (l === null) {
-        error = 'Ingresá un límite de fiado válido.'
+        marcarCampo('limite', 'Ingresá un límite de fiado válido.')
         return
       }
       limiteCentavos = l
@@ -119,7 +128,7 @@
     if (editando === null && saldoInicial.trim() !== '') {
       const s = parsearCentavos(sinComaFinal(saldoInicial))
       if (s === null) {
-        error = 'Ingresá una deuda inicial válida.'
+        marcarCampo('saldo', 'Ingresá una deuda inicial válida.')
         return
       }
       saldoInicialCentavos = s
@@ -158,7 +167,7 @@
 
 <Ventana
   titulo={editando === null ? 'Cliente nuevo' : 'Editar cliente'}
-  tituloSufijo={operador.estado.nombre ? `${operador.estado.nombre} · ${operador.estado.rol === 'CAJERO' ? 'Cajero' : 'Dueño'}` : ''}
+  tituloSufijo={editando?.nombre ?? ''}
   onCerrar={alCerrar}
   tamano="max-w-150"
   ariaCerrar="Volver a Clientes"
@@ -167,7 +176,7 @@
   escCierra={false}
 >
   <form id="form-cliente" class="flex flex-col gap-3" onsubmit={guardar}>
-    <Campo id="cli-nombre" rotulo="Nombre" bind:value={nombre} bind:elemento={campoNombre} maxlength={100} />
+    <Campo id="cli-nombre" rotulo="Nombre" bind:value={nombre} bind:elemento={campoNombre} maxlength={100} error={errorCampo?.campo === 'nombre' ? errorCampo.mensaje : null} />
     <div class="flex gap-2">
       <Campo id="cli-telefono" rotulo="Teléfono (WhatsApp)" bind:value={telefono} inputmode="tel" placeholder="Ej: 11 5555-1234" class="flex-1" />
       <ListaElegir
@@ -198,6 +207,8 @@
         }}
         inputmode="decimal"
         placeholder="sin tope"
+        bind:elemento={campoLimite}
+        error={errorCampo?.campo === 'limite' ? errorCampo.mensaje : null}
         class="flex-1"
       />
       <Campo
@@ -212,7 +223,9 @@
       />
         <Campo
           id="cli-saldo-inicial"
-          rotulo="Ya debía (saldo inicial)"
+          rotulo="Deuda inicial"
+          bind:elemento={campoSaldo}
+          error={errorCampo?.campo === 'saldo' ? errorCampo.mensaje : null}
           unidad="$"
           importe
           value={sinSigno(saldoInicial)}
@@ -227,7 +240,7 @@
       <ErrorCampo como="p" id="cli-plazo-error" data-testid="cli-plazo-error">{errorPlazo}</ErrorCampo>
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">
-      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}. La deuda inicial se corrige desde la ficha del cliente.
+      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}.{editando === null ? '' : ' La deuda inicial se corrige desde la ficha del cliente.'}
     </p>
     {#if conPin}
       <div class="flex min-h-13 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-detalle text-tinta-suave">

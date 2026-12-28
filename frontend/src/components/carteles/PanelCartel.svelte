@@ -122,7 +122,11 @@
   const salen = $derived(
     ids.length === 1 ? tildadas.filter((p) => modelosDe(p, medio).length > 0) : cartelesDelLote(tildadas, medio).salen,
   )
-  const salteadas = $derived(tildadas.length - salen.length)
+  /** Las tildadas que no salen en este medio, con nombre: si no, hay que adivinar cuál es. */
+  const salteadas = $derived(tildadas.filter((p) => !salen.includes(p)).map((p) => p.titulo))
+  const textoSalteadas = $derived(
+    `No ${salteadas.length === 1 ? 'sale' : 'salen'} en este cartel: ${salteadas.slice(0, 2).join(', ')}${salteadas.length > 2 ? ` y ${salteadas.length - 2} más` : ''}.`,
+  )
   const total = $derived(salen.reduce((n, p) => n + (copias[p.oferta_id] ?? 1), 0))
   const vidriera = $derived(medio === 'vidriera')
   const habilitado = $derived(listo && salen.length > 0 && !ocupado && !apagado)
@@ -344,8 +348,8 @@
   {/if}
 </div>
 
-{#if salteadas > 0 && listo}
-  <p class="m-0 text-detalle text-tinta-suave" data-testid="cartel-lote-salteadas">{salteadas === 1 ? 'Una oferta no sale en este tipo de cartel.' : `${salteadas} ofertas no salen en este tipo de cartel.`}</p>
+{#if salteadas.length > 0 && listo}
+  <p class="m-0 text-detalle text-tinta-suave" data-testid="cartel-lote-salteadas">{textoSalteadas}</p>
 {/if}
 
 <PieCartel {pie} />

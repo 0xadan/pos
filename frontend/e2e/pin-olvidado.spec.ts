@@ -47,7 +47,7 @@ test('RF-26: al emparejar, explica cómo poner un PIN nuevo, copia el comando y 
   await captura(page, 'emparejar-ventana')
   // Enter en el comando no empareja ni cierra nada.
   await ventana(page).getByRole('textbox').press('Enter')
-  await ventana(page).getByRole('button', { name: 'Copiar el comando', exact: true }).click()
+  await ventana(page).getByRole('button', { name: 'Copiar', exact: true }).click()
   await expect(ventana(page).getByRole('button', { name: 'Copiado', exact: true })).toBeVisible()
   await expect(ventana(page).getByTestId('pin-olvidado-copiar').locator('svg')).toHaveCount(1)
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(COMANDO)
@@ -81,7 +81,7 @@ test('RF-26: en Configuración › PIN del Dueño abre la misma ventana; si no s
   await boton(page).click()
   await expect(ventana(page).getByRole('textbox')).toHaveValue(COMANDO)
   await captura(page, 'configuracion-ventana')
-  await ventana(page).getByRole('button', { name: 'Copiar el comando', exact: true }).click()
+  await ventana(page).getByRole('button', { name: 'Copiar', exact: true }).click()
   await expect(ventana(page).getByRole('alert')).toContainText('No se pudo copiar.')
   await captura(page, 'configuracion-sin-copiar')
   await page.keyboard.press('Escape')

@@ -84,7 +84,7 @@
           {/each}
         </ListaElegir>
         <ListaElegir etiqueta="Usuario" value={carga.filtros.usuarioId} opciones={usuarios} data-testid="auditoria-usuario" class="w-45" onchange={(u) => { carga.filtros.usuarioId = u; void carga.recargar() }} />
-        <ListaElegir etiqueta="Autorización" bind:value={pin} opciones={[{ id: 'todos', nombre: 'Todos' }, { id: 'pin', nombre: 'Solo con PIN' }]} data-testid="auditoria-pin" class="w-37.5" />
+        <ListaElegir etiqueta="Autorización" bind:value={pin} opciones={[{ id: 'todos', nombre: 'Todas las autorizaciones' }, { id: 'pin', nombre: 'Solo con PIN' }]} data-testid="auditoria-pin" class="w-56" />
       </div>
       {#if v.estado === 'error'}
         <div aria-live="assertive">

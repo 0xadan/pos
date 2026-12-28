@@ -157,7 +157,7 @@ describe('CajaAvisos: conviene hacer un retiro', () => {
 // Auditoría 2026-12-26, U-002: una sola zona de avisos en la caja (C-Errores: «un aviso por vez»).
 describe('CajaAvisos: una sola zona', () => {
   const salud = [{ codigo: 'arca', nivel: 'aviso' as const, texto: 'ARCA no responde.' }]
-  const oferta = { texto: 'Llevando 100 g: $300 menos.', motivo: 'Oferta porque lleva jamón.', faltaUna: false, bloqueada: false }
+  const oferta = { texto: 'Llevando 100 g: $300 menos.', faltaUna: false, bloqueada: false }
   const base = {
     modalAbierto: false, codigoInexistente: null, avisosImpresora: { ticket: null, cajon: null, caja: null }, qrPagados: [], qrSinVenta: [], qrNoCobrado: null,
     resumenTope: null, turnoId: 1, mensajeReimpresion: null, avisoCaja: null,
@@ -197,6 +197,14 @@ describe('CajaAvisos: una sola zona', () => {
     expect(s).not.toContain('linea-aviso-texto')
     expect(s).toContain('Ver 1 aviso más')
     expect(s).toContain('cómo está el sistema')
+  })
+
+  it('«Ver N avisos más» cuenta los avisos, no los renglones: dos del sistema tapados son dos', () => {
+    const dos = [...salud, { codigo: 'disco', nivel: 'aviso' as const, texto: 'Queda poco disco.' }]
+    const s = h({ codigoInexistente: '123', avisosSalud: dos })
+    expect(s).not.toContain('linea-aviso-texto')
+    expect(s).toContain('Ver 2 avisos más')
+    expect(s).not.toContain('Ver los')
   })
 
   it('la oferta gana sobre el aviso del sistema', () => {

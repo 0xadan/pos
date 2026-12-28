@@ -9,7 +9,7 @@ antes de dibujar algo. Las propiedades de cada pieza, los colores y las medidas 
 
 | Necesito | Usar | No confundir con |
 | :--- | :--- | :--- |
-| Un botón, o un enlace con forma de botón | `Boton` (con `href` es enlace) | Un `<button>` propio |
+| Un botón, o un enlace con forma de botón | `Boton` (con `href` es enlace); mientras guarda, `ocupado` y no `disabled` | Un `<button>` propio |
 | Escribir un dato | `Campo`, que ya trae rótulo, unidad, ayuda y error | `CampoCodigo` (el de la caja) y `Buscador` (con lupa) |
 | Elegir uno entre pocos | `FilaBotones` | `Circulos`, si cada opción lleva un detalle; `ListaElegir`, si son muchas |
 | Sí o no dentro de un formulario | `Casilla` | `Llave`, que prende o apaga una función |
@@ -17,7 +17,10 @@ antes de dibujar algo. Las propiedades de cada pieza, los colores y las medidas 
 | «¿Seguro?» antes de algo que no se deshace | `components/ModalConfirmarSimple.svelte` | Una `Ventana` nueva |
 | Decir qué pasó | `Aviso` | `Estado`, una palabra con ícono dentro de una fila |
 | Error de un campo | La propiedad `error` de `Campo`, o `ErrorCampo` | `Aviso`, que es para toda la pantalla |
-| Todavía no hay datos | `EstadoVacio` | `Cargando`; si falló, `Aviso` de error con «Reintentar» (en la caja, también `components/caja/ErrorCarga.svelte`) |
+| Todavía no hay datos | `EstadoVacio`, con recuadro y el botón para empezar adentro | `Cargando`, que es solo mientras se lee |
+| No se pudo leer | `components/base/ErrorCarga.svelte`, en lugar de la lista o la tabla. Nunca un cero ni un «No hay…» | `Aviso` pelado |
+| Una fecha a mano | `CampoFecha`: se escribe «dd/mm/aaaa» | El calendario del navegador |
+| Una ficha (cliente, proveedor) | `Panel` con `ficha`: título del tamaño del de un producto | |
 | Una lista con columnas | `Tabla` | `Lista` con `ItemLista`, para lista a la izquierda y ficha a la derecha |
 | El título de una pantalla | `EncabezadoPantalla`, con `Pestanas` adentro | |
 | Un número grande | `TarjetaNumero`; en informes, `components/control/Tarjeta.svelte` | |

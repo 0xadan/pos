@@ -104,10 +104,10 @@ describe('PanelCartel', () => {
   })
 
   it('varias ofertas: las que no salen en ese medio se avisan y no se cuentan', () => {
-    const otra: Partes = { ...PARTES, oferta_id: 6, modelos: { vertical: [], horizontal: [], tira: [], a4: ['porcentaje'] } }
+    const otra: Partes = { ...PARTES, oferta_id: 6, titulo: 'Hamburguesas + pan', modelos: { vertical: [], horizontal: [], tira: [], a4: ['porcentaje'] } }
     const h = html({ ids: [5, 6], cargaInicial: [PARTES, otra] })
     expect(h).toContain('Imprimir 1 cartel')
-    expect(h).toContain('Una oferta no sale en este tipo de cartel.')
+    expect(h).toContain('No sale en este cartel: Hamburguesas + pan.')
   })
 })
 

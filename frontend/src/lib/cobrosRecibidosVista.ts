@@ -5,7 +5,7 @@ import { estadoFacturacionCuenta, type CuentaFacturacion, type DudaFacturar, typ
 import type { CobroRecibido } from './cobrosRecibidos'
 import { formatearPantalla, miles } from './dinero'
 import { hrefCuentaCobro } from './gestion'
-import { partesAR } from './fechaAR'
+import { cuandoVisible, partesAR } from './fechaAR'
 
 export type CategoriaCobro = 'revisar' | 'facturados' | 'no_venta' | 'en_tramite'
 export type FiltroEstadoVista = 'todos' | 'revisar' | 'facturados' | 'no_venta'
@@ -107,16 +107,9 @@ export function diaBA(iso: string): string {
   return `${p.anio}-${p.mes}-${p.dia}`
 }
 
-/** «Hoy 18:10», «Ayer 19:40», «14/12 13:52»; de otro año, «31/12/25 12:00». Hora de Buenos Aires. */
+/** «Hoy 18:10», «14/12 13:52»; de otro año, «31/12/2025 12:00». Hora de Buenos Aires. Un texto que no es fecha queda igual. */
 export function cuandoCobro(iso: string, ahora: Date): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const p = partesAR(d)
-  const hora = `${p.hora}:${p.minuto}`
-  const dia = diaBA(iso)
-  if (dia === diaBA(ahora.toISOString())) return `Hoy ${hora}`
-  if (dia === diaBA(new Date(ahora.getTime() - 86_400_000).toISOString())) return `Ayer ${hora}`
-  return `${p.dia}/${p.mes}${p.anio === partesAR(ahora).anio ? '' : `/${p.anio.slice(-2)}`} ${hora}`
+  return cuandoVisible(new Date(iso), ahora) || iso
 }
 
 export interface CuentaParaPausar extends CuentaFacturacion {
@@ -169,9 +162,9 @@ export function cobroPedido(partes: readonly string[]): number | null {
   return Number(p)
 }
 
-/** «hoy 18:10», «ayer 9:00», «20/12 18:10»: la fecha dentro de una frase. */
+/** «hoy 18:10», «20/12 18:10»: la fecha dentro de una frase. */
 export function cuandoEnFrase(iso: string, ahora: Date): string {
-  return cuandoCobro(iso, ahora).replace(/^(Hoy|Ayer)/, (x) => x.toLowerCase())
+  return cuandoCobro(iso, ahora).replace(/^Hoy/, 'hoy')
 }
 
 export interface AvisoFacturar {

@@ -115,7 +115,7 @@ func filasCSV(inf dominio.Informe, vista string) [][]string {
 	var filas [][]string
 	switch vista {
 	case "dia":
-		filas = append(filas, []string{"Fecha", "Tickets", "Ventas", "Devoluciones", "Neto"})
+		filas = append(filas, []string{"Fecha", "Ventas", "Vendido", "Devoluciones", "Neto"})
 		for _, f := range inf.Dias {
 			filas = append(filas, []string{f.Fecha, strconv.Itoa(f.Tickets), dinero.FormatearCSV(f.VentasCentavos),
 				dinero.FormatearCSV(f.DevolucionesCentavos), dinero.FormatearCSV(f.NetoCentavos)})

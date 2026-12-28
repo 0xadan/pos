@@ -61,7 +61,8 @@ entra por `ReemplazarFotoSi`, que rechaza el cambio si mientras tanto alguien pu
 ### Buscar las fotos que faltan
 
 `EmpezarBusquedaFotos` (`catalogo/servicio/fotos_internet.go`) recorre de fondo los productos sin foto, uno cada 3
-segundos, y deja lo que encuentra para revisar. No guarda ninguna foto en un producto.
+segundos, y deja lo que encuentra para revisar. No guarda ninguna foto en un producto. En Productos se entra con
+«Buscar las fotos en internet», que aparece al elegir «Sin foto» en «Para revisar».
 
 - Pregunta primero a los supermercados y, si no la tienen, a Open Food Facts.
 - Se corta sola a las 5 fallas seguidas, y se puede detener.
@@ -101,5 +102,5 @@ segundos, y deja lo que encuentra para revisar. No guarda ninguna foto en un pro
 | Tamaño o formato de las fotos | `ValidarFoto` (`catalogo/dominio/foto.go`) |
 | Sacar una fuente | [Eliminar](../recetas/eliminar.md) por la llave, y todo lo de «Una fuente nueva». Precios Claros está además por nombre en `CombinarEAN` y en `fuentesAltaConFoto` (`catalogo/servicio/fotos_internet.go`) |
 | Dónde se prenden | «Dónde se buscan los códigos nuevos», en Configuración › Fiado, precios y stock: `PreciosStock.svelte` y `flagsComun.ts` (`frontend/src/components/configuracion/`); los nombres, en `frontend/src/lib/ean.ts` |
-| La pantalla | `EstadoEAN.svelte`, `FotoProducto.svelte` y `FotosInternet.svelte`, en `frontend/src/components/productos/` |
+| La pantalla | `EstadoEAN.svelte`, `FuentesEAN.svelte`, `FotoProducto.svelte` y `FotosInternet.svelte`, en `frontend/src/components/productos/` |
 | Por qué se decidió así | `docs/decisiones/0080-fuentes-de-codigos.md`, `0095-foto-sugerida-de-un-producto-guardado.md` y `0135-fotos-de-internet.md` |

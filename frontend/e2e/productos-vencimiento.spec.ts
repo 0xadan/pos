@@ -50,7 +50,7 @@ test('vencimiento: se guarda con la ficha', async ({ page }) => {
   await expect(page.getByTestId('cambios-sin-guardar')).toHaveCount(0)
   await expect.poll(() => venceApi(page)).toBe(VENCE)
   await page.reload()
-  await expect(campo(page)).toHaveValue(VENCE)
+  await expect(campo(page)).toHaveValue(VENCE.split('-').reverse().join('/'))
 })
 
 // Un margen con decimales entra en su campo.
@@ -88,8 +88,7 @@ test('vencimiento: el filtro «Vence pronto» lo muestra', async ({ page }) => {
 // RF-36: una fecha a medias se avisa y no borra la guardada.
 test('vencimiento: una fecha a medias no borra la guardada', async ({ page }) => {
   await entrar(page)
-  await campo(page).focus()
-  await page.keyboard.press('Delete')
+  await campo(page).fill('12/2')
   await guardarFicha(page).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Completá la fecha' })).toBeVisible()
   expect(await venceApi(page)).toBe(VENCE)

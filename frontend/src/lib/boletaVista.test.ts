@@ -33,7 +33,7 @@ import {
 describe('textoMotivo (CP-17)', () => {
   it.each([
     ['confianza_baja', 'Lectura dudosa.'],
-    ['sin_cruce', 'No está en el catálogo.'],
+    ['sin_cruce', 'No lo encontramos.'],
     ['ambiguo', 'Hay varios parecidos.'],
     ['codigo_sin_nombre', 'El código no coincide con el nombre.'],
     ['sin_costo', 'No se leyó el costo.'],

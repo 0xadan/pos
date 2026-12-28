@@ -4,7 +4,7 @@
 // los cajeros se cambian por API (el flujo con U ya lo cubre operador.spec.ts) salvo en el caso del Dueño verificado.
 //
 // Contrato de pantalla que asume (tandas 2 y 3 de T-PC4-02):
-//   - Ventanas del PIN de la caja con UNA línea: [data-testid="ventana-pin-linea"] = «Descuento al ticket»,
+//   - Ventanas del PIN de la caja con UNA línea, que es el título: «Descuento al ticket»,
 //     «Abrir el cajón», «Devolver $X» o «Cobro a mano de $X»; esas ventanas no pintan ventana-pin-que ni «Para…».
 //   - Con el Dueño verificado la ventana no se pinta (se manda pin vacío); si el backend contesta pin_requerido
 //     (p. ej. tras «Salir») aparece.
@@ -63,7 +63,7 @@ const PULSO_PIN2 = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa])
 const TEXTO_SIN_PERMISO = 'Solo el Dueño puede hacer esto.'
 const CUIT_FACTURABLE = '20300000011' // sembrado por e2e-semilla con certificado vigente
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
-const linea = (page: Page): Locator => ventanaPin(page).getByTestId('ventana-pin-linea')
+const linea = (page: Page): Locator => ventanaPin(page).getByRole('heading')
 
 function letrasAlAzar(n: number): string {
   const abc = 'abcdefghijklmnopqrstuvwxyz'

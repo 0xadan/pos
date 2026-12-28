@@ -68,7 +68,7 @@
   }
 </script>
 
-<header class="relative flex h-13 shrink-0 items-center gap-3 border-b border-linea bg-superficie px-4">
+<header class="teclas-encima relative flex h-13 shrink-0 items-center gap-3 border-b border-linea bg-superficie px-4">
   <h1 class="m-0 text-pantalla font-extrabold">Caja</h1>
   <!-- Con la caja cerrada no hay nada que leer: queda para lectores de pantalla. -->
   <span class={sinTurno ? 'sr-only' : 'contents'}><IndicadorModo {modo} {enPausa} /></span>

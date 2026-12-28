@@ -40,7 +40,7 @@ describe('DatosUsados', () => {
   it('sin pasos no se dibuja nada', () => {
     expect(texto(render(DatosUsados, { props: { pasos: [] } }).body)).toBe('')
   })
-  it('abierta: nombre corto y real, pedido, estado y filas; «Ver datos» solo con OK y filas', () => {
+  it('abierta: nombre en criollo, período, estado y filas; «Ver datos» solo con OK y filas', () => {
     const pasos = [
       paso(1),
       paso(2, { herramienta: 'cambiar_precio', estado: 'RECHAZADA', filas: 0, resultado: null, argumentos: {} }),
@@ -48,11 +48,11 @@ describe('DatosUsados', () => {
     ]
     const h = render(DatosUsados, { props: { pasos, abierto: true } }).body
     const t = texto(h)
-    expect(t).toContain('Más vendidos productos_mas_vendidos · dias: 7 · limite: 10 Bien 1')
-    expect(t).toContain('cambiar_precio — Rechazada')
+    expect(t).toContain('Más vendidos · últimos 7 días Bien 1 fila')
+    expect(t).toContain('Cambiar un precio Rechazada')
     expect(h.match(/data-testid="asistente-ver-datos"/g)).toHaveLength(1)
-    // la función fuera de la tabla muestra solo su nombre real
-    expect(t).not.toContain('cambiar_precio cambiar_precio')
+    expect(t).not.toContain('productos_mas_vendidos')
+    expect(t).not.toContain('cambiar_precio')
   })
   it('los datos son texto y nunca muestran los centavos internos', () => {
     const h = render(DatosUsados, { props: { pasos: [paso(1)], abierto: true } }).body
@@ -63,7 +63,7 @@ describe('DatosUsados', () => {
 describe('PanelNoDisponible', () => {
   it('sin clave: qué falta y «Cargar la clave»', () => {
     const h = render(PanelNoDisponible, { props: { motivo: 'sin_clave' } }).body
-    expect(texto(h)).toContain('Falta cargar la clave de la IA. Sin la clave el asistente no puede responder. Cargar la clave')
+    expect(texto(h)).toContain('Falta activar la IA. Sin la clave el asistente no puede responder. Cargar la clave')
   })
   it('cupo agotado: cuántas eran y sin botón', () => {
     const h = render(PanelNoDisponible, { props: { motivo: 'cupo', cupo: 30 } }).body
@@ -80,8 +80,9 @@ describe('PanelNoDisponible', () => {
     const h = render(PanelNoDisponible, { props: { motivo: 'sin_verificar', esDueno: true, onPonerPin: noop } }).body
     const t = texto(h)
     expect(t).toContain('Falta tu PIN Poné tu PIN de Dueño para usar el asistente. Poner el PIN')
-    // Dos veces: título del panel y título del estado.
-    expect(t.match(/Falta tu PIN/g)).toHaveLength(2)
+    // RF-82, punto 64: el panel se llama «Conversación» y el motivo va una sola vez.
+    expect(t).toContain('Conversación')
+    expect(t.match(/Falta tu PIN/g)).toHaveLength(1)
     expect(h).toMatch(/<button[^>]*data-testid="asistente-poner-pin"/)
     expect(t).not.toContain('No es el Dueño')
     expect(t).not.toContain('Cambiar de usuario')
@@ -231,7 +232,7 @@ describe('TarjetasBorrador (RF-83, tanda 3)', () => {
     expect(t).toContain('Etiquetas · 3 en la cola')
     expect(t).toContain('1 ya estaba pendiente')
     for (const boton of ['Abrir las etiquetas', 'Abrir la oferta', 'Revisar la compra', 'Abrir el pedido']) expect(t).toContain(boton)
-    expect(t).toContain('Compra a revisar · —')
+    expect(t).toContain('Compra a revisar')
     expect(h.match(/data-testid="asistente-borrador"/g)).toHaveLength(4)
   })
   it('sin borradores no dibuja nada', () => {

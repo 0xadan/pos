@@ -55,6 +55,9 @@ sequenceDiagram
 Las dos primeras usan la misma ventana, `frontend/src/components/consultar/VentanaNotaCreditoVenta.svelte`. La tercera
 tiene la suya y anula siempre el total.
 
+En la ficha de la venta, la factura y la nota de crédito muestran los mismos botones: «Imprimir», «Mandar por WhatsApp»,
+«No la quiere» y, cuando la pantalla lo ofrece, «Mostrar el QR» (`frontend/src/components/ComprobantesVenta.svelte`).
+
 **2. Se completa** la factura, cuánto (todo lo que queda o una parte), el motivo y el PIN del Dueño, si no está ya
 verificado.
 

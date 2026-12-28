@@ -8,11 +8,12 @@
   // (U-084): solo con clic o Tab + Enter; el Enter de Buscar no crea nada (RF-31).
   import { onMount } from 'svelte'
   import { textoPack, type FilaBusqueda } from '../lib/busqueda'
-  import { formatearPantalla } from '../lib/dinero'
+  import { formatearPantalla, precioElKilo } from '../lib/dinero'
   import { enOferta, textoPorCantidad } from '../lib/precioOferta'
   import { formatearStock } from '../lib/stock'
   import type { EstadoBusquedaDatos } from '../stores/busqueda.svelte'
   import Boton from './base/Boton.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
   import EtiquetaRubro from './base/EtiquetaRubro.svelte'
   import Icono from './base/Icono.svelte'
   import Tecla from './base/Tecla.svelte'
@@ -25,7 +26,6 @@
     onAlternarStock = () => {},
     teclaStock = null,
     onCerrar,
-    productosEnTicket = 0,
     soloLectura = false,
     onCrearProducto = null,
   }: {
@@ -39,8 +39,6 @@
     teclaStock?: string | null
     /** Cerrar la búsqueda con el mouse (ADR 0028): como Esc. */
     onCerrar: () => void
-    /** Renglones del ticket que queda detrás. */
-    productosEnTicket?: number
     /** Sin turno: solo consulta, sin «agregar al ticket». */
     soloLectura?: boolean
     /** Alta rápida desde «No hay resultados»; null si quien opera no es el Dueño. */
@@ -83,7 +81,7 @@
     if (f.tipo === 'PRECIO_LIBRE') return 'Importe libre'
     if (f.tipo === 'PESABLE') {
       return f.precioKgCentavos !== null && f.precioKgCentavos > 0
-        ? `${formatearPantalla(f.precioKgCentavos)}/kg`
+        ? precioElKilo(f.precioKgCentavos)
         : 'Sin precio por kilo'
     }
     // Con el código exacto de un pack se agrega el pack (RF-34).
@@ -103,6 +101,8 @@
     return `${formatearStock(f.stockMilesimas, f.tipo === 'PESABLE').replace(/ unidad(es)?$/, '')} en stock`
   }
   const hayPanel = $derived(estado.error !== null || sinResultados || estado.resultados.length > 0)
+  // La columna solo se titula si alguna fila tiene stock para mostrar.
+  const hayStock = $derived(estado.resultados.some((f) => stockDe(f) !== ''))
 
   /** Con el botón enfocado, Enter y Espacio son suyos: que la caja no los tome como «agregar». */
   function teclaEnBoton(ev: KeyboardEvent): void {
@@ -157,12 +157,20 @@
       <div class="sobre-azul flex h-6.5 shrink-0 items-center gap-2.5 bg-azul px-4 text-minimo font-bold text-white" aria-hidden="true">
         <span class="w-5 shrink-0"></span>
         <span class="min-w-0 flex-1">Producto</span>
-        <span class="w-21 shrink-0">Stock</span>
+        <span class="w-21 shrink-0" data-testid="cabecera-stock">{hayStock ? 'Stock' : ''}</span>
         <span class="w-21 shrink-0 text-right">Precio</span>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#if estado.error}
-          <p class="m-0 bg-error-fondo px-4 py-2 text-texto font-medium text-error" role="alert">{estado.error}</p>
+          <div class="p-3">
+            <ErrorCarga
+              sinFoco
+              testid="busqueda-error"
+              mensaje={estado.error}
+              texto={estado.resultados.length > 0 ? 'Se muestra lo último que se supo.' : undefined}
+              onReintentar={() => onEscribir(estado.texto)}
+            />
+          </div>
         {:else if sinResultados}
           <div class="flex flex-wrap items-center gap-3 px-4 py-3">
             <p class="m-0 text-texto text-tinta-suave">No hay resultados</p>
@@ -216,23 +224,19 @@
           <p class="m-0 px-4 py-2.5 text-detalle text-tinta-suave">Hay más resultados: escribí más para afinar.</p>
         {/if}
       </div>
-      <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-linea px-4 py-1.5 text-detalle text-tinta-suave">
-        <span class="con-teclas flex items-center gap-1"><Tecla tecla="↑" /><Tecla tecla="↓" /> elegir</span>
+      <!-- Solo «Enter» se dice, y con Alt: el resto está en la ayuda H. Sin otra cosa que mostrar, el pie aparece con Alt. -->
+      <div
+        class="shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-linea px-4 py-1.5 text-detalle text-tinta-suave {soloLectura || hayBotonStock ? 'flex' : 'hidden [.con-teclas_&]:flex'}"
+        data-testid="pie-busqueda"
+      >
         {#if soloLectura}
           <span>Con la caja cerrada solo podés consultar.</span>
-          <span class="con-teclas flex items-center gap-1"><Tecla tecla="Esc" /> volver</span>
         {:else}
-          <span class="con-teclas flex items-center gap-1"><Tecla tecla="Enter" /> agregar al ticket</span>
-          <span class="con-teclas flex items-center gap-1"><Tecla tecla="Esc" /> volver al ticket</span>
+          <span class="invisible flex items-center gap-1 [.con-teclas_&]:visible"><Tecla tecla="Enter" /> agregar al ticket</span>
         {/if}
-        <span class="ml-auto flex items-center gap-2">
-          {#if productosEnTicket > 0}
-            <span>El ticket sigue con {productosEnTicket === 1 ? 'su producto' : `sus ${productosEnTicket} productos`}.</span>
-          {/if}
-          {#if hayBotonStock}
-            <Boton tamano="renglon" data-testid="boton-stock" aria-pressed={verStock} class={verStock ? 'bg-azul-claro!' : ''} onmousedown={retenerFoco} onclick={onAlternarStock}>Stock {#if teclaStock}<kbd>{teclaStock}</kbd>{/if}</Boton>
-          {/if}
-        </span>
+        {#if hayBotonStock}
+          <Boton tamano="renglon" data-testid="boton-stock" aria-pressed={verStock} class="ml-auto {verStock ? 'bg-azul-claro!' : ''}" onmousedown={retenerFoco} onclick={onAlternarStock}>Stock {#if teclaStock}<kbd>{teclaStock}</kbd>{/if}</Boton>
+        {/if}
       </div>
     </div>
   {/if}

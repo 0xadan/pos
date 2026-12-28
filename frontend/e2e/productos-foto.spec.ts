@@ -251,18 +251,20 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
   await expect(aviso(page)).toHaveAttribute('data-tono', 'error')
 })
 
-// U-103: a 1366 «Buscar fotos» queda solo con el ícono y el encabezado no baja de renglón.
-test('productos-foto: a 1366 «Buscar fotos» es un ícono en el renglón de «Producto nuevo»', async ({ page }) => {
+// RF-56: buscar las fotos que faltan se ofrece solo al elegir «Sin foto». U-103: el encabezado no baja de renglón a 1366.
+test('productos-foto: «Buscar las fotos en internet» aparece con el filtro «Sin foto» y abre la revisión', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/productos')
+  const sinFoto = page.getByTestId('para-revisar-sin_foto')
+  await expect(sinFoto).toBeVisible()
   const fotos = page.getByTestId('ir-fotos')
-  await expect(fotos).toHaveAttribute('title', 'Buscar fotos')
-  await expect(fotos).toHaveAccessibleName('Buscar fotos')
-  const cajaFotos = (await fotos.boundingBox())!
+  await expect(fotos).toHaveCount(0)
   const cajaNuevo = (await page.getByRole('link', { name: 'Producto nuevo' }).boundingBox())!
   const cajaTitulo = (await page.getByTestId('cabecera-gestion').getByRole('heading', { name: 'Productos' }).boundingBox())!
-  expect(cajaFotos.width).toBeLessThan(60)
-  expect(Math.abs(cajaFotos.y - cajaNuevo.y)).toBeLessThan(4)
+  await sinFoto.click()
+  await expect(fotos).toHaveText('Buscar las fotos en internet')
+  await fotos.click()
+  await expect(page.getByTestId('fotos-internet')).toBeVisible()
   expect(cajaNuevo.y).toBeLessThan(cajaTitulo.y + cajaTitulo.height + 8)
 })
 

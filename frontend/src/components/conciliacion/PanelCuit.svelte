@@ -1,11 +1,12 @@
 <script lang="ts">
   // Un CUIT en la conciliación del mes (I-Conciliacion; RF-89, HU-12): facturado, cobrado con medios digitales, lo que
-  // queda sin facturar (cobrado − facturado; negativo se ve tal cual) y el tope anual. La aclaración del tope va como
-  // ayuda al pasar el mouse.
+  // queda sin facturar (cobrado − facturado; negativo se ve tal cual) y el tope anual, con sus montos a la vista. La
+  // aclaración del tope va como ayuda al pasar el mouse.
   import type { TotalesCuit } from '../../lib/conciliacionApi'
   import { anchoBarra, cuitConGuiones, textoTopeMontos } from '../../lib/conciliacionVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { textoPorcentajePB } from '../../lib/topeVista'
+  import Boton from '../base/Boton.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
 
@@ -31,9 +32,13 @@
       </div>
     </dl>
     <div data-testid="cuit-tope" title={tope === null ? undefined : `${textoTopeMontos(tope)}. ${aclaracion}`.trim()}>
-      <div class="flex items-center gap-2 text-detalle font-semibold">
-        <span class="flex-1">Tope anual</span>
-        {#if porcentaje}<Estado {tono} texto={porcentaje} />{:else}<span class="font-normal text-tinta-suave">Falta cargar el tope</span>{/if}
+      <div class="flex flex-wrap items-center gap-2 text-detalle font-semibold">
+        <span class="flex-1 whitespace-nowrap">Tope anual</span>
+        {#if tope !== null}<span class="whitespace-nowrap" data-testid="cuit-tope-montos">{textoTopeMontos(tope)}</span>{/if}
+        {#if porcentaje}<Estado {tono} texto={porcentaje} />{:else}
+          <span class="font-normal text-tinta-suave">Falta cargar el tope</span>
+          <Boton tamano="chico" href="#/configuracion/facturacion">Cargar el tope</Boton>
+        {/if}
       </div>
       {#if barra !== null}
         <div role="img" aria-label="Usó el {porcentaje} del tope anual" class="mt-1 h-2.5 overflow-hidden rounded-full border border-linea bg-fondo">

@@ -89,7 +89,7 @@
       {/if}
       <div class="flex items-center justify-between gap-2">
         <Boton variante="fantasma" tamano="chico" class="-ml-3" data-testid="pin-olvidado" onclick={() => (olvidado = true)}>¿Olvidaste el PIN?</Boton>
-        <Boton variante="principal" tamano="encabezado" icono="listo" type="submit" disabled={enviando}>Cambiar PIN</Boton>
+        <Boton variante="principal" tamano="encabezado" icono="listo" type="submit" ocupado={enviando}>{enviando ? 'Cambiando…' : 'Cambiar PIN'}</Boton>
       </div>
     </form>
   </Panel>

@@ -165,7 +165,7 @@
     </form>
     {#snippet pie()}
       <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
-      <Boton type="submit" form="form-token-mp" variante="principal" icono="listo" disabled={ocupado} aria-label="Conectar · PIN">Conectar</Boton>
+      <Boton type="submit" form="form-token-mp" variante="principal" icono="listo" {ocupado} aria-label="Conectar · PIN">{ocupado ? 'Conectando…' : 'Conectar'}</Boton>
     {/snippet}
   </Ventana>
 {:else}
@@ -185,7 +185,7 @@
     <Aviso tipo="info" titulo="¿No aparece?" texto="Creala en Mercado Pago › Tu negocio › Cajas y volvé a tocar «Actualizar»." accion={{ texto: 'Actualizar', onclick: () => void cargarCajas() }} />
     {#snippet pie()}
       <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
-      <Boton variante="principal" icono="listo" disabled={ocupado || cargando || !cajas.some((c) => c.externalId === caja)} onclick={() => void usarCaja()}>Usar esta caja</Boton>
+      <Boton variante="principal" icono="listo" {ocupado} disabled={cargando || !cajas.some((c) => c.externalId === caja)} onclick={() => void usarCaja()}>{ocupado ? 'Guardando…' : 'Usar esta caja'}</Boton>
     {/snippet}
   </Ventana>
 {/if}

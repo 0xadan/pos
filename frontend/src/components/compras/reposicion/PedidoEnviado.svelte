@@ -6,7 +6,7 @@
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../../lib/agendaApi'
   import { accionErrorPedido, textoCompraPedido, textoFaltantes } from '../../../lib/agendaVista'
   import { crearAudioWeb } from '../../../lib/audio'
-  import { formatearPantalla, importeLinea } from '../../../lib/dinero'
+  import { formatearPantalla, importeLinea, precioElKilo } from '../../../lib/dinero'
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import { llegoPedido } from '../llegoPedido'
@@ -129,7 +129,7 @@
     if (!cantidadEnPacks(i.cantidadMilesimas, pack, i.tipo).enPacks) return textoPacks(i.cantidadMilesimas, pack, i.tipo)
     return `${textoPacks(i.cantidadMilesimas, pack, i.tipo)} · ${textoCantidad(i.cantidadMilesimas, i.tipo)} u.`
   }
-  const costo = (i: ItemPedido): string => (i.ultimoCostoCentavos === null ? '—' : `${formatearPantalla(i.ultimoCostoCentavos)}${i.tipo === 'PESABLE' ? '/kg' : ''}`)
+  const costo = (i: ItemPedido): string => (i.ultimoCostoCentavos === null ? '—' : i.tipo === 'PESABLE' ? precioElKilo(i.ultimoCostoCentavos) : formatearPantalla(i.ultimoCostoCentavos))
   const estimado = (i: ItemPedido): string => (i.ultimoCostoCentavos === null || i.ultimoCostoCentavos === 0 ? '—' : formatearPantalla(importeLinea(i.ultimoCostoCentavos, i.cantidadMilesimas)))
 
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
@@ -231,9 +231,9 @@
 
     <!-- La lámina no muestra el texto mandado; quedan estos dos accesos chicos para volver a mandarlo. -->
     <div class="flex shrink-0 flex-wrap items-center gap-2">
-      <Boton variante="fantasma" tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
+      <Boton tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
       {#if pedido.estado === 'ENVIADO' && pedido.urlWhatsapp}
-        <Boton variante="fantasma" tamano="chico" href={pedido.urlWhatsapp} target="_blank" data-testid="pedido-abrir-whatsapp">Abrir WhatsApp</Boton>
+        <Boton tamano="chico" href={pedido.urlWhatsapp} target="_blank" data-testid="pedido-abrir-whatsapp">Mandar por WhatsApp</Boton>
       {/if}
     </div>
   </div>

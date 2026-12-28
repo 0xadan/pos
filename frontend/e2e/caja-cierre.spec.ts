@@ -31,7 +31,7 @@
 //       paso 1 «Contá el efectivo del cajón»: tabla por billete (campos "Billetes de $20.000" … "Billetes de $100"
 //               y "Monedas", importe); foco en el primero; no muestra el esperado. Enter pasa a la fila siguiente;
 //               Enter en "Monedas" (o «Declarar» / «Seguir») → POST /api/caja/turno/cierre-z/previa con el total.
-//       F2, paso 2 «Resultado del arqueo»: data-testid="declaracion-esperado" ("$30.000"),
+//       F2, paso 2 «Resultado del conteo»: data-testid="declaracion-esperado" ("$30.000"),
 //               data-testid="declaracion-contado", data-testid="declaracion-diferencia"
 //               ("Sin diferencia" / "Faltan $200" / "Sobran $100") y el resumen (data-testid="resumen-cierre").
 //               Enter o Esc cierran; no guarda nada.
@@ -364,7 +364,7 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   await expect(monto).toBeFocused()
   await monto.fill('10000')
   await modal.getByRole('radio', { name: 'Otro', exact: true }).click()
-  await modal.getByLabel('¿Cuál?').fill('Cambio del banco')
+  await modal.getByLabel('Detalle').fill('Cambio del banco')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   // U-053: la caja dice qué quedó anotado.
@@ -658,7 +658,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   const bytesZ = await impresoraQuieta(page)
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   expect(await turnoAbiertoId(page)).toBeNull()
   const impresoZ = await esperarImpreso(page, bytesZ, cierreZN(turno))
   expect(contar(impresoZ, PULSO_PIN2)).toBe(0)
@@ -721,7 +721,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z)).toEqual([])
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
     { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000, detalle: [{ monedas_centavos: 1_950_000 }], cobros_vistos: [] },
@@ -754,7 +754,7 @@ test('cierre: el Z queda en «Turno cerrado» y Listo, la ✕, Esc y Enter vuelv
     else if (salida === 'cerrar') await z.getByTestId(TESTID_CERRAR_VENTANA).click()
     else await page.keyboard.press(salida)
     await expect(z).toHaveCount(0)
-    await expect(page.getByText('La caja está cerrada')).toBeVisible()
+    await expect(page.getByText('El turno está cerrado')).toBeVisible()
   }
 })
 
@@ -810,7 +810,8 @@ test('cierre: (b) SIN_FRASE: el Cajero ve el mismo aviso y no ve el resumen por 
     await page.reload()
     await expect(page.getByLabel('Código')).toBeFocused()
     const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias' })
-    await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('Falta la contraseña de las copias:')
+    await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('No se hizo la copia de seguridad.')
+    await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('Avisale al Dueño.')
     await expect(z.getByTestId('cierre-enviar-resumen')).toHaveCount(0)
     await terminarZ(z)
   } finally {
@@ -876,7 +877,7 @@ test('cierre: CP-45 el ticket en espera se cancela al cerrar el turno', async ({
   await expect(z.getByTestId('cierre-aviso-espera')).toContainText(TXT_UN_TICKET_EN_ESPERA)
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
 
   // F abre el turno siguiente: no queda nada en espera.
   await pausaHumana(page)
@@ -961,7 +962,7 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
   // El botón confirma con el esperado nuevo.
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
     { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000, detalle: [{ monedas_centavos: 2_000_000 }], cobros_vistos: [] },
     { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000, detalle: [{ monedas_centavos: 2_000_000 }], cobros_vistos: [] },
@@ -976,7 +977,7 @@ test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => 
   await limpiarEstadoCaja(page)
   await cerrarTurnoPorAPI(page)
   await page.reload()
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   await esperarConectada(page)
   const l = await page.request.get('/api/caja/cierres?limite=10')
   expect(l.status()).toBe(200)
@@ -1170,7 +1171,7 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Diferencia $0')
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
 
   await pausaHumana(page)
   await page.keyboard.press('f')
@@ -1355,6 +1356,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     ])
     await pausaHumana(page)
     await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: TITULO_CONTEO }).getByLabel('Monedas', { exact: true }).fill('0')
     await page.getByRole('dialog', { name: TITULO_CONTEO }).getByTestId('conteo-confirmar').click()
     await expect(filaL002).toContainText('$10.000')
     await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
@@ -1411,7 +1413,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     )
 
     await terminarZ(modalZ)
-    await expect(page.getByText('La caja está cerrada')).toBeVisible()
+    await expect(page.getByText('El turno está cerrado')).toBeVisible()
   } finally {
     await bajarCuentaCierreAPI(page, cuentaQRId)
     await bajarCuentaCierreAPI(page, cuentaTarjetaId)

@@ -69,7 +69,7 @@ acepta como combo, el precio se redondea al múltiplo y puede variar un poco. No
 
 Al aceptar, la pantalla manda qué productos, el tipo de oferta y el período mirado, **nunca importes**. El servidor
 rehace la cuenta con las ventas y los costos de ese momento, y guarda un borrador. La IA puede ponerle un título más
-lindo; si está apagada o falla, el título es «A + B → C» y sigue igual.
+lindo; si está apagada o falla, el título es la frase de la idea («A + B: llevá los dos y ahorrá») y sigue igual.
 
 Cuántas ventas hacen falta y cuántas ideas se muestran está en `config/combos.json`.
 

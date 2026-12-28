@@ -132,7 +132,7 @@
     void conPin(
       (pin) => admin.activarCuit(c.cuit, !c.activo, pin),
       c.activo ? 'CUIT dado de baja.' : 'CUIT reactivado.',
-      c.activo ? { titulo: `¿Dar de baja el CUIT ${c.cuit}?`, texto: 'Sus cuentas dejan de facturar con este CUIT. Lo ya facturado queda guardado, y lo podés reactivar.', boton: 'Dar de baja', peligro: true } : undefined,
+      c.activo ? { titulo: `¿Dar de baja el CUIT ${cuitConGuiones(c.cuit)}?`, texto: 'Sus cuentas dejan de facturar con este CUIT. Lo ya facturado queda guardado, y lo podés reactivar.', boton: 'Dar de baja', peligro: true } : undefined,
     )
   }
 
@@ -174,9 +174,9 @@
           </li>
         {/each}
       </ul>
-      <div class="p-3">
-        <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="cuit-agregar" onclick={() => (alta = true)}>Agregar un CUIT</Boton>
-      </div>
+      {#snippet acciones()}
+        <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="cuit-agregar" onclick={() => (alta = true)}>CUIT nuevo</Boton>
+      {/snippet}
     </Panel>
     <Panel titulo="Topes del monotributo" class="shrink-0 grow">
       <TopesCategoria {pedirPin} categoria={actual ? (fiscalDe(actual.cuit)?.categoria ?? '') : ''} alGuardar={() => void cargarResumen()} />
@@ -208,8 +208,8 @@
         {#snippet pie()}
           <div class="flex shrink-0 items-center gap-2">
             {#if actual.activo}
-              <!-- No está en la lámina: al pie y discreto, es la única forma de dar de baja un CUIT. -->
-              <Boton variante="fantasma" tamano="chico" data-testid="cuit-baja" onclick={() => darBaja(actual)}>Dar de baja este CUIT</Boton>
+              <!-- No está en la lámina: al pie, es la única forma de dar de baja un CUIT. -->
+              <Boton variante="peligro" data-testid="cuit-baja" onclick={() => darBaja(actual)}>Dar de baja este CUIT</Boton>
             {:else}
               <Boton data-testid="cuit-baja" onclick={() => darBaja(actual)}>Reactivar</Boton>
               <p class="m-0 text-detalle text-tinta-suave">Dado de baja: no factura.</p>
@@ -219,7 +219,7 @@
       </CuitFicha>
     {/key}
   {:else}
-    <p class="m-0 flex-1 text-control text-tinta-suave">Todavía no hay negocios que facturen. Agregá un CUIT.</p>
+    <p class="m-0 flex-1 text-control text-tinta-suave">Todavía no hay negocios que facturen. Tocá «CUIT nuevo».</p>
   {/if}
 </SeccionConfig>
 

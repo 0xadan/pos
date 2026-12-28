@@ -48,7 +48,7 @@
   import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
   import { cambiosDeFicha } from '../../lib/fichaProductoVista'
   import { subirFotoDiferida, usarFotoSugeridaDiferida } from '../../lib/fotoProducto'
-  import { textoPrecioCambiado } from '../../lib/productosVista'
+  import { textoCambioDePrecio } from '../../lib/productosVista'
   import AvisosFicha from './AvisosFicha.svelte'
   import Guardado from './Guardado.svelte'
   import BloquePrecioProducto from './BloquePrecioProducto.svelte'
@@ -58,6 +58,7 @@
   import ModalAjustarStock from './ModalAjustarStock.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
   import EstadoEAN from './EstadoEAN.svelte'
+  import FuentesEAN from './FuentesEAN.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import ModalConfirmarGrupo from './ModalConfirmarGrupo.svelte'
   import ModalControlStock from './ModalControlStock.svelte'
@@ -165,7 +166,7 @@
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
   const titulo = $derived(id === null ? 'Producto nuevo' : (producto?.nombre ?? 'Producto'))
   const fuentesEAN = $derived(indicadoresFuente(ean.origen, { nombre: campos.nombre, marca: campos.marca, contenido: textoContenido(campos) }))
-  const hayEstadoEAN = $derived(ean.consultando || fuentesEAN.length > 0 || ean.aviso !== null || ean.existenteId !== null)
+  const hayEstadoEAN = $derived(ean.consultando || ean.aviso !== null || ean.existenteId !== null)
   const grupoId = $derived(producto?.grupoPrecio?.id ?? null)
   const vistaStock = $derived(
     vistaFilaStock({ global: conFicha && stockGlobal.activo, producto: conFicha ? producto : null, categorias, duenoVerificado: conFicha && operador.duenoVerificado }),
@@ -548,10 +549,7 @@
   const subTitulo = $derived(
     id === null ? 'Completá el nombre, el precio y la categoría para guardarlo.' : [rubro, categoriaElegida?.nombre ?? '', campos.marca.trim(), contenidoTexto].filter((x) => x !== '').join(' · '),
   )
-  const notaPrecio = $derived.by(() => {
-    const t = producto === null ? '' : textoPrecioCambiado(producto.precioActualizadoEn)
-    return t === '' ? '' : `Cambió ${t}`
-  })
+  const notaPrecio = $derived(producto === null ? '' : textoCambioDePrecio(producto))
 
   const nombres = {
     categoria: (i: number | null) => categorias.find((c) => c.id === i)?.nombre ?? '',
@@ -605,7 +603,7 @@
 </script>
 
 {#snippet estadoEAN()}
-  <EstadoEAN consultando={ean.consultando} fuentes={fuentesEAN} aviso={ean.aviso} existenteId={ean.existenteId} {alAbrir} />
+  <EstadoEAN consultando={ean.consultando} aviso={ean.aviso} existenteId={ean.existenteId} {alAbrir} />
 {/snippet}
 
 {#snippet fotoFicha()}
@@ -613,7 +611,6 @@
     <FotoProducto
       productoId={null}
       fotoUrl={foto.vista}
-      nombre={campos.nombre.trim()}
       {esDueno}
       alCambiar={() => {}}
       alAviso={(a) => (avisoFoto = a)}
@@ -627,7 +624,6 @@
     <FotoProducto
       productoId={id}
       fotoUrl={producto.fotoUrl}
-      nombre={producto.nombre}
       {esDueno}
       atribucion={producto.fotoAtribucion ?? null}
       alCambiar={(u, conserva, nueva) => {
@@ -682,9 +678,7 @@
       {:else}
         {#if sucio}<span class="flex items-center gap-1.5 text-control font-bold text-atencion" role="status" data-testid="cambios-sin-guardar"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>{/if}
         {#if id === null}<Boton data-testid="alta-descartar" onclick={alCerrar}>Descartar</Boton>{/if}
-        <!-- P-Guardado-parcial: sin nada para guardar, el botón queda claro y con borde de puntos. -->
-        <Boton variante="principal" icono="listo" type="submit" form="form-producto" disabled={guardando || (id !== null && !sucio)}
-          class="disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!">{guardando ? 'Guardando…' : 'Guardar'}</Boton>
+        <Boton variante="principal" type="submit" form="form-producto" ocupado={guardando} disabled={id !== null && !sucio}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
       {/if}
     </header>
     {#if error || avisoFoto || (parcial !== null && alParcial === undefined)}
@@ -707,6 +701,7 @@
         if (ev.key === 'Enter' && ev.target instanceof HTMLInputElement && ev.target.closest('[role="dialog"]') !== null) ev.preventDefault()
       }}
     >
+      <FuentesEAN fuentes={fuentesEAN} />
       <CamposPanelProducto
         bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:grupoFicha bind:vence bind:stockInicial bind:stockMinimo bind:imprimirEtiqueta
         {id} {producto} {categorias} {proveedores} {productosApi} {gruposApi}
@@ -736,7 +731,7 @@
       {/if}
       {#snippet pie()}
         <Boton data-testid="baja-cancelar" data-foco-inicial disabled={cambiandoActivo} onclick={() => (confirmandoBaja = false)}>Volver</Boton>
-        <Boton variante="peligro" data-testid="baja-confirmar" disabled={cambiandoActivo} onclick={() => void cambiarActivo()}>{cambiandoActivo ? 'Dando de baja…' : 'Dar de baja'}</Boton>
+        <Boton variante="peligro-lleno" data-testid="baja-confirmar" ocupado={cambiandoActivo} onclick={() => void cambiarActivo()}>{cambiandoActivo ? 'Dando de baja…' : 'Dar de baja'}</Boton>
       {/snippet}
     </Ventana>
   {/if}
@@ -772,6 +767,7 @@
   <!-- Alta desde Cargar compra: Esc lo resuelve quien la abre (con «Elegir producto» debajo, cierra solo esta). -->
   <Ventana titulo="Nuevo producto" onCerrar={alCerrar} tamano="max-w-195" ariaCerrar={textoVolver} testidCerrar="marco-modal-cerrar" {testid} escCierra={false} cuidaFoco="gestion">
     <form id="form-producto-modal" class="contents" onsubmit={(ev) => void guardar(ev)}>
+      <FuentesEAN fuentes={fuentesEAN} />
       <AvisosFicha bind:error bind:avisoFoto />
       <CamposModalProducto
         bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque
@@ -781,7 +777,7 @@
     </form>
     {#snippet pie()}
       <Guardado visible={ok !== null} testid="producto-guardado" />
-      <Boton variante="principal" icono="listo" type="submit" form="form-producto-modal" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
+      <Boton variante="principal" icono="listo" type="submit" form="form-producto-modal" ocupado={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
     {/snippet}
   </Ventana>
 {/if}

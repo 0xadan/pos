@@ -58,7 +58,7 @@ Los `Caja…`, `MenuCaja`, `VentanaCobrosRecibidos`, `DespuesDeCobrarDigital`, `
 | Cobros recibidos (ocupa la columna de los rápidos) | `VentanaCobrosRecibidos` | C-Cobros-recibidos |
 | Banda de avisos | `CajaAvisos`, con el orden en `lib/avisosCaja.ts` | C-Errores |
 | Caja cerrada | `CajaSinTurno`, `ModalFondoFijo` | C-Sin-turno, Z-Abrir-turno |
-| Recién cobrado | `DespuesDeCobrarDigital`, `FacturaDespues` | C-Despues-de-cobrar |
+| Recién cobrado; un renglón «Factura» por cada pago digital | `DespuesDeCobrarDigital`, `FacturaDespues` | C-Despues-de-cobrar |
 | Búsqueda, consultor | `PanelBusqueda`, `ModalConsultor` | C-Busqueda, C-Consultor |
 
 Las ventanas, y las rutas que usan:

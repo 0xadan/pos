@@ -116,7 +116,9 @@
   function estadoDe(c: CuentaCobro): { tono: TonoEstado; texto: string } {
     if (!c.activo) return { tono: 'apagado', texto: 'Dada de baja' }
     if (!c.tieneToken) return { tono: 'info', texto: 'A mano' }
-    if (c.mpEstado === 'rechazada' || pruebas[c.id]?.rechazada || (c.admiteQr && !c.mpExternalPosId)) return { tono: 'error', texto: 'Revisar' }
+    // Rojo solo si Mercado Pago rechazó la clave; sin caja no hay nada roto, falta un paso (lo mismo que dice la ficha).
+    if (c.mpEstado === 'rechazada' || pruebas[c.id]?.rechazada) return { tono: 'error', texto: 'Revisar' }
+    if (c.admiteQr && !c.mpExternalPosId) return { tono: 'atencion', texto: 'Falta la caja del QR' }
     return { tono: 'listo', texto: 'Conectada' }
   }
 
@@ -141,7 +143,12 @@
 <SeccionConfig titulo="Cuentas de cobro" testidGuardar="cuenta-guardar" claseCuerpo="flex gap-3">
   {#snippet avisos()}<Resultado {estado} error={error || aviso} />{/snippet}
 
-  <Panel titulo="Con qué se cobra" class="w-82.5 shrink-0 max-xl:w-60" claseCuerpo="flex flex-col overflow-y-auto">
+  <Panel titulo="Con qué se cobra" class="w-82.5 shrink-0 max-xl:w-72" claseCuerpo="flex flex-col overflow-y-auto">
+    {#snippet acciones()}
+      {#if !esCajero}
+        <Boton variante="principal" tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
+      {/if}
+    {/snippet}
     <ul class="m-0 list-none p-0">
       <li class={CLASE_FILA}>{@render renglon('Efectivo', 'Caja del local', 'listo', 'Siempre disponible')}</li>
       {#each ordenadas as c (c.id)}
@@ -161,14 +168,11 @@
       </li>
     </ul>
     <span class="flex-1"></span>
-    <div class="flex flex-wrap items-center gap-2 p-3">
-      {#if !esCajero}
-        <Boton variante="principal" tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
-      {/if}
-      {#if opciones}
+    {#if opciones}
+      <div class="flex flex-wrap items-center gap-2 p-3">
         <Boton tamano="encabezado" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones y cuotas</Boton>
-      {/if}
-    </div>
+      </div>
+    {/if}
   </Panel>
 
   {#if verOpciones && opciones}

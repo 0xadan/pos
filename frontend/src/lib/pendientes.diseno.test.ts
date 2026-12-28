@@ -45,10 +45,10 @@ function cbte(p: Partial<ComprobantePendiente> = {}): ComprobantePendiente {
 
 describe('renglón del comprobante', () => {
   it('por qué se hizo: venta, devolución, cobro de cuenta o cobro recibido', () => {
-    expect(porQueSeHizo(cbte(), ahora)).toBe('Venta 84 · hoy 12:00')
+    expect(porQueSeHizo(cbte(), ahora)).toBe('Venta 84 · Hoy 12:00')
     expect(porQueSeHizo(cbte({ tipoCbte: 13, creado: '2026-12-12T15:00:00Z' }), ahora)).toBe('Devolución · venta 84 · 12/12')
-    expect(porQueSeHizo(cbte({ ventaId: null }), ahora)).toBe('Cobro de cuenta · hoy 12:00')
-    expect(porQueSeHizo(cbte({ ventaId: null, pagoId: null }), ahora)).toBe('Cobro recibido · hoy 12:00')
+    expect(porQueSeHizo(cbte({ ventaId: null }), ahora)).toBe('Cobro de cuenta · Hoy 12:00')
+    expect(porQueSeHizo(cbte({ ventaId: null, pagoId: null }), ahora)).toBe('Cobro recibido · Hoy 12:00')
     expect(cuandoFue('no es fecha', ahora)).toBe('')
     expect(resumenComprobante(cbte())).toBe('Factura C · $6.100 · venta 84')
   })

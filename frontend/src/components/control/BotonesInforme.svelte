@@ -12,8 +12,10 @@
     /** POST a esta ruta: imprimir. Sin valor, no hay botón. */
     imprimir?: string
     periodo: { desde: string; hasta: string }
+    /** No hay nada para bajar ni imprimir. */
+    apagado?: boolean
   }
-  let { csv, imprimir, periodo }: Props = $props()
+  let { csv, imprimir, periodo, apagado = false }: Props = $props()
 
   const PENDIENTE = 'Todavía no está disponible.'
   let mensaje = $state('')
@@ -57,7 +59,7 @@
 </script>
 
 <div class="relative flex items-center gap-3">
-  {#if csv}<Boton tamano="encabezado" disabled={ocupado} data-testid="informe-planilla" onclick={() => void descargar()}>Descargar planilla</Boton>{/if}
-  {#if imprimir}<Boton tamano="encabezado" icono="impresora" disabled={ocupado} data-testid="informe-impresion" onclick={() => void mandarImprimir()}>Imprimir</Boton>{/if}
+  {#if csv}<Boton tamano="encabezado" disabled={ocupado || apagado} data-testid="informe-planilla" onclick={() => void descargar()}>Descargar planilla</Boton>{/if}
+  {#if imprimir}<Boton tamano="encabezado" icono="impresora" disabled={ocupado || apagado} data-testid="informe-impresion" onclick={() => void mandarImprimir()}>Imprimir</Boton>{/if}
   {#if mensaje}<span role="status" class="absolute top-full right-0 z-10 mt-1 whitespace-nowrap rounded-control border border-borde-control bg-superficie px-3 py-1.5 text-control text-tinta-suave" data-testid="informe-pendiente">{mensaje}</span>{/if}
 </div>

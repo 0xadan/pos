@@ -21,12 +21,12 @@
     <div class="flex justify-center py-3" data-testid="nc-vacio"><Estado tono="listo" texto="No hubo Notas de Crédito en el mes." /></div>
   {/snippet}
   {#each filas as n (n.comprobanteId)}
-    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-nc">
+    <div role="row" class="grid min-h-10 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-nc">
       <span role="cell">{diaCorto(n.fechaComprobante)}</span>
       <span role="cell" class="truncate">{negocio(n.cuit)}</span>
       <span role="cell" class="truncate">{n.numero}</span>
       <span role="cell" class="truncate">{n.facturaAsociada}</span>
-      <span role="cell" class="text-right">{textoNC(n.montoCentavos)}</span>
+      <span role="cell" class="text-right font-bold">{textoNC(n.montoCentavos)}</span>
     </div>
   {/each}
 </Rejilla>

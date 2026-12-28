@@ -18,7 +18,7 @@
   import { resultadoCargaFacturas, resumenNotasCredito, type EstadoFacturas } from '../lib/notaCredito'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { periodoElegido, rangoDe, type Periodo, type PeriodoRapido } from '../lib/periodo'
-  import { interpretarBusqueda, numeroComprobante, unirVentas } from '../lib/ventasLista'
+  import { crearBusquedaSola, interpretarBusqueda, numeroComprobante, unirVentas } from '../lib/ventasLista'
   import { mostrarEnVisor } from '../lib/visorFactura'
   import { urlWhatsAppTicket } from '../lib/whatsapp'
   import { crearVigencia } from '../lib/vigencia'
@@ -28,6 +28,7 @@
   import Boton from './base/Boton.svelte'
   import Buscador from './base/Buscador.svelte'
   import Campo from './base/Campo.svelte'
+  import CampoFecha from './base/CampoFecha.svelte'
   import ListaElegir from './base/ListaElegir.svelte'
   import Ventana from './base/Ventana.svelte'
   import ComprobantesVenta from './ComprobantesVenta.svelte'
@@ -57,6 +58,7 @@
   const devolucionesApi = crearClienteDevoluciones(api)
   const comprobantesApi = crearClienteComprobantes(api)
   const TOPE = 200
+  const TEXTO_BUSQUEDA_INVALIDA = 'Escribí un número de ticket o un importe.'
   const audio = crearAudioWeb()
   const hoy = hoyLocal()
 
@@ -80,6 +82,9 @@
   let desde = $state(ventaInicial?.dia ?? hoy)
   // svelte-ignore state_referenced_locally
   let hasta = $state(ventaInicial?.dia ?? hoy)
+  /** Una fecha escrita a medias: el campo lo dice y no se busca con la fecha anterior. */
+  let desdeMal = $state(false)
+  let hastaMal = $state(false)
   let reimprimiendo = false
   let filtro = $state('')
   let ventas = $state<VentaResumen[]>([])
@@ -193,7 +198,7 @@
     const b = interpretarBusqueda(filtro)
     if (b.tipo === 'invalida') {
       audio.error()
-      error = 'Escribí un número de ticket o un importe.'
+      error = TEXTO_BUSQUEDA_INVALIDA
       return null
     }
     const periodoOk = periodoCompleto(desde, hasta)
@@ -203,6 +208,7 @@
       limite: TOPE,
     }
     if (b.tipo === 'vacia') {
+      if (periodo === 'otro' && (desdeMal || hastaMal)) return []
       if (!periodoOk) {
         error = 'Completá las dos fechas.'
         return []
@@ -220,6 +226,7 @@
 
   // Una respuesta vieja (otro período) no pisa a la nueva.
   let secuenciaLista = 0
+  let falloLista = $state(false)
 
   async function cargarLista(): Promise<void> {
     const n = ++secuenciaLista
@@ -227,18 +234,29 @@
     limpiarMensajes() // un solo aviso vigente: los de la lista anterior se van
     try {
       const r = await listar()
-      if (n === secuenciaLista && r !== null) ventas = r
-    } catch (e) {
+      if (n !== secuenciaLista) return
+      falloLista = false
+      if (r !== null) ventas = r
+    } catch {
       if (n !== secuenciaLista) return
       audio.error()
-      error = mensajeError(e)
+      ventas = []
+      falloLista = true
     } finally {
       if (n === secuenciaLista) cargandoLista = false
     }
   }
 
+  // Busca solo al dejar de escribir, como la búsqueda de productos; Enter busca ya.
+  const busquedaSola = crearBusquedaSola({
+    buscar: () => void cargarLista(),
+    // Lo que no es número ni importe se dice sin sonido: puede estar a medio escribir («12,»).
+    invalida: () => (error = TEXTO_BUSQUEDA_INVALIDA),
+  })
+
   async function buscar(): Promise<void> {
-    if (cargandoLista || enviando) return
+    if (enviando) return
+    busquedaSola.dejar()
     mensajeExito = null
     await cargarLista()
   }
@@ -285,6 +303,7 @@
   }
 
   onDestroy(() => {
+    busquedaSola.dejar()
     limpiarTemporizadorFacturas()
     vigenciaVenta.invalidar()
   })
@@ -352,6 +371,7 @@
 
   function cambiarPeriodo(p: Periodo): void {
     if (p === 'otro') return
+    desdeMal = hastaMal = false
     const r = rangoDe(p as PeriodoRapido, hoy)
     desde = r.desde
     hasta = r.hasta
@@ -412,16 +432,17 @@
   async function mostrarQR(cid: number): Promise<void> {
     const c = comprobantes.find((x) => x.id === cid)
     if (!c || c.urlQr === null || c.numero === null || ocupado) return
+    const cual = c.tipoCbte === 13 ? 'la nota de crédito' : 'la factura'
     pidiendoQR = true
     limpiarMensajes()
-    const visto = await mostrarEnVisor({ urlQr: c.urlQr, titulo: `Factura C ${numeroComprobante(c.puntoVenta, c.numero)}`, montoCentavos: c.montoCentavos })
+    const visto = await mostrarEnVisor({ urlQr: c.urlQr, titulo: `${c.tipoCbte === 13 ? 'Nota de crédito' : 'Factura'} C ${numeroComprobante(c.puntoVenta, c.numero)}`, montoCentavos: c.montoCentavos })
     pidiendoQR = false
     if (!visto) {
       audio.error()
-      error = 'No hay un visor del cliente abierto. Abrilo o imprimí la factura.'
+      error = `No hay un visor del cliente abierto. Abrilo o imprimí ${cual}.`
       return
     }
-    mensajeExito = 'El QR de la factura está en la pantalla del cliente.'
+    mensajeExito = `El QR de ${cual} está en la pantalla del cliente.`
     await registrarEntrega(cid, 'DIGITAL')
   }
 
@@ -629,7 +650,7 @@
               if (guardaRafaga.restaurarSi(ev, (s) => v === s.filtro)) return
               filtro = v
               error = null
-              if (v.trim() === '') void cargarLista()
+              busquedaSola.escribir(v)
             }}
           />
           <ListaElegir
@@ -649,8 +670,8 @@
         </div>
         {#if periodo === 'otro'}
           <div class="flex gap-2">
-            <Campo rotulo="Desde" id="ventas-desde" type="date" data-periodo="" bind:value={desde} onchange={() => void cargarLista()} />
-            <Campo rotulo="Hasta" id="ventas-hasta" type="date" data-periodo="" bind:value={hasta} onchange={() => void cargarLista()} />
+            <CampoFecha rotulo="Desde" id="ventas-desde" data-periodo="" value={desde} bind:mal={desdeMal} alCambiar={(f) => { if (f !== '') { desde = f; void cargarLista() } }} />
+            <CampoFecha rotulo="Hasta" id="ventas-hasta" data-periodo="" value={hasta} bind:mal={hastaMal} alCambiar={(f) => { if (f !== '') { hasta = f; void cargarLista() } }} />
           </div>
         {/if}
         <div class="flex gap-1.5">
@@ -679,6 +700,8 @@
         <TablaVentas
           {ventas}
           cargando={cargandoLista}
+          fallo={falloLista}
+          onReintentar={() => void cargarLista()}
           seleccionadaId={ventaSeleccionadaId}
           tope={TOPE}
           {hoy}

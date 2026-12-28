@@ -39,9 +39,11 @@ func (a adaptador) OfertasParaTexto(ctx context.Context, ids []int64) ([]dominio
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, dominio.OfertaParaTexto{Titulo: c.Titulo, Productos: c.Productos, Oferta: c.Destacado,
-			Detalle: c.Detalle, Vigencia: c.Vigencia,
-			PrecioNormal: dinero.FormatearPantalla(p.PrecioNormalCentavos), PrecioOferta: dinero.FormatearPantalla(p.PrecioOfertaCentavos)})
+		t := dominio.OfertaParaTexto{Titulo: c.Titulo, Productos: c.Productos, Oferta: c.Destacado, Detalle: c.Detalle, Vigencia: c.Vigencia}
+		if p.Tipo != ofdominio.TipoCruzada {
+			t.PrecioNormal, t.PrecioOferta = dinero.FormatearPantalla(p.PrecioNormalCentavos), dinero.FormatearPantalla(p.PrecioOfertaCentavos)
+		}
+		out = append(out, t)
 	}
 	return out, nil
 }

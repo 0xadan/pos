@@ -88,7 +88,7 @@ test('B-001: una venta chica con «Identificar cliente» se factura a nombre del
 
     // Bajo el tope el documento no se pide: lo carga el cajero porque el cliente pidió la factura a su nombre.
     await expect(dialogo.getByTestId('bloque-receptor')).toHaveCount(0)
-    await dialogo.getByRole('button', { name: 'Identificar cliente' }).click()
+    await dialogo.getByRole('button', { name: 'Factura a nombre de…' }).click()
     const bloque = dialogo.getByTestId('bloque-receptor')
     await bloque.getByRole('radio', { name: 'DNI' }).click()
     // Mal tipeado a propósito: se corrige con «Cambiar» antes de cobrar (la factura sale a ese número).
@@ -96,7 +96,7 @@ test('B-001: una venta chica con «Identificar cliente» se factura a nombre del
     await page.getByTestId('receptor-seguir').click()
     await expect(dialogo.getByText('DNI 30123465')).toBeVisible()
     // U-115: cargado el documento queda «Cliente: DNI …» y «Cambiar», sin «Identificar cliente».
-    await expect(dialogo.getByRole('button', { name: 'Identificar cliente' })).toHaveCount(0)
+    await expect(dialogo.getByRole('button', { name: 'Factura a nombre de…' })).toHaveCount(0)
     await dialogo.getByTestId('receptor-cambiar').click()
     await dialogo.getByTestId('bloque-receptor').getByLabel('Número de documento').fill('30123456')
     await page.getByTestId('receptor-seguir').click()
@@ -164,7 +164,7 @@ test('B-001: si el QR se cancela y se cobra de otra forma, la factura sigue sali
     const dialogo = page.getByRole('dialog', { name: TITULO_COBRO })
     await dialogo.getByTestId('medio-qr').click()
     await elegirCuenta(dialogo.getByTestId('cobro-qr'), qr)
-    await dialogo.getByRole('button', { name: 'Identificar cliente' }).click()
+    await dialogo.getByRole('button', { name: 'Factura a nombre de…' }).click()
     const bloque = dialogo.getByTestId('bloque-receptor')
     await bloque.getByRole('radio', { name: 'DNI' }).click()
     await bloque.getByLabel('Número de documento').fill('30123456')
@@ -181,8 +181,8 @@ test('B-001: si el QR se cancela y se cobra de otra forma, la factura sigue sali
     await page.getByTestId('boton-cobrar').click()
     await dialogo.getByTestId('medio-transferencia').click()
     await elegirCuenta(dialogo.getByTestId('cobro-transferencia'), cuenta)
-    await expect(dialogo.getByText('Cliente identificado:')).toContainText('DNI 30123456')
-    await expect(dialogo.getByRole('button', { name: 'Identificar cliente' })).toHaveCount(0)
+    await expect(dialogo.getByText('Factura a:')).toContainText('DNI 30123456')
+    await expect(dialogo.getByRole('button', { name: 'Factura a nombre de…' })).toHaveCount(0)
     // Propuesta 0157: todavía no se cobró nada, así que el documento se puede corregir.
     await dialogo.getByTestId('receptor-cambiar').click()
     const corregido = dialogo.getByTestId('bloque-receptor').getByLabel('Número de documento')

@@ -67,6 +67,8 @@
   import { precargarOferta } from '../stores/ofertaPrecargada'
   import { irA } from '../stores/ruta.svelte'
   import Estado from '../components/base/Estado.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
+  import EstadoVacio from '../components/base/EstadoVacio.svelte'
   import { cuitConGuiones } from '../lib/conciliacionVista'
   import { crearClienteTope } from '../lib/topeApi'
   import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
@@ -434,21 +436,11 @@
 </script>
 
 {#snippet falla(que: string, testid: string, bloques: readonly Bloque[])}
-  <Aviso
-    tipo="error"
-    rol="alert"
-    titulo="No se pudo cargar {que}."
-    texto="El resto de la pantalla anda igual."
-    {testid}
-    accion={{ texto: 'Probar de nuevo', onclick: () => bloques.forEach((b) => PEDIDOS[b]()), testid: `${testid}-reintentar` }}
-  />
+  <ErrorCarga mensaje="No se pudo cargar {que}." texto="El resto de la pantalla anda igual." {testid} onReintentar={() => bloques.forEach((b) => PEDIDOS[b]())} />
 {/snippet}
 
 {#snippet chico(texto: string, testid: string, bloque: Bloque)}
-  <span class="flex items-center gap-1.5 text-detalle font-semibold text-error" role="alert" data-testid={testid}>
-    <Icono nombre="atencion" tamano={13} />{texto}
-    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold underline" onclick={() => PEDIDOS[bloque]()}>Probar de nuevo</button>
-  </span>
+  <ErrorCarga mensaje={texto} {testid} onReintentar={() => PEDIDOS[bloque]()} />
 {/snippet}
 
 {#snippet renglones(lista: Renglon[], tono: 'error' | 'atencion')}
@@ -518,12 +510,10 @@
   </Tarjeta>
   <Tarjeta rotulo="Cobrado sin efectivo" valor={digital ? formatearPantalla(digital.centavos) : '—'} testid="hoy-digital" testidValor="hoy-digital-cifra">
     {#if digital && digital.porcentaje !== null}
-      <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul" data-testid="hoy-digital-cobros">
-        <Icono nombre="info" tamano={13} />{digital.cobros === null ? '' : `${digital.cobros} ${digital.cobros === 1 ? 'cobro' : 'cobros'} · `}{digital.porcentaje} %
-      </span>
+      <span class="text-detalle font-semibold text-tinta-suave" data-testid="hoy-digital-cobros">{digital.cobros === null ? '' : `${digital.cobros} ${digital.cobros === 1 ? 'cobro' : 'cobros'} · `}{digital.porcentaje} %</span>
     {/if}
   </Tarjeta>
-  <Tarjeta rotulo="Efectivo en el cajón" valor={cajonCentavos === null ? '—' : formatearPantalla(cajonCentavos)} testid="hoy-cajon" testidValor="hoy-cajon-cifra">
+  <Tarjeta rotulo="Efectivo en el cajón" valor={cajonCentavos !== null ? formatearPantalla(cajonCentavos) : sinTurno ? '—' : ''} testid="hoy-cajon" testidValor="hoy-cajon-cifra">
     {#if cajonCentavos === null && !sinTurno}
       <Boton tamano="chico" disabled={pidiendoCajon} data-testid="hoy-cajon-ver" onclick={verCajon}>{pidiendoCajon ? 'Buscando…' : 'Ver cuánto hay'}</Boton>
     {/if}
@@ -538,7 +528,7 @@
       {#if errores.deudas}
         {@render chico('No se pudo cargar lo que te deben.', 'hoy-te-deben-error', 'deudas')}
       {:else if teDeben}
-        <a class="block truncate text-detalle font-semibold text-azul underline" href={hrefGestion('clientes', 'deudores')} title={teDeben} data-testid="hoy-te-deben">{teDeben}</a>
+        <a class="mt-1 block truncate text-detalle font-semibold text-azul underline" href={hrefGestion('clientes', 'deudores')} title={teDeben} data-testid="hoy-te-deben">{teDeben}</a>
       {/if}
     {/snippet}
     {#snippet accion()}
@@ -650,7 +640,7 @@
       {#if errores.dia}
         {@render falla('lo más vendido', 'hoy-mas-vendido-error', ['dia'])}
       {:else if hoyInforme && vendidos.length === 0}
-        <p class="m-0 py-2 text-tinta-suave">Todavía no hay ventas hoy.</p>
+        <EstadoVacio titulo="Todavía no hay ventas hoy." />
       {/if}
       {#each vendidos as v, i (v.nombre + i)}
         <div class="flex min-h-10 shrink-0 items-center gap-3 border-b border-linea-renglon text-texto" data-testid="hoy-vendido-fila">
@@ -669,7 +659,7 @@
       {#if errores.pagos}
         {@render falla('los pagos', 'hoy-pagos-error', ['pagos'])}
       {:else if pagos !== null && pagos.length === 0}
-        <p class="m-0 text-tinta-suave" data-testid="hoy-pagos-vacio">No hay pagos para esta semana.</p>
+        <EstadoVacio titulo="No hay pagos para esta semana." testid="hoy-pagos-vacio" class="self-stretch" />
       {:else if pagos !== null}
         <div class="{MARCO_TABLA} w-full">
           <table class={TABLA} aria-label="Pagos de esta semana">
@@ -689,7 +679,7 @@
                     {/if}
                   </td>
                   <td class={TD} title={p.proveedor}>{p.proveedor}</td>
-                  <td class="{TD} text-right">{formatearPantalla(p.montoCentavos)}</td>
+                  <td class="{TD} text-right font-bold">{formatearPantalla(p.montoCentavos)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -704,7 +694,7 @@
       {#if errores.reponer}
         {@render falla('lo que hay que reponer', 'hoy-reponer-error', ['reponer'])}
       {:else if reponer !== null && reponer.filas.length === 0}
-        <p class="m-0 text-tinta-suave" data-testid="hoy-reponer-vacio">No hay nada para reponer.</p>
+        <EstadoVacio titulo="No hay nada para reponer." testid="hoy-reponer-vacio" class="self-stretch" />
       {:else if reponer !== null}
         <div class="{MARCO_TABLA} w-full">
           <table class={TABLA} aria-label="Para reponer">

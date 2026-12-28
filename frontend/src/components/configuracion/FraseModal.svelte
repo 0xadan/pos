@@ -91,6 +91,6 @@
   </form>
   {#snippet pie()}
     <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
-    <Boton type="submit" form="form-frase-backup" variante="principal" icono="listo" disabled={ocupado} aria-label="Guardar · PIN">Guardar</Boton>
+    <Boton type="submit" form="form-frase-backup" variante="principal" icono="listo" {ocupado} aria-label="Guardar · PIN">{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
   {/snippet}
 </Ventana>

@@ -36,8 +36,8 @@ async function mapa(): Promise<MapaProductos> {
 }
 
 describe('importeConSigno', () => {
-  it('los negativos van con «− » (U+2212)', () => {
-    expect(importeConSigno(-4430)).toBe('− $44,30')
+  it('los negativos van con «−» (U+2212)', () => {
+    expect(importeConSigno(-4430)).toBe('−$44,30')
     expect(importeConSigno(300000)).toBe('$3.000')
     expect(importeConSigno(0)).toBe('$0')
   })
@@ -61,14 +61,14 @@ describe('celdas (CP-66, HU-12 «La rentabilidad neta descuenta la comisión»)'
   it('ninguna con comisión distinta de cero muestra el importe sin ≈ (nunca se oculta dinero)', () => {
     expect(celdaComision({ comisionCentavos: 500, comisionTipo: 'ninguna' })).toEqual({ texto: '$5', estimada: false })
   })
-  it('ganancia estimada lleva ≈; los negativos van con «− »', () => {
+  it('ganancia estimada lleva ≈; los negativos van con «−»', () => {
     expect(celdaGanancia({ gananciaCentavos: 1940000, gananciaTipo: 'estimada' })).toEqual({ texto: '$19.400', estimada: true })
-    expect(celdaGanancia({ gananciaCentavos: -4430, gananciaTipo: 'real' })).toEqual({ texto: '− $44,30', estimada: false })
+    expect(celdaGanancia({ gananciaCentavos: -4430, gananciaTipo: 'real' })).toEqual({ texto: '−$44,30', estimada: false })
   })
-  it('la neta nunca lleva marca y los negativos van con «− »', async () => {
+  it('la neta nunca lleva marca y los negativos van con «−»', async () => {
     const inf = await informe()
     const g = filasProductos(inf)[3]
-    expect(g.neta).toBe('− $44,30')
+    expect(g.neta).toBe('−$44,30')
     expect(g.id).toBeNull()
   })
 })
@@ -82,9 +82,9 @@ describe('textoCantidad', () => {
     expect(textoCantidad(0, '')).toBe('—')
     expect(textoCantidad(5000, '')).toBe('—')
   })
-  it('negativas con «− »', () => {
-    expect(textoCantidad(-1500, 'kg')).toBe('− 1,5 kg')
-    expect(textoCantidad(-2000, 'u')).toBe('− 2')
+  it('negativas con «−»', () => {
+    expect(textoCantidad(-1500, 'kg')).toBe('−1,5 kg')
+    expect(textoCantidad(-2000, 'u')).toBe('−2')
   })
 })
 
@@ -160,11 +160,11 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     expect(GRUPOS_MAPA[3].frases).toEqual(['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'])
     expect(gruposMapa((await mapa()).productos).map((g) => g.cantidad)).toEqual([2, 1, 2, 1])
   })
-  it('A revisar: neta «− $44,25» y margen «− 2 %»', async () => {
+  it('A revisar: neta «−$44,25» y margen «−2 %»', async () => {
     const f = filasGrupo((await mapa()).productos, 'A_REVISAR')
     expect(f).toHaveLength(1)
-    expect(f[0].neta).toEqual({ texto: '− $44,25', estimada: false })
-    expect(f[0].margen).toBe('− 2 %')
+    expect(f[0].neta).toEqual({ texto: '−$44,25', estimada: false })
+    expect(f[0].margen).toBe('−2 %')
   })
   it('ordena por tickets y después por id; dos llamadas dan lo mismo', async () => {
     const m = await mapa()

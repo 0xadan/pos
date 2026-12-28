@@ -370,7 +370,7 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuenta
     await region.getByTestId('ir-cobros-recibidos').click()
     const flags = region.getByTestId('flags-cobros')
     const point = flags.getByTestId('flag-terminales').getByLabel('Cobrar con tarjeta en el Point')
-    await point.check()
+    if ((await point.getAttribute('aria-checked')) !== 'true') await point.click()
     // Con las opciones sin guardar, ir a una cuenta pregunta antes de perderlas.
     await region.getByTestId(`cuenta-cobro-${id}`).getByRole('button').click()
     const salida = page.getByRole('dialog', { name: 'Hay cambios sin guardar' })

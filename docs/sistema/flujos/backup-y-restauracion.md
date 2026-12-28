@@ -43,7 +43,7 @@ sequenceDiagram
     P->>S: preparar
     S->>D: la abre en una carpeta aparte
     S-->>P: qué se pierde
-    Dueño->>P: escribe VOLVER
+    Dueño->>P: escribe RECUPERAR
     P->>S: confirmar
     S->>D: deja la marca y se apaga
     Note over S: systemd lo vuelve a prender
@@ -86,7 +86,7 @@ de verdad) y que su configuración se pueda leer.
 comparan registro por registro, no por fecha. **Es una cuenta parcial**: los productos, precios, stock, compras,
 movimientos de caja, ofertas y ajustes cargados después también se pierden, y no figuran en la lista.
 
-**3. Confirmar.** Hay que escribir `VOLVER` antes de los 10 minutos. El servidor vuelve a mirar que nada lo impida y qué
+**3. Confirmar.** Hay que escribir `RECUPERAR` antes de los 10 minutos. El servidor vuelve a mirar que nada lo impida y qué
 se pierde; si mientras tanto se cargó algo más, no sigue. Deja una marca en el disco (`restauracion-pendiente.json`) y
 se apaga.
 
@@ -105,9 +105,9 @@ en pausa: hay que mirar en Configuración si la factura automática está apagad
 1. **El guion para la caja** y llama a `pos-server restaurar-backup` (`backend/cmd/server/restaurarbackup.go`). Si el
    servidor siguiera prendido, el comando se niega.
 2. **PIN del Dueño**, el de esta PC. En una PC nueva no hay y no se pide. Con la base dañada tampoco se puede comprobar:
-   pide escribir `VOLVER`.
+   pide escribir `RECUPERAR`.
 3. **Contraseña de la copia**, con 3 intentos.
-4. **Qué se pierde.** La misma cuenta parcial. Si da algo, hay que escribir `VOLVER`; si da cero, sigue sin preguntar.
+4. **Qué se pierde.** La misma cuenta parcial. Si da algo, hay que escribir `RECUPERAR`; si da cero, sigue sin preguntar.
 5. **Instala**, y el guion prende la caja y espera que conteste. Si algo falló antes, vuelve a prenderla como estaba.
 
 **Controla menos que la pantalla.** No mira si hay un turno abierto, un cobro sin terminar o una factura a medio mandar,

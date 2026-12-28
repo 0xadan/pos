@@ -192,7 +192,7 @@ export function crearClienteBackups(api: Api): ClienteBackups {
       }
     },
     async confirmarRestauracion(pin, restauracionId) {
-      await api.pedir('POST', '/api/backups/restaurar/confirmar', { pin, restauracion_id: restauracionId, confirmacion: 'VOLVER' })
+      await api.pedir('POST', '/api/backups/restaurar/confirmar', { pin, restauracion_id: restauracionId, confirmacion: 'RECUPERAR' })
     },
     async registrarPrueba(pin) {
       await api.pedir('POST', '/api/backups/prueba-restauracion', { pin })

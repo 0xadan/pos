@@ -2,7 +2,8 @@
   // «Topes del monotributo» (RF-11, RF-70, RN-21; lámina H-Facturacion-y-tope): la tabla de topes vigentes, con la categoría
   // del negocio elegido resaltada, y «Cambiar los topes», que abre la ventana con todos (editar y agregar). Cada alta o
   // cambio pide el PIN del Dueño. T-PC3-09.
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import { formatearPantalla, centavosAEntrada } from '../../lib/dinero'
   import { crearClienteTope, type TopeCategoria } from '../../lib/topeApi'
   import { centavosDeTope, fechaDesdeTexto, textoDesdeFecha } from '../../lib/topeVista'
@@ -58,11 +59,16 @@
     error = ''
   }
 
+  let noCargo = $state(false)
+  let ocupado = $state(false)
+  let errores = $state<{ categoria?: string; monto?: string; fecha?: string }>({})
+
   async function cargar(): Promise<void> {
+    noCargo = false
     try {
       topes = await cliente.listarTopes()
-    } catch (e) {
-      error = mensajeDe(e)
+    } catch {
+      noCargo = true
     }
   }
   onMount(() => void cargar())
@@ -72,6 +78,7 @@
     categoria = ''
     monto = ''
     vigencia = ''
+    errores = {}
   }
 
   function editar(t: TopeCategoria): void {
@@ -85,25 +92,25 @@
 
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
+    if (ocupado) return
     estado = ''
     error = ''
+    errores = {}
     const centavos = centavosDeTope(monto)
     const cat = categoria
-    if (centavos === null) {
-      error = monto.trim() === '' ? 'Ingresá el tope en pesos.' : 'No se entiende el tope. Escribilo así: 95.000.000,50.'
-      return
+    // El error de un dato va debajo de su campo, con el cursor ahí.
+    const falla = async (campo: 'categoria' | 'monto' | 'fecha', mensaje: string): Promise<void> => {
+      errores = { [campo]: mensaje }
+      await tick()
+      document.getElementById({ categoria: 'tope-categoria', monto: 'tope-monto', fecha: 'tope-vigencia' }[campo])?.focus()
     }
-    if (editando === null && cat === '') {
-      error = 'Elegí la categoría.'
-      return
-    }
+    if (centavos === null) return falla('monto', monto.trim() === '' ? 'Escribí el tope en pesos.' : 'No se entiende el tope. Escribilo así: 95.000.000,50.')
+    if (editando === null && cat === '') return falla('categoria', 'Elegí la categoría.')
     // «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
     const desde = fechaDesdeTexto(vigencia)
-    if (desde === null) {
-      error = 'Ingresá la fecha desde la que vale (dd/mm/aaaa).'
-      return
-    }
+    if (desde === null) return falla('fecha', 'Escribí desde cuándo vale (dd/mm/aaaa).')
     const previo = editando
+    ocupado = true
     try {
       const hecho = await pedirPin((pin) =>
         previo === null
@@ -117,6 +124,8 @@
       alGuardar()
     } catch (e) {
       error = mensajeDe(e)
+    } finally {
+      ocupado = false
     }
   }
 </script>
@@ -131,7 +140,12 @@
 
 <div class="flex flex-col gap-2.5" data-testid="topes-categoria">
   {#if !abierta}<Resultado {estado} {error} />{/if}
-  <Tabla class="[&_.fila-tabla]:h-7.5" columnas={COLUMNAS} filas={vigentes} clave={(t) => t.categoria} {celda} etiqueta="Topes" elegida={elegida || null} vacio={sinTopes} />
+  {#if noCargo}
+    <!-- En lugar de la tabla: «no hay topes» por un error sería un dato que no se sabe. -->
+    <ErrorCarga mensaje="No se pudieron cargar los topes." testid="topes-no-carga" onReintentar={() => void cargar()} />
+  {:else}
+    <Tabla class="[&_.fila-tabla]:h-7.5" columnas={COLUMNAS} filas={vigentes} clave={(t) => t.categoria} {celda} etiqueta="Topes" elegida={elegida || null} vacio={sinTopes} />
+  {/if}
   <div><Boton tamano="chico" onclick={() => ((estado = ''), (abierta = true))}>Cambiar los topes</Boton></div>
 </div>
 
@@ -149,15 +163,15 @@
         {/each}
       </ul>
     {/if}
-    <form id="form-tope" class="grid grid-cols-[6rem_1fr_8rem] items-end gap-2" onsubmit={guardar}>
-      <ListaElegir rotulo="Categoría" id="tope-categoria" opciones={CATEGORIAS} bind:value={categoria} disabled={editando !== null} />
-      <Campo rotulo="Tope anual (pesos)" id="tope-monto" inputmode="decimal" placeholder="$" bind:value={monto} />
-      <Campo rotulo="Vigente desde" id="tope-vigencia" inputmode="numeric" maxlength={10} placeholder="dd/mm/aaaa" bind:value={vigencia} />
+    <form id="form-tope" class="grid grid-cols-[6rem_1fr_9rem] items-start gap-2" onsubmit={guardar}>
+      <ListaElegir rotulo="Categoría" id="tope-categoria" opciones={CATEGORIAS} bind:value={categoria} disabled={editando !== null} error={errores.categoria ?? null} />
+      <Campo rotulo="Tope anual" unidad="$" id="tope-monto" inputmode="decimal" bind:value={monto} error={errores.monto ?? null} />
+      <Campo rotulo="Vale desde" id="tope-vigencia" inputmode="numeric" maxlength={10} placeholder="dd/mm/aaaa" bind:value={vigencia} error={errores.fecha ?? null} />
     </form>
     {#snippet pie()}
-      {#if editando !== null}<Boton onclick={limpiar}>Cancelar</Boton>{/if}
+      {#if editando !== null}<Boton onclick={limpiar}>Dejar de editar</Boton>{/if}
       <Boton onclick={cerrar}>Volver</Boton>
-      <Boton type="submit" form="form-tope" variante="principal" icono="listo" aria-label="Guardar tope · PIN">{editando === null ? 'Agregar' : 'Guardar'}</Boton>
+      <Boton type="submit" form="form-tope" variante="principal" icono="listo" aria-label="Guardar tope · PIN" {ocupado}>{ocupado ? 'Guardando…' : editando === null ? 'Agregar' : 'Guardar'}</Boton>
     {/snippet}
   </Ventana>
 {/if}

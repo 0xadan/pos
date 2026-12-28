@@ -29,6 +29,8 @@ export interface Publicacion {
   descuentoPb: number | null
   precioNormalCentavos: number
   precioOfertaCentavos: number
+  /** Venta cruzada: qué hay que llevar, cuánto menos y en qué producto. Los totales no se publican. */
+  cruzada?: { lleva: string; menos: string; en: string }
   /** Los 100 g de una oferta por kilo de fiambrería, con y sin oferta (propuesta 0130); ausentes en las demás. */
   precio100gCentavos?: number
   normal100gCentavos?: number
@@ -63,6 +65,11 @@ function item(v: unknown): ItemPublicacion {
   }
 }
 
+function cruzada(v: unknown): { lleva: string; menos: string; en: string } {
+  const o = objeto(v)
+  return { lleva: texto(o.lleva), menos: texto(o.menos), en: texto(o.en) }
+}
+
 export function mapearPublicacion(v: unknown): Publicacion {
   const o = objeto(v)
   if (!Array.isArray(o.items)) invalida()
@@ -79,6 +86,7 @@ export function mapearPublicacion(v: unknown): Publicacion {
     precioNormalCentavos: entero(o.precio_normal_centavos),
     precioOfertaCentavos: entero(o.precio_oferta_centavos),
     ...(o.precio_100g_centavos === undefined ? {} : { precio100gCentavos: entero(o.precio_100g_centavos), normal100gCentavos: entero(o.normal_100g_centavos) }),
+    ...(o.cruzada === undefined ? {} : { cruzada: cruzada(o.cruzada) }),
     vigenciaDesde: texto(o.vigencia_desde),
     vigenciaHasta: texto(o.vigencia_hasta),
     vigenciaTexto: texto(o.vigencia_texto),

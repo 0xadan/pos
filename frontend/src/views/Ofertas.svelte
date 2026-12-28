@@ -72,7 +72,7 @@
       <Pestanas
         etiqueta="Ofertas"
         pestanas={[
-          { id: 'ofertas', nombre: 'Ofertas', href: hrefGestion('ofertas'), testid: 'ofertas-pestana' },
+          { id: 'ofertas', nombre: 'Lista', href: hrefGestion('ofertas'), testid: 'ofertas-pestana' },
           { id: 'combos', nombre: 'Ideas: se llevan juntos', href: `${hrefGestion('ofertas')}/combos`, testid: 'ofertas-combos' },
         ]}
         elegida={sub.tipo === 'combos' ? 'combos' : 'ofertas'}

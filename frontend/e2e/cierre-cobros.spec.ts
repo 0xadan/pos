@@ -36,6 +36,7 @@ async function abrirResumenZ(page: Page): Promise<Locator> {
   await page.goto('/#/')
   await esperarConectada(page)
   await page.keyboard.press('z')
+  await page.getByRole('dialog').getByLabel('Monedas', { exact: true }).fill('0') // sin contar nada, el botón va apagado
   await page.getByRole('dialog').getByTestId('conteo-confirmar').click()
   const z = page.getByRole('dialog', { name: TITULO_CIERRE_Z })
   await expect(z.getByTestId('resumen-cierre')).toBeVisible()

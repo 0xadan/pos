@@ -3,9 +3,9 @@
   // ↑/↓ eligen, Enter reimprime (sale con «REIMPRESIÓN»), Esc / Alt+V cierran. «Mandar resumen» (RF-58) abre el resumen
   // del turno encima; con él abierto, Esc lo cierra a él primero y Enter no reimprime. Anda sin turno abierto. Modo
   // MODAL (el lector se ignora).
-  import ErrorCarga from './caja/ErrorCarga.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
   import { onMount } from 'svelte'
-  import { MENSAJE_GENERICO, mensajeError } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type CierreListado } from '../lib/cajaApi'
   import { tipoDiferencia } from '../lib/cierre'
@@ -13,10 +13,11 @@
   import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
+  import EstadoVacio from './base/EstadoVacio.svelte'
   import Boton from './base/Boton.svelte'
   import Ventana from './base/Ventana.svelte'
   import ModalResumen from './salud/ModalResumen.svelte'
-  import { fechaEnAR, horaAR } from '../lib/fechaAR'
+  import { diaVisible, horaAR } from '../lib/fechaAR'
   import Cargando from './base/Cargando.svelte'
 
   let {
@@ -34,16 +35,6 @@
   // El resumen del día es solo del Dueño (T-NUE-23).
   const esDueno = $derived(operador.estado.rol === 'DUENO')
 
-
-  /** «Hoy», «Ayer» o «20/12» (con el año si no es este). */
-  function dia(iso: string): string {
-    const f = fechaEnAR(new Date(iso))
-    const hoy = fechaEnAR(new Date())
-    if (f === hoy) return 'Hoy'
-    if (f === fechaEnAR(new Date(Date.now() - 86_400_000))) return 'Ayer'
-    const [a, m, d] = f.split('-')
-    return a === hoy.slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${a}`
-  }
 
   function efectivo(diferencia: number): { texto: string; clase: string } {
     const tipo = tipoDiferencia(diferencia)
@@ -146,14 +137,14 @@
   {#if cargando}
     <Cargando texto="Cargando cierres…" class="py-6 text-center text-panel" role="status" />
   {:else if fallaCarga && cierres.length === 0}
-    <ErrorCarga mensaje={error ?? MENSAJE_GENERICO} testid="cierres-error-carga" onReintentar={() => void cargar()} />
+    <ErrorCarga mensaje="No se pudieron leer los cierres." sinFoco testid="cierres-error-carga" onReintentar={() => void cargar()} />
   {:else if cierres.length === 0}
-    <p class="m-0 py-6 text-center text-panel text-tinta-suave">Todavía no hay cierres.</p>
+    <EstadoVacio titulo="Todavía no hay cierres." />
   {:else}
     <div class="shrink-0 overflow-x-auto rounded-control border border-linea text-control">
       <div class="min-w-170">
         <div class="sobre-azul flex h-6.5 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white" aria-hidden="true">
-          <span class="w-14">Día</span><span class="w-27.5">Horario</span><span class="w-15">Quién</span><span class="w-22.5 text-right">Vendido</span><span class="flex-1">Efectivo</span>
+          <span class="w-20">Día</span><span class="w-27.5">Horario</span><span class="w-15">Quién</span><span class="w-22.5 text-right">Vendido</span><span class="flex-1">Efectivo</span>
         </div>
         <div bind:this={lista} role="listbox" aria-label="Cierres Z">
           {#each cierres as c, i (c.turnoId)}
@@ -169,7 +160,7 @@
               onclick={() => (seleccion = i)}
               onkeydown={() => {}}
             >
-              <span class="w-14 shrink-0">{dia(c.cierre)}</span>
+              <span class="w-20 shrink-0">{diaVisible(new Date(c.cierre))}</span>
               <span class="w-27.5 shrink-0 font-normal text-tinta-suave">{horaAR(new Date(c.apertura))} a {horaAR(new Date(c.cierre))}</span>
               <span class="w-15 shrink-0 truncate font-normal">{c.cerradoPor ?? '—'}</span>
               <b class="w-22.5 shrink-0 text-right">{c.vendidoCentavos === undefined ? '—' : formatearPantalla(c.vendidoCentavos)}</b>
@@ -194,7 +185,7 @@
                     ev.stopPropagation()
                     seleccion = i
                     resumenDe = c.turnoId
-                  }}>Mandar resumen</Boton
+                  }}>Mandar el resumen por WhatsApp</Boton
                 >
               {/if}
             </div>
@@ -204,7 +195,7 @@
     </div>
   {/if}
   {#snippet pie()}
-    <Boton variante="principal" sinFoco disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
+    <Boton sinFoco disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
   {/snippet}
 </Ventana>
 

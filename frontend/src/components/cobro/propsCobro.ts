@@ -63,6 +63,8 @@ export interface PropsModalCobro {
   onCancelar: () => void
   /** Se devolvieron las partes ya cobradas: la caja relee los avisos de esos cobros. */
   onPartesDevueltas?: () => void
+  /** Se devolvió todo lo cobrado y se volvió al ticket: la caja lo dice. */
+  onDevuelto?: (centavos: number) => void
   onLimpiarError?: () => void
   /** Pide la aptitud de las cuentas y el tope al abrir (T-PC3-05); null si no se pudo (offline). */
   cargarAptitud?: () => Promise<AptitudCobro | null>

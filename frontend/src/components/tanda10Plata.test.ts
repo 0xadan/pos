@@ -15,14 +15,17 @@ describe('F-026: la ficha del CUIT dice si es prueba o producción', () => {
       f: { cuit: '20123456786', domicilio: '', inicioActividades: '', iibb: '', puntoVenta, categoria: 'B', probadoEn: null, certificado: { estado, vence: '2027-12-01T00:00:00Z', cargadoEn: '2026-12-01T00:00:00Z', diasRestantes: 20 } },
       tope: null, entorno: ent, fiscal: {}, admin: {}, pedirPin: vi.fn(), recargar: vi.fn(), rubros: vi.fn(), onResultado: vi.fn(),
     }
-    return /<span[^>]*data-testid="entorno-arca"[^>]*>[^<]*<\/span>/.exec(render(CuitFicha, { props: props as never }).body)?.[0] ?? ''
+    const h = render(CuitFicha, { props: props as never }).body
+    // Modo prueba sin cartel va en un aviso (un `div`); lo demás, en el rótulo chico.
+    return /<div[^>]*data-testid="entorno-arca"[\s\S]*?<\/span>/.exec(h)?.[0] ?? /<span[^>]*data-testid="entorno-arca"[^>]*>[^<]*<\/span>/.exec(h)?.[0] ?? ''
   }
   it.each<[string, number | null]>([['SIN_CERTIFICADO', 3], ['VENCIDO', 3], ['POR_VENCER', 3], ['VIGENTE', null]])('a la vista con %s y punto de venta %s', (estado, pv) => {
-    for (const [ent, texto] of [['falso', 'Modo prueba'], ['produccion', 'Producción']]) {
-      const e = entorno(estado, pv, ent)
-      expect(e).toContain(`>${texto}<`)
-      expect(e).not.toContain('sr-only')
-    }
+    const prueba = entorno(estado, pv, 'falso')
+    expect(prueba).toContain('Modo prueba: las facturas de este negocio no valen ante ARCA.')
+    expect(prueba).toContain('<svg')
+    const produccion = entorno(estado, pv, 'produccion')
+    expect(produccion).toContain('>Producción<')
+    expect(produccion).not.toContain('sr-only')
   })
   it('con todo bien no se repite: ya lo dice el cartel', () => {
     expect(entorno('VIGENTE', 3, 'produccion')).toContain('sr-only')
@@ -62,7 +65,7 @@ describe('«Hoy» en Cuentas de cobro', () => {
     vi.setSystemTime(new Date('2026-12-27T15:00:00Z'))
     const cuenta = { id: 3, cuit: '20123456786', tipo: 'MP', nombre: 'MP', admiteTransferencia: true, admiteQr: false, admiteTarjeta: false, admitePoint: false, activo: true, tieneToken: true, probadaEn: '2025-12-27T15:00:00Z' }
     const h = render(CuentaFicha, { props: { cuenta, cuits: [], llaves: { mp_integracion_enabled: true, terminales: ['manual'] }, guardarLlaves: vi.fn(), esCajero: false, admin: {}, mp: {} } as never }).body
-    expect(h).toContain('el 27/12')
-    expect(h).not.toContain('hoy 12:00')
+    expect(h).toContain('Última prueba: 27/12/2025 12:00')
+    expect(h).not.toContain('Hoy 12:00')
   })
 })

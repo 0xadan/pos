@@ -41,6 +41,8 @@
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
+  import FuentesEAN from './productos/FuentesEAN.svelte'
+  import RecuadroPrecio from './productos/RecuadroPrecio.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
   import ListaElegir from './base/ListaElegir.svelte'
   import Ventana from './base/Ventana.svelte'
@@ -323,11 +325,8 @@
     <Aviso tipo="info" titulo="Buscando datos del código…" />
   {:else if avisoEAN}
     <Aviso tipo="atencion" titulo={avisoEAN} testid="ean-aviso" />
-  {:else if fuentesEAN.length > 0}
-    <Aviso tipo="listo" titulo="Encontramos datos de este código." testid="ean-fuentes">
-      <span class="text-tinta-suave">Revisalos antes de guardar. Fuente: <span data-testid="ean-fuente-nombre">{fuentesEAN[0].fuente}</span>.</span>
-    </Aviso>
   {/if}
+  <FuentesEAN fuentes={fuentesEAN} />
 
   <div class="flex gap-2.5">
     <Campo id="rapido-codigo" rotulo="Código" aria-label="Código leído" class="flex-1" inputmode="numeric" placeholder="Escaneá y Enter" bind:value={codigo} oninput={(ev) => ((codigo = ev.currentTarget.value), onEditar())} />
@@ -341,29 +340,28 @@
   </div>
   <Campo id="rapido-nombre" rotulo="Nombre" bind:elemento={campoNombre} bind:value={nombre} oninput={(ev) => ((nombre = ev.currentTarget.value), onEditar())} />
 
-  <div class="flex items-end gap-2.5">
-    <Campo id="rapido-precio" rotulo="Precio de venta" aria-label="Precio" class="flex-1" inputmode="decimal" unidad="$" bind:elemento={campoPrecio} value={sinSigno(entradaPrecio)} oninput={alEditarPrecio} onkeydown={alTeclearPrecio} />
-    {#if !conCosto}
-      <span class="flex-[1.4] pb-2 text-detalle text-tinta-suave">Es el precio final, el que paga el cliente.</span>
-    {:else}
-      <div class="min-w-0 flex-[1.4] pb-1 text-control" data-testid="rapido-cuenta">
-        {#if hayCuenta}
-          <b class="tabular-nums">{gananciaVisible(gananciaC).verbo} {gananciaVisible(gananciaC).importe} por unidad</b>
-        {/if}
-        <p class="m-0 text-detalle text-tinta-suave">
-          {#if hayCuenta && margenPedido !== null && margen !== null && margen !== margenPedido}Pediste {textoMargen(margenPedido)} %; queda {textoMargen(margen)} %. {/if}Costo, IVA y margen los
-          ve solo el Dueño.
-        </p>
-      </div>
-    {/if}
-  </div>
+  <!-- A todo el ancho; lo que se gana va adentro, a la derecha del rótulo. -->
+  <RecuadroPrecio
+    id="rapido-precio"
+    rotulo="Precio de venta"
+    aria-label="Precio"
+    nota={conCosto && hayCuenta ? `${gananciaVisible(gananciaC).verbo} ${gananciaVisible(gananciaC).importe} por unidad` : ''}
+    inputmode="decimal"
+    bind:elemento={campoPrecio}
+    value={sinSigno(entradaPrecio)}
+    oninput={alEditarPrecio}
+    onkeydown={alTeclearPrecio}
+  />
+  {#if conCosto && hayCuenta && margenPedido !== null && margen !== null && margen !== margenPedido}
+    <p class="m-0 -mt-1.5 text-detalle text-tinta-suave" data-testid="rapido-cuenta">Pediste {textoMargen(margenPedido)} %; queda {textoMargen(margen)} %.</p>
+  {/if}
   <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
   {#if errorMargen}
     <Aviso tipo="error" titulo={errorMargen} rol="alert" testid="rapido-error-margen" />
   {/if}
 
   {#if !conCosto}
-    <Aviso tipo="info" titulo="El costo y el margen los completa el Dueño." texto="El producto queda marcado para que lo revise." />
+    <Aviso tipo="info" titulo="El costo lo completa el Dueño." />
   {:else}
     <div class="flex items-end gap-2.5">
       <Campo
@@ -419,7 +417,7 @@
   {/if}
 
   {#snippet pie()}
-    <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Se agrega {multiplicador} al ticket.</span>
+    <span class="min-w-0 flex-1 text-detalle text-tinta-suave">{multiplicador > 1 ? `Se agregan ${multiplicador}.` : ''}</span>
     <Boton sinFoco disabled={enviando} onclick={cancelar}>Volver</Boton>
     <Boton variante="principal" sinFoco icono="listo" disabled={enviando || categorias.length === 0} onclick={() => void confirmar()}>Crear y agregar al ticket</Boton>
   {/snippet}

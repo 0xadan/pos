@@ -6,7 +6,7 @@ import type { Cliente } from './clientesApi'
 import { estadoFilaCliente } from './clientesVista'
 import { etiquetaMotivoARevisar } from './cobrosFacturacion'
 import { esPuestaEnMarcha, textoPuestaEnMarcha, textoTeDeben, tonoRenglonHoy } from './hoyVista'
-import { tituloVentasEsperando } from './pendientes'
+import { avisoSinInternet, tituloVentasEsperando } from './pendientes'
 import type { Aviso } from './saludApi'
 import { agruparAvisos } from './saludVista'
 
@@ -15,8 +15,15 @@ const aviso = (codigo: string, datos: Record<string, unknown> = {}): Aviso => ({
 describe('0151: Facturas con ventas esperando', () => {
   it('cuenta las que esperan, en singular y plural; sin ninguna, no hay título', () => {
     expect(tituloVentasEsperando(0)).toBeNull()
-    expect(tituloVentasEsperando(1)).toEqual({ titulo: 'Hay 1 venta que todavía espera su factura.', detalle: 'Está abajo, en «Ventas sin factura».' })
-    expect(tituloVentasEsperando(3)).toEqual({ titulo: 'Hay 3 ventas que todavía esperan su factura.', detalle: 'Están abajo, en «Ventas sin factura».' })
+    expect(tituloVentasEsperando(1)).toEqual({ titulo: 'Hay 1 venta que todavía espera su factura.', boton: 'Ver la venta' })
+    expect(tituloVentasEsperando(3)).toEqual({ titulo: 'Hay 3 ventas que todavía esperan su factura.', boton: 'Ver las 3' })
+  })
+  // RF-09: sin internet solo se promete lo que el sistema reintenta solo.
+  it('sin internet: promete que salen solas solo las que esperan a ARCA', () => {
+    expect(avisoSinInternet(2, 2)).toBe('Sin internet: las facturas salen solas cuando vuelva.')
+    expect(avisoSinInternet(3, 1)).toBe('Sin internet: las que esperan a ARCA salen solas cuando vuelva. Las rechazadas o trabadas, no.')
+    expect(avisoSinInternet(2, 0)).toBeNull()
+    expect(avisoSinInternet(0, 0)).toBeNull()
   })
 })
 
@@ -66,8 +73,8 @@ const cliente = (saldoCentavos: number, activo = true) => ({ activo, saldoCentav
 describe('0161 punto 33: «Te deben» en Hoy', () => {
   it('suma en centavos solo lo que deben los activos', () => {
     const lista = [cliente(14_100_050), cliente(54_950), cliente(-3_000), cliente(0), cliente(999, false)]
-    expect(textoTeDeben(lista)).toBe('Te deben $141.550 · 2 clientes')
-    expect(textoTeDeben([cliente(1_250_050)])).toBe('Te deben $12.500,50 · 1 cliente')
+    expect(textoTeDeben(lista)).toBe('Te deben $141.550')
+    expect(textoTeDeben([cliente(1_250_050)])).toBe('Te deben $12.500,50')
   })
   it('sin deudas no dice nada', () => {
     expect(textoTeDeben([cliente(0), cliente(-100)])).toBeNull()

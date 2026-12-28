@@ -146,7 +146,7 @@ func TestAPI_QuitarFondo_Errores(t *testing.T) {
 		a := nuevaAPICat(t, true)
 		id := a.productoConFoto(t)
 		s, b := a.pedir("POST", rutaFondo(id), "")
-		if cod, msj := codigoError(t, b); s != 409 || cod != "ia_sin_clave" || msj != "Falta cargar la clave de la IA." {
+		if cod, msj := codigoError(t, b); s != 409 || cod != "ia_sin_clave" || msj != "Falta activar la IA." {
 			t.Errorf("= %d %s", s, b)
 		}
 	})

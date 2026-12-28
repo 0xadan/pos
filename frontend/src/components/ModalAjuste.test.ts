@@ -10,7 +10,7 @@ const nada = () => {}
 describe('ModalAjuste', () => {
   it.each(['DESCUENTO', 'RECARGO'] as const)('%s en %% a todo el ticket: avisa sobre qué se calcula', (tipoInicial) => {
     const h = render(ModalAjuste, { props: { tipoInicial, totalCentavos: 2_680_000, onConfirmar: nada, onCancelar: nada } }).body
-    expect(h).toContain('Se calcula sobre lo cargado hasta ahora.')
+    expect(h).toContain('No se aplica a lo que agregues después.')
     // El total del ticket no cambia con el aviso: $26.800.
     expect(h).toContain('$26.800')
   })

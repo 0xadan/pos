@@ -28,6 +28,15 @@ function terminoSinPago(c: CobroQR): 'Vencido' | 'Rechazado' | null {
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? c.estado : null
 }
 
+export const NO_SE_PUDO_CANCELAR = 'No se pudo cancelar'
+
+/** El error de «Cancelar el cobro» sin respuesta de Mercado Pago, con dónde mirar si se pagó. Otro error queda igual. */
+export function errorAlCancelar(mensaje: string, medio: CobroQR['medio']): string {
+  if (!mensaje.startsWith('Mercado Pago no responde')) return mensaje
+  const donde = medio === 'POINT' ? 'Fijate en la terminal.' : 'Miralo en el celular del cliente.'
+  return `${NO_SE_PUDO_CANCELAR}: Mercado Pago no responde. ${donde}`
+}
+
 /** Franja amarilla: qué se está cobrando. */
 export function tituloBanda(c: CobroQR): string {
   const fin = terminoSinPago(c) !== null

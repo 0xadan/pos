@@ -15,7 +15,6 @@
     esErrorDeDisco,
     faltaContrasena,
     fechaHoraFila,
-    horaAR,
     motivoSubida,
     textoCopiaNoHecha,
     textoErrorConectar,
@@ -41,7 +40,7 @@
   import RecuperarCopia from './RecuperarCopia.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
-  import { fechaEnAR, sinTirar } from '../../lib/fechaAR'
+  import { cuandoVisible } from '../../lib/fechaAR'
 
   // `frase` (T-PC6-14, solo Dueño): el estado y la ventana de la contraseña los lleva Configuración.
   let {
@@ -261,9 +260,7 @@
     { id: 'accion', titulo: 'Acciones', tituloOculto: true, ancho: 125 },
   ]
 
-  const enDia = sinTirar(fechaEnAR)
-  const dia = (iso: string): string => enDia(new Date(iso))
-  const cuando = (iso: string): string => (dia(iso) === dia(new Date().toISOString()) ? `Hoy ${horaAR(iso)}` : fechaHoraFila(iso))
+  const cuando = (iso: string): string => cuandoVisible(new Date(iso))
   const tamano = (bytes: number): string => (bytes >= 10_485_760 ? `${Math.round(bytes / 1_048_576)} MB` : `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`)
   const gigas = (bytes: number): string => `${(bytes / 1_073_741_824).toFixed(1).replace('.', ',')} GB`
 
@@ -281,7 +278,7 @@
     switch (b.subida?.estado) {
       case 'SUBIENDO':
         // En marcha, no es una advertencia: gris (lámina H-Copias-de-seguridad).
-        return { tono: 'espera', clase: 'text-tinta-suave!', texto: `Subiendo… ${b.subida.progresoPb == null ? '—' : `${Math.floor(b.subida.progresoPb / 100)} %`}` }
+        return { tono: 'espera', clase: 'text-tinta-suave!', texto: `Subiendo…${b.subida.progresoPb == null ? '' : ` ${Math.floor(b.subida.progresoPb / 100)} %`}` }
       case 'PENDIENTE':
         return { tono: 'espera', texto: 'Esperando para subir' }
       case 'ERROR': {
@@ -342,7 +339,7 @@
       {/if}
       <Tabla altoFila={38} columnas={COLUMNAS} filas={lista} clave={(b) => b.id} {celda} etiqueta="Últimas copias" testid="backup-lista" testidFila={(b) => `backup-fila-${b.turnoId ?? `m${b.id}`}`} {vacio} class="shrink-0" />
       <p class="m-0 text-detalle text-tinta-suave">
-        Se hace sola en cada cierre de turno. Las fotos de productos y de boletas no entran en la copia.
+        Se hace sola en cada cierre de turno. Las fotos de productos y de boletas no entran en la copia.{#if frase && !sinProbar} Antes de recuperar te muestra qué se pierde.{/if}
       </p>
     </Panel>
 
@@ -352,7 +349,7 @@
           {#if drive.estado === 'CONECTADA'}
             <Aviso tipo="listo" titulo="Conectado a Google Drive." texto="Las copias van a la carpeta «POS Backups»." />
             <dl class="m-0 rounded-control border border-linea text-control">
-              <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Última copia subida</dt><dd class="m-0 font-bold">{ultimaSubida ? fechaHoraFila(ultimaSubida) : '—'}</dd></div>
+              <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Última copia subida</dt><dd class="m-0 font-bold">{ultimaSubida ? cuando(ultimaSubida) : '—'}</dd></div>
               <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Espacio usado</dt><dd class="m-0 font-bold">{drive.espacioUsadoBytes == null ? '—' : gigas(drive.espacioUsadoBytes)}</dd></div>
             </dl>
             <div><Boton variante="peligro" disabled={ocupado} onclick={() => void desconectar()} aria-label="Desconectar · PIN">Desconectar</Boton></div>
@@ -375,11 +372,10 @@
         <Aviso tipo="error" titulo={TEXTO_NO_CARGA} rol="alert" testid="frase-no-carga" accion={{ texto: 'Reintentar', onclick: frase.reintentar }} />
       {/if}
 
-      {#if frase}
+      <!-- El panel aparece solo cuando toca probar una copia; el resto del tiempo alcanza la frase al pie de la tabla. -->
+      {#if frase && sinProbar}
         <Panel titulo="Recuperar una copia" class="shrink-0 grow">
-          {#if sinProbar}
             <Aviso tipo="atencion" titulo={dias === null ? 'Todavía no se probó recuperar una copia.' : `Hace ${dias} días que no se prueba recuperar una copia.`} texto="Conviene probarlo una vez por mes, en otra PC." accion={{ texto: 'Ya lo probé', onclick: () => void yaLoProbe() }} />
-          {/if}
           <p class="m-0 text-detalle text-tinta-suave">
             Antes de recuperar te muestra qué se pierde. «Ya lo probé» apaga el aviso por 30 días.
           </p>

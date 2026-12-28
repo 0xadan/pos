@@ -14,6 +14,8 @@ import (
 type RenglonMensaje struct {
 	// Nombre es el del producto, o el título de la oferta si lleva varios.
 	Nombre string
+	// Frase reemplaza al nombre y al precio en una venta cruzada («Llevando A: $300 menos en B»).
+	Frase string
 	// Lote es cuántas unidades hay que llevar (0 = una sola cosa); Varios, que la oferta junta productos.
 	Lote           int64
 	Varios         bool
@@ -48,8 +50,12 @@ func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Loc
 		if r.Lote > 0 {
 			l += strconv.FormatInt(r.Lote, 10) + " × "
 		}
-		l += r.Nombre
-		if r.PrecioCentavos > 0 {
+		if r.Frase != "" {
+			l += r.Frase
+		} else {
+			l += r.Nombre
+		}
+		if r.PrecioCentavos > 0 && r.Frase == "" && !terminaEnPrecio(r.Nombre, r.PrecioCentavos) {
 			prep := " a "
 			if r.Lote > 0 || r.Varios {
 				prep = " por "
@@ -80,6 +86,11 @@ func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Loc
 		lineas = append(lineas, "📍 "+direccion)
 	}
 	return strings.Join(lineas, "\n")
+}
+
+// terminaEnPrecio dice si el nombre ya termina con ese precio, para no escribirlo dos veces.
+func terminaEnPrecio(nombre string, precio dinero.Centavos) bool {
+	return strings.HasSuffix(strings.TrimRight(nombre, " ."), dinero.FormatearPantalla(precio))
 }
 
 // TextoVigencia escribe la vigencia en hora local: el último día es el de hasta − 1 ms. Con días elegidos, los nombra.

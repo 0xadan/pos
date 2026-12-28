@@ -8,6 +8,7 @@
   import { MENSAJE_SIN_TURNO_ANULAR, MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
   import { avisoDeudaCorregida, diaMes, fechaHoraCorta, mesAnio, puedeAcreditar, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
+  import { diaVisible } from '../../lib/fechaAR'
   import { ErrorApi, mensajeError } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
   import { normalizarTelefonoAR } from '../../lib/whatsapp'
@@ -108,15 +109,16 @@
               : `lo pasó por ${formatearPantalla(-quedan)}`,
       },
       {
-        rotulo: 'Lo más viejo',
+        // El plazo está en «Datos»: acá no se repite.
+        rotulo: 'Debe desde hace',
         cifra: conDeuda ? `${a.diasDeudaMasVieja} ${a.diasDeudaMasVieja === 1 ? 'día' : 'días'}` : '—',
-        detalle: c.plazoEfectivoDias === null ? '' : `plazo de ${c.plazoEfectivoDias} días`,
+        detalle: '',
         vencido: conDeuda && a.vencidoCentavos > 0 ? `${formatearPantalla(a.vencidoCentavos)} vencido` : undefined,
       },
       {
         rotulo: 'Último pago',
         cifra: ultimoPagoServidor ? formatearPantalla(Math.abs(ultimoPagoServidor.montoCentavos)) : '—',
-        detalle: ultimoPagoServidor ? `el ${diaMes(ultimoPagoServidor.fechaHora)}` : 'todavía no pagó',
+        detalle: ultimoPagoServidor ? diaDelPago(ultimoPagoServidor.fechaHora) : 'todavía no pagó',
       },
     ]
   })
@@ -126,13 +128,19 @@
       ? [
           ['Teléfono', cliente.telefono?.trim() || '—'],
           ['Documento', textoDocumento(cliente.docNro)],
-          ['Plazo para pagar', cliente.plazoEfectivoDias === null ? '—' : `${cliente.plazoEfectivoDias} días${cliente.plazoDias === null ? ' (el general)' : ''}`],
+          ['Plazo', cliente.plazoEfectivoDias === null ? '—' : `${cliente.plazoEfectivoDias} días${cliente.plazoDias === null ? ' (el general)' : ''}`],
           ['Cliente desde', mesAnio(cliente.createdAt)],
         ]
       : [],
   )
 
   /** «Dar de baja el cliente»: con saldo (debe o a favor) no se puede; el backend lo frena igual. */
+  /** «Hoy» o «el 12/12» (con el año si no es este). */
+  function diaDelPago(iso: string): string {
+    const dia = diaVisible(new Date(iso))
+    return dia === 'Hoy' ? dia : `el ${dia || diaMes(iso)}`
+  }
+
   function pedirBaja(): void {
     if (cliente === null) return
     if (cliente.saldoCentavos !== 0) sinBaja = true
@@ -241,7 +249,7 @@
 {:else}
   <Panel etiqueta="Cuenta del cliente" class="flex-1" claseCuerpo="flex flex-col" testid="cuenta-cliente">
     <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-linea px-3 py-1">
-      <h2 class="m-0 min-w-0 flex-1 truncate text-panel font-extrabold">{cliente?.nombre ?? 'Cuenta del cliente'}</h2>
+      <h2 class="m-0 min-w-0 flex-1 truncate text-pantalla font-extrabold">{cliente?.nombre ?? 'Cuenta del cliente'}</h2>
       {#if cliente && cliente.activo}
         {#if debe}
           <Boton class="h-8!" disabled={!conTelefono} title={conTelefono ? undefined : 'No tiene teléfono cargado'} data-testid="enviar-saldo" onclick={() => (enviando = true)}>WhatsApp</Boton>

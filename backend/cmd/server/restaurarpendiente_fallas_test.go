@@ -27,7 +27,7 @@ func confirmada(t *testing.T) (recupera, config.Config) {
 	if s != 200 || json.Unmarshal(b, &p) != nil {
 		t.Fatalf("preparar = %d %s", s, b)
 	}
-	if s, b := r.confirmar(p.ID, "VOLVER"); s != 202 {
+	if s, b := r.confirmar(p.ID, "RECUPERAR"); s != 202 {
 		t.Fatalf("confirmar = %d %s", s, b)
 	}
 	r.esperarApagado()

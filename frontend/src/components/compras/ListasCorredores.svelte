@@ -208,13 +208,13 @@
 
     {#if !errorCarga && !cargando && visibles.length === 0}
       {#if filtro !== 'todos' && productos.length > 0}
-        <EstadoVacio titulo="Ningún producto con ese filtro." icono="listo" testid="listas-sin-baratos" />
+        <EstadoVacio titulo="Ningún producto con ese filtro." testid="listas-sin-baratos" />
       {:else if texto.trim() !== ''}
-        <EstadoVacio titulo={textoSinResultados(texto)} icono="buscar" testid="listas-sin-resultados" />
+        <EstadoVacio titulo={textoSinResultados(texto)} testid="listas-sin-resultados" />
       {:else}
-        <EstadoVacio titulo={TEXTO_LISTAS_VACIA} texto="Subí el PDF o la foto que te manda el corredor." icono="nota" testid="listas-vacia">
+        <EstadoVacio titulo={TEXTO_LISTAS_VACIA} texto="Subí el PDF o la foto que te manda el corredor." testid="listas-vacia">
           {#snippet accion()}
-            <Boton variante="punteado" icono="mas" href={hrefGestion('compras', 'listas', 'subir')}>Subir una lista</Boton>
+            <Boton variante="principal" icono="mas" href={hrefGestion('compras', 'listas', 'subir')}>Subir una lista</Boton>
           {/snippet}
         </EstadoVacio>
       {/if}
@@ -253,7 +253,7 @@
               <div role="row" class="grid min-h-8.5 items-center gap-2.5 border-b border-linea-renglon pr-3 pl-7 {COLUMNAS}" data-testid="lista-cotizacion">
                 <span role="cell" class="truncate">{c.proveedorNombre}</span>
                 <span role="cell" class="truncate text-tinta-suave" title={c.unidadesPorPack > 1 ? `El pack: ${textoPorUnidad(c.precioCostoCentavos, p.productoTipo)}` : undefined}>{vieneEn(c, p)}</span>
-                <b role="cell" class="truncate text-right" data-testid="lista-por-unidad">{c.estimado ? '≈ ' : ''}{textoPorUnidad(c.costoUnitarioCentavos, p.productoTipo)}</b>
+                <b role="cell" class="truncate text-right" data-testid="lista-por-unidad">{c.estimado ? 'aprox. ' : ''}{textoPorUnidad(c.costoUnitarioCentavos, p.productoTipo)}</b>
                 <span role="cell" class="truncate" title={vieja ? 'Lista de hace más de 30 días: el precio puede haber cambiado' : undefined} data-testid="lista-desde">
                   {#if vieja}<Estado tono="atencion" texto="{diaMes(c.vigenciaDesde)} · lista vieja" />{:else}{diaMes(c.vigenciaDesde)}{/if}
                 </span>
@@ -265,7 +265,7 @@
         {/each}
       </div>
       <p class="m-0 shrink-0 text-detalle text-tinta-suave" data-testid="listas-estimado">
-        Son precios de lista, no costos reales: tu costo cambia recién al cargar una compra. «≈» es un costo estimado, porque la lista no aclara el IVA. Una lista de más de 30 días se marca como vieja.
+        Son precios de lista, no costos reales: tu costo cambia recién al cargar una compra. Una lista de más de 30 días se marca como vieja.
       </p>
     {/if}
   </Panel>
@@ -287,7 +287,8 @@
         {/each}
       </div>
     {/if}
-    <p class="m-0 shrink-0 text-detalle text-tinta-suave">Subí el PDF o la foto que te manda el corredor. Se lee con IA, con los mismos topes y avisos que las boletas.</p>
+    <!-- Sin listas, el recuadro vacío de la izquierda ya dice qué subir. -->
+    {#if cargadas.length > 0}<p class="m-0 shrink-0 text-detalle text-tinta-suave">Subí el PDF o la foto que te manda el corredor. Se lee con IA, con los mismos topes y avisos que las boletas.</p>{/if}
     {#if lecturas}
       <div class="flex h-7.5 shrink-0 items-center justify-between gap-2 rounded-control border border-linea px-3 text-control">
         <span>Lecturas de hoy</span><b>{lecturas.usadas} de {lecturas.tope}</b>

@@ -8,7 +8,7 @@
   import Icono from './Icono.svelte'
   import type { NombreIcono } from './iconos'
 
-  export type VarianteBoton = 'principal' | 'secundario' | 'fantasma' | 'peligro' | 'peligro-lleno' | 'punteado'
+  export type VarianteBoton = 'principal' | 'secundario' | 'fantasma' | 'peligro' | 'peligro-lleno' | 'agregar'
   export type TamanoBoton = 'renglon' | 'chico' | 'encabezado' | 'normal' | 'codigo' | 'grande' | 'cobrar'
 
   type Props = Omit<HTMLButtonAttributes, 'class'> &
@@ -24,6 +24,8 @@
       atajo?: string | readonly string[]
       /** No toma el foco (caja: el cursor sigue en Código, RN-15). */
       sinFoco?: boolean
+      /** Está trabajando («Guardando…»): no se puede tocar pero conserva su color. */
+      ocupado?: boolean
       class?: string
       /** El elemento, para enfocarlo. */
       elemento?: HTMLElement
@@ -38,6 +40,7 @@
     nombre,
     atajo,
     sinFoco = false,
+    ocupado = false,
     class: clase = '',
     elemento = $bindable(),
     children,
@@ -53,13 +56,16 @@
     ...resto
   }: Props = $props()
 
+  // Apagado: un solo aspecto en todo el sistema; el borde punteado quiere decir «ahora no se puede» y nada más.
+  const APAGADO = 'disabled:border-dashed disabled:border-borde-control disabled:bg-fondo disabled:text-tinta-suave'
+
   const VARIANTES: Record<VarianteBoton, string> = {
     principal: 'kbd-clara border-azul bg-azul text-white enabled:hover:bg-azul-encima any-link:hover:bg-azul-encima',
     secundario: 'border-borde-control bg-superficie text-tinta enabled:hover:bg-azul-muy-claro any-link:hover:bg-azul-muy-claro',
     fantasma: 'border-transparent bg-transparent text-azul enabled:hover:bg-azul-claro any-link:hover:bg-azul-claro',
     peligro: 'border-error-contorno bg-superficie text-error enabled:hover:bg-error-fondo any-link:hover:bg-error-fondo',
     'peligro-lleno': 'kbd-clara border-error bg-error text-white enabled:hover:bg-error-encima any-link:hover:bg-error-encima',
-    punteado: 'border-dashed border-azul bg-transparent font-bold! text-azul enabled:hover:bg-azul-muy-claro any-link:hover:bg-azul-muy-claro',
+    agregar: 'border-azul bg-transparent font-bold! text-azul enabled:hover:bg-azul-muy-claro any-link:hover:bg-azul-muy-claro',
   }
   const TAMANOS: Record<TamanoBoton, string> = {
     renglon: 'h-7 rounded-control px-2 text-control font-semibold',
@@ -82,7 +88,7 @@
 
   const teclas = $derived(atajo === undefined ? [] : typeof atajo === 'string' ? [atajo] : atajo)
   const clases = $derived(
-    `inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border no-underline disabled:cursor-default disabled:opacity-45 ${variante === 'punteado' ? 'border-[1.5px]' : ''} ${VARIANTES[variante]} ${TAMANOS[tamano]} ${soloIcono ? CUADRADO[tamano] : ''} ${clase}`,
+    `inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border no-underline disabled:cursor-default ${ocupado ? 'disabled:opacity-60' : APAGADO} ${VARIANTES[variante]} ${TAMANOS[tamano]} ${soloIcono ? CUADRADO[tamano] : ''} ${clase}`,
   )
   const tamanoIcono = $derived(tamano === 'renglon' ? 14 : 16)
 
@@ -116,7 +122,8 @@
     bind:this={elemento}
     {...resto}
     {type}
-    {disabled}
+    disabled={disabled || ocupado}
+    aria-busy={ocupado ? 'true' : undefined}
     class={clases}
     tabindex={sinFoco ? -1 : tabindex}
     aria-label={soloIcono ? nombre : resto['aria-label']}

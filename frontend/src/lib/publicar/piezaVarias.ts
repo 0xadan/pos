@@ -44,10 +44,13 @@ export interface Renglon {
   precio: string
   /** En fiambrería por kilo mandan los 100 g y el kilo va en chico («$11.900 el kilo»); vacío en las demás. */
   kilo: string
+  /** Lo que hay que llevar en una venta cruzada; va en chico, sin tachar. */
+  condicion?: string
 }
 
 /** El renglón de una oferta: con un producto, su nombre; con varios, el título de la oferta. */
 export function renglonDe(p: Publicacion): Renglon {
+  if (p.cruzada) return { nombre: p.cruzada.en, antes: '', precio: p.cruzada.menos, kilo: '', condicion: `Llevando ${p.cruzada.lleva}` }
   const uno = p.items.length === 1 ? p.items[0] : undefined
   if (p.precio100gCentavos !== undefined) {
     const cien = (c: number): string => `${formatearPantalla(c)}/100 g`
@@ -95,6 +98,7 @@ export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: stri
     const tam = Math.round(tamNombre * 0.8)
     const base = y + Math.round(paso * 0.45) + tam + 14
     if (r.kilo !== '') ops.push({ tipo: 'texto', texto: r.kilo, x: ANCHO - MARGEN, y: base, tam, color: SUAVE, peso: 600, alinear: 'end' })
+    if (r.condicion) ops.push({ tipo: 'texto', texto: medir(r.condicion, tam, 600) <= ANCHO - 2 * MARGEN ? r.condicion : cortarConPuntos(r.condicion, ANCHO - 2 * MARGEN, tam, medir), x: MARGEN, y: base, tam, color: SUAVE, peso: 600, alinear: 'start' })
     if (r.antes !== '') {
       ops.push({ tipo: 'texto', texto: r.antes, x: MARGEN, y: base, tam, color: SUAVE, peso: 500, alinear: 'start' })
       ops.push({ tipo: 'tachado', x: MARGEN, y: base - Math.round(tam * 0.32), ancho: medir(r.antes, tam, 500), color: SUAVE })

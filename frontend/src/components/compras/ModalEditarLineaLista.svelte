@@ -96,7 +96,7 @@
   </form>
 
   {#snippet pie()}
-    <Boton data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</Boton>
+    <Boton data-testid="editar-cancelar" onclick={alCerrar}>Volver</Boton>
     <span class="flex-1"></span>
     <Boton variante="principal" type="submit" form="form-editar-linea-lista" data-testid="editar-listo">Listo</Boton>
   {/snippet}

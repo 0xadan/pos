@@ -45,9 +45,9 @@ describe('Flags: control de stock (RF-19, RN-05)', () => {
   it('el texto de abajo dice lo que pasa según esté prendido o apagado', () => {
     const si = html(flags(true))
     expect(si).toContain('Descuenta en cada venta y avisa cuando falta.')
-    expect(si).not.toContain('Apagado, no se descuenta')
+    expect(si).not.toContain('No descuenta ni avisa')
     const no = html(flags(true, false))
-    expect(no).toContain('Apagado, no se descuenta ni se avisa de faltantes.')
+    expect(no).toContain('No descuenta ni avisa de faltantes.')
     expect(no).not.toContain('Descuenta en cada venta')
   })
   it('no editable: no hay llave', () => {

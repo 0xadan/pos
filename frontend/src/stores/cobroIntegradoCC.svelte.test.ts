@@ -71,7 +71,7 @@ describe('cobroIntegradoCC', () => {
     await s.iniciar(3, PEDIDO)
     await s.cancelar()
     expect(s.esperando).toBe(true)
-    expect(s.error).toBe('Mercado Pago no responde. Probá de nuevo.')
+    expect(s.error).toBe('No se pudo cancelar: Mercado Pago no responde. Miralo en el celular del cliente.')
     expect(s.sinAuto).toBe(false)
     await vi.advanceTimersByTimeAsync(INTERVALO_COBRO_CC_MS)
     expect(api.ver).toHaveBeenCalled()

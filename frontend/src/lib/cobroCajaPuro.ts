@@ -3,7 +3,7 @@
 import type { PedidoCobrar, TramoCobroPedido } from './ticket'
 import { botonesDe, reaperturaParcial, ventaCerrada, type CobroQR, type PedidoPoint, type PedidoQR } from './cobroQR'
 import type { PagoParcialCobro, ReceptorCobro } from './cobro'
-import { mediosDeLaVenta, type DatosUltimaVenta } from './ultimaVenta'
+import { facturaPedidaDe, mediosDeLaVenta, type DatosUltimaVenta } from './ultimaVenta'
 
 export { reaperturaParcial }
 
@@ -66,7 +66,9 @@ export function avisoCobroDigital(
     imprimir: c.imprimir,
     // Lo cobrado antes en partes y este último pago: la tarjeta nombra cada medio (F-020).
     medios: mediosDeLaVenta(v?.parciales, [{ medio, montoCentavos: c.montoCentavos }]),
-    ...(v?.conParciales ? {} : { digital: { ventaId: c.ventaId, medio, cuenta, automatico: true } }),
+    ...(v?.conParciales
+      ? facturaPedidaDe({ id: c.ventaId }, false, mediosDeLaVenta(v.parciales, [{ medio, montoCentavos: c.montoCentavos }]))
+      : { digital: { ventaId: c.ventaId, medio, cuenta, automatico: true } }),
   }
 }
 

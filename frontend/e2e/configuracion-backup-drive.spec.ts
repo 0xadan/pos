@@ -338,16 +338,16 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(datos.getByLabel('Secreto de cliente')).toHaveValue('')
     await page.getByTestId('backup-datos-cancelar').click()
 
-    // No carga: «No se pudo cargar el backup.» + Reintentar.
+    // No carga: «No se pudieron cargar las copias.» + Reintentar.
     sim.drive = 'falla'
     await reentrar(page)
-    await expect(page.getByTestId('backup-no-carga')).toContainText('No se pudo cargar el backup.')
+    await expect(page.getByTestId('backup-no-carga')).toContainText('No se pudieron cargar las copias.')
     sim.drive = { estado: 'CONECTADA', tiene_cliente: true, conexion: null }
     await page.getByTestId('backup-no-carga').getByRole('button', { name: 'Reintentar', exact: true }).click()
     await expect(page.getByTestId('backup-no-carga')).toHaveCount(0)
     await expect(page.getByTestId('backup-drive-estado')).toContainText('Conectado a Google Drive.')
 
-    // Conexión en curso al entrar: el modal vuelve a abrirse; la ✕ cancela igual que «Cancelar».
+    // Conexión en curso al entrar: el modal vuelve a abrirse; la ✕ cancela igual que «Volver».
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: CONEXION }
     await reentrar(page)
     const modal = page.getByRole('dialog', { name: 'Conectar con Google Drive' })
@@ -411,7 +411,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await capturar(page, 'BackupEsperando')
     sim.drive = { estado: 'CONECTADA', tiene_cliente: true, conexion: null }
     sim.lista = structuredClone(CONECTADA_FILAS)
-    await page.getByRole('dialog', { name: 'Conectar con Google Drive' }).getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Conectar con Google Drive' }).getByRole('button', { name: 'Volver', exact: true }).click()
 
     await reentrar(page)
     await expect(page.getByTestId('backup-fila-210')).toBeVisible()

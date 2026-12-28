@@ -2,6 +2,7 @@
 // por cobro: se repite solo si no se supo si llegó, y «Cobrar de nuevo» lleva otra. Mercado Pago lo consulta el backend;
 // acá se lee cada 2 s. Al aprobarse el backend ya lo registró: no hay nada que confirmar.
 import { ErrorApi, mensajeError } from '../lib/api'
+import { errorAlCancelar } from '../lib/estadoVisualEspera'
 import type { ResultadoCobroCC } from '../lib/clientesApi'
 import { claveNueva, clasificarError } from '../lib/cobroCuentaPendiente'
 import { cobroCCAbierto, type ClienteCobroIntegradoCC, type CobroIntegradoCC, type PedidoIntegradoCC } from '../lib/cobroIntegradoCC'
@@ -136,7 +137,9 @@ export function crearCobroIntegradoCC(api: ApiCobroIntegradoCC, alAprobar: (c: C
     /** El backend consulta después de cancelar: si ya habían pagado, vuelve aprobado y registrado. */
     async cancelar(): Promise<void> {
       const c = cobro
-      if (c !== null) await con(async () => poner(await api.cancelar(clienteId, c.id), true))
+      if (c === null) return
+      await con(async () => poner(await api.cancelar(clienteId, c.id), true))
+      if (error !== null) error = errorAlCancelar(error, 'QR')
     },
     async pasarAMano(): Promise<void> {
       const c = cobro

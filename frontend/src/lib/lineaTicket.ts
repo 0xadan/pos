@@ -1,6 +1,6 @@
 // Textos de una línea del ticket como el diseño (T-DIS-05, tanda 2). Solo presentación: los importes
 // los calcula el backend; acá se arma el texto con la aritmética entera de `dinero`.
-import { formatearCantidadEntera, formatearKg, formatearPantalla } from './dinero'
+import { formatearCantidadEntera, formatearKg, formatearPantalla, precioElKilo } from './dinero'
 import type { ItemTicket } from './ticket'
 
 type LineaMinima = Pick<ItemTicket, 'tipo' | 'cantidadMilesimas' | 'unidadesPorPack' | 'precioUnitarioCentavos' | 'productoId'>
@@ -17,7 +17,7 @@ export function cantidadVisible(it: LineaMinima): string {
 
 /** Segunda línea, solo cuando aporta. */
 export function detalleLinea(it: LineaMinima): string {
-  if (it.tipo === 'PESABLE') return `${formatearKg(it.cantidadMilesimas)} × ${formatearPantalla(it.precioUnitarioCentavos)}/kg`
+  if (it.tipo === 'PESABLE') return `${formatearKg(it.cantidadMilesimas)} × ${precioElKilo(it.precioUnitarioCentavos)}`
   if (it.tipo === 'GENERICO') return 'Importe libre'
   const masDeUno = formatearCantidadEntera(it.cantidadMilesimas) !== '1'
   if (it.unidadesPorPack > 1) {
@@ -123,9 +123,4 @@ export function nombreDeLinea(it: Pick<ItemTicket, 'tipo' | 'descripcion' | 'ite
   if (it.itemAjustadoId === undefined || it.itemAjustadoId === null) return `${it.descripcion} al ticket`
   const producto = items.find((x) => x.id === it.itemAjustadoId)
   return producto ? `${it.descripcion} en ${producto.descripcion}` : it.descripcion
-}
-
-/** «37 renglones» en el encabezado, solo si hay renglones que no se ven (auditoría U-110). */
-export function textoRenglones(cantidad: number, desborda: boolean): string | null {
-  return desborda ? `${cantidad} renglones` : null
 }

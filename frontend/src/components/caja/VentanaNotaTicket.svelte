@@ -50,7 +50,7 @@
   <p class="m-0 text-detalle text-tinta-suave">{texto.length} de {MAX_NOTA_TICKET} letras. Vacía, se borra.</p>
   {#if error}<p class="m-0 text-control font-semibold text-error" role="alert">{error}</p>{/if}
   {#snippet pie()}
-    <Boton onclick={onCerrar}>Cancelar</Boton>
+    <Boton onclick={onCerrar}>Volver</Boton>
     <Boton variante="principal" disabled={guardando} onclick={() => void confirmar()}>Guardar nota</Boton>
   {/snippet}
 </Ventana>

@@ -128,7 +128,7 @@
       </button>
     </div>
     <div class="flex min-w-0 flex-col gap-2">
-      <div class="flex h-52 flex-col items-center justify-center gap-2 overflow-hidden rounded-control border border-dashed border-borde-control bg-fondo text-detalle text-tinta-suave" data-testid="foto-previa">
+      <div class="flex h-52 flex-col items-center justify-center gap-2 overflow-hidden rounded-control border border-linea bg-fondo text-detalle text-tinta-suave" data-testid="foto-previa">
         {#if elegida === 'sugerida'}
           {#if sugerida === null}
             <Icono nombre="imagen" tamano={30} /><span class="px-2 text-center" role="status">{avisoSugerida}</span>

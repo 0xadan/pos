@@ -33,10 +33,10 @@
 >
   {#each filas as m (m.medio)}
     {@const sin = m.cobradoCentavos - m.facturadoCentavos}
-    <div role="row" class="grid h-9 items-center gap-2.5 border-b border-linea-renglon px-3 {COLUMNAS}" data-testid="fila-medio" data-medio={m.medio}>
+    <div role="row" class="grid h-10 items-center gap-2.5 border-b border-linea-renglon px-3 {COLUMNAS}" data-testid="fila-medio" data-medio={m.medio}>
       <span role="cell" class="truncate">{nombreMedio(m.medio)}</span>
       <span role="cell" class="text-right">{m.cobros}</span>
-      <span role="cell" class="text-right">{formatearPantalla(m.cobradoCentavos)}</span>
+      <span role="cell" class="text-right font-bold">{formatearPantalla(m.cobradoCentavos)}</span>
       <span role="cell" class="text-right">{formatearPantalla(m.facturadoCentavos)}</span>
       <span role="cell" class="flex justify-end">
         {#if sin > 0}<Estado tono="error" texto={formatearPantalla(sin)} />{:else}{formatearPantalla(sin)}{/if}

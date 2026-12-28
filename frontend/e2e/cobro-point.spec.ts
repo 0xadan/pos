@@ -165,7 +165,7 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
     await expect(dialogo(page).getByTestId('cobro-subtitulo')).toHaveText('Tarjeta con Mercado Pago Point')
-    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
+    await panel.getByRole('radio', { name: '3', exact: true }).click()
     await panel.getByLabel('Recargo (%)').fill('15')
     await expect(panel.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.500')
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
@@ -199,7 +199,7 @@ test('cobroPoint_cuotasDistintas: avisa, no frena la caja y «Ver la venta» la 
   try {
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
-    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
+    await panel.getByRole('radio', { name: '3', exact: true }).click()
     await panel.getByLabel('Recargo (%)').fill('12')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page).getByTestId('point-cuotas')).toHaveText(/En la terminal\s*Tiene que ser en 3 cuotas/)
@@ -249,7 +249,7 @@ test('cobroPoint_cuotasEnPartes: sin «Ver la venta» mientras falta cobrar y si
   try {
     await abrirPointPorTeclado(page, id)
     const tarjeta = dialogo(page).getByTestId('cobro-tarjeta')
-    await tarjeta.getByLabel('Cuotas', { exact: true }).fill('3')
+    await tarjeta.getByRole('radio', { name: '3', exact: true }).click()
     await tarjeta.getByLabel('Recargo (%)').fill('15')
     await dialogo(page).getByLabel('Monto · Tarjeta').fill('4000')
     await pagarRestoCon(dialogo(page), 'efectivo')
@@ -268,6 +268,7 @@ test('cobroPoint_cuotasEnPartes: sin «Ver la venta» mientras falta cobrar y si
     // ADR 0133: el Dueño quedó verificado; se sale para comprobar que devolver la parte pide su PIN.
     await duenoSinVerificar(page)
     await dialogo(page).getByTestId('devolver-partes').click()
+    await dialogo(page).getByRole('button', { name: 'Devolver $4.600', exact: true }).click() // pregunta antes de devolver
     await ingresarPin(page)
     await expect(dialogo(page)).toHaveCount(0)
     await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
@@ -322,7 +323,7 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
   try {
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
-    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
+    await panel.getByRole('radio', { name: '3', exact: true }).click()
     await panel.getByLabel('Recargo (%)').fill('15')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
@@ -337,7 +338,7 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     await panel.getByLabel('Lote').fill('10')
     await panel.getByLabel('Cupón').fill('205')
     // Al fallar el Point se vuelve al cobro con todo como estaba (CHANGELOG, T-NUE-145): siguen las cuotas y el recargo.
-    await expect(panel.getByLabel('Cuotas', { exact: true })).toHaveValue('3')
+    await expect(panel.getByRole('radio', { name: '3', exact: true })).toBeChecked()
     await expect(panel.getByLabel('Recargo (%)')).toHaveValue('15')
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
     // N-22: el botón dice lo mismo que se anota, con el recargo.

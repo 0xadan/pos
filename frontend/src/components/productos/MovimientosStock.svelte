@@ -51,7 +51,7 @@
         </span>
       {/if}
     </div>
-    <a class="shrink-0 text-control font-bold text-azul" href={hrefGestion('productos', productoId)} data-testid="movimientos-volver">Volver a la ficha</a>
+    <Boton tamano="chico" class="shrink-0" href={hrefGestion('productos', productoId)} data-testid="movimientos-volver">Volver a la ficha</Boton>
   </header>
   <div class="flex min-h-0 flex-1 flex-col gap-3 p-3">
     <div class="flex shrink-0 flex-wrap items-center gap-3">

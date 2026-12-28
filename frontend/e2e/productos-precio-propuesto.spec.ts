@@ -69,8 +69,8 @@ test('tipear el costo no cambia el precio, no traba el guardado y el Margen es e
   await teclearHumano(costo(page), '70')
 
   // El precio no se toca y el margen es el del costo entero: (110 − 70) / 70 = 57,1 %, no el del primer dígito.
-  await expect(ganancia(page)).toContainText('Costo $70')
-  await expect(ganancia(page)).toContainText('Ganás $40 (57,1 %)')
+  await expect(costo(page)).toHaveValue('70')
+  await expect(ganancia(page)).toHaveText('Ganás $40')
   await expect(margen(page)).toHaveValue('57,1')
   await expect(precio(page)).toHaveValue('110')
   await expect(page.getByTestId('precio-calculo-error')).toHaveCount(0)
@@ -91,11 +91,11 @@ test('cambiar el costo propone el precio con el margen que tenía y «Usar» lo 
   const nombre = `Chocolinas ${SUF}`
   const id = await crear(page, nombre, 10_000, 15_000)
   await abrir(page, id, nombre)
-  await expect(ganancia(page)).toContainText('Ganás $50 (50 %)')
+  await expect(ganancia(page)).toContainText('Ganás $50')
   await expect(margen(page)).toHaveValue('50')
 
   await costo(page).fill('120')
-  await expect(ganancia(page)).toContainText('Ganás $30 (25 %)')
+  await expect(ganancia(page)).toContainText('Ganás $30')
   await expect(margen(page)).toHaveValue('25')
   await expect(precio(page)).toHaveValue('150')
   await expect(propuesta(page)).toContainText('Para seguir ganando 50 % daría $180.')
@@ -108,7 +108,7 @@ test('cambiar el costo propone el precio con el margen que tenía y «Usar» lo 
   await page.keyboard.press('Enter')
   await expect(precio(page)).toHaveValue('180')
   await expect(margen(page)).toHaveValue('50')
-  await expect(ganancia(page)).toContainText('Ganás $60 (50 %)')
+  await expect(ganancia(page)).toContainText('Ganás $60')
   await expect(propuesta(page)).toHaveCount(0)
   await expect(precio(page)).toBeFocused()
   expect(await guardado(page, id)).toEqual([10_000, 15_000])
@@ -128,7 +128,7 @@ test('el margen que tenía no pierde precisión: el mismo costo no propone nada 
   await expect(margen(page)).toHaveValue('57,1')
 
   await costo(page).fill('70,00')
-  await expect(ganancia(page)).toContainText('Ganás $40 (57,1 %)')
+  await expect(ganancia(page)).toContainText('Ganás $40')
   await page.waitForTimeout(600)
   await expect(propuesta(page)).toHaveCount(0)
 

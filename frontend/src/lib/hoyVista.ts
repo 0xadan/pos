@@ -314,8 +314,8 @@ export function tonoRenglonHoy(codigo: string): 'atencion' | undefined {
   return EN_AMBAR.has(codigo) ? 'atencion' : undefined
 }
 
-/** «Te deben $141.550 · 9 clientes» (propuesta 0161, punto 33), en centavos; null si nadie debe. */
+/** «Te deben $141.550» (propuesta 0161, punto 33), en centavos; null si nadie debe. Cuántos son está en Clientes. */
 export function textoTeDeben(clientes: readonly Cliente[]): string | null {
   const r = resumenDeuda(clientes)
-  return r.conDeuda === 0 ? null : `Te deben ${formatearPantalla(r.deudaCentavos)} · ${r.conDeuda === 1 ? '1 cliente' : `${r.conDeuda} clientes`}`
+  return r.conDeuda === 0 ? null : `Te deben ${formatearPantalla(r.deudaCentavos)}`
 }

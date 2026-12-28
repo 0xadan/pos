@@ -317,7 +317,7 @@ test('carteles: la ficha tiene «Cartel» y, al guardar una oferta vigente, «�
     await page.getByTestId('oferta-guardar').click()
     await expect(page.getByTestId('oferta-ok')).toContainText('Guardado')
     await captura('OfertaGuardada', page)
-    await page.getByTestId('oferta-imprimir-cartel').click()
+    await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
     await expect(page.getByTestId('cartel-molde')).toBeVisible()
   } finally {

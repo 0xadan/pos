@@ -142,7 +142,7 @@ async function afirmarFalla(page: Page, mensaje: string, foco: Locator | null, v
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Enter')
   }
-  await expect(alerta(page).first()).toHaveText(mensaje)
+  await expect(alerta(page).or(dialogo(page).getByRole('alert')).filter({ hasText: mensaje }).first()).toBeVisible()
   await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
   await expect(dialogo(page)).toBeVisible()
   expect(postsA(posts, '/api/caja/ticket/cobrar')).toEqual([])
@@ -158,8 +158,8 @@ const campo = (t: Locator, nombre: string) => t.locator(`[data-campo="${nombre}"
 test('cobro errores: efectivo recibido menor al monto', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
   await campo(tramo(page, 0), 'recibido').fill('1000')
-  // El botón dice «Falta $X» y no se puede tocar; Enter igual avisa y no cobra.
-  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveAccessibleName('Falta $500')
+  // El botón no se puede tocar y lo que falta lo dice la franja; Enter igual avisa y no cobra.
+  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveAccessibleName(/^Cobrar/)
   await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toBeDisabled()
   await afirmarFalla(page, 'Faltan $500: tocá otro medio para el resto.', campo(tramo(page, 0), 'recibido'), 'enter-en-campo')
 })
@@ -168,7 +168,7 @@ test('cobro errores: efectivo recibido menor al monto', async ({ page }) => {
 test('cobro: efectivo con lo recibido vacío cobra justo con Enter', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
   const posts = capturarPosts(page)
-  await expect(dialogo(page).getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
+  await expect(dialogo(page).getByTestId('cobro-vuelto')).toHaveText('Pagó justo')
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(dialogo(page)).toHaveCount(0)
@@ -224,6 +224,7 @@ test('cobro errores: tarjeta sin cuenta de cobro', async ({ page }) => {
 
 test('cobro errores: tarjeta con las cuotas vacías', async ({ page }) => {
   await abrirCobro(page, 'tarjeta')
+  await tramo(page, 0).getByRole('radio', { name: 'Otra' }).click()
   await campo(tramo(page, 0), 'cuotas').fill('')
   await afirmarFalla(page, 'Indicá la cantidad de cuotas (1 o más).', null)
 })
@@ -268,6 +269,7 @@ async function cerrarPoint(page: Page): Promise<void> {
 test('cobro errores: Point con las cuotas vacías enfoca Cuotas', async ({ page }) => {
   await abrirPoint(page, 'TEST-point-ok-carac1')
   try {
+    await tramo(page, 0).getByRole('radio', { name: 'Otra' }).click()
     await campo(tramo(page, 0), 'cuotas').fill('')
     await afirmarFalla(page, 'Indicá la cantidad de cuotas (1 o más).', campo(tramo(page, 0), 'cuotas'))
   } finally {
@@ -350,7 +352,7 @@ test('cobro errores: factura C con 2 CUIT sin elegir con cuál', async ({ page }
   await expect(selector).toBeVisible()
   await expect(selector.getByTestId('cuit-factura-elegido')).toHaveAttribute('data-cuit', '') // sin sugerido no hay ninguno elegido
   await campo(tramo(page, 0), 'recibido').fill('1500')
-  await afirmarFalla(page, 'Elegí con qué CUIT se factura.', selector)
+  await afirmarFalla(page, 'Elegí el negocio que hace la factura.', selector)
   await page.unroute('**/api/caja/ticket/factura')
   await tecla(page, 'Escape')
   await limpiarTicketSiExiste(page)

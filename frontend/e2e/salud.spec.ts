@@ -139,7 +139,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   )
   await tecla(page, 'F6')
   await expect(cierres).toBeVisible()
-  await cierres.getByTestId('cierre-fila').first().getByRole('button', { name: 'Mandar resumen' }).click()
+  await cierres.getByTestId('cierre-fila').first().getByRole('button', { name: 'Mandar el resumen por WhatsApp' }).click()
   const error = resumen.getByTestId('resumen-error')
   await expect(error).toContainText('No se pudo armar el resumen')
   await expect(resumen).not.toContainText('Mensaje interno')
@@ -187,8 +187,9 @@ async function abrirPreviaZ(page: Page) {
 /** Esc en la previa vuelve al conteo y otra Esc lo cierra: la caja queda libre. */
 async function cerrarPreviaZ(page: Page, z: Locator): Promise<void> {
   await tecla(page, 'Escape')
-  await expect(z).toHaveCount(0)
+  await expect(page.getByTestId('conteo-confirmar')).toBeVisible()
   await tecla(page, 'Escape')
+  await expect(z).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
 
@@ -227,7 +228,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
     chmodSync(dirBackups, 0o700)
   }
   await page.reload()
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   await abrirTurnoConF(page)
 
   // Banda roja con «Ver los 2» (backup + certificado de la semilla).

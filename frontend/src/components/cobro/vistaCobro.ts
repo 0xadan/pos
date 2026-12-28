@@ -1,6 +1,7 @@
 // Textos y filas del cobro (lienzo «POS desde cero», K-*): derivados puros de lo que ModalCobro ya calculó. Todo en
 // centavos enteros; acá no se valida ni se cobra nada (RF-06, RF-53, RN-04).
 import type { CuentaCobro, MedioPago } from '../../lib/cobro'
+import { AVISO_COBRO_SIN_RESPUESTA } from '../../lib/cobro'
 import { MENSAJE_SIN_CONEXION } from '../../lib/api'
 import { formatearPantalla } from '../../lib/dinero'
 
@@ -64,12 +65,17 @@ export function textoFactura(e: {
   razonSocial: string | undefined
   /** false: al negocio de la cuenta elegida le falta el certificado o el punto de venta; sin dato, no se sabe. */
   negocioListo?: boolean
+  /** El Dueño puede completar la facturación del negocio: se le dice qué falta. */
+  esDueno?: boolean
 }): { titulo: string; texto: string; pendiente: boolean } {
   const recargo = e.medio === 'TARJETA' ? e.recargoCentavos : 0
   const porTotal = e.montoCentavos === null ? '' : ` por ${formatearPantalla(e.montoCentavos + recargo)}`
   if (esDigital(e.medio)) {
     if (e.negocioListo === false) {
-      return { titulo: 'La factura queda pendiente:', texto: 'al negocio de esta cuenta le falta el certificado o el punto de venta de ARCA.', pendiente: true }
+      const texto = e.esDueno
+        ? 'al negocio de esta cuenta le falta el certificado o el punto de venta de ARCA.'
+        : 'falta terminar la facturación de este negocio. Avisale al Dueño.'
+      return { titulo: 'La factura queda pendiente:', texto, pendiente: true }
     }
     const a = e.razonSocial ? `, a nombre de ${e.razonSocial}` : ''
     if (e.estado === 'parte') {
@@ -99,11 +105,8 @@ export function detalleCuenta(c: CuentaCobro, conPoint: boolean, razonSocial: st
 
 /** El verbo del botón principal. Nunca nombra un medio digital distinto del que se está cargando (U-114). */
 export function etiquetaPrincipal(e: {
-  /** Sin medio en el panel y con pagos anotados: lo que falta elegir. */
-  faltaElegirCentavos: number | null
+  /** Sin medio en el panel y con pagos anotados, o los montos no suman: el botón está apagado. */
   noSuma: boolean
-  faltaCentavos: number
-  difCentavos: number
   soloFiado: boolean
   visible: MedioPago | null
   visibleEsElPedido: boolean
@@ -111,8 +114,8 @@ export function etiquetaPrincipal(e: {
   pedido: { medio: MedioPago; centavos: number } | null
   hayAnotados: boolean
 }): string {
-  if (e.faltaElegirCentavos !== null) return `Falta ${formatearPantalla(e.faltaElegirCentavos)}`
-  if (e.noSuma) return e.faltaCentavos > 0 ? `Falta ${formatearPantalla(e.faltaCentavos)}` : `Sobran ${formatearPantalla(-e.difCentavos)}`
+  // Cuánto falta o sobra lo dice el recuadro, una sola vez.
+  if (e.noSuma) return 'Cobrar'
   if (e.pedido !== null) {
     if (e.visible !== null && esDigital(e.visible) && !e.visibleEsElPedido) return 'Cobrar'
     // Con otros pagos en la venta, el botón dice cuánto se pide por Mercado Pago.
@@ -123,7 +126,11 @@ export function etiquetaPrincipal(e: {
   return e.soloFiado ? 'Anotar en su cuenta' : 'Cobrar'
 }
 
-/** El error del cobro tal como se lee: sin conexión, además dice qué hacer (U-005). */
-export function textoErrorCobro(error: string): string {
-  return error === MENSAJE_SIN_CONEXION ? `${error} Esperá a que vuelva antes de cobrar.` : error
+/**
+ * El error del cobro tal como se lee. Si se cortó la conexión con el cobro ya mandado (`mandado`), el pedido pudo entrar
+ * igual: dice lo mismo que el aviso de la caja, que queda tapado por la ventana. Si no, solo que hay que esperar (U-005).
+ */
+export function textoErrorCobro(error: string, mandado: boolean): string {
+  if (error !== MENSAJE_SIN_CONEXION) return error
+  return mandado ? AVISO_COBRO_SIN_RESPUESTA : `${error} Esperá a que vuelva antes de cobrar.`
 }

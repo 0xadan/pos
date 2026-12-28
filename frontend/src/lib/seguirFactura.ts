@@ -1,7 +1,7 @@
 // La factura de una venta sale por el outbox: después de cobrar se vuelve a preguntar un rato, hasta que tenga número
 // (RF-55). Lo usan el resumen de un cobro digital y el de un cobro en efectivo con factura pedida (U-052).
 import type { ComprobanteVenta } from './comprobantesApi'
-import { facturaDespues } from './ultimaVenta'
+import { facturaDespues, filasFactura, type FilaFactura, type MedioDeLaVenta } from './ultimaVenta'
 
 export type FacturaSeguida = Pick<ComprobanteVenta, 'tipoCbte' | 'estado' | 'puntoVenta' | 'numero'> & Partial<ComprobanteVenta>
 
@@ -17,21 +17,44 @@ export function seguirFactura<T extends FacturaSeguida>(
   ventaId: number,
   alVer: (factura: T | null, terminado: boolean) => void,
 ): () => void {
+  return seguir(listar, ventaId, facturaDespues<T>, (f) => resuelta(f), null, alVer)
+}
+
+const resuelta = (f: FacturaSeguida | null): boolean => f !== null && f.estado !== 'PendienteCAE'
+
+/** Lo mismo con un renglón por parte pagada: se pregunta hasta que están todas. */
+export function seguirFacturas<T extends FacturaSeguida & Pick<ComprobanteVenta, 'medio' | 'montoCentavos'>>(
+  listar: (ventaId: number) => Promise<T[]>,
+  ventaId: number,
+  partes: readonly MedioDeLaVenta[],
+  alVer: (filas: FilaFactura<T>[], terminado: boolean) => void,
+): () => void {
+  return seguir(listar, ventaId, (l) => filasFactura(l, partes), (filas) => filas.every((f) => resuelta(f.factura)), filasFactura<T>([], partes), alVer)
+}
+
+function seguir<T, R>(
+  listar: (ventaId: number) => Promise<T[]>,
+  ventaId: number,
+  elegir: (lista: T[]) => R,
+  listo: (r: R) => boolean,
+  inicial: R,
+  alVer: (r: R, terminado: boolean) => void,
+): () => void {
   let vivo = true
   let temporizador: ReturnType<typeof setTimeout> | undefined
   let intentos = 0
-  let factura: T | null = null
+  let visto = inicial
   const mirar = async (): Promise<void> => {
     intentos++
     try {
       const lista = await listar(ventaId)
       if (!vivo) return
-      factura = facturaDespues(lista)
+      visto = elegir(lista)
     } catch {
       if (!vivo) return
     }
-    const terminado = (factura !== null && factura.estado !== 'PendienteCAE') || intentos >= INTENTOS_FACTURA
-    alVer(factura, terminado)
+    const terminado = listo(visto) || intentos >= INTENTOS_FACTURA
+    alVer(visto, terminado)
     if (!terminado) temporizador = setTimeout(() => void mirar(), CADA_MS_FACTURA)
   }
   void mirar()

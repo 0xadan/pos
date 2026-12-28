@@ -86,7 +86,9 @@ ticket sale con «Comprobante en trámite» y la factura se imprime después des
 esto.
 
 **8. La pantalla se entera preguntando.** No hay aviso al instante. Después de cobrar, `seguirFactura`
-(`frontend/src/lib/seguirFactura.ts`) pregunta hasta 8 veces, cada segundo y medio. Y la caja consulta las facturas
+(`frontend/src/lib/seguirFactura.ts`) pregunta hasta 8 veces, cada segundo y medio. Si la venta se pagó con varios
+medios digitales, hay un renglón «Factura» por cada uno (`seguirFacturas`, `filasFactura` en `lib/ultimaVenta.ts`). Si
+alguna no salió, aparece «Ir a Facturas». Y la caja consulta las facturas
 pendientes cada minuto (`frontend/src/stores/facturacionPendiente.svelte.ts`): si hay algo que mirar, muestra «facturas
 trabadas» y lleva a la pantalla Facturas.
 

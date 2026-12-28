@@ -57,8 +57,11 @@
     cargando = false
   }
 
+  let enviando = $state(false)
+
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
+    if (enviando) return
     resultado = ''
     error = ''
     const clave = texto
@@ -68,6 +71,7 @@
       error = FALTA_CLAVE
       return
     }
+    enviando = true
     try {
       const hecho = await pedirPin((pin) => ia.guardarClave(clave, pin), MOTIVO_CARGAR_CLAVE)
       if (!hecho) return
@@ -76,6 +80,8 @@
       await leerEstado()
     } catch (e) {
       error = mensajeDe(e)
+    } finally {
+      enviando = false
     }
   }
 
@@ -131,8 +137,8 @@
         bind:value={texto}
         bind:elemento={campo}
       />
-      <Boton type="submit" variante="principal" tamano="encabezado" icono="candado" aria-label="Guardar · PIN">Guardar</Boton>
-      <Boton tamano="encabezado" onclick={cancelar}>Cancelar</Boton>
+      <Boton type="submit" variante="principal" tamano="encabezado" icono="candado" aria-label="Guardar la clave · PIN" ocupado={enviando}>{enviando ? 'Guardando…' : 'Guardar la clave'}</Boton>
+      <Boton tamano="encabezado" onclick={cancelar}>Volver</Boton>
     </form>
   {/if}
   <Resultado estado={resultado} {error} />

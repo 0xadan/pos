@@ -359,11 +359,11 @@ describe('panel API: GET /api/caja/panel', () => {
   })
 
   it('traduce 409 sin_turno y no reintenta tras error de red', async () => {
-    const fTurno = fetchFalso(respuesta(409, { error: { codigo: 'sin_turno', mensaje: 'Abrí la caja con F antes de vender.' } }))
+    const fTurno = fetchFalso(respuesta(409, { error: { codigo: 'sin_turno', mensaje: 'Primero abrí el turno.' } }))
     const errTurno = await capturar(cliente(fTurno).obtener())
     expect(errTurno.codigo).toBe('sin_turno')
     expect(errTurno.estado).toBe(409)
-    expect(errTurno.message).toBe('Abrí la caja con F antes de vender.')
+    expect(errTurno.message).toBe('Primero abrí el turno.')
 
     const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, PANEL_JSON))
     const errRed = await capturar(cliente(fRed).obtener())
@@ -442,7 +442,7 @@ describe('panel API: GET /api/caja/ticket/codigo/{codigo}', () => {
       ['07', 404, 'generico_no_cargado', 'No hay un genérico cargado con el código 07.'],
       ['199', 404, 'plu_no_cargado', 'No hay un pesable cargado con el PLU 199.'],
       ['105', 409, 'pesable_sin_precio', 'Ese pesable no tiene precio por kilo cargado.'],
-      ['101', 409, 'sin_turno', 'Abrí la caja con F antes de vender.'],
+      ['101', 409, 'sin_turno', 'Primero abrí el turno.'],
     ]
     for (const [codEntrada, estado, codigo, mensaje] of casos) {
       const f = fetchFalso(respuesta(estado, { error: { codigo, mensaje } }))

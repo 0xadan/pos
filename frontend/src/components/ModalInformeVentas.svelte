@@ -17,11 +17,12 @@
   import { periodoInformes } from '../stores/periodoInformes.svelte'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
+  import FilaBotones from './base/FilaBotones.svelte'
   import Boton from './base/Boton.svelte'
   import EncabezadoPantalla from './base/EncabezadoPantalla.svelte'
   import EstadoVacio from './base/EstadoVacio.svelte'
   import Panel from './base/Panel.svelte'
-  import Pestanas from './base/Pestanas.svelte'
   import Ventana from './base/Ventana.svelte'
   import Icono from './base/Icono.svelte'
   import SelectorPeriodo from './control/SelectorPeriodo.svelte'
@@ -47,7 +48,8 @@
     { id: 'producto', nombre: 'Por producto' },
     { id: 'rubro', nombre: 'Por rubro' },
   ]
-  const COLUMNAS_DIA = ['Fecha', 'Tickets', 'Ventas', 'Devoluciones', 'Neto']
+  // «Ventas» es cuántas (como la tarjeta) y «Vendido», la plata.
+  const COLUMNAS_DIA = ['Fecha', 'Ventas', 'Vendido', 'Devoluciones', 'Neto']
   const MEDIOS: Record<string, string> = {
     EFECTIVO: 'Efectivo',
     TRANSFERENCIA: 'Transferencia',
@@ -73,6 +75,8 @@
   // Período del informe en pantalla: el CSV sale con este, no con lo que se está editando.
   let periodo = $state<Periodo | null>(null)
   let error = $state<string | null>(null)
+  // No se pudo leer el informe: no se dibujan tarjetas ni paneles (una raya parecería un dato).
+  let falloCarga = $state<string | null>(null)
   let aviso = $state<string | null>(null)
   let imprimiendo = $state(false)
   let todos = $state(false)
@@ -94,8 +98,10 @@
     const cual = p.desde === p.hasta && p.desde === hoy ? 'hoy' : p.desde === p.hasta && p.desde === restarDias(hoy, 1) ? 'ayer' : null
     const m = nombreMes(p)
     const que = cual ?? (p.desde.endsWith('-01') && m !== null ? `en ${m}` : 'en el período')
-    return deltaVentas ? `Vendido ${que}, contra ${previo.nombre}` : `Vendido ${que}`
+    return `Vendido ${que}`
   })
+  // La comparación dice contra qué al lado del porcentaje, así el rótulo entra entero.
+  const comparacion = $derived(deltaVentas && previo ? { sube: deltaVentas.sube, texto: `${deltaVentas.texto} que ${previo.nombre}` } : deltaVentas)
   const diasAbiertos = $derived(informe === null ? 0 : informe.dias.filter((d) => d.tickets > 0).length)
   const promedioPorDia = $derived(
     informe !== null && diasAbiertos > 0 ? formatearPantalla(Math.floor((informe.ventasCentavos + diasAbiertos * 50) / (diasAbiertos * 100)) * 100) : '—',
@@ -211,6 +217,7 @@
     anterior = null
     horaPico = null
     error = null
+    falloCarga = null
     aviso = null
     todos = false
     if (!periodoCompleto(p.desde, p.hasta)) {
@@ -227,8 +234,7 @@
     } catch (e) {
       if (n !== pedido) return
       audio.error()
-      if (e instanceof ErrorApi) error = mensajeError(e)
-      else error = MENSAJE_GENERICO
+      falloCarga = e instanceof ErrorApi ? mensajeError(e) : MENSAJE_GENERICO
     }
   }
 
@@ -313,7 +319,16 @@
   {/if}
 {/snippet}
 
+{#snippet devuelto()}
+  {#if informe && informe.devolucionesCentavos > 0}
+    <span class="text-detalle font-semibold whitespace-nowrap text-tinta-suave" data-testid="informe-devuelto">devuelto {formatearPantalla(informe.devolucionesCentavos)}</span>
+  {/if}
+{/snippet}
+
 {#snippet avisos()}
+  {#if falloCarga}
+    <ErrorCarga mensaje="No se pudo leer el informe de ventas." texto={falloCarga} testid="informe-error" onReintentar={() => void cargar()} />
+  {/if}
   {#if error}<Aviso tipo="error" rol="alert" texto={error} />{/if}
   {#if aviso}<Aviso tipo="listo" texto={aviso} />{/if}
 {/snippet}
@@ -332,16 +347,21 @@
     </EncabezadoPantalla>
     {@render avisos()}
 
-    {#if sinVentas}
+    {#if falloCarga}
+      <!-- Solo el aviso de arriba. -->
+    {:else if sinVentas}
       <div class="flex min-h-0 flex-1 items-center justify-center rounded-bloque border border-linea bg-superficie">
         <EstadoVacio icono="info" titulo="No hubo ventas en ese período." texto="Probá con otras fechas." testid="informe-sin-datos" class="border-0">
-          {#snippet accion()}<Boton tamano="encabezado" onclick={verEsteMes}>Ver este mes</Boton>{/snippet}
+          {#snippet accion()}
+            {#if desde !== mes.desde || hasta !== mes.hasta}<Boton tamano="encabezado" onclick={verEsteMes}>Ver este mes</Boton>{/if}
+          {/snippet}
         </EstadoVacio>
       </div>
     {:else}
       <div class="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-5">
         <Tarjeta rotulo={rotuloVendido} valor={informe ? formatearPantalla(informe.ventasCentavos) : '—'} testidValor="informe-vendido">
-          {@render delta(deltaVentas, 'informe-comparacion')}
+          {@render devuelto()}
+          {@render delta(comparacion, 'informe-comparacion')}
         </Tarjeta>
         <Tarjeta rotulo="Ventas" valor={informe ? miles(informe.tickets) : '—'} testidValor="informe-tickets" />
         <Tarjeta rotulo="Ticket promedio" valor={ticketPromedio} testidValor="informe-promedio">
@@ -351,9 +371,7 @@
         <Tarjeta rotulo="Hora pico" valor={horaPicoTexto} testid="informe-hora-pico">
           {#snippet debajo()}
             {#if horaPico}
-              <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul">
-                <Icono nombre="info" tamano={13} />{Math.round(horaPico.porcentajePb / 100)} % de las ventas
-              </span>
+              <span class="text-detalle font-semibold text-tinta-suave">{Math.round(horaPico.porcentajePb / 100)} % de las ventas</span>
             {/if}
           {/snippet}
         </Tarjeta>
@@ -399,10 +417,10 @@
               </thead>
               <tbody>
                 {#each productosVisibles as p, i (`${p.productoId ?? 'x'}-${i}`)}
-                  <tr class="h-8 border-b border-linea-renglon" data-testid="informe-producto-fila">
+                  <tr class={TR} data-testid="informe-producto-fila">
                     <td class={TD} title={p.nombre}>{p.nombre}</td>
                     <td class="{TD} text-right">{cantidad(p.cantidadMilesimas)} {unidadCorta(p.unidad)}</td>
-                    <td class="{TD} text-right">{formatearPantalla(p.montoCentavos)}</td>
+                    <td class="{TD} text-right font-bold">{formatearPantalla(p.montoCentavos)}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -419,15 +437,18 @@
   </section>
 {:else}
   <Ventana titulo="Informe de ventas" idTitulo="titulo-informe-ventas" {onCerrar} tamano="h-170 max-w-240" onkeydown={alTeclear} claseCuerpo="flex min-h-0 flex-col gap-3 px-4 py-3.5">
-    <div class="flex flex-wrap items-center gap-3" data-foco-inicial tabindex="-1">
-      <Pestanas pestanas={VISTAS.map((v) => ({ id: v.id, nombre: v.nombre, testid: `informe-vista-${v.id}` }))} elegida={vista} onElegir={elegir} etiqueta="Vistas del informe" variante="llena" />
+    <!-- Sin aro: queda marcada solo la pestaña elegida, no la barra entera. -->
+    <div class="sin-aro flex flex-wrap items-center gap-3 outline-none" data-foco-inicial tabindex="-1">
+      <FilaBotones variante="pildoras" semantica="pestanas" opciones={VISTAS} elegido={vista} onElegir={elegir} etiqueta="Vistas del informe" testid="informe-vista" />
       <span class="flex-1"></span>
       <SelectorPeriodo id="informe" bind:desde bind:hasta {hoy} onCambio={() => void cargar()} />
     </div>
     {@render avisos()}
+    {#if !falloCarga}
     <div class="grid shrink-0 grid-cols-3 gap-3">
       <Tarjeta rotulo={rotuloVendido} valor={informe ? formatearPantalla(informe.ventasCentavos) : '—'} testidValor="informe-vendido">
-        {@render delta(deltaVentas, 'informe-comparacion')}
+        {@render devuelto()}
+        {@render delta(comparacion, 'informe-comparacion')}
       </Tarjeta>
       <Tarjeta rotulo="Ventas" valor={informe ? String(informe.tickets) : '—'} testidValor="informe-tickets" />
       <Tarjeta rotulo="Ticket promedio" valor={ticketPromedio} testidValor="informe-promedio" />
@@ -446,7 +467,7 @@
             {#each filasDia as fila, f (f)}
               <tr class={TR}>
                 {#each fila as celda, i (i)}
-                  <td class="{TD} {i > 0 ? 'text-right' : ''}">{celda}</td>
+                  <td class="{TD} {i > 0 ? 'text-right' : ''} {i === fila.length - 1 ? 'font-bold' : ''}">{celda}</td>
                 {/each}
               </tr>
             {/each}
@@ -465,7 +486,7 @@
               <span class="h-2.5 overflow-hidden rounded-[0.1875rem] bg-fondo">
                 <span class="block h-full bg-azul {ANCHOS_BARRA[pasoBarra(f.montoCentavos, mayor(filasBarra))]}" data-testid="informe-barra"></span>
               </span>
-              <b class="text-right" data-celda>{formatearPantalla(f.montoCentavos)}</b>
+              <b class="pl-3 text-right" data-celda>{formatearPantalla(f.montoCentavos)}</b>
             </li>
           {/each}
         </ul>
@@ -476,6 +497,7 @@
         <Cargando texto="Cargando informe…" class="px-4 py-6 text-center" />
       {/if}
     </div>
+    {/if}
     {#snippet pie()}
       <Boton bind:elemento={botonCsv} disabled={periodo === null} onclick={() => descargar()}>Descargar planilla</Boton>
       <Boton icono="impresora" tabindex={-1} disabled={periodo === null || imprimiendo} onclick={() => void imprimir()}>{imprimiendo ? 'Imprimiendo…' : 'Imprimir'}</Boton>

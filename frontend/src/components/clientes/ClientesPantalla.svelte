@@ -15,6 +15,7 @@
   import EncabezadoPantalla from '../base/EncabezadoPantalla.svelte'
   import Estado from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import ItemLista from '../base/ItemLista.svelte'
   import Lista from '../base/Lista.svelte'
@@ -45,6 +46,10 @@
   let clientes = $state<Cliente[]>([])
   let cargando = $state(true)
   let error = $state<string | null>(null)
+  /** La lista no se pudo leer: se dice en su lugar, nunca «Todavía no cargaste clientes.». */
+  let falloLista = $state(false)
+  /** Hasta leerlos, las pestañas van sin número. */
+  let resumenLeido = $state(false)
   let modal = $state(false)
   let filtroDeudores = $state<FiltroDeudores>('todos')
   let imprimiendo = $state(false)
@@ -54,7 +59,7 @@
 
   const resumen = $derived(resumenClientes(activos))
   const esDueno = $derived(operador.estado.rol === 'DUENO')
-  const sinClientes = $derived(!cargando && !error && filtro === 'todos' && texto.trim() === '' && clientes.length === 0)
+  const sinClientes = $derived(!cargando && !falloLista && filtro === 'todos' && texto.trim() === '' && clientes.length === 0)
   const textoVacio = $derived(
     cargando
       ? 'Cargando…'
@@ -71,9 +76,12 @@
     const mia = ++consultaResumen
     try {
       const r = await clientesApi.listar({})
-      if (mia === consultaResumen) activos = r
-    } catch (e) {
-      if (mia === consultaResumen) error = mensajeError(e)
+      if (mia === consultaResumen) {
+        activos = r
+        resumenLeido = true
+      }
+    } catch {
+      // Las pestañas quedan sin número; la lista dice qué pasó.
     }
   }
 
@@ -85,10 +93,13 @@
       if (mia === consulta) {
         const propios = filtro === 'bajas' ? r.filter((c) => !c.activo) : filtro === 'deuda' ? r.filter((c) => c.saldoCentavos > 0) : r
         clientes = ordenarDeudoresPrimero(ordenarPorNombre(propios))
-        error = null
+        falloLista = false
       }
-    } catch (e) {
-      if (mia === consulta) error = mensajeError(e)
+    } catch {
+      if (mia === consulta) {
+        clientes = []
+        falloLista = true
+      }
     } finally {
       if (mia === consulta) cargando = false
     }
@@ -133,8 +144,8 @@
       etiqueta="Vista de clientes"
       elegida={enDeudores ? 'deudores' : 'clientes'}
       pestanas={[
-        { id: 'clientes', nombre: `Clientes · ${resumen.clientes}`, href: hrefGestion('clientes'), testid: 'pestana-clientes' },
-        { id: 'deudores', nombre: `Deudores · ${resumen.conDeuda}`, href: hrefGestion('clientes', 'deudores'), testid: 'pestana-deudores' },
+        { id: 'clientes', nombre: resumenLeido ? `Clientes · ${resumen.clientes}` : 'Clientes', href: hrefGestion('clientes'), testid: 'pestana-clientes' },
+        { id: 'deudores', nombre: resumenLeido ? `Deudores · ${resumen.conDeuda}` : 'Deudores', href: hrefGestion('clientes', 'deudores'), testid: 'pestana-deudores' },
       ]}
     />
   {/snippet}
@@ -214,6 +225,8 @@
               </ItemLista>
             {/each}
           </Lista>
+        {:else if falloLista && !cargando}
+          <ErrorCarga class="m-2.5" mensaje="No se pudieron leer los clientes." testid="clientes-error-carga" onReintentar={recargar} />
         {:else}
           <EstadoVacio titulo={textoVacio} texto={sinClientes ? 'Los clientes sirven para anotar el fiado y para facturar con sus datos.' : undefined} icono={sinClientes ? 'usuario' : undefined} testid="clientes-vacio-lista" class="h-full justify-center border-0! [&>span]:max-w-95">
             {#snippet accion()}

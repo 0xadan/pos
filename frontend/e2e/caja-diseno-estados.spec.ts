@@ -241,7 +241,7 @@ test('estados: sin turno, la apertura es usable con mouse y táctil', async ({ p
 
   const sinTurno = page.getByTestId('caja-sin-turno')
   await expect(sinTurno).toBeVisible()
-  await expect(sinTurno).toContainText('La caja está cerrada')
+  await expect(sinTurno).toContainText('El turno está cerrado')
   await expect(page.getByTestId('resumen-turno')).toHaveCount(0)
   await expect(page.getByTestId('banda-avisos')).toHaveCount(0)
 
@@ -359,7 +359,7 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
   await page.getByRole('button', { name: 'Caja y turno' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-  const esperados = ['Retiro de efectivo', 'Ingreso de efectivo', 'Pago a proveedor', 'Abrir el cajón', 'Contar la caja', 'Cómo va el turno (Cierre X)', 'Cerrar el turno (Cierre Z)', 'Reimprimir cierres', 'Cómo está el sistema', 'Cambiar de usuario']
+  const esperados = ['Retiro de efectivo', 'Ingreso de efectivo', 'Pago a proveedor', 'Abrir el cajón', 'Contar el efectivo', 'Cómo va el turno', 'Cerrar el turno', 'Cierres anteriores', 'Cómo está el sistema', 'Cambiar de usuario']
   expect(textos).toEqual(esperados)
   for (const g of ['Movimientos', 'Cierres']) await expect(menu).toContainText(g)
   await expect(menu).not.toContainText('Otros')
@@ -372,7 +372,7 @@ test('teclas: con Alt aparece el aviso con las acciones del lienzo', async ({ pa
   await page.keyboard.down('Alt')
   const panel = page.getByTestId('teclas-visibles')
   await expect(panel).toBeVisible()
-  for (const t of ['buscar por código', 'quitar uno', 'renglón', 'mandar a espera', 'cancelar', 'cajón']) {
+  for (const t of ['buscar por código', 'quitar uno', 'sumar o restar', 'a espera', 'cancelar', 'cajón']) {
     await expect(panel).toContainText(t)
   }
   await page.keyboard.up('Alt')

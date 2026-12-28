@@ -321,7 +321,7 @@ func TestAPIBoleta_Errores(t *testing.T) {
 
 	// Sin clave de la IA.
 	s, b := c.leer(fotoBoleta, c.provID())
-	esperar("sin clave", s, b, http.StatusConflict, "ia_sin_clave", "Falta cargar la clave de la IA.")
+	esperar("sin clave", s, b, http.StatusConflict, "ia_sin_clave", "Falta activar la IA.")
 	c.cargarClaveIA()
 
 	s, b = c.leer(fotoBoleta, "")

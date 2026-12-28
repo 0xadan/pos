@@ -25,11 +25,12 @@ describe('margen de un grupo (F-031)', () => {
     expect(fichaGrupo).toContain('textoMargenFicha(margenPb)')
     expect(grupoNuevo).toContain('textoMargenFicha(')
   })
-  it('en un producto suelto, «Perdés $50 (10 %)»', () => {
+  // RF-40: el porcentaje ya está en el campo «Ganancia» de al lado: la línea dice solo la plata.
+  it('en un producto suelto, «Perdés $50»', () => {
     const props = { campos: { ...CAMPOS_VACIOS, tipo: 'NORMAL', costo: '500', precio: '450', categoriaId: 1 }, categorias: [], productosApi: {}, verCosto: true, existente: false }
     const h = render(BloquePrecioProducto, { props: props as never }).body
     const t = h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ')
-    expect(t).toMatch(/Perdés \$50 \(10 %\)/)
+    expect(t).toMatch(/Perdés \$50(?! \()/)
   })
 })
 

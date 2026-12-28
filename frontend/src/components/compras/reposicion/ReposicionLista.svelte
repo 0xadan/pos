@@ -232,7 +232,7 @@
         ]),
   ])
 
-  const vieneEn = (i: ItemReposicion): string => (i.tipo === 'PESABLE' ? 'Por kilo' : i.unidadesPorPack > 1 ? `Pack de ${i.unidadesPorPack}` : 'Suelto')
+  const vieneEn = (i: ItemReposicion): string => (i.tipo === 'PESABLE' ? 'Por kilo' : i.unidadesPorPack > 1 ? `Pack de ${i.unidadesPorPack}` : 'Unidad')
 
   onMount(() => recargar())
 </script>
@@ -368,7 +368,7 @@
                         {#if i.anotado}
                           <span class="-mt-0.5 flex items-center gap-1">
                             <Estado tono="listo" texto="{textoAnotado(i.anotado.anotadoEn)} · {i.anotado.usuarioNombre}" testid="reposicion-anotado" />
-                            <Boton variante="fantasma" tamano="renglon" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
+                            <Boton tamano="renglon" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
                           </span>
                         {/if}
                       </span>

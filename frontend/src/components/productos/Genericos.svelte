@@ -51,7 +51,7 @@
 </script>
 
 <div class="flex min-h-0 flex-1 gap-3">
-  <Panel titulo="Genéricos · {lista.length} de 9" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+  <Panel titulo="{lista.length} de 9 lugares" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     {#if error}<Aviso tipo="error" texto={error} rol="alert" />{/if}
     <div class="shrink-0 overflow-hidden rounded-control border border-linea">
       <table class="w-full table-fixed border-collapse text-control" aria-label="Genéricos" data-testid="tabla-genericos">

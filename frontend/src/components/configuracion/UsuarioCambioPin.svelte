@@ -98,6 +98,6 @@
   </form>
   {#snippet pie()}
     <Boton onclick={() => (ocupado ? undefined : onCerrar())}>Volver</Boton>
-    <Boton variante="principal" icono="listo" type="submit" form="form-usuario-pin" disabled={!puede}>Cambiar el PIN</Boton>
+    <Boton variante="principal" icono="listo" type="submit" form="form-usuario-pin" {ocupado} disabled={!puede}>{ocupado ? 'Cambiando…' : 'Cambiar el PIN'}</Boton>
   {/snippet}
 </Ventana>

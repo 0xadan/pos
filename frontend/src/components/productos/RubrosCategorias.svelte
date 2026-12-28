@@ -277,6 +277,7 @@
               <td class="pr-3 text-right">
                 {#if !soloLectura && sePuedeBorrarRubro(res)}
                   <Boton
+                    variante="peligro"
                     tamano="renglon"
                     data-testid="rubro-borrar-{r.id}"
                     disabled={trabajando}
@@ -307,7 +308,7 @@
   {:else}
     <Panel titulo="Categorías de {rubro.nombre} · {delRubro.length}" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="rubro-panel">
       {#snippet acciones()}
-        {#if !soloLectura}<Boton variante="fantasma" tamano="chico" data-testid="rubro-cambiar-nombre" onclick={abrirCambiar}>Cambiar nombre del rubro</Boton>{/if}
+        {#if !soloLectura}<Boton tamano="chico" data-testid="rubro-cambiar-nombre" onclick={abrirCambiar}>Cambiar nombre del rubro</Boton>{/if}
       {/snippet}
       {#if error && nombrando === null && !abrirNuevo}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
       {#if ok}<Aviso tipo="listo" texto={ok} onCerrar={() => (ok = null)} />{/if}
@@ -352,7 +353,7 @@
           <ListaElegir rotulo="Rubro" bind:value={catRubro} opciones={rubros.map((r) => ({ id: r.id, nombre: r.nombre }))} class="w-31" />
           <Campo rotulo="Margen sugerido" bind:value={catMargen} unidad="%" inputmode="decimal" placeholder="30" class="w-31" data-testid="categoria-margen" />
           {#if puedeMarcar}<Casilla bind:checked={catControla} data-testid="cat-controlar" class="h-8.5">Controla stock</Casilla>{/if}
-          <Boton variante="principal" tamano="encabezado" icono="listo" type="submit" disabled={trabajando} data-testid={enEdicion === null ? 'categoria-agregar' : 'rubro-guardar'}>{enEdicion === null ? 'Agregar' : 'Guardar'}</Boton>
+          <Boton variante="principal" tamano="encabezado" type="submit" ocupado={trabajando} data-testid={enEdicion === null ? 'categoria-agregar' : 'rubro-guardar'}>{enEdicion === null ? 'Agregar' : 'Guardar'}</Boton>
         </form>
       {/if}
     </Panel>
@@ -366,7 +367,7 @@
     </form>
     {#if error}<Aviso tipo="error" texto={error} rol="alert" />{/if}
     {#snippet pie()}
-      <Boton tamano="codigo" onclick={cerrarNombre}>Cancelar</Boton>
+      <Boton tamano="codigo" onclick={cerrarNombre}>Volver</Boton>
       <Boton variante="principal" tamano="codigo" type="submit" form="form-rubro-nuevo" disabled={trabajando}>{nombrando === 'cambiar' ? 'Guardar' : 'Crear rubro'}</Boton>
     {/snippet}
   </Ventana>
@@ -376,7 +377,7 @@
   <Ventana titulo="Borrar rubro" onCerrar={() => (borrando = null)} testid="modal-borrar-rubro" cerrarDeshabilitado={trabajando}>
     <p class="m-0">¿Borrar el rubro <b>«{borrando.nombre}»</b>? No se puede deshacer.</p>
     {#snippet pie()}
-      <Boton tamano="codigo" data-foco-inicial onclick={() => (borrando = null)}>Cancelar</Boton>
+      <Boton tamano="codigo" data-foco-inicial onclick={() => (borrando = null)}>Volver</Boton>
       <Boton variante="peligro-lleno" tamano="codigo" disabled={trabajando} data-testid="rubro-borrar-confirmar" onclick={() => void borrar()}>Borrar rubro</Boton>
     {/snippet}
   </Ventana>

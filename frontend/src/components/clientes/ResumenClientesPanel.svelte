@@ -16,14 +16,12 @@
 
 <div class="grid shrink-0 grid-cols-3 gap-3" data-testid="resumen-clientes-tarjetas">
   <TarjetaNumero rotulo="Te deben en total" valor={formatearPantalla(deuda.deudaCentavos)} testid="resumen-deuda">
-    <Estado tono="info" texto={plural(deuda.conDeuda)} testid="resumen-con-deuda" />
+    <span class="text-detalle font-semibold text-tinta-suave" data-testid="resumen-con-deuda">{plural(deuda.conDeuda)}</span>
   </TarjetaNumero>
-  <TarjetaNumero rotulo="Pasaron su límite" valor={String(deuda.pasaron)} testid="resumen-pasaron" />
+  <TarjetaNumero rotulo="Pasaron el límite" valor={String(deuda.pasaron)} testid="resumen-pasaron" />
   <TarjetaNumero rotulo="Vencidos hoy" valor={String(vencidos)} testid="resumen-hoy">
     {#if vencidos > 0}
-      <Estado tono="atencion" texto={vencidos === 1 ? 'avisarle que está vencido' : 'avisarles que están vencidos'} />
-    {:else}
-      <Estado tono="listo" texto="nada vencido" />
+      <Estado tono="atencion" texto={vencidos === 1 ? 'avisarle' : 'avisarles'} />
     {/if}
   </TarjetaNumero>
 </div>

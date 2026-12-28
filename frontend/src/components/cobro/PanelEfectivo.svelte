@@ -51,7 +51,7 @@
     <!-- Solo se ve al recibir de menos (U-119); guarda su lugar para que los billetes no se corran. -->
     <Boton tamano="encabezado" class={falta === null ? 'invisible' : ''} sinFoco disabled={enviando || falta === null} atajo={teclas.justo} data-testid="cobro-agregar" onclick={onAgregar}>Agregar</Boton>
     <Boton variante="fantasma" tamano="encabezado" sinFoco disabled={enviando} atajo="Retroceso" onclick={() => onBillete('retroceso')}>Borrar</Boton>
-    <div class="billetes min-w-70 flex-1">
+    <div class="min-w-70 flex-1">
       <div class="mb-1 text-minimo font-semibold text-tinta-suave">Sumar billetes</div>
       <div class="flex gap-1.5">
         {#each billetes as b (b.accion)}
@@ -66,13 +66,6 @@
   {#if falta !== null}
     <RecuadroImporte etiqueta="Falta" importe={falta} testid="cobro-falta" />
   {:else}
-    <RecuadroImporte etiqueta="Vuelto" importe={recibido.trim() === '' ? 'Enter: pagó justo' : vuelto} testid="cobro-vuelto" suave={recibido.trim() === '' || vuelto === '—'} />
+    <RecuadroImporte etiqueta="Vuelto" importe={recibido.trim() === '' ? 'Pagó justo' : vuelto} testid="cobro-vuelto" suave={recibido.trim() === '' || vuelto === '—'} />
   {/if}
 </div>
-
-<style>
-  /* Con Alt las teclas ensanchan los botones: los billetes bajan a su propio renglón (lienzo K-Efectivo-con-Alt). */
-  :global(.con-teclas) .billetes {
-    flex-basis: 100%;
-  }
-</style>

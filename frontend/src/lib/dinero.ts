@@ -58,14 +58,19 @@ export function miles(n: number | string | bigint): string {
 /** El signo menos tipográfico (U+2212) de las pantallas. `formatearPantalla` usa el guion. */
 export const MENOS = '−'
 
-/** Algo que se resta: «−$4.500», o «− $4.500» con `espacio`. */
-export function formatearRestado(centavos: number, espacio = false): string {
-  return `${MENOS}${espacio ? ' ' : ''}${formatearPantalla(centavos)}`
+/** Algo que se resta: «−$4.500», siempre sin espacio. */
+export function formatearRestado(centavos: number): string {
+  return `${MENOS}${formatearPantalla(centavos)}`
 }
 
 /** `formatearPantalla` con el signo menos tipográfico en los negativos. */
-export function formatearConMenos(centavos: number, espacio = false): string {
-  return centavos < 0 ? formatearRestado(-centavos, espacio) : formatearPantalla(centavos)
+export function formatearConMenos(centavos: number): string {
+  return centavos < 0 ? formatearRestado(-centavos) : formatearPantalla(centavos)
+}
+
+/** Precio de un pesable: «$12.000 el kilo», igual en todas las pantallas. */
+export function precioElKilo(centavos: number): string {
+  return `${formatearPantalla(centavos)} el kilo`
 }
 
 /** Los tres decimales de un resto de milésimas, sin los ceros de más: 500 → "5", 0 → "". */

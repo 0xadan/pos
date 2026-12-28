@@ -147,8 +147,8 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
   // CP-13 (maestro v3.40, propuesta 0159-6): con el nombre completado, el foco queda en el precio.
   await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toBeFocused()
-  // T-DIS-22: de dónde vino el dato; se va cuando el cajero lo cambia.
-  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Datos de prueba')
+  // T-DIS-22: de dónde vino el dato; se va cuando el cajero lo cambia. Solo para el lector de pantalla (FuentesEAN).
+  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
   await expect(modal.getByTestId('ean-fuente-marca')).toHaveCount(0)
   // Precio a mano: el EAN no trae precio.
   await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('')

@@ -10,7 +10,7 @@
 
 <p class="m-0 shrink-0 text-detalle text-tinta-suave" data-testid="pista-stock">
   {#if nivel === 'general'}
-    También se elige por categoría en <a class={ENLACE} href={hrefGestion('productos', 'categorias')}>Rubros y categorías</a> y por producto en <a class={ENLACE} href={hrefGestion('productos')}>Productos</a>.
+    También se elige por categoría en <a class={ENLACE} href={hrefGestion('productos', 'categorias')}>Categorías y rubros</a> y por producto en <a class={ENLACE} href={hrefGestion('productos')}>Productos</a>.
   {:else if nivel === 'categoria'}
     El stock se prende para todo el local en <a class={ENLACE} href={general}>Configuración</a> y se puede cambiar en cada <a class={ENLACE} href={hrefGestion('productos')}>producto</a>.
   {:else}

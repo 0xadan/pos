@@ -82,9 +82,9 @@ describe('cuandoCobro', () => {
   it('hoy, ayer, día/mes y otro año, en hora de Buenos Aires', () => {
     expect(cuandoCobro('2026-12-14T16:52:00Z', ahora)).toBe('Hoy 13:52')
     // 01:30 UTC del 14 es 22:30 del 13 en Buenos Aires.
-    expect(cuandoCobro('2026-12-14T01:30:00Z', ahora)).toBe('Ayer 22:30')
+    expect(cuandoCobro('2026-12-14T01:30:00Z', ahora)).toBe('13/12 22:30')
     expect(cuandoCobro('2026-12-10T15:00:00Z', ahora)).toBe('10/12 12:00')
-    expect(cuandoCobro('2025-12-31T15:00:00Z', ahora)).toBe('31/12/25 12:00')
+    expect(cuandoCobro('2025-12-31T15:00:00Z', ahora)).toBe('31/12/2025 12:00')
     expect(cuandoCobro('cualquiera', ahora)).toBe('cualquiera')
   })
 })

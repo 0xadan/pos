@@ -8,7 +8,7 @@
   import { hoyLocal } from '../../lib/fecha'
   import { type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoVencido } from '../../lib/vencimiento'
-  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, llevaOferta, nombreDeLinea, ordenarTicket, textoRenglones } from '../../lib/lineaTicket'
+  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, llevaOferta, nombreDeLinea, ordenarTicket } from '../../lib/lineaTicket'
   import { textoResumenUltima, textoUltimaVenta, type DatosUltimaVenta } from '../../lib/ultimaVenta'
   import { textoVentaCobrada } from '../../lib/cobroQR'
   import Boton from '../base/Boton.svelte'
@@ -106,26 +106,6 @@
     return () => obs.disconnect()
   })
 
-  // Si la lista no entra, el encabezado dice cuántos renglones hay.
-  let desborda = $state(false)
-  $effect(() => {
-    void filas.length
-    const caja = desplazable
-    if (!caja) {
-      desborda = false
-      return
-    }
-    const medir = (): void => {
-      desborda = caja.scrollHeight > caja.clientHeight + 1
-    }
-    medir()
-    if (typeof ResizeObserver === 'undefined') return
-    const obs = new ResizeObserver(medir)
-    obs.observe(caja)
-    return () => obs.disconnect()
-  })
-  const renglones = $derived(textoRenglones(filas.length, desborda))
-
   // La fila seleccionada siempre a la vista (↑ ↓ en una lista larga).
   $effect(() => {
     if (seleccionadoId === null || !lista) return
@@ -166,11 +146,8 @@
   <div class="sobre-azul flex h-6.5 shrink-0 items-center gap-2.5 bg-azul px-3.5 text-minimo font-bold text-white">
     <span class="w-5 shrink-0" aria-hidden="true"></span>
     <span class="w-17 shrink-0 text-right">Cantidad</span>
-    <span class="flex min-w-0 flex-1 items-center gap-2">
-      <span class="truncate" data-testid="ticket-cabecera">Producto</span>
-      {#if renglones}<span class="shrink-0 font-semibold" data-testid="ticket-renglones">· {renglones}</span>{/if}
-    </span>
-    <span class="w-29.5 shrink-0 text-right max-xl:w-22">Precio</span>
+    <span class="min-w-0 flex-1 truncate" data-testid="ticket-cabecera">Producto</span>
+    <span class="w-29.5 shrink-0 text-right max-[90rem]:w-22">Precio</span>
     <span class="w-23 shrink-0 text-right">Importe</span>
     <span class="ml-0.5 w-6.5 shrink-0" aria-hidden="true"></span>
     <span class="sr-only">Unidades: <span data-testid="contador-unidades">{venta?.unidades ?? 0}</span></span>
@@ -202,7 +179,7 @@
                 {/if}
                 {#if ultimaVenta?.conFactura}
                   {#key ultimaVenta.conFactura.ventaId}
-                    <FacturaDespues ventaId={ultimaVenta.conFactura.ventaId} imprime={ultimaVenta.imprimir !== false} />
+                    <FacturaDespues ventaId={ultimaVenta.conFactura.ventaId} partes={ultimaVenta.conFactura.partes} imprime={ultimaVenta.imprimir !== false} />
                   {/key}
                 {/if}
                 <div class="mt-1.5 flex flex-wrap justify-center gap-2">
@@ -210,7 +187,6 @@
                   <Boton sinFoco onclick={onVerVenta}>Ver la venta</Boton>
                 </div>
               </div>
-              <p class="m-0 mt-2.5 text-control text-tinta-suave">Escaneá un producto para empezar la próxima venta.</p>
             {:else if recordada}
               <div class="flex min-w-72 flex-col gap-1 rounded-bloque border border-linea bg-superficie px-4 py-3" data-testid="ultima-venta-quieta" role="status">
                 <span class="text-detalle font-bold text-tinta-suave">Última venta · {recordada.hora}</span>
@@ -250,7 +226,7 @@
                   <Icono nombre="precio" tamano={14} />
                   <span data-testid="item-nombre" class="truncate">{it.descripcion}</span>
                 </span>
-                <span class="w-23 shrink-0 text-right font-bold tabular-nums">{formatearConMenos(it.importeCentavos, true)}</span>
+                <span class="w-23 shrink-0 text-right font-bold tabular-nums">{formatearConMenos(it.importeCentavos)}</span>
                 <span class="ml-0.5 w-6.5 shrink-0" aria-hidden="true"></span>
               </li>
             {:else}
@@ -277,7 +253,7 @@
                 <span class="w-5 shrink-0">{#if rubro}<EtiquetaRubro {rubro} />{/if}</span>
                 <span data-testid="item-cantidad" aria-live="polite" class="min-w-17 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{cantidad(it)}</span>
                 <span class="flex min-w-0 flex-1 items-center gap-1.5 {destacado ? 'font-bold' : 'font-medium'}">
-                  <span data-testid="item-nombre" class="truncate" title={nombreDeLinea(it, items)}>{nombreDeLinea(it, items)}</span>
+                  <span data-testid="item-nombre" class={destacado ? 'line-clamp-2 leading-tight wrap-anywhere' : 'truncate'} title={nombreDeLinea(it, items)}>{nombreDeLinea(it, items)}</span>
                   {#if detalle}<span data-testid="item-detalle" class="shrink-0 text-detalle font-normal text-tinta-suave">{detalle}</span>{/if}
                   {#if vencido !== null}<span data-testid="item-vencido" class="shrink-0 rounded-etiqueta border border-error-contorno bg-superficie px-1.5 text-minimo font-bold text-error">{vencido}</span>{/if}
                   {#if llevaOferta(it, items)}<span data-testid="item-oferta" class="shrink-0 rounded-etiqueta border border-azul bg-superficie px-1.5 text-minimo font-bold text-azul">Oferta</span>{/if}
@@ -289,7 +265,7 @@
                     {@render paso('item-sumar', `Sumar uno a ${it.descripcion}`, 'Sumar uno (+)', 'mas', () => onSumarItem(it.id))}
                   </span>
                 {/if}
-                <span class="w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-xl:w-22">{precio(it)}</span>
+                <span class="w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-[90rem]:w-22">{precio(it)}</span>
                 <span class="w-23 shrink-0 text-right font-bold tabular-nums">{formatearPantalla(it.importeCentavos)}</span>
                 <span class="ml-0.5 w-6.5 shrink-0">
                   {#if destacado}

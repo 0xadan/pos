@@ -58,6 +58,12 @@ El PIN aparece dentro de la ventana en el fiado por encima del límite y al anot
 salió (`DevolucionesPartes`). En un cobro a mano de un Cajero, y al devolver las partes ya cobradas, lo pide la ventana
 del PIN de la caja.
 
+«Factura a nombre de…» abre la identificación del receptor (`identificar`) desde el cobro, sin salir de la ventana. Lo
+fiscal se valida al abrir el cobro; ver [cuándo se factura](../modulos/fiscal-politica.md).
+
+Salir de un cobro con plata ya cobrada pasa primero por una pregunta: «Devolver los $X y salir» (`preguntarDevolver`,
+subvista `devolver`). La devolución se confirma solo con ese botón; `Enter` no la manda.
+
 ## Si se pierde la respuesta
 
 `cobroCaja` no reintenta. Hay tres casos distintos:
@@ -80,6 +86,10 @@ sola vez por cambio** si suena, cierra, vuelve al cobro o deja un aviso.
 
 Los botones salen del estado del intento (`botonesDe`, en `lib/cobroQR.ts`), no de la ventana. En la transferencia, dos
 detalles: con varias del mismo monto nunca se elige sola, y `Esc` pide confirmar con un segundo `Esc`.
+
+En la deuda (`ModalCobroCC`), «Cancelar el cobro» de una transferencia en espera se toca dos veces: la primera muestra
+`AVISO_CANCELAR_ESPERA_CC` («Si el cliente ya transfirió…»). `Esc` y la ✕ no cancelan una transferencia: la búsqueda sigue
+y la caja avisa cuando llega. El QR de la deuda se cancela con un solo toque, y `Esc` o la ✕ también lo cancelan.
 
 ## Cobrar una deuda (`Alt+W` y Clientes)
 

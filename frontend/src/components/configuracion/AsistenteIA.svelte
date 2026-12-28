@@ -124,7 +124,7 @@
     <Panel titulo="Uso y topes" class="shrink-0" testid="ia-uso">
       <Tabla
         etiqueta="Uso de hoy"
-        columnas={[{ id: 'uso', titulo: 'Uso de hoy' }, { id: 'usado', titulo: 'Usado', derecha: true, ancho: 90 }, { id: 'tope', titulo: 'Tope', derecha: true, ancho: 90 }]}
+        columnas={[{ id: 'uso', titulo: 'Qué' }, { id: 'usado', titulo: 'Usado', derecha: true, ancho: 90 }, { id: 'tope', titulo: 'Tope', derecha: true, ancho: 90 }]}
         {filas}
         clave={(f: Fila) => f.id}
         class="shrink-0"

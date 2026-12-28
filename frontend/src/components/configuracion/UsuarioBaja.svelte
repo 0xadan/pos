@@ -54,6 +54,6 @@
   {/if}
   {#snippet pie()}
     <Boton data-foco-inicial onclick={() => (ocupado ? undefined : onCerrar())}>Volver</Boton>
-    <Boton variante="peligro-lleno" disabled={ocupado} onclick={() => void darDeBaja()}>Dar de baja</Boton>
+    <Boton variante="peligro-lleno" {ocupado} onclick={() => void darDeBaja()}>{ocupado ? 'Dando de baja…' : 'Dar de baja'}</Boton>
   {/snippet}
 </Ventana>

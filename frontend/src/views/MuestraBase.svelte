@@ -289,7 +289,7 @@
             <div class="flex flex-col items-start gap-1"><Boton variante="principal" tamano="cobrar">Cobrar</Boton>{@render dePie('Cobrar: único botón grande')}</div>
             <div class="flex flex-col items-start gap-1"><Boton tamano="renglon" soloIcono icono="mas" nombre="Sumar uno" />{@render dePie('Solo ícono, con nombre')}</div>
             <div class="flex flex-col items-start gap-1"><Boton icono="abajo">Más</Boton>{@render dePie('Con menú')}</div>
-            <div class="flex flex-col items-start gap-1"><Boton variante="punteado" tamano="codigo" icono="mas">Agregar otro pago</Boton>{@render dePie('Agregar a una lista')}</div>
+            <div class="flex flex-col items-start gap-1"><Boton variante="agregar" tamano="codigo" icono="mas">Agregar otro pago</Boton>{@render dePie('Agregar a una lista')}</div>
           </div>
           <div class="con-teclas flex flex-wrap gap-3.5 pt-2">
             <Boton icono="buscar" atajo="M">Buscar</Boton>

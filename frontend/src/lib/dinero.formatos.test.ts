@@ -1,7 +1,7 @@
 // F-106/F-107: miles, decimales sin ceros, porcentajes y signo menos, en un solo lugar. Los esperados son lo que
 // daban las copias sueltas.
 import { describe, expect, it } from 'vitest'
-import { decimasDePb, formatearConMenos, formatearKgCorto, formatearRestado, fraccionSinCeros, miles, porcentajeSinCeros } from './dinero'
+import { decimasDePb, formatearConMenos, formatearKgCorto, formatearRestado, fraccionSinCeros, miles, porcentajeSinCeros, precioElKilo } from './dinero'
 
 describe('miles', () => {
   it.each([
@@ -63,11 +63,9 @@ describe('porcentajes desde puntos básicos', () => {
 describe('signo menos', () => {
   it('con U+2212, pegado o con espacio', () => {
     expect(formatearRestado(450_000)).toBe('−$4.500')
-    expect(formatearRestado(450_000, true)).toBe('− $4.500')
-    expect(formatearRestado(0, true)).toBe('− $0')
     expect(formatearConMenos(-3000)).toBe('−$30')
-    expect(formatearConMenos(-3000, true)).toBe('− $30')
-    expect(formatearConMenos(3000, true)).toBe('$30')
+    expect(formatearConMenos(3000)).toBe('$30')
+    expect(precioElKilo(1_200_000)).toBe('$12.000 el kilo')
     expect(formatearConMenos(0)).toBe('$0')
   })
 })

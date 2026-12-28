@@ -164,9 +164,6 @@ export const MOTIVOS_RAPIDOS: ReadonlyArray<{ id: IdMotivo; nombre: string }> = 
   { id: 'otro', nombre: 'Otro' },
 ]
 
-/** Lo que aclara el círculo «Otro». */
-export const DETALLE_OTRO = 'se escribe el motivo'
-
 /** «Uso del local» es consumo interno (RF-51); los demás motivos, merma. */
 export function tipoDeMotivo(id: IdMotivo | null): TipoMerma {
   return id === 'uso_local' ? 'CONSUMO_INTERNO' : 'MERMA'

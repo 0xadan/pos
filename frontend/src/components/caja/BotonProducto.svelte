@@ -25,8 +25,10 @@
   // «2 por $3.500», en el mismo renglón; con una oferta de precio va esa, que es la que rige desde la primera.
   const lleva = $derived(oferta === null ? textoPorCantidad(producto) : null)
   // La unidad de los 100 g ya está en el precio de abajo: tachada no entra en el renglón.
-  const tachado = $derived(normal.replace('/100 g', ''))
+  const tachado = $derived(normal.replace(/ (los 100 g|el kilo)$/, ''))
   const pie = $derived(oferta === null ? normal : piePrecio(oferta))
+  // La unidad va más chica y baja de renglón si no entra; el importe no se corta nunca.
+  const partesPie = $derived(/^(.*\d) (los 100 g|el kilo)$/.exec(pie))
   // Una foto que no carga deja el hueco (sin romper el botón).
   let fallo = $state<string | null>(null)
   const fotoVisible = $derived(producto.fotoUrl !== null && fallo !== producto.fotoUrl ? producto.fotoUrl : null)
@@ -59,15 +61,15 @@
     {:else if lleva !== null}
       <b data-testid="boton-por-cantidad" class="text-minimo leading-none whitespace-nowrap text-azul tabular-nums">{lleva}</b>
     {/if}
-    <span class="flex flex-wrap items-baseline gap-x-0.5 [.con-teclas_&]:flex-nowrap">
-      <span data-testid={conFotos ? 'boton-pie' : undefined} class="text-detalle font-bold whitespace-nowrap tabular-nums {pie === 'Sin precio/kg' ? 'text-atencion' : 'text-azul'}">{pie}</span>
+    <span class="flex items-baseline gap-x-0.5">
+      <span data-testid={conFotos ? 'boton-pie' : undefined} class="min-w-0 text-detalle font-bold tabular-nums {pie === 'Sin precio por kilo' ? 'text-atencion' : 'text-azul'}">{#if partesPie}<span class="whitespace-nowrap">{partesPie[1]}</span> <span class="text-minimo font-medium whitespace-nowrap">{partesPie[2]}</span>{:else}{pie}{/if}</span>
       {#if codigo !== null}
         <span
           data-testid={conFotos ? 'boton-plu' : undefined}
           class="ml-auto rounded-etiqueta text-minimo text-tinta-suave tabular-nums [.con-teclas_&]:bg-tinta [.con-teclas_&]:px-1 [.con-teclas_&]:font-bold [.con-teclas_&]:text-white">{codigo}</span
         >
       {/if}
-      {#if !producto.activo}<span class="w-full text-minimo font-medium text-tinta-suave">Dado de baja</span>{/if}
     </span>
+    {#if !producto.activo}<span class="text-minimo font-medium text-tinta-suave">Dado de baja</span>{/if}
   </span>
 </button>

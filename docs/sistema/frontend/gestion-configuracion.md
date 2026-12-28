@@ -13,7 +13,8 @@ quién opera. Los usuarios y la contraseña de las copias se piden al abrir su s
 copia de lo que se escribe, casi siempre `b`, y la compara con lo guardado.
 
 El menú del Cajero no la muestra, pero la dirección le abre. No ve Usuarios ni Facturación, y cae en Comercio
-(`seccionConfiguracionPermitida`, en `lib/gestion.ts`). Usuarios pide, además, el Dueño verificado.
+(`seccionConfiguracionPermitida`, en `lib/gestion.ts`). El Dueño ve «Usuarios y PIN» en el menú aunque no esté
+verificado; al entrar sin verificar, la pantalla le pide el PIN (`Configuracion.svelte`).
 
 ## Las secciones
 
@@ -91,7 +92,9 @@ Una segunda ventana, sin menú, que muestra el ticket al cliente. `views/VisorCl
 `stores/visor.svelte.ts` manda y `lib/visor.ts` arma los textos y los renglones. No cambia nada en el servidor. Láminas
 C-Visor y C-Visor-factura.
 
-- Viene apagado: `visor_cliente_enabled` está en `false` en `config/features.json` y ninguna pantalla lo prende.
+- Viene apagado: `visor_cliente_enabled` está en `false` en `config/features.json` y ninguna pantalla lo prende. Si está
+  apagado (404 `visor_apagado`) o sin conexión, el cliente ve solo «¡Bienvenido!» con el nombre del local: ningún texto del
+  sistema. «¡Gracias por tu compra!» tampoco sale en esos casos.
 - Lee el ticket del servidor al abrirse, al volver la conexión y al cambiar la configuración. Los cambios le llegan por
   WebSocket. Si llega un aviso mientras lee, gana el aviso.
 - «¡Gracias!» sale cuando un cobro por Mercado Pago cubre todo el ticket, no con una parte. Dura hasta 5 segundos y

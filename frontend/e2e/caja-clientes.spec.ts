@@ -315,7 +315,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   const alta = page.getByRole('dialog', { name: 'Cliente nuevo' })
   await alta.getByLabel('Nombre').fill('Carlos SinTel')
   await alta.getByLabel('Límite de fiado').fill('10000')
-  await alta.getByLabel('Ya debía (saldo inicial)').fill('5000')
+  await alta.getByLabel('Deuda inicial').fill('5000')
   await alta.getByRole('button', { name: 'Guardar' }).click()
   await expect(alta).toHaveCount(0)
 
@@ -361,7 +361,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(movs.nth(0)).toContainText('Pagó')
   await expect(movs.nth(0)).toContainText('$10.000')
   await expect(movs.nth(1)).toContainText('$15.000')
-  await expect(movs.first()).toContainText(/\d{2}\/\d{2}/)
+  await expect(movs.first()).toContainText(/Hoy|\d{2}\/\d{2}/)
 
   // Saldar Carlos SinTel desde su cuenta y darlo de baja con saldo $0 OK.
   await page.getByTestId('filtro-clientes-todos').click()

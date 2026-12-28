@@ -31,8 +31,11 @@
     sinFacturar?: boolean
     onFacturar?: (id: number, origen: HTMLElement) => void
     onNoEsVenta?: (id: number) => void
+    onVolverARevisar?: (id: number) => void
+    /** La cuenta ya está dicha arriba (una sola, o elegida): no se repite en cada renglón. */
+    cuentaDicha?: boolean
   }
-  let { cobro: c, acciones: a, resaltado = false, alCierre = false, ocupado = false, pedida = false, sinFacturar = false, onFacturar, onNoEsVenta }: Props = $props()
+  let { cobro: c, acciones: a, resaltado = false, alCierre = false, ocupado = false, pedida = false, sinFacturar = false, onFacturar, onNoEsVenta, onVolverARevisar, cuentaDicha = false }: Props = $props()
 
   const vinculo = $derived(etiquetaVinculoCobro(c, c.ventaNumeroTicket))
   const resolver = $derived(hrefResolverFactura(cobroComoFactura(c)))
@@ -55,11 +58,14 @@
     <span class="flex-1"></span>
     <span class="text-detalle text-tinta-suave tabular-nums">{horaDeInstante(c.fechaPago)}</span>
   </div>
-  <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span>{#if c.e2eFin}&#32;· <span class="whitespace-nowrap" data-testid="cobro-termina-en">termina en {c.e2eFin}</span>{/if}</p>
+  <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago<span class={cuentaDicha ? 'sr-only' : ''}>&#32;· <span data-testid="cobro-cuenta">{c.cuentaNombre}</span></span>{#if c.e2eFin}&#32;· <span class="whitespace-nowrap" data-testid="cobro-termina-en">termina en {c.e2eFin}</span>{/if}</p>
   {#if resolver}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error"><Icono nombre="atencion" tamano={13} />Rechazada por ARCA</p>
   {:else if c.estado === 'Recibido' && alCierre && c.pagoId === null && !c.comprobante}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-tinta-suave" data-testid="cobro-al-cierre"><Icono nombre="reloj" tamano={13} />{TEXTO_SE_FACTURA_AL_CIERRE}</p>
+  {:else if c.estado === 'NoEsVenta'}
+    <!-- Ya está resuelto: en gris, sin nada que llame la atención. -->
+    <p class="m-0 text-detalle font-semibold text-tinta-suave" data-testid="cobro-no-es-venta">{etiquetaEstadoCobro(c.estado)}</p>
   {:else if c.estado !== 'Recibido' && !(c.estado === 'ARevisar' && c.pagoId !== null)}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="info" tamano={13} />{etiquetaEstadoCobro(c.estado)}</p>
   {/if}
@@ -94,6 +100,15 @@
           >No es venta</Boton
         >
       </div>
+    {:else if a.volverARevisar && onVolverARevisar}
+      <div class="flex">
+        <Boton tamano="chico" sinFoco data-testid="boton-deshacer-no-es-venta" disabled={ocupado} onclick={() => onVolverARevisar(c.id)}>Deshacer</Boton>
+      </div>
+    {/if}
+    {#if a.freno === 'sin_rubro' && !sinFacturar}
+      <p class="m-0 text-detalle text-tinta-suave" data-testid="cobro-falta-rubro">
+        Falta elegir el rubro de la cuenta. <a href="#/configuracion/cuentas-de-cobro/{c.cuentaCobroId}" tabindex="-1" class="font-semibold text-azul underline" onmousedown={evitarFoco}>Elegirlo en Configuración</a>
+      </p>
     {/if}
     {#if a.aviso}
       <p class="m-0 text-detalle text-tinta-suave" data-testid="cobro-aviso">{a.aviso}</p>

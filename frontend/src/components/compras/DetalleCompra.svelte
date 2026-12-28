@@ -92,16 +92,16 @@
   const costoDe = (it: Item): number => it.costoNetoUnitarioCentavos ?? it.costoUnitarioCentavos
   const importeDe = (it: Item): number => it.importeNetoCentavos ?? importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas)
 
-  const importe = (centavos: number | undefined): string => (centavos === undefined ? '—' : formatearPantalla(centavos))
-
+  /** Solo los renglones que tienen un dato: una compra sin impuestos no muestra «Subtotal», «IVA» ni «Percepciones». */
   function resumen(c: Compra): { rotulo: string; valor: string }[] {
     const cargada = [c.usuarioNombre, c.cargadaEn === undefined ? undefined : momento(c.cargadaEn)].filter((t) => t !== undefined).join(' · ')
-    const filas = [
-      { rotulo: 'Cargada por', valor: cargada || '—' },
-      { rotulo: 'Subtotal', valor: importe(c.subtotalCentavos) },
-      { rotulo: rotuloIva(c), valor: importe(c.ivaCentavos) },
-      { rotulo: 'Percepciones', valor: importe(c.percepcionesCentavos) },
+    const filas = cargada === '' ? [] : [{ rotulo: 'Cargada por', valor: cargada }]
+    const importes: [string, number | undefined][] = [
+      ['Subtotal', c.subtotalCentavos],
+      [rotuloIva(c), c.ivaCentavos],
+      ['Percepciones', c.percepcionesCentavos],
     ]
+    for (const [rotulo, centavos] of importes) if (centavos !== undefined) filas.push({ rotulo, valor: formatearPantalla(centavos) })
     // T-NUE-99: el backend ya reparte el IVA y las percepciones después de la bonificación; la fila solo la informa.
     if (c.descuentoCentavos !== undefined) filas.push({ rotulo: 'Descuento (ya restado)', valor: formatearRestado(c.descuentoCentavos) })
     return filas

@@ -91,7 +91,7 @@
     devoluciones?: string | null
     onVerDevoluciones?: () => void
     /** Oferta sugerida (RF-84): gana sobre los avisos del sistema. */
-    oferta?: { texto: string; motivo: string | null; faltaUna: boolean; bloqueada: boolean } | null
+    oferta?: { texto: string; faltaUna: boolean; bloqueada: boolean } | null
     onAgregarOferta?: () => void
     onCerrarOferta?: () => void
     /** La oferta está dibujada (no detrás de otro aviso). */
@@ -210,7 +210,8 @@
   const reparto = $derived(repartoAvisos(candidatos, { haySalud: saludHay !== null, verTodos }))
   const actual = $derived(reparto.principal)
   const saludPrincipal = $derived(reparto.salud === 'banda' ? saludHay : null)
-  const ocultos = $derived(reparto.ocultos)
+  // «Ver N avisos más» cuenta avisos, no renglones: el del sistema tapado vale por todos los que junta.
+  const ocultos = $derived(reparto.ocultos + (reparto.salud === 'oculta' ? Math.max(0, avisosSalud.length - 1) : 0))
   const visibles = $derived(reparto.visibles)
   // La oferta cuenta como mostrada recién cuando se ve (RF-84), no si quedó detrás de otro aviso.
   $effect(() => {
@@ -237,6 +238,12 @@
   $effect(() => {
     if (ocultos === 0) verTodos = false
   })
+  /** Si lo único tapado son avisos del sistema (dos o más), se abre su lista de una. */
+  function alTocarOcultos(): void {
+    if (!verTodos && reparto.salud === 'oculta' && reparto.tiposOcultos.length === 0 && avisosSalud.length >= 2 && onVerAvisosSalud) onVerAvisosSalud()
+    else verTodos = !verTodos
+  }
+  const otrosDeSalud = $derived(saludHay === null ? [] : avisosSalud.filter((a) => a !== saludHay))
   const textoOcultos = $derived.by(() => {
     const tipos = reparto.tiposOcultos.map((t) => NOMBRE_AVISO[t] ?? t)
     if (reparto.salud === 'oculta') tipos.push('cómo está el sistema')
@@ -295,7 +302,7 @@
       {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => onVerDevoluciones?.()}>Ver</Boton>{/snippet}
     </Aviso_>
   {:else if tipo === 'oferta' && oferta}
-    <TarjetaCruzada texto={oferta.texto} motivo={oferta.motivo} faltaUna={oferta.faltaUna} bloqueada={oferta.bloqueada} onAgregar={() => onAgregarOferta?.()} onCerrar={() => onCerrarOferta?.()} />
+    <TarjetaCruzada texto={oferta.texto} faltaUna={oferta.faltaUna} bloqueada={oferta.bloqueada} onAgregar={() => onAgregarOferta?.()} onCerrar={() => onCerrarOferta?.()} />
   {:else if tipo === 'codigo'}
     <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
       {#snippet acciones()}
@@ -365,15 +372,14 @@
 
 {#snippet botonOcultos()}
   {#if ocultos > 0}
-    <Boton sinFoco class="h-auto! min-h-9 self-stretch" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos} aria-expanded={verTodos} onclick={() => (verTodos = !verTodos)}>
+    <Boton sinFoco class="h-auto! min-h-9 {verTodos ? 'self-start' : 'self-stretch'}" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos} aria-expanded={verTodos} onclick={alTocarOcultos}>
       {verTodos ? 'Ver menos' : `Ver ${ocultos} ${ocultos === 1 ? 'aviso' : 'avisos'} más`}
     </Boton>
   {/if}
 {/snippet}
 
-{#snippet lineaSalud(a: NonNullable<typeof saludHay>)}
+{#snippet lineaSalud(a: NonNullable<typeof saludHay>, verLos: string | null = textoVerLos(avisosSalud.length))}
   {@const grave = a.nivel === 'grave'}
-  {@const verLos = textoVerLos(avisosSalud.length)}
   <div
     class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
     role="alert"
@@ -406,7 +412,11 @@
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       {@render lista(visibles)}
       <!-- El aviso del sistema que quedó detrás de otro: se ve con «Ver N avisos más». -->
-      {#if saludHay && reparto.saludALaVista}{@render lineaSalud(saludHay)}{/if}
+      {#if saludHay && reparto.saludALaVista}
+        <!-- Desplegados van todos, uno por renglón: no hay un segundo «Ver». -->
+        {@render lineaSalud(saludHay, otrosDeSalud.length > 0 ? 'Cómo está el sistema' : null)}
+        {#each otrosDeSalud as a (a.codigo)}{@render lineaSalud(a, null)}{/each}
+      {/if}
     </div>
     {@render botonOcultos()}
   </div>

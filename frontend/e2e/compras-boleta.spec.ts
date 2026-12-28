@@ -224,7 +224,7 @@ test('RF-72: mientras lee, se ve la espera y un segundo clic no manda otro pedid
 const ERRORES = [
   { estado: 429, codigo: 'tope_lecturas', mensaje: MENSAJE_TOPE, tono: 'aviso', aMano: true, habilitado: false },
   { estado: 409, codigo: 'ia_desactivada', mensaje: 'La IA está desactivada. Cargá la compra a mano.', tono: 'aviso', aMano: true, habilitado: false },
-  { estado: 409, codigo: 'ia_sin_clave', mensaje: 'Falta cargar la clave de la IA.', tono: 'aviso', aMano: true, habilitado: false },
+  { estado: 409, codigo: 'ia_sin_clave', mensaje: 'Falta activar la IA.', tono: 'aviso', aMano: true, habilitado: false },
   { estado: 503, codigo: 'ia_no_disponible', mensaje: 'No se pudo conectar con la IA. Probá más tarde o cargala a mano.', tono: 'error', aMano: true, habilitado: true },
   { estado: 400, codigo: 'boleta_invalida', mensaje: MENSAJE_FOTO, tono: 'error', aMano: false, habilitado: false },
 ] as const

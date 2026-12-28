@@ -46,13 +46,15 @@ type Publicacion struct {
 	PrecioOfertaCentavos dinero.Centavos
 	// Los 100 g de una oferta por kilo de fiambrería (propuesta 0130); 0 en las demás.
 	Precio100Centavos, Normal100Centavos dinero.Centavos
-	VigenciaDesde                        time.Time
-	VigenciaHasta                        time.Time
-	DiasSemana                           uint8 // 0 = todos los días
-	VigenciaTexto                        string
-	PublicadaEn                          *time.Time
-	Items                                []ItemPublicacion
-	TextoPropuesto                       string
+	// Cruzada son los textos de una venta cruzada; nil en las demás.
+	Cruzada        *dominio.TextosCruzada
+	VigenciaDesde  time.Time
+	VigenciaHasta  time.Time
+	DiasSemana     uint8 // 0 = todos los días
+	VigenciaTexto  string
+	PublicadaEn    *time.Time
+	Items          []ItemPublicacion
+	TextoPropuesto string
 }
 
 // ConDatosLocal da el nombre y la dirección del comercio del mensaje (comercio.json; se lee en cada pedido).
@@ -73,6 +75,9 @@ func (s *Servicio) mensaje(ps ...Publicacion) string {
 		if len(p.Items) == 1 {
 			r.Nombre = p.Items[0].Nombre
 			r.PorKilo = p.Tipo == dominio.TipoPrecio && p.Items[0].TipoProducto == dominio.TipoProductoPesable
+		}
+		if p.Cruzada != nil {
+			r.Frase = p.Cruzada.Frase()
 		}
 		if p.Tipo == dominio.TipoCantidad {
 			r.Lote = p.CantidadMinima
@@ -144,6 +149,10 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 			PrecioNormalCentavos: o.Evaluacion.PrecioNormalCentavos, PrecioOfertaCentavos: o.Evaluacion.PrecioOfertaCentavos,
 			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, o.DiasSemana, loc), PublicadaEn: publicada,
 			Items: items}
+		if o.Tipo == dominio.TipoCruzada {
+			t := dominio.TextosDeCruzada(o.Oferta)
+			out.Cruzada = &t
+		}
 		if o.DestacaCien() {
 			oferta, err := dinero.PrecioPorMedida(out.PrecioOfertaCentavos, 1000)
 			if err != nil {

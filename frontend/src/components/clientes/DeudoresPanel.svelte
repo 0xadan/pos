@@ -13,6 +13,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import Estado from '../base/Estado.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import Panel from '../base/Panel.svelte'
@@ -25,6 +26,8 @@
   let deudores = $state<Deudor[]>([])
   let cargando = $state(true)
   let error = $state<string | null>(null)
+  let leido = $state(false)
+  const sinDatos = $derived(!leido && error !== null)
   let texto = $state('')
   let elegido = $state<number | null>(null)
   const marcados = new SvelteSet<number>()
@@ -56,6 +59,7 @@
     try {
       deudores = await clientesApi.listarDeudores(0, 'saldo')
       error = null
+      leido = true
     } catch (e) {
       error = mensajeError(e)
     } finally {
@@ -94,8 +98,16 @@
   {/snippet}
 
   {#if error}
-    <Aviso tipo="error" titulo={error} rol="alert" testid="deudores-error" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
+    <ErrorCarga
+      mensaje="No se pudieron leer los deudores."
+      texto={sinDatos ? error : 'Se muestra lo último que se supo.'}
+      testid="deudores-error"
+      ocupado={cargando}
+      onReintentar={() => void cargar()}
+    />
   {/if}
+  <!-- Sin ninguna lectura buena no se dibuja la tabla: vacía parecería que nadie debe. -->
+  {#if !sinDatos}
   {#if avisoSinTelefono}
     <Aviso tipo="atencion" texto={avisoSinTelefono} onCerrar={() => (avisoSinTelefono = null)} />
   {/if}
@@ -143,7 +155,11 @@
         <span data-testid="deudor-tramo-mas-60">{celdaTramo(a?.tramoMas60Centavos ?? null)}</span>
       {:else if col.id === 'estado'}
         {@const e = estadoDeudor(c)}
-        <Estado tono={e.tono} texto={e.texto} testid="deudor-estado" />
+        {#if e.sinIcono}
+          <span class="text-detalle font-semibold text-tinta-suave" data-testid="deudor-estado">{e.texto}</span>
+        {:else}
+          <Estado tono={e.tono} texto={e.texto} testid="deudor-estado" />
+        {/if}
       {:else if !conTelefono(c)}
         <Estado tono="apagado" texto="Sin teléfono" />
       {:else if elegido === c.id}
@@ -160,7 +176,7 @@
     {/snippet}
     {#snippet vacio()}
       <p class="m-0 text-control text-tinta-suave" data-testid="clientes-vacio">
-        {cargando ? 'Cargando…' : error ? 'No se pudieron cargar los deudores.' : filtro !== 'todos' && texto.trim() === '' ? 'Ningún deudor en este filtro.' : textoVacioDeudores(0, texto)}
+        {cargando ? 'Cargando…' : filtro !== 'todos' && texto.trim() === '' ? 'Ningún deudor en este filtro.' : textoVacioDeudores(0, texto)}
       </p>
     {/snippet}
   </Tabla>
@@ -174,6 +190,7 @@
       {/each}
       <span class="shrink-0" style:width="{(((columnas[5].ancho ?? 0) + (columnas[6].ancho ?? 0)) + 20) / 16}rem"></span>
     </div>
+  {/if}
   {/if}
 </Panel>
 

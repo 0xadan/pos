@@ -34,24 +34,40 @@ func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error)
 	case TipoCantidad:
 		c.Destacado = fmt.Sprintf("%d x %s", o.CantidadMinima, dinero.FormatearPantalla(o.PrecioCentavos))
 	case TipoCruzada:
-		menos := FormatearPorcentaje(o.DescuentoPB) + " menos"
-		if o.DescuentoCentavos > 0 {
-			menos = dinero.FormatearPantalla(o.DescuentoCentavos) + " menos"
-		}
-		var disp, comp []string
-		for _, it := range o.Items {
-			if it.Rol == RolComplemento {
-				comp = append(comp, textoProducto(it))
-			} else {
-				disp = append(disp, textoProducto(it))
-			}
-		}
-		c.Destacado = menos
-		c.Detalle = "Llevando " + unir(disp) + ": " + menos + " en " + unir(comp)
+		t := TextosDeCruzada(o)
+		c.Destacado, c.Detalle = t.Menos, t.Frase()
 	default:
 		return Cartel{}, fmt.Errorf("cartel: tipo de oferta desconocido %q", o.Tipo)
 	}
 	return c, nil
+}
+
+// TextosCruzada son las partes escritas de una venta cruzada: qué hay que llevar, cuánto menos y en qué producto.
+// Nunca un precio total: la suma de los productos no es un precio que se ofrezca.
+type TextosCruzada struct {
+	Lleva, Menos, En string
+}
+
+// Frase es «Llevando A y B: $300 menos en C», igual en el cartel y en WhatsApp.
+func (t TextosCruzada) Frase() string {
+	return "Llevando " + t.Lleva + ": " + t.Menos + " en " + t.En
+}
+
+// TextosDeCruzada arma las partes de una venta cruzada.
+func TextosDeCruzada(o Oferta) TextosCruzada {
+	menos := FormatearPorcentaje(o.DescuentoPB) + " menos"
+	if o.DescuentoCentavos > 0 {
+		menos = dinero.FormatearPantalla(o.DescuentoCentavos) + " menos"
+	}
+	var disp, comp []string
+	for _, it := range o.Items {
+		if it.Rol == RolComplemento {
+			comp = append(comp, textoProducto(it))
+		} else {
+			disp = append(disp, textoProducto(it))
+		}
+	}
+	return TextosCruzada{Lleva: unir(disp), Menos: menos, En: unir(comp)}
 }
 
 // unir une con «, » y « y » antes del último.

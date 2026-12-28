@@ -1,6 +1,6 @@
 // Textos de la pantalla de Productos como el lienzo (T-DIS-06 carril A; relevamiento b.1 y b.2). Puro, sin DOM.
 // Importes en centavos enteros: el formato sale de dinero.formatearPantalla. Fechas en Buenos Aires.
-import { formatearPantalla, miles } from './dinero'
+import { formatearPantalla, miles, precioElKilo } from './dinero'
 import type { Categoria, Producto, Rubro, TipoProducto } from './productosApi'
 import { fechaDMHoraSinCero, fechaEnAR } from './fechaAR'
 
@@ -33,12 +33,12 @@ export function filtroDeTexto(texto: string, codigoLeido: boolean): { texto?: st
   return codigoLeido ? { texto } : { buscar: texto }
 }
 
-/** Columna Precio (1.9, 1.11): «$12.000/kg», «Precio libre», «—» sin precio. */
+/** Columna Precio (1.9, 1.11): «$12.000 el kilo», «Precio libre», «—» sin precio. */
 export function precioDeFila(p: Producto): string {
   if (p.tipo === 'PRECIO_LIBRE') return 'Importe libre'
   const c = p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos
   if (c === null) return '—'
-  return p.tipo === 'PESABLE' ? `${formatearPantalla(c)}/kg` : formatearPantalla(c)
+  return p.tipo === 'PESABLE' ? precioElKilo(c) : formatearPantalla(c)
 }
 
 
@@ -65,6 +65,25 @@ export function textoPrecioCambiado(iso: string, ahora: Date = new Date()): stri
     return m === 1 ? 'hace 1 mes' : `hace ${m} meses`
   }
   return 'hace más de un año'
+}
+
+/** «Cambió hace 3 días», o nada si nunca cambió (el backend deja la fecha del precio igual a la del alta). */
+export function textoCambioDePrecio(p: Pick<Producto, 'precioActualizadoEn' | 'createdAt'>, ahora: Date = new Date()): string {
+  if (p.precioActualizadoEn === p.createdAt) return ''
+  const t = textoPrecioCambiado(p.precioActualizadoEn, ahora)
+  return t === '' ? '' : `Cambió ${t}`
+}
+
+/** «Marcar varios» (RF-62): ni los dados de baja ni los de precio libre. */
+export const sePuedeMarcar = (p: Producto): boolean => p.activo && p.tipo !== 'PRECIO_LIBRE'
+
+/** Los marcados con `p` puesto o sacado (sin `si`, lo da vuelta); uno que no se puede marcar no cambia nada. */
+export function conMarca(marcados: Record<number, Producto>, p: Producto, si = marcados[p.id] === undefined): Record<number, Producto> {
+  if (!sePuedeMarcar(p)) return marcados
+  const otros = { ...marcados }
+  if (si) otros[p.id] = p
+  else delete otros[p.id]
+  return otros
 }
 
 /** Rubro fijo de la categoría elegida (2.7: el producto no tiene rubro propio). */

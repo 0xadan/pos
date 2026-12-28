@@ -21,6 +21,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
@@ -97,7 +98,9 @@
     const l = estado.lineas[i]
     if (l.producto === null && motivosVigentes(estado, i).includes('sin_cruce')) return { tono: 'error', texto: 'No lo encontramos', motivo: null }
     const texto = l.producto !== null && bloqueada(estado, i) ? 'No se puede incluir' : 'Dudoso'
-    const motivo = motivoDe(i)
+    // «Dudoso: Lectura dudosa.» dice dos veces lo mismo.
+    const leido = motivoDe(i)
+    const motivo = leido === textoMotivo('confianza_baja') ? null : leido
     return { tono: texto === 'Dudoso' ? 'atencion' : 'error', texto: motivo === null ? texto : `${texto}:`, motivo }
   }
 
@@ -152,7 +155,7 @@
       }}
     />
     <Campo id="boleta-revision-numero" rotulo="N.º de factura" maxlength={40} value={estado.numero} oninput={(ev) => cambiarNumero(estado, ev.currentTarget.value)} />
-    <Campo id="boleta-revision-fecha" rotulo="Fecha" type="date" class="[&_input::-webkit-calendar-picker-indicator]:hidden" value={estado.fecha} oninput={(ev) => cambiarFecha(estado, ev.currentTarget.value)} />
+    <CampoFecha id="boleta-revision-fecha" rotulo="Fecha" value={estado.fecha} alCambiar={(f) => cambiarFecha(estado, f)} />
   </div>
 
   <div role="grid" aria-label="Renglones de la boleta" data-testid="revision-boleta" class="max-h-[65vh] shrink-0 overflow-auto rounded-control border border-linea text-control">
@@ -216,7 +219,7 @@
             </span>
             <!-- La lámina no dibuja el botón: se ve en el renglón elegido y al pasar el mouse. -->
             <span class="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 {si ? 'opacity-100' : ''}">
-              <Boton variante="fantasma" tamano="renglon" data-testid="boleta-editar" onclick={() => alEditar(i)}>Editar</Boton>
+              <Boton tamano="renglon" data-testid="boleta-editar" onclick={() => alEditar(i)}>Editar</Boton>
             </span>
           {/if}
         </span>

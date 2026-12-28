@@ -219,7 +219,7 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   await expect(tabFiam).toHaveAttribute('aria-selected', 'true')
   const btnJamon = panel.getByRole('tabpanel').getByRole('button', { name: /Jamón cocido/ })
   await expect(btnJamon).toContainText('101')
-  await expect(btnJamon).toContainText('$1.200/100 g')
+  await expect(btnJamon).toContainText('$1.200 los 100 g')
 
   // 1) HU-02 "Fiambre desde el panel lateral por gramos": toque → foco en Gramos → 250 → $3.000 → Enter (< 300 ms).
   await btnJamon.click()
@@ -567,8 +567,8 @@ test('pesables: regresión precio/kg = 0 sin modal ni errores, importe > 1.000 k
 
     const btnSinPrecio = panel.getByRole('tabpanel').getByRole('button', { name: /Queso sin precio/ })
     await expect(btnSinPrecio).toContainText('108')
-    await expect(btnSinPrecio).toContainText('Sin precio/kg')
-    await expect(btnSinPrecio).not.toContainText('$0/kg')
+    await expect(btnSinPrecio).toContainText('Sin precio por kilo')
+    await expect(btnSinPrecio).not.toContainText('$0 el kilo')
     await expect(btnSinPrecio).not.toContainText('$0 / 100 g')
 
     // Al tocar el pesable sin precio/kg: sonido de error + aviso, sin abrir ModalPesable.

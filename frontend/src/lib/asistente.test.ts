@@ -10,7 +10,8 @@ import {
   estadoDelPaso,
   etiquetaUso,
   fechaHistorial,
-  formatearPedido,
+  nombrePaso,
+  periodoDePedido,
   MENSAJE_ALGO_FALLO,
   MOTIVOS_NO_DISPONIBLE,
   nombreCorto,
@@ -42,6 +43,7 @@ describe('nombres de las funciones', () => {
       armar_cartel: 'Cartel',
       cargar_boleta: 'Leer boleta',
       armar_reposicion: 'Armar pedido',
+      cambiar_precio: 'Cambiar un precio',
     })
     expect(nombreCorto('productos_mas_vendidos')).toBe('Más vendidos')
     expect(nombreCorto('historial_precio_costo')).toBe('Historial de precio y costo')
@@ -49,7 +51,7 @@ describe('nombres de las funciones', () => {
     expect(nombreCorto('comparar_costos')).toBe('Comparar costos')
   })
   it('una función fuera de la tabla no tiene nombre corto (ni «toString»)', () => {
-    expect(nombreCorto('cambiar_precio')).toBeNull()
+    expect(nombreCorto('cambiar_precio')).toBe('Cambiar un precio')
     expect(nombreCorto('inventada')).toBeNull()
     expect(nombreCorto('toString')).toBeNull()
   })
@@ -59,17 +61,20 @@ describe('nombres de las funciones', () => {
   })
 })
 
-describe('formatearPedido', () => {
-  it('clave: valor con « · » y en el orden del JSON', () => {
-    expect(formatearPedido({ dias: 7, limite: 5 })).toBe('dias: 7 · limite: 5')
+// RF-82, punto 95: el paso dice el nombre en criollo y el período, sin nombres de función ni claves.
+describe('periodoDePedido y nombrePaso', () => {
+  it('últimos N días o un rango dd/mm', () => {
+    expect(periodoDePedido({ dias: 7, limite: 5 })).toBe('últimos 7 días')
+    expect(periodoDePedido({ desde: '2026-12-10', hasta: '2026-12-16' })).toBe('del 10/12 al 16/12')
+    expect(periodoDePedido({ desde: '2026-12-10' })).toBe('desde el 10/12')
   })
-  it('las fechas AAAA-MM-DD salen dd/mm', () => {
-    expect(formatearPedido({ desde: '2026-12-10', hasta: '2026-12-16' })).toBe('desde: 10/12 · hasta: 16/12')
+  it('sin fechas, nada', () => {
+    expect(periodoDePedido({ texto: 'yerba' })).toBe('')
+    expect(periodoDePedido(null)).toBe('')
   })
-  it('sin argumentos, «—»', () => {
-    expect(formatearPedido({})).toBe('—')
-    expect(formatearPedido(null)).toBe('—')
-    expect(formatearPedido([1])).toBe('—')
+  it('una función fuera de la tabla sale sin guiones bajos', () => {
+    expect(nombrePaso('productos_mas_vendidos')).toBe('Más vendidos')
+    expect(nombrePaso('borrar_todo')).toBe('Borrar todo')
   })
 })
 
@@ -118,13 +123,13 @@ describe('cupo, uso e historial', () => {
     expect(etiquetaUso(1)).toBe('Usó 1 consulta')
     expect(etiquetaUso(3)).toBe('Usó 3 consultas')
   })
-  it('fechaHistorial: hoy, ayer y dd/mm, en hora de Buenos Aires', () => {
+  it('fechaHistorial: «Hoy» y dd/mm, en hora de Buenos Aires', () => {
     const ahora = new Date('2026-12-17T18:00:00.000Z') // 15:00 en Buenos Aires
-    expect(fechaHistorial('2026-12-17T13:42:10.000Z', ahora)).toBe('hoy 10:42')
-    expect(fechaHistorial('2026-12-16T22:30:00.000Z', ahora)).toBe('ayer 19:30')
+    expect(fechaHistorial('2026-12-17T13:42:10.000Z', ahora)).toBe('Hoy 10:42')
+    expect(fechaHistorial('2026-12-16T22:30:00.000Z', ahora)).toBe('16/12 19:30')
     expect(fechaHistorial('2026-12-14T14:05:00.000Z', ahora)).toBe('14/12 11:05')
     // 01:00 UTC del 17 es todavía el 16 a las 22:00 en Buenos Aires
-    expect(fechaHistorial('2026-12-17T01:00:00.000Z', ahora)).toBe('ayer 22:00')
+    expect(fechaHistorial('2026-12-17T01:00:00.000Z', ahora)).toBe('16/12 22:00')
     expect(fechaHistorial('basura', ahora)).toBe('')
   })
 })

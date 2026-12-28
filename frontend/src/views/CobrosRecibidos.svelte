@@ -12,6 +12,7 @@
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import Estado from '../components/base/Estado.svelte'
   import EstadoVacio from '../components/base/EstadoVacio.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
   import FilaBotones from '../components/base/FilaBotones.svelte'
   import ListaElegir from '../components/base/ListaElegir.svelte'
   import Panel from '../components/base/Panel.svelte'
@@ -332,8 +333,11 @@
     if (s < 60) return `Actualizado hace ${s} ${s === 1 ? 'segundo' : 'segundos'}`
     const m = Math.floor(s / 60)
     if (m < 60) return `Actualizado hace ${m} ${m === 1 ? 'minuto' : 'minutos'}`
-    return `Actualizado ${cuandoCobro(ultima, ahora).toLowerCase()}`
+    return `Actualizado ${cuandoCobro(ultima, ahora)}`
   })
+
+  /** Todavía no hubo una lectura buena: un «$0» o un «Apagada» sería un dato que no se sabe. */
+  const sinDatos = $derived(!cobrosRecibidos.estado.cargado)
 
   // Tarjeta «Facturación automática»: las cuentas que se consultan y tienen rubro.
   const estadoAutomatico = $derived(accionGlobal === null ? 'Apagada' : accionGlobal.accion === 'pausar' ? 'Activa' : 'Pausada')
@@ -386,13 +390,13 @@
 
 <div class="flex shrink-0 gap-3 leading-[1.35]">
   <div class="min-w-0 flex-1 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-entro-hoy">
-    <div class="truncate text-detalle font-bold text-tinta-suave">Entró hoy a Mercado Pago · {deHoy.length} {deHoy.length === 1 ? 'cobro' : 'cobros'}</div>
-    <div class="text-cifra font-black tracking-[-0.02em] whitespace-nowrap">{formatearPantalla(sumarMontos(deHoy))}</div>
+    <div class="truncate text-detalle font-bold text-tinta-suave">Entró hoy a Mercado Pago · {sinDatos ? '—' : `${deHoy.length} ${deHoy.length === 1 ? 'cobro' : 'cobros'}`}</div>
+    <div class="text-cifra font-black tracking-[-0.02em] whitespace-nowrap">{sinDatos ? '—' : formatearPantalla(sumarMontos(deHoy))}</div>
   </div>
   <div class="min-w-0 flex-1 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-para-revisar">
     <div class="truncate text-detalle font-bold text-tinta-suave">Para revisar</div>
     <div class="flex flex-wrap items-baseline gap-x-2">
-      <span class="text-cifra font-black tracking-[-0.02em]">{paraRevisar.length}</span>
+      <span class="text-cifra font-black tracking-[-0.02em]">{sinDatos ? '—' : paraRevisar.length}</span>
       {#if paraRevisar.length > 0}<Estado tono="error" texto={formatearPantalla(sumarMontos(paraRevisar))} />{/if}
     </div>
     {#if paraRevisar.length > 0}
@@ -404,7 +408,7 @@
   <div class="flex min-w-0 flex-1 items-center gap-2.5 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-facturacion">
     <div class="min-w-0 flex-1">
       <div class="text-detalle font-bold text-tinta-suave">Facturación automática{cuentasAutomaticas}</div>
-      <div class="text-pantalla font-black tracking-[-0.02em]">{estadoAutomatico}</div>
+      <div class="text-pantalla font-black tracking-[-0.02em]">{sinDatos ? '—' : estadoAutomatico}</div>
     </div>
     {#if accionGlobal}
       {@const a = accionGlobal}
@@ -434,7 +438,13 @@
     <Aviso tipo="atencion" titulo="Ese cobro es anterior a los que se muestran acá." testid="aviso-cobro-anterior" />
   {/if}
   {#if cobrosRecibidos.estado.error}
-    <Aviso tipo="error" titulo={cobrosRecibidos.estado.error} rol="alert" />
+    <ErrorCarga
+      mensaje="No se pudieron leer los cobros."
+      texto={sinDatos ? undefined : 'Se muestra lo último que se supo.'}
+      testid="cobros-error-carga"
+      ocupado={cobrosRecibidos.estado.cargando || cobrosRecibidos.estado.actualizando}
+      onReintentar={() => void cobrosRecibidos.cargar()}
+    />
   {/if}
   {#if tokenRechazado}
     <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." accion={{ texto: 'Ir a Configuración', href: '#/configuracion/cuentas-de-cobro' }} rol="alert" />
@@ -494,15 +504,20 @@
     />
   </div>
 
-  {#if filas.length === 0}
-    {#if cobrosRecibidos.estado.cargando}
+  {#if filas.length === 0 && !(sinDatos && cobrosRecibidos.estado.error)}
+    {#if cobrosRecibidos.estado.cargando || sinDatos}
       <EstadoVacio titulo="Cargando cobros recibidos…" icono="reloj" />
+    {:else if cobrosRecibidos.estado.cobros.length === 0 && cuentasMonitoreadas.length === 0}
+      <!-- El backend lista solo las cuentas de Mercado Pago con «Ver los cobros»: sin ninguna no va a entrar nada. -->
+      <EstadoVacio titulo="Ninguna cuenta de Mercado Pago muestra sus cobros." texto="Conectala o prendé «Ver los cobros» en Configuración." icono="transferencia" testid="cobros-vacio">
+        {#snippet accion()}<Boton href="#/configuracion/cuentas-de-cobro" data-testid="cobros-ir-configuracion">Ir a Configuración</Boton>{/snippet}
+      </EstadoVacio>
     {:else if cobrosRecibidos.estado.cobros.length === 0}
       <EstadoVacio titulo="Todavía no entró ningún cobro." texto="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá." icono="transferencia" testid="cobros-vacio" />
     {:else}
       <EstadoVacio titulo="Ningún cobro coincide con el filtro." texto="Probá con otro estado, otra cuenta u otro período." icono="buscar" testid="cobros-vacio" />
     {/if}
-  {:else}
+  {:else if filas.length > 0}
     <TablaCobros
       cobros={filas}
       {ahora}
@@ -561,7 +576,7 @@
     {#snippet pie()}
       <Boton data-foco-inicial data-testid="modal-no-es-venta-volver" onclick={() => (noEsVentaPara = null)}>Volver</Boton>
       <Boton
-        icono="listo"
+        variante="principal"
         data-testid="modal-no-es-venta-confirmar"
         onclick={() => {
           // `c` sale de noEsVentaPara: se guarda antes de cerrar la ventana.

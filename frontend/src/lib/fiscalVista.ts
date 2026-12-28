@@ -103,6 +103,8 @@ export function tituloAtrasadas(a: FacturasAtrasadas): string {
  * El cartel del certificado sano en la ficha del CUIT. «Conectado con ARCA» se dice solo si ARCA contestó alguna vez
  * con ese certificado (`ultimaPrueba` no vacío: «hoy 08:02»); si no, se dice que falta probar.
  */
+export const TEXTO_MODO_PRUEBA = 'Modo prueba: las facturas de este negocio no valen ante ARCA.'
+
 export function cartelConexionArca(e: { produccion: boolean; ultimaPrueba: string; puntoVenta: number | null; vence: string }): {
   tipo: 'listo' | 'info' | 'atencion'
   titulo: string
@@ -111,9 +113,9 @@ export function cartelConexionArca(e: { produccion: boolean; ultimaPrueba: strin
   const seProbo = e.ultimaPrueba !== ''
   if (!e.produccion) {
     return {
-      tipo: 'info',
-      titulo: seProbo ? 'Conectado con ARCA en Modo prueba.' : 'Modo prueba: todavía no se probó la conexión con ARCA.',
-      texto: 'Las facturas no son reales. Sirve para probar antes de empezar.',
+      tipo: 'atencion',
+      titulo: TEXTO_MODO_PRUEBA,
+      texto: seProbo ? 'Conectado con ARCA.' : 'Todavía no se probó la conexión con ARCA.',
     }
   }
   const datos = `punto de venta ${e.puntoVenta ?? '—'} · el certificado vence el ${e.vence}.`

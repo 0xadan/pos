@@ -173,6 +173,9 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0162 | RN-10: la cola de ARCA es por CUIT, punto de venta y tipo de comprobante (texto, sin cambio de código) | aprobada y aplicada (2026-12-27, v3.41; auditoría B-067) | T-NUE-153 |
 | 0163 | Redondeo de precios por defecto: $50 en la instalación, no «sin redondeo» (10.5) | aprobada y aplicada (2026-12-27, v3.41; auditoría B-068) | T-NUE-153 |
 | 0164 | RN-21: «No es venta» sobre un candidato de un pago que espera elección pide el PIN del Dueño (N-37) | aprobada y aplicada (2026-12-27, v3.42) | auditoría 2026-12-26, N-37; T-NUE-153 |
+| 0165 | RN-15: el aviso sin turno abierto dice «Primero abrí el turno.» | aprobada y aplicada (2026-12-28, v3.43) | FIX-20261228-visual-completa |
+| 0166 | Sección 5: la tabla de teclas dice «renglón» y «ventana» | aprobada y aplicada (2026-12-28, v3.44) | FIX-20261228-visual-completa |
+| 0167 | RF-12: el alta por código completa los campos sin aviso | aprobada por delegación y aplicada (2026-12-28, v3.45) | FIX-20261228-visual-completa |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

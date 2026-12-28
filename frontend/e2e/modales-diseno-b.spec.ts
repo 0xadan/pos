@@ -132,7 +132,7 @@ test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', asyn
   await expect(m.getByRole('alert')).toHaveText('Elegí el motivo del ingreso.')
   // «Otro» vacío tampoco; con texto, se manda lo escrito.
   await m.getByRole('radio', { name: 'Otro' }).click()
-  const otro = m.getByLabel('¿Cuál?')
+  const otro = m.getByLabel('Detalle')
   await expect(otro).toBeFocused()
   await tecla(page, 'Enter')
   await expect(m.getByRole('alert')).toHaveText('Escribí el motivo del ingreso.')
@@ -202,7 +202,7 @@ test('abrir cajón: G abre la ventanita del PIN del lienzo', async ({ page }) =>
   await tecla(page, 'g')
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
-  await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
+  await expect(v.getByRole('heading')).toHaveText(LINEA_PIN_CAJON)
   await expect(v.getByLabel('PIN del Dueño')).toBeFocused()
   await expect(v.getByLabel('PIN del Dueño')).toHaveAttribute('type', 'password')
   await expect(v.getByRole('button', { name: 'Aceptar', exact: true })).toBeVisible()

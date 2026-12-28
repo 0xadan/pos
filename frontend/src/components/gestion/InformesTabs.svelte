@@ -11,9 +11,10 @@
   const items: ReadonlyArray<{ id: Id; nombre: string; href: string }> = [
     { id: 'ventas', nombre: 'Ventas', href: hrefGestion('informes', 'ventas') },
     { id: 'ganancia', nombre: 'Ganancia', href: hrefGestion('informes', 'rentabilidad') },
-    { id: 'mapa', nombre: 'Mapa de productos', href: hrefGestion('informes', 'mapa') },
+    // Nombres cortos: con los siete, el encabezado entra en un renglón a 1366.
+    { id: 'mapa', nombre: 'Mapa', href: hrefGestion('informes', 'mapa') },
     { id: 'mermas', nombre: 'Mermas', href: hrefGestion('informes', 'mermas') },
-    { id: 'movimientos', nombre: 'Movimientos de caja', href: hrefGestion('informes', 'control') },
+    { id: 'movimientos', nombre: 'Caja', href: hrefGestion('informes', 'control') },
     { id: 'auditoria', nombre: 'Auditoría', href: hrefGestion('informes', 'control', 'auditoria') },
     { id: 'precios', nombre: 'Precios sin cambiar', href: hrefGestion('informes', 'control', 'precios') },
   ]

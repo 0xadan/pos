@@ -5,7 +5,7 @@
 // Contrato de pantalla:
 //   - visor-cliente (raíz); visor-vacio «¡Bienvenido!»; visor-fila (data-ultimo), visor-detalle,
 //     visor-articulos, visor-total, visor-descuento, visor-recargo; visor-aviso-qr «Escaneá el QR de la caja»;
-//     visor-gracias con visor-pagaste; visor-apagado con el mensaje del backend.
+//     visor-gracias con visor-pagaste; visor-apagado (y visor-sin-conexion) solo con «¡Bienvenido!», sin textos del sistema.
 import { expect, test, type Page } from '@playwright/test'
 import {
   ORIGEN,
@@ -161,11 +161,11 @@ test('visorCliente_descuento: renglón de descuento arriba del total', async ({ 
   }
 })
 
-// RNF-10: con el flag apagado el visor lo dice y no muestra importes.
-test('visorCliente_apagado: con el flag apagado muestra el aviso', async ({ page }) => {
+// RNF-10: con el flag apagado el visor saluda, sin textos del sistema ni importes.
+test('visorCliente_apagado: con el flag apagado solo saluda', async ({ page }) => {
   const visor = await prepararCajaYVisor(page, {}, true)
   try {
-    await expect(visor.getByTestId('visor-apagado')).toContainText('El visor del cliente está apagado.')
+    await expect(visor.getByTestId('visor-apagado')).toHaveText('¡Bienvenido!')
     await expect(visor.getByTestId('visor-total')).toHaveCount(0)
     await expect(visor.getByTestId('visor-vacio')).toHaveCount(0)
   } finally {

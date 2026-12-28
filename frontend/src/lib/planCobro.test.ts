@@ -5,7 +5,7 @@ import { retomarPlan, textoAnotado, vuelveAlCobro, type PagoPlan, type PlanCobro
 import type { TramoEd } from './tramosCobro'
 
 const tramo = (id: number, medio: TramoEd['medio']): TramoEd => ({
-  id, medio, monto: '', recibido: '', cuentaId: null, marca: '', cuotas: '1', recargoPct: '', lote: '', cupon: '', ultimos4: '',
+  id, medio, monto: '', recibido: '', cuentaId: null, marca: '', cuotas: '1', recargoPct: '', lote: '', cupon: '',
   forzarManual: false, cuentaManual: false,
 })
 const pago = (id: number, medio: TramoEd['medio'], montoCentavos: number): PagoPlan => ({ tramo: tramo(id, medio), montoCentavos })

@@ -71,7 +71,7 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** Al recuperar una copia, la lista de lo que se pierde cuenta solo ventas, facturas y movimientos de cuentas
   (`posterioresAlBackup`, `backend/cmd/server/restaurarbackup_perdidas.go`). Productos, precios, compras, stock y movimientos de caja no figuran. La pantalla dice antes que se pierde todo lo posterior; la terminal no, y si esas tres cuentas dan cero ni pide `VOLVER`. Tanda 10.
 - **Baja.** Columna sin uso: ningún código lee ni escribe `oferta.imagen_path`. Está en el documento maestro (7.2). Tanda 3.
-- **Baja.** `PRODUCT.md` cita el documento maestro v3.19; el vigente es v3.42. Tanda 1.
+- **Baja.** `PRODUCT.md` cita el documento maestro v3.19; el vigente es v3.45. Tanda 1.
 - **Baja.** `docs/tareas/FIX-20261228-visual/ESTADO.md` dice «F3 (pruebas en rojo)», pero los cinco arreglos
   figuran hechos ahí mismo y están en el commit `9eade3a6`; faltan la revisión y la verificación. Tanda 1.
 - **Baja.** En `frontend/src/stores/ruta.svelte.ts`, el comentario que describe `partes` quedó pegado sobre
@@ -96,12 +96,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   `anotarDevoluciones` es otro. Tanda 4.
 - **Baja.** Comentario viejo: el campo `Medio` de `IntentoQR` (`backend/internal/pos/servicio/cobro_qr.go`) dice «QR o
   TRANSFERENCIA»; también vale `POINT`. Tanda 5.
-- **Baja.** Cierre Z: si se pierde la respuesta y se vuelve a tocar «Cerrar el turno», la ventana dice «Abrí la caja con F antes
-  de vender.» (`ErrSinTurno`, que devuelve `CerrarZViendo` en `backend/internal/contabilidad/servicio/cierres.go`). No dice
-  que el turno ya se cerró. No cierra dos veces ni se pierde plata. Tanda 6.
-- **Baja.** Al cerrar el turno, la ventana dice «El cierre se imprimió.» siempre: es un texto fijo de
-  `frontend/src/components/ModalDeclaracion.svelte`. En ese momento solo se pidió imprimir; con la impresora apagada no salió
-  nada. Tanda 6.
 - **Baja.** Al cambiar el nombre del local en Configuración, los carteles de ofertas siguen saliendo con el anterior hasta
   reiniciar. `ConComercio` (`backend/internal/ofertas/servicio/cartel.go`) se llama una sola vez, al arrancar, y el `Aplicar`
   de `seccionComercio` (`backend/cmd/server/configuracion.go`) solo avisa a la impresora y al catálogo. El ADR 0136 dice, en

@@ -39,7 +39,7 @@ test.describe('gestión, carril A: Productos', () => {
 
     // La cabecera lleva las pestañas y «Producto nuevo».
     const cabecera = page.getByTestId('cabecera-gestion')
-    await expect(cabecera.getByRole('link', { name: /^Productos/ })).toBeVisible()
+    await expect(cabecera.getByRole('link', { name: /^Lista/ })).toBeVisible()
     await expect(cabecera.getByRole('link', { name: 'Producto nuevo' })).toBeVisible()
 
     const chips = page.getByRole('radiogroup', { name: 'Mostrar' })
@@ -49,7 +49,7 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(filaYerba).toContainText('Playadito')
     await expect(filaYerba.getByRole('img', { name: 'Almacén' })).toBeVisible()
     await expect(filaYerba).toContainText('$4.500')
-    await expect(filaYerba).toContainText('hoy')
+    await expect(filaYerba).not.toContainText('Cambió') // recién creada
     const filaQueso = page.getByTestId('producto-fila').filter({ hasText: QUESO.nombre })
     await expect(filaQueso).toContainText('$12.000')
 
@@ -243,7 +243,7 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(page).toHaveURL(/#\/etiquetas$/)
     const pantalla = page.getByTestId('contenido-gestion')
     // T-DIS-18 (propuesta 0061): una pantalla con tres pestañas; el Dueño las ve todas.
-    await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Etiquetas/ })).toBeVisible()
+    await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Para imprimir/ })).toBeVisible()
     await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: 'Modelos' })).toBeVisible()
     await expect(pantalla.getByTestId('etiqueta-pendiente').filter({ hasText: YERBA.nombre }).first()).toContainText('La pediste vos')
     await expect(pantalla.getByRole('button', { name: /^Imprimir \d+ etiquetas?$/ })).toBeVisible()

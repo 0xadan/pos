@@ -32,7 +32,7 @@ describe('precioResultado', () => {
     expect(precioResultado(fila({}))).toBe('$2.500')
   })
   it('pesable: el del kilo', () => {
-    expect(precioResultado(fila({ tipo: 'PESABLE', precioVentaCentavos: null, precioKgCentavos: 1200000 }))).toBe('$12.000/kg')
+    expect(precioResultado(fila({ tipo: 'PESABLE', precioVentaCentavos: null, precioKgCentavos: 1200000 }))).toBe('$12.000 el kilo')
   })
   it('sin precio', () => {
     expect(precioResultado(fila({ precioVentaCentavos: null }))).toBe('Sin precio')

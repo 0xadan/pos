@@ -51,7 +51,7 @@ const TEXTO_A = 'Controlar vencimiento de lácteos'
 const TEXTO_B = 'Viene el sodero a las 10. La plata está en el sobre del cajón'
 const EAN_INEXISTENTE = '7799999000777'
 const PIN_CAJERO = '4321'
-const RE_HOY = /hoy \d{1,2}:\d{2}/
+const RE_HOY = /Hoy \d{2}:\d{2}/
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 /** Forma de la API (snake_case), igual a la de `notasTurnoApi.ts` antes de mapearla. */
@@ -255,7 +255,7 @@ test('notas: con la banda a la vista se escanea y se cobra, y la banda sigue (CP
 
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-  await expect(banda(page)).toBeVisible()
+  await expect(banda(page)).toHaveCount(0) // con productos en el ticket la nota espera; «Notas · 1» sigue arriba
 
   await page.getByTestId('boton-cobrar').click()
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
@@ -317,7 +317,7 @@ test('notas: la no marcada vuelve en el turno siguiente y la ✕ la deja en el b
   await expect(banda(page)).toHaveCount(0) // no aparece en el turno en curso (decisión del Dueño delegado)
   await cerrarTurnoPorAPI(page)
   await cargarCaja(page)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   await expect(banda(page)).toHaveCount(0)
 
   await abrirTurnoDesdeMenu(page)

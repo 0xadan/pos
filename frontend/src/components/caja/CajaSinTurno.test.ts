@@ -11,7 +11,7 @@ const html = (extra: Record<string, unknown> = {}): string => render(CajaSinTurn
 describe('CajaSinTurno: pendientes', () => {
   it('sin pendientes queda como siempre: sin lista', () => {
     const h = html()
-    expect(h).toContain('La caja está cerrada')
+    expect(h).toContain('El turno está cerrado')
     expect(h).toContain('Abrir turno')
     expect(h).not.toContain('sin-turno-pendientes')
   })

@@ -59,6 +59,6 @@
     />
   {/if}
   {#if cantidadBajas > 0}
-    <Boton variante="fantasma" tamano="chico" class="m-2" data-testid="proveedores-ver-bajas" onclick={() => (bajas = !bajas)}>{bajas ? 'Volver a los activos' : `Ver dados de baja (${cantidadBajas})`}</Boton>
+    <Boton tamano="chico" class="m-2" data-testid="proveedores-ver-bajas" onclick={() => (bajas = !bajas)}>{bajas ? 'Volver a los activos' : `Ver dados de baja (${cantidadBajas})`}</Boton>
   {/if}
 </nav>

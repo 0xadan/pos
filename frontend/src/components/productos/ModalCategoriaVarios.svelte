@@ -57,8 +57,8 @@
   <p class="m-0 text-detalle text-tinta-suave">Los precios y los costos no cambian.</p>
   {#if error}<Aviso tipo="error" texto={error} rol="alert" />{/if}
   {#snippet pie()}
-    <Boton tamano="codigo" disabled={guardando} onclick={onCerrar}>Cancelar</Boton>
-    <Boton variante="principal" tamano="codigo" icono="listo" disabled={guardando || elegida === ''} onclick={() => void guardar()}
+    <Boton tamano="codigo" disabled={guardando} onclick={onCerrar}>Volver</Boton>
+    <Boton variante="principal" tamano="codigo" icono="listo" ocupado={guardando} disabled={elegida === ''} onclick={() => void guardar()}
       >{guardando ? 'Guardando…' : `Cambiar ${miles(n)} ${n === 1 ? 'producto' : 'productos'}`}</Boton
     >
   {/snippet}

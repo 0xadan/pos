@@ -7,7 +7,7 @@ import {
   dialogoCobroCC, elegirClienteCC, elegirMedio, escanearConLector, limpiarTicketSiExiste, teclearHumano,
 } from './ayudas'
 
-const PLU = 187
+const PLU = 188
 const PLU_GRAMOS = 188
 
 async function cajaLista(page: Page): Promise<Locator> {

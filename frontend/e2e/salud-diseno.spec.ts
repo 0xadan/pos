@@ -125,7 +125,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbord
   await page.keyboard.press('F6')
   const cierres = page.getByRole('dialog', { name: 'Cierres anteriores' })
   await expect(cierres.getByTestId('cierre-fila')).toHaveCount(3)
-  await expect(cierres.getByRole('button', { name: 'Mandar resumen' })).toHaveCount(3)
+  await expect(cierres.getByRole('button', { name: 'Mandar el resumen por WhatsApp' })).toHaveCount(3)
   await page.keyboard.press('Escape')
   await asegurarTurnoAbierto(page)
 })

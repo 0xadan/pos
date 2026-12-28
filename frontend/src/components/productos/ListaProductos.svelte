@@ -17,7 +17,9 @@
     filtroDeTexto,
     precioDeFila,
     rubroDeCategoria,
-    textoPrecioCambiado,
+    textoCambioDePrecio,
+    conMarca,
+    sePuedeMarcar,
     type ChipLista,
   } from '../../lib/productosVista'
   import type { Proveedor } from '../../lib/proveedores'
@@ -32,6 +34,8 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
+  import Cargando from '../base/Cargando.svelte'
   import Casilla from '../base/Casilla.svelte'
   import Buscador from '../base/Buscador.svelte'
   import EtiquetaRubro from '../base/EtiquetaRubro.svelte'
@@ -91,13 +95,12 @@
   let eligiendoCategoria = $state(false)
   let aviso = $state<{ tipo: 'listo' | 'atencion'; texto: string } | null>(null)
   const listaMarcados = $derived(Object.values(marcados))
-  const sePuedeMarcar = (p: Producto): boolean => p.activo && p.tipo !== 'PRECIO_LIBRE'
 
-  function marcar(p: Producto, si: boolean): void {
-    const otros = { ...marcados }
-    if (si) otros[p.id] = p
-    else delete otros[p.id]
-    marcados = otros
+  /** Mientras se marca, el clic en todo el renglón tilda (como en Etiquetas) en vez de abrir la ficha. */
+  function alTocarFila(ev: MouseEvent, p: Producto): void {
+    if (!marcando || soloLectura) return
+    ev.preventDefault()
+    marcados = conMarca(marcados, p)
   }
 
   function dejarDeMarcar(): void {
@@ -295,9 +298,9 @@
 
   /** «Cambió hace 7 días · Coca-Cola · grupo Coca-Cola 2,25 L» (el pesable suma «pesable»). El vencimiento va aparte. */
   function detalleDeFila(p: Producto): string {
-    const cambiado = p.tipo === 'PRECIO_LIBRE' ? '' : textoPrecioCambiado(p.precioActualizadoEn, ahora)
+    const cambiado = p.tipo === 'PRECIO_LIBRE' ? '' : textoCambioDePrecio(p, ahora)
     const margen = p.tipo === 'PRECIO_LIBRE' && !soloLectura && p.margenEstimadoPb !== null ? `margen ${pbAEntrada(p.margenEstimadoPb)} %` : ''
-    return [cambiado === '' ? '' : `Cambió ${cambiado}`, p.marca ?? '', margen, p.tipo === 'PESABLE' ? 'pesable' : '', p.grupoPrecio ? `grupo ${p.grupoPrecio.nombre}` : ''].filter((x) => x !== '').join(' · ')
+    return [cambiado, p.marca ?? '', margen, p.tipo === 'PESABLE' ? 'pesable' : '', p.grupoPrecio ? `grupo ${p.grupoPrecio.nombre}` : ''].filter((x) => x !== '').join(' · ')
   }
 
   function elegirRevisar(f: FiltroRevisar): void {
@@ -428,6 +431,8 @@
             <b class={revisar === f.filtro ? '' : f.cantidad === 0 ? 'text-tinta-suave' : 'text-atencion'}>{miles(f.cantidad)}</b>
           </button>
         {/each}
+        <!-- Buscarlas en internet (RF-56) solo hace falta mirando los que no tienen foto. -->
+        {#if revisar === 'sin_foto'}<Boton tamano="renglon" class="ml-1.5" href={hrefGestion('productos', 'fotos')} data-testid="ir-fotos">Buscar las fotos en internet</Boton>{/if}
       </div>
     {/if}
     {#if hayFiltros}<Boton tamano="renglon" class="ml-auto" data-testid="quitar-filtros" onclick={quitarFiltros}>Quitar filtros</Boton>{/if}
@@ -436,7 +441,13 @@
   <div class="flex min-h-0 flex-1 gap-3">
     <section class="flex min-h-0 w-[23.25rem] shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie max-[1279px]:w-72" aria-label="Lista de productos">
       {#if error}
-        <Aviso tipo="error" titulo={error} rol="alert" class="m-2" />
+        <ErrorCarga
+          class="m-2 shrink-0"
+          mensaje={productos.length === 0 ? 'No se pudieron leer los productos.' : 'No se pudo leer el resto de los productos.'}
+          testid="productos-error-carga"
+          ocupado={cargando}
+          onReintentar={() => void (productos.length === 0 ? recargar() : mostrarMas())}
+        />
       {/if}
       {#if aviso}<Aviso tipo={aviso.tipo} texto={aviso.texto} class="m-2" testid="lista-aviso" onCerrar={() => (aviso = null)} />{/if}
 
@@ -458,7 +469,7 @@
             {@const vence = avisoVence(p.venceEl, hoy)}
             <li class="flex items-stretch border-b border-linea-renglon {elegido ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}">
               {#if marcando}
-                <Casilla class="pl-2.5" etiqueta="Marcar {p.nombre}" checked={marcados[p.id] !== undefined} disabled={!sePuedeMarcar(p)} onchange={(v) => marcar(p, v)} />
+                <Casilla class="pl-2.5" etiqueta="Marcar {p.nombre}" checked={marcados[p.id] !== undefined} disabled={!sePuedeMarcar(p)} onchange={(v) => (marcados = conMarca(marcados, p, v))} />
               {/if}
               <a
                 href={hrefGestion('productos', p.id)}
@@ -466,7 +477,8 @@
                 aria-current={elegido ? 'true' : undefined}
                 data-testid="producto-fila"
                 data-id={String(p.id)}
-                class="flex min-h-11.5 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-tinta no-underline"
+                onclick={(ev) => alTocarFila(ev, p)}
+                class="flex min-h-12.5 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-tinta no-underline"
               >
                 {#if p.tipo === 'PRECIO_LIBRE' && p.codigoGenerico !== null}
                   <span class="flex size-4.5 flex-none items-center justify-center text-minimo font-extrabold text-tinta-suave" data-testid="codigo-generico-fila">{p.codigoGenerico}</span>
@@ -488,8 +500,21 @@
             </li>
           {/each}
         </ul>
-        {#if productos.length === 0 && !(codigoLeido !== null && !cargando && error === null)}
-          <p class="m-0 p-4 text-center text-control text-tinta-suave">{cargando ? 'Cargando…' : 'No hay productos con esos filtros.'}</p>
+        {#if productos.length === 0 && error === null && !(codigoLeido !== null && !cargando)}
+          {#if cargando}
+            <Cargando class="p-4 text-center text-control" />
+          {:else if hayFiltros || soloLectura}
+            <EstadoVacio class="m-2.5" titulo="No hay productos con esos filtros." />
+          {:else}
+            <EstadoVacio class="m-2.5" titulo="Todavía no cargaste productos." testid="productos-vacio">
+              {#snippet accion()}
+                <span class="flex flex-wrap justify-center gap-2">
+                  <Boton variante="principal" icono="mas" href={hrefGestion('productos', 'nuevo')}>Producto nuevo</Boton>
+                  <Boton href={hrefGestion('productos', 'balanza')}>Importar</Boton>
+                </span>
+              {/snippet}
+            </EstadoVacio>
+          {/if}
         {/if}
       </nav>
 
@@ -504,13 +529,13 @@
             </span>
           </div>
           <div class="flex justify-end gap-2">
-            <Boton onclick={dejarDeMarcar}>Cancelar</Boton>
+            <Boton onclick={dejarDeMarcar}>Volver</Boton>
             <Boton variante="principal" disabled={listaMarcados.length === 0} onclick={() => (eligiendoCategoria = true)}>Cambiar categoría</Boton>
           </div>
         </footer>
       {:else if !(codigoLeido !== null && productos.length === 0) || soloLectura}
         <footer class="flex min-h-12 shrink-0 items-center justify-between gap-2 border-t border-linea px-2.5 whitespace-nowrap" data-testid="pie-productos">
-          <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${miles(productos.length)} de ${miles(total)}`}</span>
+          <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null || (error !== null && productos.length === 0) ? '' : `${miles(productos.length)} de ${miles(total)}`}</span>
           {#if soloLectura}
             <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
             <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>

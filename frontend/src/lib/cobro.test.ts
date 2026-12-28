@@ -699,16 +699,6 @@ describe('cobro mixto digital: (medio, cuenta), máximo 5 y restante (T-PC2-07)'
   })
 })
 
-// T-PC3-04 (RF-77): aviso al anotar un cobro de cuenta corriente con medio digital.
-describe('avisoCobroCCAnotado', () => {
-  it('avisa con medio digital y calla con efectivo', async () => {
-    const { avisoCobroCCAnotado } = await import('./cobro')
-    expect(avisoCobroCCAnotado('TRANSFERENCIA')).toBe('Cobro anotado.')
-    expect(avisoCobroCCAnotado('QR')).toBe('Cobro anotado.')
-    expect(avisoCobroCCAnotado('EFECTIVO')).toBeNull()
-  })
-})
-
 // RF-54 RN-16 CP-28 @PC-3 HU-08 (T-PC3-05): rubro habilitado por cuenta. Las ofrecidas ya vienen filtradas por medio.
 describe('cuentaPreseleccionada / avisoRubro (RF-54, RN-16, CP-28)', () => {
   it('avisoRubro nombra los rubros que faltan; sin faltantes no hay aviso', () => {

@@ -1,29 +1,48 @@
 <script lang="ts">
-  // Cómo va la factura de la venta recién cobrada en efectivo o fiado con la factura pedida (RF-55; U-052): el mismo
-  // renglón «Factura C» de «Después de cobrar» con un pago digital. No toma el foco (RN-15).
+  // Cómo van las facturas de la venta recién cobrada (RF-55; U-052): el renglón «Factura» de «Después de cobrar», uno por
+  // cada parte digital si se pagó con varios medios. Si una no salió, «Ir a Facturas». No toma el foco (RN-15).
   import { onMount } from 'svelte'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../../lib/comprobantesApi'
-  import { seguirFactura } from '../../lib/seguirFactura'
-  import { estadoFacturaDespues } from '../../lib/ultimaVenta'
+  import { hrefGestion } from '../../lib/gestion'
+  import { seguirFactura, seguirFacturas } from '../../lib/seguirFactura'
+  import { estadoFacturaDespues, filasFactura, type FilaFactura, type MedioDeLaVenta } from '../../lib/ultimaVenta'
+  import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
+  import Boton from '../base/Boton.svelte'
   import Estado from '../base/Estado.svelte'
 
-  let { ventaId, imprime = true }: { ventaId: number; imprime?: boolean } = $props()
+  let { ventaId, imprime = true, partes }: { ventaId: number; imprime?: boolean; partes?: MedioDeLaVenta[] } = $props()
 
   const cliente = crearClienteComprobantes(api)
-  let factura = $state<ComprobanteVenta | null>(null)
+  let vistas = $state.raw<FilaFactura<ComprobanteVenta>[] | null>(null)
   let terminado = $state(false)
-  const estado = $derived(estadoFacturaDespues(factura, terminado, imprime))
+  const filas = $derived(vistas ?? (partes ? filasFactura<ComprobanteVenta>([], partes) : [{ etiqueta: '', factura: null }]))
+  const estados = $derived(filas.map((f) => ({ etiqueta: f.etiqueta, ...estadoFacturaDespues(f.factura, terminado, imprime) })))
+  const irAFacturas = $derived(estados.some((e) => e.tono === 'error' || e.tono === 'atencion'))
 
-  onMount(() =>
-    seguirFactura((id) => cliente.listar(id), ventaId, (f, fin) => {
-      factura = f
+  onMount(() => {
+    const listar = (id: number) => cliente.listar(id)
+    if (partes) {
+      return seguirFacturas(listar, ventaId, partes, (f, fin) => {
+        vistas = f
+        terminado = fin
+      })
+    }
+    return seguirFactura(listar, ventaId, (factura, fin) => {
+      vistas = [{ etiqueta: '', factura }]
       terminado = fin
-    }),
-  )
+    })
+  })
 </script>
 
-<span class="flex items-center gap-2 text-control" data-testid="ultima-venta-factura">
-  <span class="font-bold">Factura C</span>
-  <Estado tono={estado.tono} texto={estado.texto} />
-</span>
+<div class="flex flex-col items-center gap-1" data-testid="ultima-venta-factura">
+  {#each estados as e, i (i)}
+    <span class="flex items-center gap-2 text-control">
+      <span class="font-bold">{e.etiqueta || 'Factura'}</span>
+      <Estado tono={e.tono} texto={e.texto} />
+    </span>
+  {/each}
+  {#if irAFacturas}
+    <Boton tamano="chico" sinFoco data-testid="ir-a-facturas" onclick={() => irA(hrefGestion('facturacion-pendiente'))}>Ir a Facturas</Boton>
+  {/if}
+</div>

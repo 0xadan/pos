@@ -7,18 +7,19 @@
     MENSAJE_ERROR_RENTABILIDAD,
     MENSAJE_VACIO_RENTABILIDAD,
     otrasComisiones,
+    resumenAvisosComision,
     tarjetasRentabilidad,
     type EstadoRentabilidad,
   } from '../../lib/rentabilidad'
   import { nombreMes } from '../../lib/informeVentasVista'
   import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import Icono from '../base/Icono.svelte'
   import Panel from '../base/Panel.svelte'
   import Tarjeta from '../control/Tarjeta.svelte'
   import { MARCO_TABLA, TABLA, TD, TH, TR } from '../control/tabla'
-  import AvisosRentabilidad from './AvisosRentabilidad.svelte'
   import CeldaImporte from './CeldaImporte.svelte'
 
   interface Props {
@@ -51,17 +52,23 @@
     const m = nombreMes(estado.periodo)
     return estado.periodo.desde.endsWith('-01') && m !== null ? `Ganancia de ${m}` : 'Ganancia del período'
   })
-  const textoEstimada = $derived(
+  const causas = $derived(
     [
       sinCosto > 0 ? `${sinCosto} ${sinCosto === 1 ? 'producto no tiene costo' : 'productos no tienen costo'}` : '',
       informe?.productos.some((p) => p.gananciaTipo === 'estimada') ? 'lo vendido a importe libre usa el margen estimado del genérico' : '',
     ]
       .filter((t) => t !== '')
-      .join(' y ') || 'hay costos o comisiones estimados',
+      .join(' y '),
   )
   const gananciaEstimada = $derived(informe !== null && !vacio && (estimadas || sinCosto > 0))
+  // Un solo aviso: las causas y, si falta cargar comisiones, la frase de comisiones con su botón (RN-26).
+  const comisiones = $derived(informe === null ? '' : resumenAvisosComision(informe.avisos))
 </script>
 
+{#if estado.tipo === 'error'}
+  <!-- Sin datos no se dibujan tarjetas ni tabla. -->
+  <Aviso tipo="error" rol="alert" titulo={MENSAJE_ERROR_RENTABILIDAD} testid="rent-error" class="shrink-0" accion={{ texto: 'Reintentar', onclick: onReintentar, testid: 'rent-error-reintentar' }} />
+{:else}
 <div class="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
   {#each tarjetas as t (t.id)}
     <Tarjeta
@@ -74,35 +81,29 @@
         <span class="inline-flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="atencion" tamano={13} />estimada</span>
       {/if}
       {#if t.parte}
-        <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul"><Icono nombre="info" tamano={13} />{t.parte}</span>
+        <span class="text-detalle font-semibold text-tinta-suave">{t.parte}</span>
       {/if}
     </Tarjeta>
   {/each}
 </div>
 
-{#if estado.tipo === 'error'}
-  <Aviso tipo="error" rol="alert" titulo={MENSAJE_ERROR_RENTABILIDAD} testid="rent-error" accion={{ texto: 'Reintentar', onclick: onReintentar, testid: 'rent-error-reintentar' }} />
-{:else}
   <Panel titulo="De dónde sale" class="min-h-80 flex-1" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
-    {#if gananciaEstimada}
-      <Aviso tipo="atencion" titulo="La ganancia es estimada (≈):" testid="rent-leyenda-estimada">
-        <span class="text-tinta-suave">
-          {textoEstimada}.
-        </span>
+    {#if gananciaEstimada || comisiones}
+      <Aviso tipo="atencion" titulo={gananciaEstimada ? 'Ganancia estimada (≈):' : undefined} testid={gananciaEstimada ? 'rent-leyenda-estimada' : undefined}>
+        {#if causas}<span class="text-tinta-suave">{causas}.</span>{/if}
+        {#if comisiones}<span class="text-tinta-suave" data-testid="rent-aviso">{comisiones}</span>{:else if !causas}<span class="text-tinta-suave">hay costos o comisiones estimados.</span>{/if}
         {#snippet acciones()}
-          {#if sinCosto > 0 && vista === 'producto'}
-            <button type="button" class="h-7.5 shrink-0 cursor-pointer rounded-control border border-borde-control bg-superficie px-3 text-control font-semibold whitespace-nowrap" data-testid="rent-ver-sin-costo" onclick={() => (soloSinCosto = !soloSinCosto)}>
+          {#if gananciaEstimada && sinCosto > 0 && vista === 'producto'}
+            <Boton tamano="chico" data-testid="rent-ver-sin-costo" onclick={() => (soloSinCosto = !soloSinCosto)}>
               {soloSinCosto ? 'Ver todos' : `Ver los ${sinCosto} sin costo`}
-            </button>
+            </Boton>
           {/if}
+          {#if comisiones}<Boton tamano="chico" data-testid="rent-cargar-comisiones" onclick={onCargarComisiones}>Cargar comisiones</Boton>{/if}
         {/snippet}
       </Aviso>
     {/if}
-    {#if informe !== null && informe.avisos.length > 0}
-      <AvisosRentabilidad avisos={informe.avisos} {onCargarComisiones} />
-    {/if}
     <div class="flex">
-      <FilaBotones opciones={VISTAS} elegido={vista} onElegir={(v) => onVista?.(v)} etiqueta="Vistas de ganancia" testid="rent-vista" />
+      <FilaBotones variante="pildoras" opciones={VISTAS} elegido={vista} onElegir={(v) => onVista?.(v)} etiqueta="Vistas de ganancia" testid="rent-vista" />
     </div>
     {#if vacio}
       <EstadoVacio titulo={MENSAJE_VACIO_RENTABILIDAD} texto="Probá con otro período." testid="rent-vacio" />

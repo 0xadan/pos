@@ -3,7 +3,8 @@
 // Comisiones, ComisionesHistorial, ComisionesVacia, ComisionesTarjeta, ComisionesError, ComisionesErrorFecha y
 // ComisionesPin. Nunca se le erra el PIN real al Dueño: el PIN malo se simula con page.route.
 //
-// Contrato de pantalla: botón `cuenta-comisiones-<id>` («Ver todas», en la ficha de `cuenta-cobro-<id>`); modal `comisiones` («Comisiones · <cuenta>»);
+// Contrato de pantalla: botón `cuenta-comisiones-<id>` («Cambiar comisiones», en la ficha de `cuenta-cobro-<id>`; al lado,
+// `cuenta-comision-qr` con lo que rige); modal `comisiones` («Comisiones · <cuenta>»);
 // `comisiones-vista-{vigentes|historial}`, `comisiones-vigentes`, `comisiones-historial`, `comision-fila`;
 // `comisiones-distintas`, `comision-distinta`, `comisiones-informada-error`, `comision-usar-<MEDIO>-<cuotas>` (propuesta 0132);
 // `comision-medio-{TRANSFERENCIA|QR|TARJETA}`, `comision-cuotas`, `comision-valor`, `comision-desde`;
@@ -100,7 +101,7 @@ async function guardarConPin(page: Page, modal: ReturnType<Page['getByRole']>, i
   return (await pedido).postDataJSON() as Record<string, unknown>
 }
 
-test('la ficha de la cuenta abre «Comisiones» con «Ver todas»; vacía, el botón está apagado', async ({ page }) => {
+test('la ficha de la cuenta abre «Comisiones» con «Cambiar comisiones»; vacía, el botón está apagado', async ({ page }) => {
   await abrirEmparejada(page)
   const c = await crearCuenta(page)
   try {
@@ -251,7 +252,7 @@ test('error de rango: 150 se rechaza en la pantalla y no sale ningún POST; «0,
   }
 })
 
-test('fecha anterior con filas cargadas: el backend la rechaza y va bajo «Rige desde»', async ({ page }) => {
+test('fecha anterior con filas cargadas: el backend la rechaza y va bajo «Vale desde»', async ({ page }) => {
   await abrirEmparejada(page)
   const c = await crearCuenta(page)
   try {
@@ -259,7 +260,7 @@ test('fecha anterior con filas cargadas: el backend la rechaza y va bajo «Rige 
     const modal = await abrirModal(page, c)
     await modal.getByTestId('comision-medio-QR').click()
     await modal.getByTestId('comision-valor').fill('1')
-    await modal.getByTestId('comision-desde').fill(dia(-1))
+    await modal.getByTestId('comision-desde').fill(ddmmaaaa(dia(-1)))
     const antes = (await listaApi(page, c.id)).historial.length
     await guardarConPin(page, modal, c.id)
     await expect(modal.locator('#comision-desde-error')).toHaveText('Ya hay una comisión cargada: la nueva rige desde hoy o más adelante.')
@@ -279,7 +280,7 @@ test('fecha futura: queda en el Historial, no en Vigentes', async ({ page }) => 
     const modal = await abrirModal(page, c)
     await modal.getByTestId('comision-medio-QR').click()
     await modal.getByTestId('comision-valor').fill('1,5')
-    await modal.getByTestId('comision-desde').fill(dia(10))
+    await modal.getByTestId('comision-desde').fill(ddmmaaaa(dia(10)))
     await guardarConPin(page, modal, c.id)
     const historial = modal.getByTestId('comisiones-historial')
     await expect(historial).toBeVisible()
@@ -453,7 +454,7 @@ test('Mercado Pago cobra otra comisión: Hoy avisa, el botón abre las comisione
     await expect(modal).toHaveCount(0)
     await expect(page).toHaveURL(/#\/configuracion\/cuentas-de-cobro$/)
     // La ficha de la misma cuenta, con la comisión nueva.
-    await expect(page.getByTestId(`cuenta-comisiones-${c.id}`)).toContainText('0,99 %')
+    await expect(page.getByTestId('cuenta-comision-qr')).toContainText('0,99 %')
     await expect(page.getByTestId(`cuenta-comisiones-${c.id}`)).toBeFocused()
     await irAGestion(page, 'Hoy')
     await expect(page.getByTestId('hoy-avisos')).toBeVisible()
@@ -583,7 +584,7 @@ test('capturas de Comisiones', async ({ page }) => {
     await modal.getByTestId('comision-medio-TARJETA').click()
     await modal.getByTestId('comision-cuotas').fill('3')
     await modal.getByTestId('comision-valor').fill('14,5')
-    await modal.getByTestId('comision-desde').fill('2026-11-01')
+    await modal.getByTestId('comision-desde').fill('01/11/2026')
     await modal.getByTestId('comisiones-guardar').click()
     await ingresarPin(page)
     await expect(modal.locator('#comision-desde-error')).toBeVisible()

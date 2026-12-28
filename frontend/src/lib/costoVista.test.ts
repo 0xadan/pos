@@ -72,7 +72,7 @@ describe('sugerido contra el precio de hoy', () => {
   })
   it('una suba dice el precio sugerido', () => {
     expect(textoPrecioSugerido(coca(220000), false)).toBe('Para mantener tu margen, el precio sugerido es $2.350 (hoy $2.200).')
-    expect(textoPrecioSugerido(coca(220000), true)).toBe('Para mantener tu margen, el precio sugerido es $2.350/kg (hoy $2.200/kg).')
+    expect(textoPrecioSugerido(coca(220000), true)).toBe('Para mantener tu margen, el precio sugerido es $2.350 el kilo (hoy $2.200 el kilo).')
   })
   it('si el sugerido no supera el de hoy, no propone bajar', () => {
     expect(textoPrecioSugerido(coca(250000), false)).toBe('Tu precio de hoy ya cubre el margen de la categoría.')
@@ -118,7 +118,7 @@ describe('avisoCostoCompra', () => {
     })
   })
   it('en los pesables, con /kg', () => {
-    expect(avisoCostoCompra([{ ...lineas[0], pesable: true }], { 13: fanta }, [])?.texto).toBe('Para mantener tu margen, el precio sugerido es $3.350/kg (hoy $2.900/kg).')
+    expect(avisoCostoCompra([{ ...lineas[0], pesable: true }], { 13: fanta }, [])?.texto).toBe('Para mantener tu margen, el precio sugerido es $3.350 el kilo (hoy $2.900 el kilo).')
   })
   it('visto, sin revisión o sin nada que decir del precio: no hay franja', () => {
     expect(avisoCostoCompra(lineas, { 13: fanta }, [13])).toBeNull()

@@ -41,10 +41,9 @@
   const retiro = $derived(tipo === 'RETIRO')
 
   let campoMonto: HTMLInputElement | undefined = $state()
-  let campoOtro: HTMLInputElement | undefined = $state()
+  let campoDetalle: HTMLInputElement | undefined = $state()
   let monto = $state('')
   let motivo = $state<MotivoMovimiento | null>(null)
-  let otro = $state('')
   let detalle = $state('')
   let enviando = $state(false)
   let error = $state<string | null>(null)
@@ -58,11 +57,10 @@
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
 
-  const guarda = crearGuardaRafaga<{ monto: string; otro: string; detalle: string; error: string | null }>({
-    capturar: () => ({ monto, otro, detalle, error }),
+  const guarda = crearGuardaRafaga<{ monto: string; detalle: string; error: string | null }>({
+    capturar: () => ({ monto, detalle, error }),
     aplicar: (p) => {
       monto = p.monto
-      otro = p.otro
       detalle = p.detalle
       error = p.error
     },
@@ -77,7 +75,9 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const p = movimientoPendiente<Cargado>(tipo)
     if (p !== null) {
-      ;({ monto, motivo, otro, detalle } = p.formulario)
+      ;({ monto, motivo } = p.formulario)
+      // Lo guardado por una versión anterior podía venir en «otro».
+      detalle = p.formulario.detalle || p.formulario.otro
       incierto = textoIncierto(tipo, p.montoCentavos)
     }
     campoMonto?.focus()
@@ -97,13 +97,6 @@
     c.value = formatearEntrada(monto).replace('$', '')
   }
 
-  function alEscribirOtro(ev: Event): void {
-    const v = (ev.currentTarget as HTMLInputElement).value
-    if (guarda.restaurarSi(ev, (p) => v === p.otro)) return
-    otro = v
-    error = null
-  }
-
   function alEscribirDetalle(ev: Event): void {
     const v = (ev.currentTarget as HTMLInputElement).value
     if (guarda.restaurarSi(ev, (p) => v === p.detalle)) return
@@ -116,7 +109,7 @@
     motivo = m
     error = null
     await tick()
-    if (m === 'otro' && !retiro) campoOtro?.focus()
+    if (m === 'otro' && !retiro) campoDetalle?.focus()
   }
 
   function fallar(mensaje: string, en: 'monto' | 'otro' | 'general'): void {
@@ -124,7 +117,7 @@
     error = mensaje
     errorEn = en
     if (en === 'monto') campoMonto?.focus()
-    else if (en === 'otro') campoOtro?.focus()
+    else if (en === 'otro') campoDetalle?.focus()
   }
 
   export async function confirmar(): Promise<void> {
@@ -137,7 +130,7 @@
       fallar('Ingresá un importe mayor a $0.', 'monto')
       return
     }
-    const c = conceptoMovimiento(tipo, motivo, otro, retiro ? detalle : '')
+    const c = conceptoMovimiento(tipo, motivo, '', detalle)
     if (!c.ok) {
       fallar(c.mensaje, c.foco === 'otro' ? 'otro' : 'general')
       return
@@ -147,7 +140,7 @@
     error = null
     incierto = null
     try {
-      const m = await enviarMovimiento<Cargado>(caja, { tipo, montoCentavos: centavos, concepto: c.concepto, proveedorId: null }, { monto, motivo, otro, detalle })
+      const m = await enviarMovimiento<Cargado>(caja, { tipo, montoCentavos: centavos, concepto: c.concepto, proveedorId: null }, { monto, motivo, otro: '', detalle })
       if (m.yaRegistrado) registrado = m
       else onHecho(m)
     } catch (e) {
@@ -202,16 +195,19 @@
     deshabilitado={enviando}
     class="shrink-0"
   />
-  {#if retiro}
-    <Campo rotulo="Detalle (opcional)" maxlength={55} value={detalle} oninput={alEscribirDetalle} />
-  {:else if motivo === 'otro'}
-    <Campo rotulo="¿Cuál?" maxlength={80} value={otro} oninput={alEscribirOtro} bind:elemento={campoOtro} error={errorEn === 'otro' ? error : null} />
-  {/if}
+  <Campo
+    rotulo={!retiro && motivo === 'otro' ? 'Detalle' : 'Detalle (opcional)'}
+    maxlength={55}
+    value={detalle}
+    oninput={alEscribirDetalle}
+    bind:elemento={campoDetalle}
+    error={errorEn === 'otro' ? error : null}
+  />
   <EfectivoCajon importeCentavos={centavos} signo={retiro ? -1 : 1} />
 
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
-    <Boton variante="principal" icono="listo" sinFoco data-testid="movimiento-confirmar" disabled={enviando} onclick={() => void confirmar()}>
+    <Boton variante="principal" icono="listo" sinFoco data-testid="movimiento-confirmar" ocupado={enviando} onclick={() => void confirmar()}>
       {enviando ? 'Registrando…' : registrado ? 'Cerrar' : incierto ? 'Reintentar' : retiro ? 'Registrar el retiro' : 'Registrar el ingreso'}
     </Boton>
   {/snippet}

@@ -32,6 +32,7 @@
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
+  import RecuadroPrecio from './RecuadroPrecio.svelte'
   import ModalImpuestosCosto from './ModalImpuestosCosto.svelte'
   import ErrorCampo from '../base/ErrorCampo.svelte'
 
@@ -413,15 +414,7 @@
 
 <div class="flex flex-col gap-2.5 text-texto" data-testid="bloque-precio">
   <!-- La nota va en el renglón del título: al lado del importe lo cortaba («$1.282,50»). -->
-  <div class="flex min-w-0 flex-col gap-0.5 rounded-bloque bg-amarillo px-3 py-2 text-azul-oscuro">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-2 text-detalle font-bold">
-      <label for={pesable ? 'prod-preciokg' : 'prod-precio'}>{pesable ? 'Precio por kg' : 'Precio de venta'}</label>
-      {#if calculado}
-        <span>Calculado: costo + margen</span>
-      {:else if notaPrecio !== ''}
-        <span>{notaPrecio}</span>
-      {/if}
-    </div>
+  <RecuadroPrecio id={pesable ? 'prod-preciokg' : 'prod-precio'} rotulo={pesable ? 'Precio por kg' : 'Precio de venta'} nota={calculado ? 'Calculado: costo + margen' : notaPrecio}>
     {#if soloLectura || fijo}
       <p class="m-0 text-precio leading-none font-black tracking-[-0.02em]" data-testid="precio-solo-lectura">{precioCentavos === null ? '—' : formatearPantalla(precioCentavos)}</p>
     {:else if pesable}
@@ -429,7 +422,7 @@
     {:else}
       <CampoConUnidad diseno="precio" id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
     {/if}
-  </div>
+  </RecuadroPrecio>
   {#if errorPrecio}
     <ErrorCampo class="-mt-1.5" id="{pesable ? 'prod-preciokg' : 'prod-precio'}-error">{errorPrecio}</ErrorCampo>
   {/if}
@@ -468,9 +461,13 @@
         <p class="m-0 text-minimo font-semibold text-error" role="alert" data-testid="precio-calculo-error">✕ {errorCalculo}</p>
       {:else if hayCosto && costoFinal !== null}
         <div>
-          <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
-            {existente ? 'Costo' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if gananciaPb !== null}&nbsp;({unDecimal(Math.abs(gananciaPb))} %){/if}{/if}
-          </p>
+          <!-- El costo y el margen ya están en los campos: acá solo lo que se gana. El costo final se dice cuando no está
+               a la vista (ficha guardada con impuestos que se suman). -->
+          {#if ganancia !== null || (existente && modo === 'SUMAR')}
+            <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
+              {#if existente && modo === 'SUMAR'}Costo final {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{/if}{/if}{#if ganancia !== null}{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{/if}
+            </p>
+          {/if}
           {#if propuesta !== null}
             <p class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-control" data-testid="precio-propuesto">
               <span role="status">{renglonPropuesta}</span>

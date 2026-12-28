@@ -178,6 +178,16 @@ describe('moldes de carteles', () => {
     expect(t).toContain('DEL 14/12 AL 19/12')
   })
 
+  it('RF-16 un nombre largo se parte en renglones con la misma letra y no repite el precio', () => {
+    const largo: Partes = { ...PARTES, tipo: 'PRECIO', cada_una_centavos: null, antes_centavos: null, productos: [], titulo: 'Llevando Hamburguesas Paty y Pan lactal: descuento en Manteca Sancor a $2.500' }
+    const html = svg(MoldeLista, { lista: [largo] })
+    const t = textos(html)
+    expect(t).toContain('|Hamburguesas Paty|')
+    expect(t).not.toContain('a $2.500')
+    expect(t).not.toContain('Llevando Hamburguesas Paty y Pan lactal')
+    expect(html).not.toMatch(/textLength="33"[^>]*>Llevando/)
+  })
+
   it('RF-16 la lista dice cuántas unidades cubre el precio de una oferta por cantidad', () => {
     const renglon = (p: Partes): string => textos(svg(MoldeLista, { lista: [p] }))
     // Con precio de antes: el precio es de las 3, no de una.

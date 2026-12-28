@@ -9,7 +9,7 @@
   import { formatearPantalla } from '../../lib/dinero'
   import type { crearAdminCuentas, CuitMonotributo } from '../../lib/cuentasApi'
   import { facturasAtrasadasDe, type CuitFiscal, type crearClienteFiscal } from '../../lib/fiscalApi'
-  import { cartelConexionArca, validarFormFiscal } from '../../lib/fiscalVista'
+  import { cartelConexionArca, TEXTO_MODO_PRUEBA, validarFormFiscal } from '../../lib/fiscalVista'
   import type { Rubro } from '../../lib/productosApi'
   import type { CuitTope } from '../../lib/topeApi'
   import { fechaDesdeTexto, textoDesdeFecha, textoProyeccion } from '../../lib/topeVista'
@@ -266,7 +266,12 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="cuit-ficha">
   <h3 class="sr-only">{c.razonSocial} · CUIT {cuitConGuiones(c.cuit)}</h3>
   <Panel titulo="Conexión con ARCA" class="shrink-0">
-    <span class={entornoALaVista ? 'text-detalle font-semibold text-tinta-suave' : 'sr-only'} data-testid="entorno-arca">{produccion ? 'Producción' : 'Modo prueba'}</span>
+    {#if !produccion && (entornoALaVista || !f || probando || falloPrueba)}
+      <!-- Donde el cartel de abajo no está, se avisa acá: estas facturas no valen. -->
+      <Aviso tipo="atencion" titulo={TEXTO_MODO_PRUEBA} testid="entorno-arca" />
+    {:else}
+      <span class={entornoALaVista ? 'text-detalle font-semibold text-tinta-suave' : 'sr-only'} data-testid="entorno-arca">{produccion ? 'Producción' : 'Modo prueba'}</span>
+    {/if}
     {#if !f}
       <p class="m-0 text-control text-tinta-suave">Sin datos fiscales.</p>
     {:else if probando}

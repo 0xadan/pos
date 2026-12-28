@@ -86,7 +86,7 @@ describe('leer (RF-17)', () => {
     [413, 'lista_muy_grande', 'El archivo es muy pesado (hasta 10 MB).'],
     [409, 'padre_inactivo', 'El proveedor está dado de baja.'],
     [409, 'ia_desactivada', 'La IA está desactivada.'],
-    [409, 'ia_sin_clave', 'Falta cargar la clave de la IA.'],
+    [409, 'ia_sin_clave', 'Falta activar la IA.'],
     [409, 'ia_clave_danada', 'Volvé a cargar la clave de la IA.'],
     [409, 'leyendo_lista', 'Ya se está leyendo una lista. Esperá que termine.'],
     [429, 'tope_lecturas', 'Llegaste al tope de lecturas de listas de hoy.'],

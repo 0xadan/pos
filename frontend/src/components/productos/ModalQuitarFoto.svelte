@@ -11,7 +11,7 @@
   let { fotoUrl, onConfirmar, onCerrar }: Props = $props()
 </script>
 
-<Ventana titulo="¿Quitar la foto?" {onCerrar} ariaCerrar="Cancelar" tamano="max-w-105" testid="modal-quitar-foto">
+<Ventana titulo="¿Quitar la foto?" {onCerrar} ariaCerrar="Volver" tamano="max-w-105" testid="modal-quitar-foto">
   <img class="h-52 w-full rounded-control object-contain" src={fotoUrl} alt="Foto a quitar" draggable="false" />
   {#snippet pie()}
     <Boton onclick={onCerrar}>Volver</Boton>

@@ -5,6 +5,8 @@
 
   type Props = Omit<HTMLAttributes<HTMLElement>, 'class' | 'title'> & {
     titulo?: string
+    /** Ficha de un cliente, un proveedor…: el título va del tamaño del de un producto. */
+    ficha?: boolean
     /** Nombre accesible si no hay `titulo`. */
     etiqueta?: string
     acciones?: Snippet
@@ -17,6 +19,7 @@
   }
   let {
     titulo,
+    ficha = false,
     etiqueta,
     acciones,
     pie,
@@ -40,7 +43,7 @@
 >
   {#if titulo}
     <header class="flex h-11 shrink-0 items-center gap-2 border-b border-linea px-3">
-      <h2 {id} class="m-0 min-w-0 truncate text-panel font-extrabold">{titulo}</h2>
+      <h2 {id} class="m-0 min-w-0 truncate {ficha ? 'text-pantalla' : 'text-panel'} font-extrabold">{titulo}</h2>
       <span class="flex-1"></span>
       {#if acciones}{@render acciones()}{/if}
     </header>

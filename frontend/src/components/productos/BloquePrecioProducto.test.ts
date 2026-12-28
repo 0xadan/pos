@@ -34,12 +34,10 @@ describe('BloquePrecioProducto', () => {
     expect(t).not.toContain('Costo final')
     expect(t).not.toContain('Ganás')
   })
-  it('con costo y precio: «Costo final $… · Ganás $… por unidad»', () => {
-    const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: true, costo: '2250', precio: '3540' }) }).body)
-    expect(t).toContain('Costo final $2.250')
-    // El margen sobre el costo va entre paréntesis, con un decimal: $1.290 sobre $2.250 = 57,3 %.
-    expect(t).toMatch(/Ganás \$1\.290 \(57,3 %\)/)
-    expect(t).not.toContain('por unidad')
+  it('con costo y precio: solo «Ganás $…», sin repetir el costo ni el porcentaje', () => {
+    const h = render(BloquePrecioProducto, { props: props({ verCosto: true, costo: '2250', precio: '3540' }) }).body
+    const renglon = texto(h.match(/data-testid="costo-final-ganancia"[^>]*>([\s\S]*?)<\/p>/)![1])
+    expect(renglon.trim()).toBe('Ganás $1.290')
   })
   it('pesable: «Precio por kg», «Costo por kg» y «por kg»', () => {
     const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: true, tipo: 'PESABLE', costo: '1000', precio: '1500' }) }).body)

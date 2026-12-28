@@ -62,7 +62,7 @@ func TestRestaurarBackup_BaseActualDanada(t *testing.T) {
 			}
 
 			var ok, okErr bufferSeguro
-			if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso("volver", frasePruebaAct), []string{paquete}, &ok, &okErr); err != nil {
+			if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso("recuperar", frasePruebaAct), []string{paquete}, &ok, &okErr); err != nil {
 				t.Fatalf("restaurar = %v\n%s", err, okErr.String())
 			}
 			if !strings.Contains(ok.String(), "dañada") {
@@ -195,7 +195,7 @@ func TestRestaurarBackup_FallaDespuesDeInstalar(t *testing.T) {
 	trigger(`DROP TRIGGER falla_prueba`)
 	venderOtra(t, env, dir)
 	var sal, salErr bufferSeguro
-	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct, "volver"),
+	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct, "recuperar"),
 		[]string{archivosBackup(t, dirBackups)[0]}, &sal, &salErr); err == nil || !strings.Contains(err.Error(), "falla de prueba") {
 		t.Fatalf("restaurar = %v; quiero la falla de prueba", err)
 	}

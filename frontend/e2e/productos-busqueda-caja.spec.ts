@@ -19,8 +19,8 @@ test('la lista encuentra «Yerba» tecleando «yrba», con filtros y entre los d
     const fila = page.getByTestId('producto-fila').filter({ hasText: NOMBRE })
     await expect(fila).toHaveCount(1)
     await expect(fila).toContainText('$4.500')
-    // T-DIS-20: la fila que entra solo por tolerancia trae su fecha de precio, y el contador vuelve.
-    await expect(fila).toContainText('hoy')
+    // Recién creado, su precio no «cambió»: la fila no lo dice.
+    await expect(fila).not.toContainText('Cambió')
 
     // Con un filtro elegido sigue encontrando; con el rubro equivocado, no.
     const filtros = page.getByTestId('filtros-productos')

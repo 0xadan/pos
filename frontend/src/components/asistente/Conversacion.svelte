@@ -102,7 +102,7 @@
   {#if cargando}
     <div class="m-auto text-tinta-suave" role="status">Cargando…</div>
   {:else if vacio && mensajes.length === 0 && pendiente === null}
-    <div class="m-auto text-center text-tinta-suave" data-testid="asistente-vacio">Escribí tu consulta o tocá una de «Para probar».</div>
+    <div class="m-auto text-center text-tinta-suave" data-testid="asistente-vacio">Elegí un ejemplo o escribí tu pregunta.</div>
   {:else}
     {#snippet pregunta(texto: string, boleta: { proveedorId: number | null; nombre?: string } | null)}
       <div class="{BURBUJA} self-end bg-azul text-white" data-testid="asistente-pregunta">

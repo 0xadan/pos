@@ -131,4 +131,22 @@ describe('factura con el cierre de caja y devoluciones (RF-20, RN-23, ADR 0114)'
       expect(texto(h)).toContain('Tiene plata devuelta: $500')
     }
   })
+
+  it('«No es venta» queda en gris y con «Deshacer» en la fila', () => {
+    const c: CobroRecibido = { ...cobro, estado: 'NoEsVenta' }
+    const h = render(FilaCobroRecibido, { props: { variante: 'caja', cobro: c, acciones: accionesCobro(cobroComoFactura(c), { rubroId: 1 }, null), onVolverARevisar: () => {} } }).body
+    expect(h).toContain('data-testid="boton-deshacer-no-es-venta"')
+    expect(h).toContain('data-testid="cobro-no-es-venta"')
+    expect(h).not.toContain('text-atencion')
+    expect(h).not.toContain('data-testid="boton-no-es-venta"')
+  })
+
+  it('sin rubro en la cuenta dice por qué «Facturar» está apagado y lleva a elegirlo; al Cajero no', () => {
+    const sin = accionesCobro(cobroComoFactura(cobro), { rubroId: null }, 0)
+    const h = render(FilaCobroRecibido, { props: { variante: 'caja', cobro, acciones: sin } }).body
+    expect(texto(h)).toContain('Falta elegir el rubro de la cuenta.')
+    expect(h).toContain('href="#/configuracion/cuentas-de-cobro/1"')
+    const cajero = render(FilaCobroRecibido, { props: { variante: 'caja', cobro, acciones: sin, sinFacturar: true } }).body
+    expect(cajero).not.toContain('cobro-falta-rubro')
+  })
 })

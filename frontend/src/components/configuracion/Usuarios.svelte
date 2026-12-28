@@ -19,7 +19,9 @@
   import { mensajeDe, type PedirPin } from './comun'
   import AjusteLlave from './AjusteLlave.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
-  import { esHoyAR, fechaDM, horaAR } from '../../lib/fechaAR'
+  import { cuandoVisible, diaVisible } from '../../lib/fechaAR'
+  import Cargando from '../base/Cargando.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
 
   let {
     usuarios,
@@ -60,10 +62,7 @@
     if (u.ultimoIngreso === undefined) return '—'
     // De un dado de baja alcanza con el día.
     const d = new Date(u.ultimoIngreso)
-    const dia = fechaDM
-    const hora = horaAR(d)
-    if (esHoyAR(d)) return `Hoy ${hora}`
-    return activo(u) ? `${dia(d)} ${hora}` : dia(d)
+    return activo(u) ? cuandoVisible(d) : diaVisible(d)
   }
 
   let avisoError = $state('')
@@ -163,15 +162,20 @@
   } as const
 </script>
 
-<SeccionConfig titulo="Usuarios y PIN" region="Usuarios" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_25rem] min-[1280px]:grid-rows-[minmax(0,1fr)] max-[1279px]:grid-cols-1 max-[1279px]:auto-rows-max">
+<!-- Debajo de 1536 px va en una columna: así los botones de cada renglón entran en una sola fila. -->
+<SeccionConfig titulo="Usuarios y PIN" region="Usuarios" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_22rem] min-[1536px]:grid-rows-[minmax(0,1fr)] max-[1535px]:grid-cols-1 max-[1535px]:auto-rows-max">
   {#snippet avisos()}
     {#if avisoError}<Aviso tipo="atencion" titulo={avisoError} testid="usuarios-pendiente" onCerrar={() => (avisoError = '')} />{/if}
     {#if error}
-      <Aviso tipo="error" titulo="No se pudieron cargar los usuarios." rol="alert" testid="usuarios-error" accion={{ texto: 'Reintentar', onclick: reintentar }} />
+      <ErrorCarga mensaje="No se pudieron cargar los usuarios." testid="usuarios-error" onReintentar={reintentar} />
     {/if}
   {/snippet}
 
   <Panel titulo="Quiénes usan el sistema" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+    {#snippet acciones()}
+      <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="usuario-nuevo" disabled={error} onclick={(ev: MouseEvent) => abrirAlta(ev.currentTarget as HTMLElement)}>Usuario nuevo</Boton>
+    {/snippet}
+    {#if usuarios === null && !error}<Cargando role="status" class="text-control" />{/if}
     {#each bloqueados as u (u.id)}
       <Aviso tipo="error" titulo="{u.nombre} está bloqueado hasta las {bloqueadoHasta(u)}." texto="Puso mal el PIN 5 veces. Se desbloquea solo a esa hora, o ya mismo con «Desbloquear» y tu PIN." testid="usuario-bloqueado" />
     {/each}
@@ -182,7 +186,7 @@
             <tr>
               <th class="h-6.5 w-20 px-3 font-bold">Usuario</th>
               <th class="w-17.5 px-3 font-bold">Es</th>
-              <th class="w-40 px-3 font-bold">Estado</th>
+              <th class="w-28 px-3 font-bold">Estado</th>
               <th class="w-25 px-3 font-bold">Entró</th>
               <th class="px-3"><span class="sr-only">Acciones</span></th>
             </tr>
@@ -230,7 +234,6 @@
         <p class="m-0 text-control text-tinta-suave" data-testid="usuarios-vacio">Todavía no hay cajeros.</p>
       {/if}
     {/if}
-    <Boton variante="principal" class="self-start" icono="mas" data-testid="usuario-nuevo" disabled={error} onclick={(ev: MouseEvent) => abrirAlta(ev.currentTarget as HTMLElement)}>Usuario nuevo</Boton>
     <p class="m-0 text-detalle text-tinta-suave">El PIN tiene de 4 a 8 números.</p>
   </Panel>
 
@@ -238,19 +241,21 @@
     {#if elegido}
       <Panel titulo="Permisos de {elegido.nombre}" class="shrink-0" testid="usuario-permisos">
         {#if permisos}
-          <AjusteLlave titulo="Hacer descuentos" detalle={permisos.descuentos ? 'Sin pedirte el PIN.' : 'Apagado: cada descuento pide tu PIN.'} prendida={permisos.descuentos} onCambiar={(v) => cambiar('descuentos', v)} />
-          <AjusteLlave titulo="Abrir el cajón sin venta" detalle={permisos.abrirCajon ? 'Queda anotado cada vez.' : 'Apagado: abrir el cajón pide tu PIN.'} prendida={permisos.abrirCajon} onCambiar={(v) => cambiar('abrirCajon', v)} />
-          <AjusteLlave titulo="Hacer devoluciones" detalle={permisos.devoluciones ? 'Sin pedirte el PIN, salvo lo de abajo.' : 'Apagado: cada devolución pide tu PIN.'} prendida={permisos.devoluciones} onCambiar={(v) => cambiar('devoluciones', v)} />
+          <AjusteLlave titulo="Hacer descuentos" detalle={permisos.descuentos ? 'Sin pedirte el PIN.' : 'Cada descuento pide tu PIN.'} prendida={permisos.descuentos} onCambiar={(v) => cambiar('descuentos', v)} />
+          <AjusteLlave titulo="Abrir el cajón sin venta" detalle={permisos.abrirCajon ? 'Queda anotado cada vez.' : 'Abrir el cajón pide tu PIN.'} prendida={permisos.abrirCajon} onCambiar={(v) => cambiar('abrirCajon', v)} />
+          <AjusteLlave titulo="Hacer devoluciones" detalle={permisos.devoluciones ? 'Sin pedirte el PIN, salvo lo de abajo.' : 'Cada devolución pide tu PIN.'} prendida={permisos.devoluciones} onCambiar={(v) => cambiar('devoluciones', v)} />
         {:else if !errorPermisos}
-          <p class="m-0 text-control text-tinta-suave">Leyendo los permisos…</p>
+          <Cargando role="status" class="text-control" />
         {/if}
         <div class="flex items-center gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control">
           <Icono nombre="info" tamano={18} class="text-azul" />
           <span class="min-w-0 flex-1"><b>Aun con permiso, la devolución pide tu PIN</b> <span class="text-tinta-suave">si anula la venta entera o si lo devuelto pasa la mitad del total. Devolver una seña o un envase lo pide siempre.</span></span>
         </div>
         {#if errorPermisos}<Aviso tipo="error" titulo={errorPermisos} rol="alert" />{/if}
-        {#if guardado}<Aviso tipo="listo" titulo="Guardado." />{/if}
-        <Boton class="self-end" variante="principal" icono="listo" data-testid="usuario-permisos-guardar" disabled={permisos === null} onclick={() => void guardarPermisos()}>Guardar los permisos de {elegido.nombre}</Boton>
+        <div class="flex items-center justify-end gap-3">
+          {#if guardado}<span role="status" class="flex items-center gap-1.5 text-control font-semibold text-listo"><Icono nombre="listo" tamano={16} />Guardado.</span>{/if}
+          <Boton variante="principal" data-testid="usuario-permisos-guardar" disabled={permisos === null} onclick={() => void guardarPermisos()}>Guardar los permisos de {elegido.nombre}</Boton>
+        </div>
       </Panel>
     {/if}
     <Panel titulo="Igual para todos los cajeros" class="shrink-0">

@@ -79,6 +79,13 @@ export function resumenPorPagar(pagos: readonly PagoPendiente[]): { totalCentavo
   }
 }
 
+/** La pestaña «Pagos · 1 vencido» (RF-43): los vencidos; si no hay, los que vencen hoy o mañana, «por vencer». */
+export function textoAvisosPagos(avisos: ReadonlyArray<{ datos: { vence: string } }>, hoy: string): string {
+  const vencidos = avisos.filter((a) => a.datos.vence < hoy).length
+  if (vencidos > 0) return vencidos === 1 ? '1 vencido' : `${vencidos} vencidos`
+  return `${avisos.length} por vencer`
+}
+
 /** «2026-12-15» → «15/12». */
 export function fechaDiaMes(vence: string): string {
   const [, m, d] = vence.split('-')

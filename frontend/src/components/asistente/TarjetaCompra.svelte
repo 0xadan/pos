@@ -1,6 +1,6 @@
 <script lang="ts">
   // Borrador «compra a revisar» (RF-83, CP-54; H-Boleta): sin leer, vencida (410, «Leer de nuevo») o ya cargada (409).
-  // Revisar es leer; nada cambia hasta «Guardar compra» en Compras. Sin total leído, «—».
+  // Revisar es leer; nada cambia hasta «Guardar compra» en Compras. Sin total leído, no se muestra.
   import { onMount } from 'svelte'
   import type { Borrador as BorradorApi } from '../../lib/asistenteApi'
   import type { EstadoCompra } from '../../lib/asistenteVista'
@@ -25,7 +25,7 @@
   onMount(() => onComprobar(borrador.lecturaId))
 
   // Sin respuesta de la consulta (red o error) la compra se abre igual: la revisión maneja 404, 410 y 409.
-  const titulo = $derived(['Compra a revisar', proveedor, borrador.totalCentavos === undefined ? '—' : formatearPantalla(borrador.totalCentavos)].filter((x) => x !== '').join(' · '))
+  const titulo = $derived(['Compra a revisar', proveedor, borrador.totalCentavos === undefined ? '' : formatearPantalla(borrador.totalCentavos)].filter((x) => x !== '').join(' · '))
   const rotulo = $derived(estado?.tipo === 'cargada' ? 'YA SE CARGÓ' : estado?.tipo === 'vencida' ? 'BORRADOR VENCIDO · no se guardó nada' : undefined)
   const detalle = $derived(
     estado?.tipo === 'cargada'

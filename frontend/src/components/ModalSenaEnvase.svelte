@@ -78,11 +78,6 @@
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
   const importeBoton = $derived(centavos !== null && centavos > 0 ? ` ${formatearPantalla(centavos)}` : '')
   const rotulo = $derived(esDevolucion ? `Devolver${importeBoton}` : 'Agregar al ticket')
-  /** Total del renglón que se suma (importe de cada uno por cantidad), para la frase de abajo. */
-  const totalRenglon = $derived.by(() => {
-    const n = parsearMultiplicador(cantidadTexto.trim() === '' ? '1' : cantidadTexto)
-    return centavos !== null && centavos > 0 && n !== null && Number.isSafeInteger(centavos * n) ? centavos * n : null
-  })
   const idTitulo = $derived(
     esDevolucion ? 'titulo-devolver-sena-envase' : tipo === 'SENA' ? 'titulo-agregar-sena' : 'titulo-agregar-envase',
   )
@@ -256,13 +251,9 @@
   {#if errorVisible}
     <ErrorCampo como="p">{errorVisible}</ErrorCampo>
   {/if}
-  <p class="m-0 text-detalle text-tinta-suave tabular-nums">
-    {#if esDevolucion}
-      Se abre el cajón al registrarlo.
-    {:else}
-      Se suma al ticket como un renglón aparte{totalRenglon === null ? '.' : `, por ${formatearPantalla(totalRenglon)}.`}
-    {/if}
-  </p>
+  {#if esDevolucion}
+    <p class="m-0 text-detalle text-tinta-suave">Se abre el cajón al registrarlo.</p>
+  {/if}
 
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>

@@ -5,6 +5,7 @@
   import { hoyLocal } from '../../lib/fecha'
   import ListaElegir from '../base/ListaElegir.svelte'
   import { diaMesDeFecha } from '../../lib/fechaAR'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
@@ -59,13 +60,18 @@
     onCambio?.()
   }
 
-  const FECHA = 'h-8.5 rounded-control border bg-superficie px-2 text-control'
+  let aLaIzquierda = $state(false)
+
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="relative flex items-center gap-2"
-  onfocusin={() => (abierto = true)}
+  onfocusin={(ev) => {
+    // El panel es más ancho que la lista: con el selector a la izquierda se alinea por la izquierda para no salirse.
+    aLaIzquierda = ev.currentTarget.getBoundingClientRect().left < window.innerWidth / 2
+    abierto = true
+  }}
   onfocusout={(ev) => {
     if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) abierto = false
   }}
@@ -77,23 +83,20 @@
 >
   <ListaElegir etiqueta="Período" value={elegido} {opciones} onchange={elegir} data-testid="{id}-periodo" class="w-42.5" />
   {#if elegido === 'otro' && (abierto || error)}
-    <div class="absolute top-full right-0 z-10 mt-1 flex flex-col gap-2 rounded-control border border-borde-control bg-superficie p-2.5">
+    <div class="absolute top-full {aLaIzquierda ? 'left-0' : 'right-0'} z-10 mt-1 flex flex-col gap-2 rounded-control border border-borde-control bg-superficie p-2.5">
       {#each [{ sufijo: 'desde', nombre: 'Desde' }, { sufijo: 'hasta', nombre: 'Hasta' }] as c (c.sufijo)}
-        <label class="flex items-center justify-between gap-2 text-minimo font-semibold text-tinta-suave">
-          {c.nombre}
-          <input
-            id="{id}-{c.sufijo}"
-            type="date"
-            value={c.sufijo === 'desde' ? desde : hasta}
-            aria-invalid={error ? 'true' : undefined}
-            class="{FECHA} {error ? 'border-error' : 'border-borde-control'}"
-            onchange={(ev) => {
-              if (c.sufijo === 'desde') desde = ev.currentTarget.value
-              else hasta = ev.currentTarget.value
-              onCambio?.()
-            }}
-          />
-        </label>
+        <CampoFecha
+          id="{id}-{c.sufijo}"
+          rotulo={c.nombre}
+          value={c.sufijo === 'desde' ? desde : hasta}
+          invalido={Boolean(error)}
+          alCambiar={(f) => {
+            if (f === '') return // a medio escribir: queda el período de antes
+            if (c.sufijo === 'desde') desde = f
+            else hasta = f
+            onCambio?.()
+          }}
+        />
       {/each}
       {#if error}
         <ErrorCampo data-testid="{id}-error">{error}</ErrorCampo>

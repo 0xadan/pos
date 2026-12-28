@@ -9,33 +9,33 @@ type P = Pick<ProductoPanel, 'tipo' | 'precioKgCentavos' | 'precioVentaCentavos'
 const pesable = (kg: number | null): P => ({ tipo: 'PESABLE', precioKgCentavos: kg, precioVentaCentavos: null })
 
 describe('piePrecio (pie del botón de producto)', () => {
-  it('Fiambrería: Jamón cocido $12.000/kg', () => {
-    expect(piePrecio(pesable(1_200_000))).toBe('$12.000/kg')
+  it('Fiambrería: Jamón cocido $12.000 el kilo', () => {
+    expect(piePrecio(pesable(1_200_000))).toBe('$12.000 el kilo')
   })
 
-  it('Queso cremoso $9.800/kg; Salame milán $15.500/kg', () => {
-    expect(piePrecio(pesable(980_000))).toBe('$9.800/kg')
-    expect(piePrecio(pesable(1_550_000))).toBe('$15.500/kg')
+  it('Queso cremoso $9.800 el kilo; Salame milán $15.500 el kilo', () => {
+    expect(piePrecio(pesable(980_000))).toBe('$9.800 el kilo')
+    expect(piePrecio(pesable(1_550_000))).toBe('$15.500 el kilo')
   })
 
-  it('Verdulería: $2.500/kg', () => {
-    expect(piePrecio(pesable(250_000))).toBe('$2.500/kg')
+  it('Verdulería: $2.500 el kilo', () => {
+    expect(piePrecio(pesable(250_000))).toBe('$2.500 el kilo')
   })
 
   it('centavos del $/kg tal cual, sin $/100 g', () => {
-    expect(piePrecio(pesable(1_234_565))).toBe('$12.345,65/kg')
-    expect(piePrecio(pesable(1_234_564))).toBe('$12.345,64/kg')
-    expect(piePrecio(pesable(1))).toBe('$0,01/kg')
+    expect(piePrecio(pesable(1_234_565))).toBe('$12.345,65 el kilo')
+    expect(piePrecio(pesable(1_234_564))).toBe('$12.345,64 el kilo')
+    expect(piePrecio(pesable(1))).toBe('$0,01 el kilo')
   })
 
   it('fiambrería: precio cada 100 g (RF-63)', () => {
-    expect(piePrecio({ ...pesable(1_490_000), rubroNombre: 'Fiambrería' })).toBe('$1.490/100 g')
-    expect(piePrecio({ ...pesable(250_000), rubroNombre: 'Verdulería' })).toBe('$2.500/kg')
+    expect(piePrecio({ ...pesable(1_490_000), rubroNombre: 'Fiambrería' })).toBe('$1.490 los 100 g')
+    expect(piePrecio({ ...pesable(250_000), rubroNombre: 'Verdulería' })).toBe('$2.500 el kilo')
   })
 
-  it('pesable sin precio por kilo (null o 0) → «Sin precio/kg»', () => {
-    expect(piePrecio(pesable(null))).toBe('Sin precio/kg')
-    expect(piePrecio(pesable(0))).toBe('Sin precio/kg')
+  it('pesable sin precio por kilo (null o 0) → «Sin precio por kilo»', () => {
+    expect(piePrecio(pesable(null))).toBe('Sin precio por kilo')
+    expect(piePrecio(pesable(0))).toBe('Sin precio por kilo')
   })
 
   it('precio libre → «Importe libre»', () => {

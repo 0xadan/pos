@@ -102,12 +102,12 @@
 
 <div class="flex min-w-0 flex-col gap-1.5 text-texto" data-testid="grupo-precio-bloque">
   {#if !enAlta && grupo !== null}
-    <div class="flex items-start gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control" data-testid="grupo-en-ficha">
+    <div class="flex items-start gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-1.5 text-control" data-testid="grupo-en-ficha">
       <Icono nombre="grupo" tamano={18} class="mt-0.5 text-azul" />
       <span class="min-w-0 flex-1">
         <b data-testid="grupo-nombre">Precio del grupo «{grupo.nombre}».</b>
         <span class="text-tinta-suave" data-testid="grupo-cantidad">Cambiarlo cambia {grupo.cantidadProductos === 1 ? 'el producto' : `los ${grupo.cantidadProductos} productos`}.</span>
-        <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-azul underline disabled:cursor-default disabled:opacity-60" data-testid="grupo-ver" disabled={ocupado || !puedeCambiar} onclick={() => irA(hrefGestion('productos', 'grupos', grupo.id))}>Ver grupo</button>
+        <Boton tamano="renglon" class="-mb-1 align-middle" data-testid="grupo-ver" disabled={ocupado || !puedeCambiar} onclick={() => irA(hrefGestion('productos', 'grupos', grupo.id))}>Ver grupo</Boton>
       </span>
     </div>
   {:else if puedeCambiar}

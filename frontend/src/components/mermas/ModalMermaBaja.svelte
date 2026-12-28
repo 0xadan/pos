@@ -19,7 +19,6 @@
     MAX_MOTIVO,
     MENSAJE_MOTIVO_VACIO,
     motivoElegido,
-    DETALLE_OTRO,
     MOTIVOS_RAPIDOS,
     puedeDarDeBaja,
     textoCantidad,
@@ -72,8 +71,6 @@
   let enviando = $state(false)
   // svelte-ignore state_referenced_locally
   const darDeBaja = crearBajaSinRepetir(cliente)
-
-  const motivos = MOTIVOS_RAPIDOS.map((m) => (m.id === 'otro' ? { ...m, detalle: DETALLE_OTRO } : m))
 
   const pesable = $derived(elegido?.pesable ?? false)
   const milesimas = $derived(cantidadMilesimas(entrada, pesable))
@@ -331,7 +328,7 @@
       <span id="baja-cantidad-error" role="alert" class="-mt-2 flex items-center gap-1 text-minimo font-semibold text-error" data-testid="baja-cantidad-error">{errorCantidad}</span>
     {/if}
 
-    <Circulos opciones={motivos} elegido={motivoId} onElegir={elegirMotivo} rotulo="Motivo" testid="baja-motivo" deshabilitado={enviando} />
+    <Circulos opciones={MOTIVOS_RAPIDOS} elegido={motivoId} onElegir={elegirMotivo} rotulo="Motivo" testid="baja-motivo" deshabilitado={enviando} />
     {#if motivoId === 'otro'}
       <Campo
         bind:elemento={campoOtro}
@@ -349,20 +346,24 @@
       <span id="baja-motivo-error" role="alert" class="-mt-2 text-minimo font-semibold text-error" data-testid="baja-motivo-error">{errorMotivo}</span>
     {/if}
 
+    <!-- Solo los renglones que tienen un número: sin control de stock no hay «Stock ahora» ni «Queda». -->
     {#if elegido}
-      <dl class="m-0 shrink-0 rounded-control border border-linea text-texto" data-testid="baja-previa">
-        <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Stock ahora</dt><dd class="m-0 font-bold">{enUnidad(previa?.stockMilesimas)}</dd></div>
-        <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Queda</dt><dd class="m-0 font-bold">{enUnidad(previa?.quedaMilesimas)}</dd></div>
-        {#if !sinCostos}
-        <div class="flex h-7.5 items-center justify-between px-3 font-bold">
-          <dt>Se pierde (al costo)</dt>
-          <dd class="m-0 font-black">{previa?.perdidaCentavos === null || previa?.perdidaCentavos === undefined ? '—' : formatearPantalla(previa.perdidaCentavos)}</dd>
-        </div>
-        {/if}
-      </dl>
+      {@const conStock = typeof previa?.stockMilesimas === 'number'}
+      {@const perdida = sinCostos ? null : (previa?.perdidaCentavos ?? null)}
+      {#if conStock || perdida !== null}
+        <dl class="m-0 shrink-0 rounded-control border border-linea text-texto *:border-b *:border-linea-renglon *:last:border-b-0" data-testid="baja-previa">
+          {#if conStock}
+            <div class="flex h-7.5 items-center justify-between px-3"><dt>Stock ahora</dt><dd class="m-0 font-bold">{enUnidad(previa?.stockMilesimas)}</dd></div>
+            <div class="flex h-7.5 items-center justify-between px-3"><dt>Queda</dt><dd class="m-0 font-bold">{enUnidad(previa?.quedaMilesimas)}</dd></div>
+          {/if}
+          {#if perdida !== null}
+            <div class="flex h-7.5 items-center justify-between px-3 font-bold"><dt>Se pierde (al costo)</dt><dd class="m-0 font-black">{formatearPantalla(perdida)}</dd></div>
+          {/if}
+        </dl>
+      {/if}
     {/if}
 
     <span class="flex-1"></span>
-    <Boton variante="principal" tamano="grande" icono="listo" class="w-full" data-testid="baja-confirmar" disabled={!puede || enviando} onclick={() => void confirmar()}>{TEXTO_BOTON_BAJA}</Boton>
+    <Boton variante="peligro-lleno" tamano="grande" class="w-full" data-testid="baja-confirmar" ocupado={enviando} disabled={!puede} onclick={() => void confirmar()}>{TEXTO_BOTON_BAJA}</Boton>
   </div>
 </Panel>

@@ -7,7 +7,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Las actualizaciones van firmadas.** Cada paquete lleva una firma de tu clave: la PC del local solo instala paquetes firmados, aunque la suma coincida. Con la firma instalada tampoco entra una versión más vieja que la de hoy. Mientras no haya clave instalada, actualizar sigue como antes y avisa «Este paquete no está firmado» (ADR 0138; procedimiento en `docs/runbooks/actualizaciones-firmadas.md`).
 - **«No hay resultados» ofrece «Crear producto»** en la búsqueda de la caja, solo para el Dueño. `Enter` sigue sin crear nada (U-084).
 - **Auditoría semanal de dependencias:** cada lunes se revisan los avisos publicados de las librerías del backend, el frontend y la app de escritorio. Solo avisa; no frena ningún cambio (B-041).
-- **Buscar fotos que faltan.** En Productos, «Buscar fotos» busca sola, por código de barras, la foto de los productos que no tienen, empezando por los más vendidos. Las revisás de a 12, desmarcás las que estén mal y guardás el resto. Busca en Carrefour, Jumbo y Open Food Facts, y se puede apagar en Configuración (T-NUE-151, propuesta 0148).
+- **Buscar fotos que faltan.** En Productos, elegí «Sin foto» y tocá «Buscar las fotos en internet»: busca sola, por código de barras, la foto de los productos que no tienen, empezando por los más vendidos. Las revisás de a 12, desmarcás las que estén mal y guardás el resto. Busca en Carrefour, Jumbo y Open Food Facts, y se puede apagar en Configuración (T-NUE-151, propuesta 0148).
 - **En la ficha, «Buscar en internet» deja elegir** entre las fotos encontradas. También podés pegar una imagen copiada con Ctrl+V (T-NUE-151).
 - **Al buscar se ve la oferta por cantidad:** «2 por $3.500» al lado del precio, también en Consultar precio y en los botones de la caja (T-NUE-149, propuesta 0146).
 - **Repetir una oferta terminada:** abre una nueva con lo mismo cargado, desde hoy y por la misma cantidad de días. Está en la lista y en la ficha (T-NUE-149).
@@ -19,6 +19,25 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **Revisión visual completa: cada cosa se ve y se llama igual en todas las secciones** (99 puntos, ADR 0140):
+  - **Devolver un pago pregunta antes** («¿Devolver $9.700?») y después avisa que se devolvió. «Cancelar el cobro» de una cuenta pide un segundo clic.
+  - **Si se corta la conexión al cerrar el turno**, la ventana dice que no se sabe si cerró, y al reintentar lo averigua antes.
+  - **Cuando algo no se pudo leer, lo dice** («No se pudieron leer los productos.») con «Reintentar». Antes parecía que no había nada.
+  - **Un pago con varios medios muestra un renglón de factura por cada pago digital**, con «Ir a Facturas» si alguna no salió.
+  - **Cobrar una cuenta se ve como cobrar un ticket.** «Identificar cliente» pasa a «Factura a nombre de…». Sin internet no deja mandar un QR y ofrece «Ya pagó: cargar a mano».
+  - **Cobros recibidos:** «No es venta» se puede deshacer y la búsqueda arranca sola.
+  - **La nota de crédito tiene los mismos botones que la factura:** imprimir, WhatsApp, mostrar el QR y «No la quiere». «Entregué digital» se anota solo.
+  - **El precio de venta va siempre en un recuadro amarillo:** en la ficha, el alta, el grupo de precio y el alta rápida de la caja, sin otro borde adentro. En la caja va a todo el ancho, con lo que ganás al lado.
+  - **Cobrar con tarjeta a mano pide menos:** la marca, las cuotas y el recargo, en un solo renglón. Ya no pide los últimos 4.
+  - **El alta por código completa los datos sin el aviso «Encontramos este código».**
+  - **Una sola palabra: «turno».** El aviso dice «Primero abrí el turno.» (propuesta 0165) y la lista de teclas habla de «renglón» y «ventana» (propuesta 0166). Ninguna tecla cambió.
+  - **Las teclas se ven con `Alt` sin que nada se mueva,** y las ventanas ya no saltan de lugar.
+  - **Fechas y precios iguales en todos lados:** «Hoy 10:40», «28/12 10:40», «$12.000 el kilo». Las fechas se escriben como dd/mm/aaaa.
+  - **Recuperar una copia pide escribir RECUPERAR** en lugar de VOLVER, también por consola.
+  - **«Usuarios y PIN» se ve en el menú del Dueño** antes de poner el PIN, y lo pide al entrar. Al elegir una tecla ya usada, avisa y no la cambia.
+  - **El visor apagado o sin conexión** le muestra al cliente solo el nombre del local y «¡Bienvenido!».
+  - **Facturas avisa cuando no hay internet** que las que esperan a ARCA salen solas al volver.
+  - **La planilla «Por día»** del informe de ventas titula sus columnas «Ventas» (cuántas) y «Vendido» (plata). Antes decían «Tickets» y «Ventas».
 - **Un cobro devuelto en parte se factura por lo que quedó:** el aviso dice «Si lo facturás, sale por $2.500.» y no el total.
 - **Un cobro de Mercado Pago que puede ser de un pago que está esperando elección ya no se une solo a otro**, aunque sea de otra cuenta: los dos quedan esperando que el Dueño elija.
 - **El control de facturas del mes no reclama lo devuelto** y los totales cuentan solo la plata que quedó.

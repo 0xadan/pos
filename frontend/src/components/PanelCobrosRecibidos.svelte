@@ -13,7 +13,7 @@
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
-  import ErrorCarga from './caja/ErrorCarga.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
   import FilaCobroRecibido from './cobros/FilaCobroRecibido.svelte'
   import { horaDeInstante } from '../lib/fechaAR'
   import Cargando from './base/Cargando.svelte'
@@ -32,6 +32,7 @@
     errorAccion = '',
     onFacturar,
     onNoEsVenta,
+    onVolverARevisar,
     onActualizar,
     onDespuesDeAccion,
     enVentana = false,
@@ -53,6 +54,7 @@
     errorAccion?: string
     onFacturar?: (id: number, origen: HTMLElement) => void
     onNoEsVenta?: (id: number) => void
+    onVolverARevisar?: (id: number) => void
     onActualizar?: () => void
     onDespuesDeAccion?: () => void
     /** Dentro del panel de la caja (lienzo C-Cobros-recibidos): sin marco ni título propios. */
@@ -61,7 +63,7 @@
     sinFacturar?: boolean
   } = $props()
 
-  const NOTA = 'Es plata que entró sin una venta de la caja. El nombre aparece solo si Mercado Pago lo informa.'
+  const NOTA = 'Es plata que entró sin una venta de la caja.'
 
   let cuentaFiltroTexto = $state('')
 
@@ -89,6 +91,8 @@
     ),
   )
   const ultima = $derived(ultimaConsultaVisible(cuentasMonitoreadas, cuentaFiltroId))
+  // Con una sola cuenta no hay nada que filtrar.
+  const variasCuentas = $derived(cuentasMonitoreadas.length > 1)
 
   const opciones = $derived([{ id: 'todas', nombre: 'Todas las cuentas' }, ...cuentasMonitoreadas.map((c) => ({ id: String(c.cuentaCobroId), nombre: c.cuentaNombre }))])
 </script>
@@ -98,8 +102,10 @@
   data-testid="panel-cobros-recibidos"
   aria-label="Cobros recibidos"
 >
+  {#if variasCuentas || !enVentana}
   <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2 {enVentana ? 'border-linea-renglon' : 'border-linea'}">
     {#if !enVentana}<h2 class="m-0 w-full text-panel font-extrabold">Cobros recibidos</h2>{/if}
+    {#if variasCuentas}
     <FilaBotones
       opciones={opciones}
       elegido={cuentaFiltroTexto === '' ? 'todas' : cuentaFiltroTexto}
@@ -113,6 +119,7 @@
       sinFoco
       class="min-w-0 flex-wrap"
     />
+    {/if}
     <span class="flex-1"></span>
     <!-- C-Cobros-recibidos no dibuja «Actualizar»: la ventana se relee sola. -->
     {#if onActualizar && !enVentana}
@@ -128,6 +135,7 @@
       >
     {/if}
   </div>
+  {/if}
 
   <div class="min-h-0 flex-1 overflow-y-auto">
     <div class="flex flex-col gap-2 px-3 empty:hidden [&:has(*)]:py-2">
@@ -149,7 +157,7 @@
       <Cargando texto="Cargando cobros…" class="py-5 text-center text-control" />
     {:else if error && visibles.length === 0 && onActualizar}
       <div class="p-3">
-        <ErrorCarga mensaje={error} testid="cobros-error-carga" onReintentar={() => onActualizar?.()} />
+        <ErrorCarga sinFoco mensaje={error} testid="cobros-error-carga" onReintentar={() => onActualizar?.()} />
       </div>
     {:else if visibles.length === 0}
       <p class="m-0 px-3 py-5 text-center text-control text-tinta-suave" data-testid="cobros-vacio">
@@ -169,6 +177,8 @@
             {sinFacturar}
             {onFacturar}
             {onNoEsVenta}
+            {onVolverARevisar}
+            cuentaDicha={!variasCuentas || cuentaFiltroId !== null}
           />
         {/each}
       </ul>

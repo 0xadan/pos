@@ -21,7 +21,7 @@ La opción **B**.
 2. **Qué sale.** Un JSON `{"combo": [...]}` con los nombres de los productos de la sugerencia (disparadores y complemento) y una instrucción fija. No sale ningún precio, costo, margen, descuento, fecha, ID ni cantidad.
 3. **Cómo.** El mismo pedido de texto que «Proponer con IA» (ADR 0089): `store:false`, clave solo en `x-goog-api-key`, sin reintento, un pedido por vez (candado del asistente), plazo del asistente y cupo diario compartido con el asistente (`CupoDiario`). El pedido queda en `asistente_texto_pedido` (ADR 0071) con los nombres y la respuesta.
 4. **Qué vuelve.** Una línea de hasta 80 letras, en texto plano, sin caracteres de control ni enlaces, y sin números que no estén en los nombres de los productos. Si no cumple, se descarta.
-5. **Si algo falla** (IA o asistente apagados, sin clave, cupo agotado, pedido en curso, plazo vencido o respuesta inválida), el título es el de siempre, «A + B → C». La oferta se crea igual, en borrador (origen `SUGERIDA`). Nunca se bloquea la aceptación por la IA.
+5. **Si algo falla** (IA o asistente apagados, sin clave, cupo agotado, pedido en curso, plazo vencido o respuesta inválida), el título es el de siempre, «A + B → C» (desde el ADR 0140, la frase de la idea: «A + B: llevá los dos y ahorrá»). La oferta se crea igual, en borrador (origen `SUGERIDA`). Nunca se bloquea la aceptación por la IA.
 6. **Revisión.** El título es editable. Nada se publica ni se activa solo: el Dueño revisa el borrador.
 
 ## Consecuencias

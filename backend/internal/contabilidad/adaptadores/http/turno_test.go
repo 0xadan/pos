@@ -57,7 +57,7 @@ const (
 	msjFondo        = "El fondo fijo tiene que ser un importe entre $0 y $100.000.000."
 	msjTurnoAbierto = "La caja ya está abierta."
 	msjFaltaDueno   = "Primero configurá el PIN del Dueño."
-	msjSinTurno     = "Abrí la caja con F antes de vender."
+	msjSinTurno     = "Primero abrí el turno."
 	msjSinSesion    = "Esta pantalla no está emparejada. Pedile al Dueño que la empareje."
 )
 

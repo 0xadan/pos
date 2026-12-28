@@ -166,17 +166,17 @@ describe('cartelConexionArca', () => {
 
   it('en Modo prueba y probado, como la lámina', () => {
     expect(cartelConexionArca({ ...base, produccion: false, ultimaPrueba: 'el 20/12/2026 10:15' })).toEqual({
-      tipo: 'info',
-      titulo: 'Conectado con ARCA en Modo prueba.',
-      texto: 'Las facturas no son reales. Sirve para probar antes de empezar.',
+      tipo: 'atencion',
+      titulo: 'Modo prueba: las facturas de este negocio no valen ante ARCA.',
+      texto: 'Conectado con ARCA.',
     })
   })
 
   it('en Modo prueba sin probar nunca tampoco', () => {
     expect(cartelConexionArca({ ...base, produccion: false, ultimaPrueba: '' })).toEqual({
-      tipo: 'info',
-      titulo: 'Modo prueba: todavía no se probó la conexión con ARCA.',
-      texto: 'Las facturas no son reales. Sirve para probar antes de empezar.',
+      tipo: 'atencion',
+      titulo: 'Modo prueba: las facturas de este negocio no valen ante ARCA.',
+      texto: 'Todavía no se probó la conexión con ARCA.',
     })
   })
 

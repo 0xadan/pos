@@ -29,7 +29,7 @@
     tamano?: string
     /** Encabezado de 50 px y título 19/800 (el cobro). */
     cabeceraGrande?: boolean
-    /** El borde de arriba no se mueve y hay un alto mínimo común: el título y la ✕ quedan en su lugar (el cobro). */
+    /** Además del borde de arriba, que nunca se mueve, un alto mínimo común (el cobro). */
     arribaFijo?: boolean
     claseDialogo?: string
     claseCuerpo?: string
@@ -145,15 +145,14 @@
 />
 
 <div
-  class="fixed inset-0 {capa === 'encima' ? 'z-30' : 'z-20'} flex items-center p-4 {arribaFijo ? 'flex-col justify-start' : 'justify-center'} {sobreContenido
+  class="fixed inset-0 {capa === 'encima' ? 'z-30' : 'z-20'} flex flex-col items-center justify-start p-4 {sobreContenido
     ? 'bg-[linear-gradient(to_right,transparent_9.25rem,var(--color-velo)_9.25rem)] pl-[10.25rem] max-[68.75rem]:bg-[linear-gradient(to_right,transparent_7.75rem,var(--color-velo)_7.75rem)] max-[68.75rem]:pl-[8.75rem]'
     : 'bg-velo'}"
   role="presentation"
 >
-  {#if arribaFijo}
-    <!-- Centra una ventana de 40rem; con más contenido este hueco se achica primero y la ventana sube solo si no entra. -->
-    <div aria-hidden="true" class="min-h-0 shrink-[999] basis-[max(0px,calc((100%-40rem)/2))]"></div>
-  {/if}
+  <!-- El borde de arriba queda siempre a la misma altura, cambie lo que cambie adentro: el hueco es el de una ventana de
+       40rem centrada; con más contenido se achica primero, y la ventana sube solo si no entra. -->
+  <div aria-hidden="true" class="min-h-0 shrink-[999] basis-[max(0px,calc((100%-40rem)/2))]"></div>
   <div
     bind:this={dialogo}
     data-arriba-fijo={arribaFijo ? '' : undefined}

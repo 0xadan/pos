@@ -107,7 +107,7 @@
 </script>
 
 <Panel titulo="Sinónimos de búsqueda{lista === null ? '' : ` · ${lista.length}`}" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
-  <Aviso tipo="info" titulo="La búsqueda ya perdona errores de tipeo." texto="Los sinónimos son para palabras distintas que quieren decir lo mismo." class="shrink-0" />
+  <Aviso tipo="info" titulo="La búsqueda ya perdona errores al escribir." texto="Los sinónimos son para palabras distintas que quieren decir lo mismo." class="shrink-0" />
   {#if tolerante === false}
     <Aviso tipo="atencion" texto="Los sinónimos no se usan: la búsqueda tolerante está apagada." testid="sinonimos-apagada" accion={{ texto: 'Ir a Configuración', href: '#/configuracion' }} />
   {/if}

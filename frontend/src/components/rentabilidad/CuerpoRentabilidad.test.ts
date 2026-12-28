@@ -87,11 +87,13 @@ describe('CuerpoRentabilidad', () => {
     expect(texto(h)).not.toContain('estimada')
     expect(h).not.toContain('rent-otras-comisiones')
   })
-  it('error de carga: mensaje, Reintentar y tarjetas «—»', () => {
+  // RF-22
+  it('error de carga: solo el aviso con «Reintentar», sin tarjetas ni tablas', () => {
     const h = dibujar({ tipo: 'error' })
     expect(texto(h)).toContain('No se pudo cargar el informe.')
     expect(h).toContain('data-testid="rent-error"')
     expect(texto(h)).toContain('Reintentar')
-    expect(h.match(/>—</g)).toHaveLength(4)
+    expect(h).not.toContain('>—<')
+    expect(h).not.toContain('data-testid="rent-vacio"')
   })
 })

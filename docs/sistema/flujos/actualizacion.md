@@ -92,7 +92,7 @@ recupera la copia previa sin preguntar de nuevo y prende la de siempre.
 Si la versión nueva prendió pero algo anda mal, `sudo /opt/pos/scripts/volver-atras.sh`. Usa lo que quedó anotado en
 `.ultima-actualizacion`, y pide el PIN y la contraseña de las copias. **Se pierde lo que se vendió después de
 actualizar**, porque los datos vuelven a la copia previa. Muestra cuántas ventas, facturas y movimientos de cuentas se
-pierden, y pide escribir `VOLVER`; si esas tres cuentas dan cero, sigue sin preguntar. Como cualquier recuperación, deja
+pierden, y pide escribir `RECUPERAR`; si esas tres cuentas dan cero, sigue sin preguntar. Como cualquier recuperación, deja
 en pausa la facturación automática, salvo que la versión a la que se vuelve sea anterior a ese freno. La vuelta
 automática no la pausa: la copia es de un momento antes y la versión que no arrancó no llegó a facturar (ADR 0083).
 

@@ -36,7 +36,7 @@ func ventasEn(t *testing.T, dir string) int {
 }
 
 // RF-74, RNF-12: volver atrás o restaurar con ventas posteriores al backup no las borra sin avisar: dice cuántas son y
-// pide escribir VOLVER. Sin esa palabra no toca nada.
+// pide escribir RECUPERAR. Sin esa palabra no toca nada.
 func TestRestaurarBackup_AvisaLoQueSePierde(t *testing.T) {
 	env, dir := envBase(t)
 	fijarPINPrevio(t, env)
@@ -73,7 +73,7 @@ func TestRestaurarBackup_AvisaLoQueSePierde(t *testing.T) {
 	}
 
 	var ok, okErr bufferSeguro
-	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct, " volver "),
+	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct, " recuperar"),
 		[]string{"--volver-atras", ruta}, &ok, &okErr); err != nil {
 		t.Fatalf("confirmado = %v", err)
 	}

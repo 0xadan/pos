@@ -71,6 +71,7 @@
   const previo = $derived(usoIA === null ? null : motivoSinLectura(usoIA, 'listas'))
   const bloqueado = $derived(previo !== null || clase?.bloquea === true)
   const puedeLeer = $derived(b.proveedorId !== null && b.archivo !== null && !b.leyendo && !bloqueado)
+  const sinIA = $derived(['ia_sin_clave', 'ia_desactivada'].includes(b.error?.codigo ?? previo?.codigo ?? ''))
 
   const aviso = $derived(b.avisoGuardar)
   // Con la lista vencida o ya guardada no hay nada que guardar: hay que leerla de nuevo o ir a las listas.
@@ -215,11 +216,11 @@
 
 {#snippet accionesRevision()}
   {#if b.estado !== null}
-    <Boton tamano="encabezado" data-testid="subir-otra" disabled={b.guardando} onclick={pedirSubirOtra}>Descartar</Boton>
+    <Boton variante="peligro" tamano="encabezado" data-testid="subir-otra" disabled={b.guardando} onclick={pedirSubirOtra}>Descartar</Boton>
     {#if motivoSinCotizaciones(contarTildadas(b.estado)) !== null && !guardarBloqueado}
       <span class="text-detalle text-tinta-suave" data-testid="guardar-lista-motivo">{motivoSinCotizaciones(contarTildadas(b.estado))}</span>
     {/if}
-    <Boton variante="principal" tamano="encabezado" icono="listo" data-testid="guardar-lista" disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0} onclick={guardar}
+    <Boton variante="principal" tamano="encabezado" data-testid="guardar-lista" disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0} onclick={guardar}
       >{b.guardando ? 'Guardando…' : textoGuardarCotizaciones(contarTildadas(b.estado))}</Boton
     >
   {/if}
@@ -272,9 +273,15 @@
           <Aviso
             tipo={tipoAviso(codigo)}
             titulo={b.error?.mensaje ?? previo?.titulo}
-            texto={b.error === null ? previo?.texto : undefined}
+            texto={b.error === null && !sinIA ? previo?.texto : undefined}
             onCerrar={b.error !== null && !bloqueado ? () => (b.error = null) : undefined}
-          />
+          >
+            {#snippet acciones()}
+              {#if sinIA}
+                <Boton tamano="chico" data-testid="lista-ir-configuracion" href={hrefGestion('configuracion', 'asistente-e-ia')}>Configuración › Asistente e IA</Boton>
+              {/if}
+            {/snippet}
+          </Aviso>
         </div>
       {/if}
       {#if bloqueado && b.archivo === null}
@@ -321,14 +328,16 @@
         </div>
       {/if}
     </Panel>
-    <Panel titulo="Lecturas" class="w-115 shrink-0 max-[1279px]:w-72">
-      {#if usoIA?.listas}
-        <div class="flex h-7.5 shrink-0 items-center justify-between gap-2 rounded-control border border-linea px-2.5 text-control">
-          <span>Lecturas de hoy</span><b>{usoIA.listas.usadas} de {usoIA.listas.tope}</b>
-        </div>
-      {/if}
-      <Aviso tipo="info" titulo="El archivo se manda a Gemini para leerlo." texto="Solo cuando tocás «Leer la lista»." />
-    </Panel>
+    {#if !sinIA}
+      <Panel titulo="Lecturas" class="w-115 shrink-0 max-[1279px]:w-72">
+        {#if usoIA?.listas}
+          <div class="flex h-7.5 shrink-0 items-center justify-between gap-2 rounded-control border border-linea px-2.5 text-control">
+            <span>Lecturas de hoy</span><b>{usoIA.listas.usadas} de {usoIA.listas.tope}</b>
+          </div>
+        {/if}
+        <Aviso tipo="info" titulo="El archivo se manda a Gemini para leerlo." texto="Solo cuando tocás «Leer la lista»." />
+      </Panel>
+    {/if}
   {/if}
 </div>
 

@@ -1,6 +1,6 @@
 // F-104: fecha de Argentina de compras, listas y boletas (la usan los stores).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { diaMesDeFecha, fechaCorta, fechaDM, fechaDM2, fechaDMA2, fechaDMA4, fechaDMHora, fechaDMHoraComa, fechaDMHoraSinCero, fechaEnAR, fechaHoraAR, horaAR, horaDeInstante, horaSegundosAR, hoyAR, sinTirar } from './fechaAR'
+import { cuandoVisible, diaMesDeFecha, diaVisible, fechaCorta, fechaDM, fechaDM2, fechaDMA2, fechaDMA4, fechaDMHora, fechaDMHoraComa, fechaDMHoraSinCero, fechaEnAR, fechaHoraAR, horaAR, horaDeInstante, horaSegundosAR, hoyAR, sinTirar } from './fechaAR'
 
 afterEach(() => void vi.useRealTimers())
 
@@ -71,5 +71,20 @@ describe('formatos de fecha en Buenos Aires', () => {
     expect(horaDeInstante('x')).toBe('')
     expect(horaDeInstante(null)).toBe('')
     expect(horaDeInstante('')).toBe('')
+  })
+})
+
+// Punto 22 de la revisión visual del 2026-12-28: una sola forma de decir cuándo.
+describe('diaVisible y cuandoVisible', () => {
+  const ahora = new Date('2026-12-28T15:00:00Z')
+  it.each([
+    ['2026-12-28T13:40:00Z', 'Hoy', 'Hoy 10:40'],
+    ['2026-12-28T02:30:00Z', '27/12', '27/12 23:30'],
+    ['2026-01-05T13:40:00Z', '05/01', '05/01 10:40'],
+    ['2025-12-28T13:40:00Z', '28/12/2025', '28/12/2025 10:40'],
+    ['roto', '', ''],
+  ])('%s', (iso, dia, cuando) => {
+    expect(diaVisible(new Date(iso), ahora)).toBe(dia)
+    expect(cuandoVisible(new Date(iso), ahora)).toBe(cuando)
   })
 })

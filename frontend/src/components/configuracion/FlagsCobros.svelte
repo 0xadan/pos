@@ -5,7 +5,7 @@
   import type { Configuracion } from '../../lib/configuracionApi'
   import { VENCIMIENTO_QR_MIN_S, segundosAVencimiento, vencimientoASegundos } from '../../lib/configuracionVista'
   import { mensajeDe, type GuardarSeccion } from './comun'
-  import Casilla from '../base/Casilla.svelte'
+  import AjusteLlave from './AjusteLlave.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import Panel from '../base/Panel.svelte'
   import GuardarPanel from './GuardarPanel.svelte'
@@ -65,10 +65,22 @@
     </div>
   {/if}
   {#if editables.has('terminales')}
-    <div data-testid="flag-terminales"><Casilla texto="Cobrar con tarjeta en el Point" bind:checked={b.terminales_mp_point} /></div>
+    <AjusteLlave
+      titulo="Cobrar con tarjeta en el Point"
+      detalle="La caja manda el cobro con tarjeta a la terminal."
+      prendida={b.terminales_mp_point}
+      onCambiar={(v) => (b.terminales_mp_point = v)}
+      testid="flag-terminales"
+    />
   {/if}
   {#if editables.has('mp_integracion_enabled')}
-    <div data-testid="flag-mp_integracion_enabled"><Casilla texto="Integración con Mercado Pago" bind:checked={b.mp_integracion_enabled} /></div>
+    <AjusteLlave
+      titulo="Integración con Mercado Pago"
+      detalle="Cobros con QR y Point desde la caja. Si la apagás, se cobra a mano."
+      prendida={b.mp_integracion_enabled}
+      onCambiar={(v) => (b.mp_integracion_enabled = v)}
+      testid="flag-mp_integracion_enabled"
+    />
   {/if}
   <GuardarPanel inactivo={JSON.stringify(b) === JSON.stringify(inicial())} {estado} {error} guardar={() => alGuardar()} />
 </Panel>

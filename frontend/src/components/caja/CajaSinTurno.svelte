@@ -57,8 +57,7 @@
 
 <div class="flex min-h-full flex-col items-center justify-center gap-3 px-6 py-3 text-center" data-testid="caja-sin-turno">
   <Icono nombre="candado" tamano={28} class="text-tinta-suave" />
-  <p class="m-0 text-pantalla font-extrabold">La caja está cerrada</p>
-  <p class="m-0 text-control text-tinta-suave">Abrí un turno para empezar a vender.</p>
+  <p class="m-0 text-pantalla font-extrabold">El turno está cerrado</p>
   <Boton variante="principal" tamano="codigo" class="px-5.5! text-panel!" sinFoco atajo={teclaAbrir} onclick={onAbrirTurno}>Abrir turno</Boton>
   {#if hayPendientes}
     <div class="mt-2 w-full max-w-130 rounded-control border border-linea text-left text-control">

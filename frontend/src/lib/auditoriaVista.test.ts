@@ -98,12 +98,14 @@ describe('opciones de los desplegables', () => {
 })
 
 describe('fechaCorta (hora argentina)', () => {
+  const ahora = new Date('2026-12-28T15:00:00Z')
   it('del RFC 3339 con -03:00', () => {
-    expect(fechaCorta('2026-12-16T10:05:03-03:00')).toBe('16/12 10:05')
+    expect(fechaCorta('2026-12-16T10:05:03-03:00', ahora)).toBe('16/12 10:05')
+    expect(fechaCorta('2026-12-28T10:05:03-03:00', ahora)).toBe('Hoy 10:05')
   })
   it('02:59Z es del día anterior y 03:00Z ya es del nuevo', () => {
-    expect(fechaCorta('2026-12-17T02:59:00Z')).toBe('16/12 23:59')
-    expect(fechaCorta('2026-12-17T03:00:00Z')).toBe('17/12 00:00')
+    expect(fechaCorta('2026-12-17T02:59:00Z', ahora)).toBe('16/12 23:59')
+    expect(fechaCorta('2026-12-17T03:00:00Z', ahora)).toBe('17/12 00:00')
   })
   it('ilegible: tal cual', () => {
     expect(fechaCorta('ayer')).toBe('ayer')

@@ -248,10 +248,8 @@ test('configuracion: CP-46 atajo prohibido rechazado y el lector no asigna tecla
 
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('y') // ya es de pago a proveedores
-  await expect(tecla_).toHaveText('Y')
-  await at.getByRole('button', { name: 'Guardar' }).click()
-  if (await dialogoPin(page).isVisible()) await confirmarPin(page)
-  await expect(page.getByRole('alert').filter({ hasText: 'retiro' })).toBeVisible()
+  await expect(at.getByRole('alert')).toContainText('Y')
+  await expect(tecla_).toHaveText('R') // avisa y no la cambia
   expect((await seccion(page, 'atajos')).huella).toBe(huella)
 })
 
@@ -373,9 +371,14 @@ test('configuracion: «Cuenta nueva» sin ningún CUIT cargado', async ({ page }
   await region(page, 'Cuentas de cobro').getByRole('button', { name: 'Cuenta nueva' }).click()
   const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
   await expect(alta).toContainText('Primero cargá el CUIT que factura.')
-  await alta.getByRole('button', { name: 'Agregar un CUIT' }).click()
+  await alta.getByRole('button', { name: 'CUIT nuevo' }).click()
 
   const altaCuit = page.getByRole('dialog', { name: 'Nuevo CUIT' })
+  // Con un CUIT mal escrito el cursor queda en el campo y el error debajo.
+  await altaCuit.getByLabel('CUIT', { exact: true }).fill('123')
+  await altaCuit.getByRole('button', { name: 'Agregar · PIN', exact: true }).click()
+  await expect(altaCuit.getByText('Escribí los 11 números del CUIT.')).toBeVisible()
+  await expect(altaCuit.getByLabel('CUIT', { exact: true })).toBeFocused()
   await altaCuit.getByLabel('CUIT', { exact: true }).fill('20-11111111-2')
   await altaCuit.getByLabel('Razón social').fill('Titular Config e2e')
   await altaCuit.getByRole('button', { name: 'Agregar · PIN', exact: true }).click()

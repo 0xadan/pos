@@ -293,8 +293,8 @@ func (s *Servicio) sugerencia(ctx context.Context, q db.Ejecutor, a analisis, g 
 		nombres = append(nombres, a.datos[id].Nombre)
 	}
 	sug.Complemento = ProductoCombo{ProductoID: g.Complemento, Nombre: a.datos[g.Complemento].Nombre, Tickets: g.TicketsPorProducto[g.Complemento]}
-	sug.Titulo = strings.Join(nombres, " + ") + " → " + sug.Complemento.Nombre
 	sug.Frase = fraseCombo(append(nombres, sug.Complemento.Nombre))
+	sug.Titulo = sug.Frase
 	dup, hay, err := s.repo.Duplicada(ctx, q, g.Disparadores, g.Complemento)
 	if err != nil {
 		return Sugerencia{}, err
@@ -420,7 +420,8 @@ func (s *Servicio) AceptarSugerencia(ctx context.Context, p PedidoSugerencia) (O
 	items = append(items, ItemPedido{ProductoID: grupo.Complemento, CantidadMilesimas: 1000, Rol: dominio.RolComplemento})
 	complemento := a.datos[grupo.Complemento].Nombre
 	todos := append(slices.Clone(nombres), complemento)
-	titulo, _ := s.redactar(ctx, todos, strings.Join(nombres, " + ")+" → "+complemento)
+	// Sin IA, el título es el mismo texto que muestra la idea: es el que sale en el cartel y en WhatsApp.
+	titulo, _ := s.redactar(ctx, todos, fraseCombo(todos))
 	pedidoOferta := PedidoOferta{Titulo: titulo, Tipo: tipo,
 		DescuentoCentavos: prop, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta, Items: items, Estado: EstadoBorrador}
 	if tipo == dominio.TipoCombo {

@@ -8,6 +8,7 @@
   import { MOTIVOS_CANCELAR, motivoCancelacion, type MotivoCancelar } from '../lib/cancelarTicket'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { formatearPantalla } from '../lib/dinero'
+  import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import Circulos from './base/Circulos.svelte'
@@ -19,6 +20,7 @@
     totalCentavos = 0,
     enviando = false,
     errorExterno = null,
+    conPago = false,
     onConfirmar,
     onCancelar,
     onLimpiarError,
@@ -28,6 +30,8 @@
     totalCentavos?: number
     enviando?: boolean
     errorExterno?: string | null
+    /** El ticket tiene un pago cargado: antes de cancelar hay que quitarlo. */
+    conPago?: boolean
     onConfirmar: (motivo: string) => Promise<void> | void
     onCancelar: () => void
     onLimpiarError?: () => void
@@ -149,9 +153,9 @@
   {#if errorVisible}
     <ErrorCampo como="p">{errorVisible}</ErrorCampo>
   {/if}
-  <p class="m-0 text-detalle text-tinta-suave">
-    Si el ticket ya tiene un pago cargado, primero hay que quitarlo.
-  </p>
+  {#if conPago}
+    <Aviso tipo="atencion" titulo="El ticket tiene un pago cargado." texto="Primero hay que quitarlo." testid="cancelar-con-pago" />
+  {/if}
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCancelar}>Seguir vendiendo</Boton>
     <Boton

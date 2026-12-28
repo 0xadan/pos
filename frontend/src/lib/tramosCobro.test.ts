@@ -6,7 +6,7 @@
 // CONTRATO de `src/lib/tramosCobro.ts` (las puras no llaman a `falla`: devuelven el error):
 //
 //   export interface TramoEd { id; medio: MedioPago; monto; recibido: string; cuentaId: number|null;
-//     marca; cuotas; recargoPct; lote; cupon; ultimos4: string; forzarManual; cuentaManual: boolean }
+//     marca; cuotas; recargoPct; lote; cupon: string; forzarManual; cuentaManual: boolean }
 //   export interface ErrorCobro { mensaje: string; selector: string | null }   // null = `falla` sin selector
 //   export type Resultado<T> = { ok: true } & T | { ok: false; error: ErrorCobro }
 //
@@ -59,7 +59,7 @@ describe('nuevoTramo', () => {
   it('arranca vacío, con 1 cuota, recargo 0 y sin cuenta manual', () => {
     expect(nuevoTramo(7, 'TARJETA', 3)).toStrictEqual({
       id: 7, medio: 'TARJETA', monto: '', recibido: '', cuentaId: 3, marca: '', cuotas: '1',
-      recargoPct: '0', lote: '', cupon: '', ultimos4: '', forzarManual: false, cuentaManual: false,
+      recargoPct: '0', lote: '', cupon: '', forzarManual: false, cuentaManual: false,
     })
   })
   it('la cuenta por defecto es null', () => {
@@ -248,14 +248,12 @@ describe('armarTramo: errores, mensaje y selector, en el orden del código', () 
       E('Ingresá un porcentaje de recargo válido (0 o más).'),
     )
   })
-  it('TARJETA ok: últimos 4 vacío = null; con espacios se recorta; marca, lote y cupón tal cual', () => {
+  it('TARJETA ok: marca, lote y cupón tal cual; los últimos 4 ya no se piden y van en null', () => {
     const t = tramo(1, 'TARJETA', { cuentaId: 2, marca: 'Visa', cuotas: ' 3 ', recargoPct: '10,5', lote: '12', cupon: '345' })
     expect(armarTramo(t, 100_000, true)).toStrictEqual({
       ok: true,
       tramo: { medio: 'TARJETA', montoCentavos: 100_000, cuentaCobroId: 2, marcaTarjeta: 'Visa', cuotas: 3, recargoPb: 1050, lote: '12', cupon: '345', ultimos4: null },
     })
-    const r = armarTramo({ ...t, ultimos4: ' 1234 ' }, 100_000, true)
-    expect(r.ok && r.tramo.ultimos4).toBe('1234')
   })
   // RF-53, RN-12, CP-99 (ADR 0132): sin «Controlar lotes», que es como viene el local, la tarjeta a mano viaja sin
   // lote ni cupón: ni vacíos ni con lo que haya quedado escrito de antes de apagar la llave.

@@ -130,7 +130,10 @@
 
 <div class="flex shrink-0 flex-col gap-2.5" data-testid="productos-oferta">
   {#if tipo === 'CRUZADA'}<span class="text-detalle font-bold text-tinta-suave">Si lleva</span>{/if}
-  <BuscarProductoOferta bind:this={principal} {productosApi} {deshabilitado} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
+  <!-- Si no se puede sumar nada (ya tuvo ventas o terminó), el buscador sobra. -->
+  {#if !deshabilitado}
+    <BuscarProductoOferta bind:this={principal} {productosApi} {deshabilitado} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
+  {/if}
   {#if errorProductos}{@render falta(errorProductos)}{/if}
   {@render tabla(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM')}
   {#if grupo !== null}
@@ -145,7 +148,9 @@
   {#if tipo === 'CRUZADA'}
     <div class="flex flex-col gap-2.5" bind:this={cajaComplemento}>
       <span class="text-detalle font-bold text-tinta-suave">Se le ofrece</span>
-      <BuscarProductoOferta bind:this={complemento} {productosApi} {deshabilitado} onElegir={(p) => onElegir('COMPLEMENTO', p)} etiqueta="Escaneá o buscá el producto que se ofrece" testid="buscar-producto-complemento" />
+      {#if !deshabilitado}
+        <BuscarProductoOferta bind:this={complemento} {productosApi} {deshabilitado} onElegir={(p) => onElegir('COMPLEMENTO', p)} etiqueta="Escaneá o buscá el producto que se ofrece" testid="buscar-producto-complemento" />
+      {/if}
       {#if errorComplemento}{@render falta(errorComplemento)}{/if}
       {@render tabla('COMPLEMENTO')}
     </div>

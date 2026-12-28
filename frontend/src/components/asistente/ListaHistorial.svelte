@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Historial (H-Asistente): «Antes preguntaste», la primera pregunta de cada consulta y «Cargar más» si hay cursor.
+  // Historial (H-Asistente): la primera pregunta de cada consulta y «Cargar más» si hay cursor.
   import { fechaHistorial } from '../../lib/asistente'
   import type { ResumenConversacion } from '../../lib/asistenteApi'
   import Boton from '../base/Boton.svelte'
@@ -19,7 +19,6 @@
 </script>
 
 <div class="shrink-0 overflow-hidden rounded-control border border-linea text-control">
-  <div class="sobre-azul flex h-6.5 items-center bg-azul px-3 text-minimo font-bold text-white">Antes preguntaste</div>
   {#if historial.length === 0}
     <div class="px-3 py-2 text-tinta-suave" data-testid="asistente-sin-historial">Todavía no hay consultas.</div>
   {/if}

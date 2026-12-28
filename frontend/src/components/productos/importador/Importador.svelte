@@ -221,7 +221,7 @@
 <input bind:this={entrada} type="file" accept=".csv,text/csv,text/plain" class="hidden" data-testid="importar-archivo" onchange={alElegir} />
 
 {#snippet zona()}
-  <div class="flex shrink-0 flex-col items-center gap-1 rounded-bloque border-2 border-dashed border-borde-control px-4 py-8 text-center">
+  <div class="flex shrink-0 flex-col items-center gap-1 rounded-bloque border border-linea px-4 py-8 text-center">
     {#if archivo && analisis}
       <b class="text-texto break-all">{archivo.name}</b>
       <span class="text-detalle text-tinta-suave">{miles(analisis.filas_total)} renglones · {miles(Math.max(1, Math.round(archivo.size / 1024)))} KB</span>

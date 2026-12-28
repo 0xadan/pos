@@ -14,6 +14,7 @@
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
   import Campo from '../../base/Campo.svelte'
+  import CampoFecha from '../../base/CampoFecha.svelte'
   import ListaElegir from '../../base/ListaElegir.svelte'
   import Ventana from '../../base/Ventana.svelte'
 
@@ -140,7 +141,7 @@
   <Campo rotulo="Concepto" bind:elemento={campoConcepto} bind:value={concepto} oninput={(ev) => { concepto = ev.currentTarget.value; limpiar() }} maxlength={120} error={errorConcepto} data-testid="pago-concepto" />
   <div class="flex gap-2.5">
     <Campo class="flex-1" rotulo="Importe" bind:elemento={campoMonto} importe value={formatearEntrada(monto)} oninput={alEscribirMonto} inputmode="decimal" error={errorMonto} data-testid="pago-monto" />
-    <Campo class="flex-1" rotulo="Vence" type="date" bind:value={vence} oninput={(ev) => { vence = ev.currentTarget.value; limpiar() }} error={errorVence} data-testid="pago-vence" />
+    <CampoFecha class="flex-1" rotulo="Vence" bind:value={vence} alCambiar={limpiar} error={errorVence} data-testid="pago-vence" />
   </div>
   <ListaElegir rotulo="Se repite" bind:value={repite} disabled={enviando} data-testid="pago-repite" onchange={limpiar}>
     <option value="no">No se repite</option>

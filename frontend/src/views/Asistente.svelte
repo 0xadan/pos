@@ -266,7 +266,7 @@
   {:else}
     <Panel titulo="Conversación" class="flex-1" claseCuerpo="flex flex-col gap-2.5 p-3">
       {#snippet acciones()}
-        <Boton tamano="chico" class={responde ? 'disabled:opacity-100!' : ''} disabled={responde || e.fase === 'cargando'} data-testid="asistente-nueva" onclick={() => ctl?.nuevaConsulta()}>Empezar de nuevo</Boton>
+        <Boton tamano="chico" disabled={responde || e.fase === 'cargando'} data-testid="asistente-nueva" onclick={() => ctl?.nuevaConsulta()}>Empezar de nuevo</Boton>
       {/snippet}
       <Conversacion
         mensajes={e.mensajes}
@@ -373,8 +373,8 @@
       />
     {/each}
     {#snippet pie()}
-      <Boton onclick={() => (elegir = null)}>Cancelar</Boton>
-      <Boton variante="principal" disabled={armando || eleccion.marcados.length === 0} data-testid="asistente-armar-confirmar" onclick={() => void armar(eleccion.clave, eleccion.marcados)}>Armar la oferta</Boton>
+      <Boton onclick={() => (elegir = null)}>Volver</Boton>
+      <Boton variante="principal" ocupado={armando} disabled={eleccion.marcados.length === 0} data-testid="asistente-armar-confirmar" onclick={() => void armar(eleccion.clave, eleccion.marcados)}>{armando ? 'Armando…' : 'Armar la oferta'}</Boton>
     {/snippet}
   </Ventana>
 {/if}

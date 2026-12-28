@@ -21,13 +21,13 @@ const TOMATE = {
 describe('caja (lámina 0130-3)', () => {
   it('el botón dice «Oferta», el normal tachado y el de oferta', () => {
     const h = render(BotonProducto, { props: { producto: TOMATE, onElegir: noop } }).body
-    expect(texto(h)).toBe('V Tomate redondo Oferta $2.400/kg $1.900/kg 305')
-    expect(h).toMatch(/<s[^>]*>\$2\.400\/kg/)
-    expect(texto(render(BotonProducto, { props: { producto: { ...TOMATE, precioOfertaCentavos: null }, onElegir: noop } }).body)).toBe('V Tomate redondo $2.400/kg 305')
+    expect(texto(h)).toBe('V Tomate redondo Oferta $2.400 $1.900 el kilo 305')
+    expect(h).toMatch(/<s[^>]*>\$2\.400/)
+    expect(texto(render(BotonProducto, { props: { producto: { ...TOMATE, precioOfertaCentavos: null }, onElegir: noop } }).body)).toBe('V Tomate redondo $2.400 el kilo 305')
   })
   it('en fiambrería se tacha solo el importe: con los 100 g no entra en un renglón', () => {
     const h = render(BotonProducto, { props: { producto: { ...TOMATE, nombre: 'Jamón cocido', rubroNombre: 'Fiambrería', precioKgCentavos: 1_490_000, precioOfertaCentavos: 1_190_000 }, onElegir: noop } }).body
-    expect(texto(h)).toBe('F Jamón cocido Oferta $1.490 $1.190/100 g 305')
+    expect(texto(h)).toBe('F Jamón cocido Oferta $1.490 $1.190 los 100 g 305')
   })
   it('la búsqueda, igual, también por unidad', () => {
     const fila = { productoId: 1, nombre: 'Coca-Cola 2,25 L', marca: null, tipo: 'NORMAL', precioVentaCentavos: 395_000, precioKgCentavos: null, precioOfertaCentavos: 350_000, codigoGenerico: null, plu: null, referencia: null, codigo: '1', codigoExacto: false, unidadesPorPack: 1, precioPackCentavos: null, rubroNombre: 'Almacén', categoriaNombre: '', controlaStockEfectivo: false, stockMilesimas: null }

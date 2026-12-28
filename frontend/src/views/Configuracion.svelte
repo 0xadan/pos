@@ -33,6 +33,10 @@
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
+  import Cargando from '../components/base/Cargando.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
+  import Icono from '../components/base/Icono.svelte'
+  import Panel from '../components/base/Panel.svelte'
   import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
   import { cuentaDeComisiones, cuentaDeRuta, hrefGestion, hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionDelMenu, seccionesConfiguracionPara } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
@@ -310,6 +314,16 @@
     )
   }
 
+  // ADR 0133: al Dueño sin verificar se le pide el PIN acá mismo, como en el Asistente.
+  async function ponerPin(): Promise<void> {
+    errorGeneral = ''
+    try {
+      await pedirPin((pin) => operador.cambiar(operador.estado.usuarioId!, pin), { para: 'Para entrar', que: 'a Usuarios y PIN' }, undefined, true)
+    } catch (e) {
+      errorGeneral = mensajeDe(e)
+    }
+  }
+
   // La lista de usuarios se pide al mostrar la sección con el Dueño verificado.
   $effect(() => {
     if (seccion === 'usuarios' && operador.duenoVerificado) untrack(() => void cargarUsuarios())
@@ -341,6 +355,19 @@
     if (seccion === 'backup' && operador.estado.rol === 'DUENO') untrack(() => void cargarFrase())
   })
 
+  // Sin la configuración no hay nada que dibujar: se dice y se puede probar de nuevo.
+  let noCargo = $state(false)
+  async function cargar(): Promise<void> {
+    noCargo = false
+    errorGeneral = ''
+    try {
+      await Promise.all([recargar(), recargarCuentas()])
+    } catch (e) {
+      if (config === null) noCargo = true
+      else errorGeneral = mensajeDe(e)
+    }
+  }
+
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     void (async () => {
@@ -351,7 +378,7 @@
         (l) => (avisosSalud = l),
         () => {},
       )
-      await Promise.all([recargar(), recargarCuentas()])
+      await cargar()
     })().catch((e: unknown) => (errorGeneral = mensajeDe(e)))
     return instalarLector<Record<string, string> | undefined>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
@@ -381,7 +408,13 @@
   <div class="flex min-h-0 flex-1 gap-3">
     <SubNavegacion items={itemsSecciones} activa={seccionDelMenu(seccion)} {marcas} testid="secciones-configuracion" />
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="seccion-configuracion" data-seccion={seccion}>
-      {#if config}
+      {#if !config}
+        {#if noCargo}
+          <ErrorCarga mensaje="No se pudo cargar la configuración." testid="configuracion-no-carga" onReintentar={() => void cargar()} />
+        {:else}
+          <Cargando class="m-auto" role="status" />
+        {/if}
+      {:else}
         {#key version}
           {#if seccion === 'comercio'}
             <LocalYEquipos {config} {guardarVarias} {pedirPin} />
@@ -403,6 +436,14 @@
             {/if}
           {:else if seccion === 'fiado'}
             <PreciosStock flags={config.flags} guardar={guardarSeccion} pedirPin={esCajero ? undefined : pedirPin} />
+          {:else if (seccion === 'pin' || seccion === 'usuarios') && !operador.duenoVerificado}
+            <!-- RN-21: la sección se ve en el menú; para entrar hace falta el PIN del Dueño. -->
+            <Panel titulo="Usuarios y PIN" class="flex-1" claseCuerpo="flex flex-col items-center justify-center gap-2 p-3 text-center text-tinta-suave" testid="usuarios-falta-pin">
+              <Icono nombre="candado" tamano={34} />
+              <b class="text-panel text-tinta">Falta tu PIN</b>
+              <span class="max-w-95 text-control">Poné tu PIN de Dueño para ver los usuarios y cambiar los PIN.</span>
+              <Boton tamano="encabezado" data-testid="usuarios-poner-pin" onclick={() => void ponerPin()}>Poner el PIN</Boton>
+            </Panel>
           {:else if seccion === 'pin'}
             <Boton class="w-fit" href="#/configuracion/usuarios" data-testid="volver-usuarios">← Usuarios y PIN</Boton>
             <PinDueno {cliente} />

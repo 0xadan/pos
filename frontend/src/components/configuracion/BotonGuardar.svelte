@@ -1,6 +1,6 @@
 <script lang="ts">
-  // «Guardar» de una sección que pide el PIN del Dueño (lienzo «desde cero»): con tilde; sin nada que guardar, gris y
-  // con borde cortado. El nombre accesible conserva « · PIN» (`aria-label`; empieza con el texto visible).
+  // «Guardar» de una sección que pide el PIN del Dueño: sin nada que guardar queda apagado (lo pinta `Boton`) y mientras
+  // envía dice «Guardando…». El nombre accesible conserva « · PIN» (`aria-label`; empieza con el texto visible).
   import type { MouseEventHandler } from 'svelte/elements'
   import Boton from '../base/Boton.svelte'
 
@@ -12,12 +12,13 @@
     form?: string
     inactivo?: boolean
     deshabilitado?: boolean
+    ocupado?: boolean
     motivoInactivo?: string
     testid?: string
     clase?: string
     onclick?: MouseEventHandler<HTMLButtonElement>
   }
-  let { texto = 'Guardar', etiqueta, type = 'button', form, inactivo = false, deshabilitado = false, motivoInactivo = 'Se activa cuando cambiás algo', testid, clase = '', onclick }: Props = $props()
+  let { texto = 'Guardar', etiqueta, type = 'button', form, inactivo = false, deshabilitado = false, ocupado = false, motivoInactivo = 'Se activa cuando cambiás algo', testid, clase = '', onclick }: Props = $props()
 </script>
 
 <Boton
@@ -25,11 +26,11 @@
   {form}
   variante={inactivo ? 'secundario' : 'principal'}
   tamano="encabezado"
-  icono="listo"
-  class="{inactivo ? 'border-dashed! bg-fondo! text-tinta-suave! opacity-100!' : ''} {clase}"
+  class={clase}
   aria-label={etiqueta ?? `${texto} · PIN`}
   disabled={inactivo || deshabilitado}
+  {ocupado}
   title={inactivo ? motivoInactivo : undefined}
   data-testid={testid}
-  {onclick}>{texto}</Boton
+  {onclick}>{ocupado ? 'Guardando…' : texto}</Boton
 >

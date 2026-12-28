@@ -28,13 +28,12 @@ export interface TramoEd {
   recargoPct: string
   lote: string
   cupon: string
-  ultimos4: string
   forzarManual: boolean
   /** El cajero eligió la cuenta (o viene de «Pasar a Manual»): la aptitud no la pisa. */
   cuentaManual: boolean
 }
 
-export type CampoTramo = 'monto' | 'recibido' | 'marca' | 'cuotas' | 'recargoPct' | 'lote' | 'cupon' | 'ultimos4'
+export type CampoTramo = 'monto' | 'recibido' | 'marca' | 'cuotas' | 'recargoPct' | 'lote' | 'cupon'
 
 /** Copia del estado editable que guarda la ráfaga del lector para poder deshacerla. */
 export interface EstadoEdicion {
@@ -68,7 +67,7 @@ export const ERRORES_POINT = [
 export function nuevoTramo(id: number, medio: MedioPago, cuentaId: number | null = null): TramoEd {
   return {
     id, medio, monto: '', recibido: '', cuentaId, marca: '', cuotas: '1', recargoPct: '0',
-    lote: '', cupon: '', ultimos4: '', forzarManual: false, cuentaManual: false,
+    lote: '', cupon: '', forzarManual: false, cuentaManual: false,
   }
 }
 
@@ -193,12 +192,11 @@ export function armarTramo(t: TramoEd, monto: number | null, controlarLotes = fa
   if (cuotas === null) return error('Indicá la cantidad de cuotas (1 o más).')
   const pb = pbDe(t)
   if (pb === null) return error('Ingresá un porcentaje de recargo válido (0 o más).')
-  const u4 = t.ultimos4.trim()
   return {
     ok: true,
     tramo: {
       medio: 'TARJETA', montoCentavos: monto, cuentaCobroId: t.cuentaId, marcaTarjeta: t.marca, cuotas,
-      recargoPb: pb, ...(controlarLotes ? { lote: t.lote, cupon: t.cupon } : {}), ultimos4: u4 === '' ? null : u4,
+      recargoPb: pb, ...(controlarLotes ? { lote: t.lote, cupon: t.cupon } : {}), ultimos4: null,
     },
   }
 }

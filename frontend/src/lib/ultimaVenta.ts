@@ -25,8 +25,8 @@ export interface DatosUltimaVenta {
   medios?: MedioDeLaVenta[]
   /** A quién se le anotó el fiado. */
   fiadoA?: string | null
-  /** Se pidió la factura de una venta que no muestra el resumen digital (efectivo o fiado con `C`): se sigue acá (U-052). */
-  conFactura?: { ventaId: number }
+  /** Facturas que se siguen acá, en una venta sin el resumen digital (U-052). `partes`: una por cada pago digital. */
+  conFactura?: { ventaId: number; partes?: MedioDeLaVenta[] }
   /** Solo si la venta se pagó entera con un medio digital: lo que muestra «Después de cobrar» (RF-55). */
   digital?: {
     ventaId: number
@@ -78,7 +78,7 @@ export function textoUltimaVenta(u: DatosUltimaVenta, hora: string): TextoUltima
   // Un fiado no se cobró: se anotó (F-004).
   if (usados.length === 1 && usados[0]?.medio === 'FIADO') {
     const quien = u.fiadoA ? `de ${u.fiadoA}` : 'del cliente'
-    return { titulo: tituloVentaFiada(u.numeroTicket), rotulo: `Anotado en la cuenta ${quien}`, importeCentavos: u.totalCentavos, detalle: `Total ${total} · ${hora}`, medios: [] }
+    return { titulo: tituloVentaFiada(u.numeroTicket), rotulo: `Anotado en la cuenta ${quien}`, importeCentavos: u.totalCentavos, detalle: hora, medios: [] }
   }
   // Con más de un medio se nombra cada uno con su monto (F-020).
   const medios =
@@ -86,16 +86,17 @@ export function textoUltimaVenta(u: DatosUltimaVenta, hora: string): TextoUltima
       ? []
       : usados.map((m) => `${NOMBRE_MEDIO[m.medio]} ${formatearPantalla(m.montoCentavos)}${m.medio === 'FIADO' && u.fiadoA ? ` · ${u.fiadoA}` : ''}`)
   if (!u.tuvoEfectivo) {
-    return { titulo: cobrada, rotulo: cobrada, importeCentavos: u.totalCentavos, detalle: `Total ${total} · ${hora}`, medios }
+    return { titulo: cobrada, rotulo: cobrada, importeCentavos: u.totalCentavos, detalle: hora, medios }
   }
   const dato = u.efectivoRecibidoCentavos
+  // Sin vuelto, en grande va el total cobrado: un «$0» no dice nada.
+  if (u.vueltoCentavos === 0) {
+    const justo = u.soloEfectivo === true ? 'Pagó justo · ' : ''
+    return { titulo: cobrada, rotulo: cobrada, importeCentavos: u.totalCentavos, detalle: `${justo}${hora}`, medios }
+  }
   if (u.soloEfectivo === true) {
     const recibido = dato ?? u.totalCentavos + u.vueltoCentavos
     return { titulo: cobrada, rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle: `Total ${total} · pagó ${formatearPantalla(recibido)} en efectivo · ${hora}`, medios }
-  }
-  // Mixto con el desglose y sin vuelto: «Vuelto $0» parecía plata que faltaba; adelante va el total.
-  if (medios.length > 0 && u.vueltoCentavos === 0) {
-    return { titulo: cobrada, rotulo: cobrada, importeCentavos: u.totalCentavos, detalle: `Total ${total} · ${hora}`, medios }
   }
   const detalle =
     dato === undefined || dato === null
@@ -151,10 +152,46 @@ export function estadoFacturaDespues(
   return terminado ? { tono: 'espera', texto: 'En trámite: sale sola cuando ARCA responda' } : saliendo
 }
 
+const esDigital = (m: MedioPago): boolean => m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA'
+
 /**
- * El renglón «Factura C» del resumen de una venta con la factura pedida (tecla `C`). El resumen de un cobro digital ya
- * lo tiene: ahí no se repite (U-052).
+ * Los renglones «Factura» del resumen: el de la factura pedida (tecla `C`) y uno por cada parte digital de una venta con
+ * varios medios. El resumen de un cobro con un solo medio digital ya lo tiene: ahí no se repite (U-052).
  */
-export function facturaPedidaDe(venta: { id: number; facturarManual?: boolean }, digital: boolean): Pick<DatosUltimaVenta, 'conFactura'> {
-  return venta.facturarManual === true && !digital ? { conFactura: { ventaId: venta.id } } : {}
+export function facturaPedidaDe(
+  venta: { id: number; facturarManual?: boolean },
+  digital: boolean,
+  medios: readonly MedioDeLaVenta[] = [],
+): Pick<DatosUltimaVenta, 'conFactura'> {
+  if (digital) return {}
+  const partes: MedioDeLaVenta[] = medios.filter((m) => esDigital(m.medio))
+  if (partes.length === 0) return venta.facturarManual === true ? { conFactura: { ventaId: venta.id } } : {}
+  // El efectivo y el fiado van juntos en una sola Factura C, y solo si se pidió (RN-04).
+  const resto = medios.filter((m) => !esDigital(m.medio))
+  if (venta.facturarManual === true && resto.length > 0) {
+    partes.push({ medio: resto[0].medio, montoCentavos: resto.reduce((s, m) => s + m.montoCentavos, 0) })
+  }
+  return { conFactura: { ventaId: venta.id, partes } }
+}
+
+export interface FilaFactura<T> {
+  /** «QR $4.000». */
+  etiqueta: string
+  /** null: todavía no está. */
+  factura: T | null
+}
+
+/** Empareja cada parte pagada con su comprobante: por medio (la C del efectivo y el fiado no lo trae) y, si hay dos, por monto. */
+export function filasFactura<T extends Pick<ComprobanteVenta, 'tipoCbte' | 'estado' | 'medio' | 'montoCentavos' | 'delCobroRecibido'>>(
+  lista: readonly T[],
+  partes: readonly MedioDeLaVenta[],
+): FilaFactura<T>[] {
+  const libres = lista.filter((c) => c.tipoCbte === 11 && !(c.delCobroRecibido === true && c.estado === 'AnuladaConNC'))
+  return partes.map((p) => {
+    const medio = esDigital(p.medio) ? p.medio : null
+    const del = libres.filter((c) => (c.medio ?? null) === medio)
+    const factura = del.find((c) => c.montoCentavos === p.montoCentavos) ?? del[0] ?? null
+    if (factura !== null) libres.splice(libres.indexOf(factura), 1)
+    return { etiqueta: `${NOMBRE_MEDIO[p.medio]} ${formatearPantalla(p.montoCentavos)}`, factura }
+  })
 }

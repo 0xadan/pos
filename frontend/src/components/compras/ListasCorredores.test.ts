@@ -13,7 +13,7 @@ describe('ListasCorredores (HTML inicial)', () => {
 
   it('pestañas de Compras y «Subir una lista»', () => {
     const t = texto(h)
-    expect(t).toContain('Compras Reposición Pedidos Pagos Listas de precios Proveedores')
+    expect(t).toContain('Lista Reposición Pedidos Pagos Listas de precios Proveedores')
     expect(t).toContain('Subir una lista')
     expect(h).toContain('href="#/compras/listas/subir"')
   })

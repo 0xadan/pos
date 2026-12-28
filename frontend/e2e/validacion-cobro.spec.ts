@@ -123,7 +123,8 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
     const aviso = page.getByTestId('aviso-rubro')
     await expect(aviso).toBeVisible()
     // C3: el foco pasa solo al botón del paso, así Enter lo activa.
-    const igual = dialogo(page).getByRole('button', { name: 'Cobrar igual', exact: true })
+    // Sin otra cuenta que ofrecer, el botón nombra la cuenta.
+    const igual = dialogo(page).getByRole('button', { name: /^Cobrar igual con Cuenta A rubros/ })
     await expect(igual).toBeFocused()
     await expect(aviso).toContainText('Fiambrería')
     const otra = dialogo(page).getByRole('button', { name: 'Volver al cobro' })

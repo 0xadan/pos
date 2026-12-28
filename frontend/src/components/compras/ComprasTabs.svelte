@@ -8,6 +8,8 @@
   // principal, última). Todas las pantallas de Compras lo montan una vez, arriba. Las cuentas «Pedidos · N»,
   // «Pagos · N» (avisos de pagos, RF-43) y «Proveedores · N» (activos) son una ayuda: si fallan, no se muestran.
   import { onMount, type Snippet } from 'svelte'
+  import { textoAvisosPagos } from '../../lib/agendaVista'
+  import { hoyAR } from '../../lib/fechaAR'
   import { hrefGestion } from '../../lib/gestion'
   import { crearClienteProveedores } from '../../lib/proveedores'
   import { crearClienteReposicion } from '../../lib/reposicionApi'
@@ -30,7 +32,7 @@
     proveedores: hrefGestion('compras', 'proveedores'),
   }
   const lista: readonly { id: Pestana; nombre: string }[] = [
-    { id: 'compras', nombre: 'Compras' },
+    { id: 'compras', nombre: 'Lista' },
     { id: 'reposicion', nombre: 'Reposición' },
     { id: 'pedidos', nombre: 'Pedidos' },
     { id: 'agenda', nombre: 'Pagos' },
@@ -59,7 +61,8 @@
       {#if id === 'pedidos' && cuentas.pedidos > 0}
         <span class="-ml-0.5">· {cuentas.pedidos}</span>
       {:else if id === 'agenda' && pagosAvisos.cantidad > 0}
-        <span class="-ml-0.5">· <span data-testid="pestanas-compras-agenda-aviso">{pagosAvisos.cantidad}</span></span>
+        <!-- Dice qué cuenta: acá no es el total, como en las otras pestañas, sino lo que apura (RF-43). -->
+        <span class="-ml-0.5">· <span data-testid="pestanas-compras-agenda-aviso">{textoAvisosPagos(pagosAvisos.avisos, hoyAR())}</span></span>
       {:else if id === 'proveedores' && cuentas.proveedores > 0}
         <span class="-ml-0.5">· {cuentas.proveedores}</span>
       {/if}

@@ -2,7 +2,6 @@
   // Compras cargadas (RF-65; lienzo Q-Compras). Tres tarjetas (comprado en el mes, lo que se debe y lo que falta reponer),
   // un buscador de proveedor o factura, el período (con «Otro rango») y el proveedor, y la tabla. La fila abre el detalle
   // (#/compras/<id>). Las anuladas se ven pero no suman.
-  import { mensajeError } from '../../lib/api'
   import { onMount } from 'svelte'
   import type { ClienteAgenda, PagoPendiente } from '../../lib/agendaApi'
   import { resumenPorPagar } from '../../lib/agendaVista'
@@ -13,10 +12,11 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import { irA } from '../../stores/ruta.svelte'
-  import Aviso from '../base/Aviso.svelte'
+  import Cargando from '../base/Cargando.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
-  import Campo from '../base/Campo.svelte'
   import Estado from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
@@ -91,15 +91,18 @@
       return
     }
     const pedido = periodo
-    const r = periodo === 'otro' ? { desde, hasta } : rangoPeriodoCompras(periodo, hoy)
+    cargando = true
+    error = null
+    const r =periodo === 'otro' ? { desde, hasta } : rangoPeriodoCompras(periodo, hoy)
     try {
       const lista = await comprasApi.listar(r)
       if (pedido === 'este-mes') delMes = lista
       if (mia !== consulta) return
       compras = lista
-      error = null
-    } catch (e) {
-      if (mia === consulta) error = mensajeError(e)
+    } catch {
+      if (mia !== consulta) return
+      compras = []
+      error = 'No se pudieron leer las compras.'
     } finally {
       if (mia === consulta) cargando = false
     }
@@ -117,10 +120,6 @@
     <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('compras', 'nueva')}>Cargar una compra</Boton>
   {/snippet}
 </ComprasTabs>
-
-{#if error}
-  <Aviso tipo="error" titulo={error} rol="alert" onCerrar={() => (error = null)} />
-{/if}
 
 <div class="grid shrink-0 grid-cols-3 gap-3 text-texto max-[1099px]:grid-cols-1">
   <TarjetaNumero rotulo="Comprado este mes" valor={mes === null ? '—' : formatearPantalla(mes.totalCentavos)} testid="resumen-comprado" />
@@ -155,12 +154,16 @@
 
   {#if periodo === 'otro'}
     <div class="flex shrink-0 flex-wrap items-end gap-2" data-testid="otro-rango">
-      <Campo class="w-44" rotulo="Desde" type="date" bind:value={desde} onchange={() => void cargar()} />
-      <Campo class="w-44" rotulo="Hasta" type="date" bind:value={hasta} onchange={() => void cargar()} />
+      <CampoFecha class="w-44" rotulo="Desde" bind:value={desde} alCambiar={() => void cargar()} />
+      <CampoFecha class="w-44" rotulo="Hasta" bind:value={hasta} alCambiar={() => void cargar()} />
       {#if errorRango}<p class="m-0 pb-2 text-control font-semibold {desde === '' || hasta === '' ? 'text-tinta-suave' : 'text-error'}" role="status" data-testid="otro-rango-error">{errorRango}</p>{/if}
     </div>
   {/if}
 
+  <!-- Si no cargó, el aviso va en lugar de la tabla: una vacía diría que no hay compras. -->
+  {#if error}
+    <ErrorCarga mensaje={error} testid="compras-error-carga" onReintentar={() => void cargar()} />
+  {:else}
   <Tabla
     class="min-h-0 [&_table]:min-w-190 [&_tbody_tr]:h-10"
     columnas={COLUMNAS}
@@ -194,7 +197,9 @@
       {/if}
     {/snippet}
     {#snippet vacio()}
-      {#if !cargando && !error && errorRango === null}
+      {#if cargando}
+        <Cargando class="p-4 text-center text-control" />
+      {:else if errorRango === null}
         <EstadoVacio
           titulo={texto.trim() ? 'Ninguna compra coincide con la búsqueda.' : periodo === 'sin-pagar' ? 'No le debés nada a nadie.' : 'No hay compras en este período.'}
           testid="compras-vacio"
@@ -202,6 +207,7 @@
       {/if}
     {/snippet}
   </Tabla>
+  {/if}
 
   <!-- Con «Este mes» sin filtrar, el total ya está en la tarjeta. -->
   {#if visibles.length > 0 && filtrado}

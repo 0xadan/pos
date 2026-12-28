@@ -77,7 +77,7 @@ describe('validarControl', () => {
 
 describe('textos', () => {
   it('los días de los cierres, en hora argentina', async () => {
-    const con = async (...fechas: string[]) => cuandoCerro((await lote({ cierres: fechas.map((f, i) => cierreJSON(i + 1, f, 100)) })).cierres)
+    const con = async (...fechas: string[]) => cuandoCerro((await lote({ cierres: fechas.map((f, i) => cierreJSON(i + 1, f, 100)) })).cierres, new Date('2026-12-28T15:00:00Z'))
     expect(await con('2026-12-22T01:30:00Z')).toBe('21/12')
     expect(await con('2026-12-21T15:00:00Z', '2026-12-21T23:00:00Z')).toBe('21/12 · 2 cierres')
     expect(await con('2026-12-21T23:00:00Z', '2026-12-22T23:00:00Z')).toBe('21/12 y 22/12')

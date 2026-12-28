@@ -414,7 +414,8 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     const dura = opciones.getByRole('radiogroup', { name: 'Duración del QR' })
     await expect(integracion).toBeEnabled()
     await expect(dura.getByRole('radio', { name: '10 min' })).toBeChecked()
-    await integracion.check()
+    // Es una llave (`role="switch"`): se prende con clic.
+    if ((await integracion.getAttribute('aria-checked')) !== 'true') await integracion.click()
     await dura.getByRole('radio', { name: '15 min' }).click()
     // Propuesta 0149: un solo «Guardar» por sección, arriba a la derecha.
     await page.getByTestId('cuenta-guardar').click()

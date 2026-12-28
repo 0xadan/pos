@@ -270,7 +270,7 @@
         </div>
       {:else if clave === 'cobros'}
         {#snippet efectivo()}<Estado tono="listo" texto="Listo" />{/snippet}
-        {@render fila('Efectivo', 'No necesita nada.', 'primer-efectivo', efectivo)}
+        {@render fila('Efectivo', '', 'primer-efectivo', efectivo)}
         {#snippet derechaFiado()}
           {#if fiado}<Estado tono="listo" texto="Prendido" />
           {:else if fiadoEditable}<Boton tamano="chico" class="h-8!" data-testid="primer-prender-fiado" onclick={() => void intentar(async () => void (await guardar('flags', { fiado_enabled: true })))}>Prender</Boton>
@@ -302,7 +302,7 @@
           {#snippet derechaCajero()}<Estado tono="listo" texto="Listo" />{/snippet}
           {@render fila(u.nombre, 'Cajero', 'primer-cajero', derechaCajero)}
         {/each}
-        <Boton variante="punteado" class="self-start" icono="mas" data-testid="primer-agregar-cajero" onclick={() => (enCajero = true)}>Agregar un cajero</Boton>
+        <Boton variante="agregar" class="self-start" icono="mas" data-testid="primer-agregar-cajero" onclick={() => (enCajero = true)}>Agregar un cajero</Boton>
       {:else}
         <div class="grid grid-cols-4 gap-3 max-[760px]:grid-cols-2">
           <div class={TARJETA}>
@@ -319,7 +319,6 @@
           <div class={TARJETA}>
             <h2 class="m-0 text-panel font-extrabold">Cargarlos al vender</h2>
             <p class="m-0 flex-1 text-control text-tinta-suave">Cuando escaneás algo que no está, lo cargás ahí mismo en 10 segundos.</p>
-            <Boton data-testid="primer-escanear" onclick={() => void terminar()}>Empezar así</Boton>
           </div>
           <div class={TARJETA}>
             <h2 class="m-0 text-panel font-extrabold">Cargarlos a mano</h2>
@@ -349,9 +348,7 @@
         <Boton variante="principal" tamano="codigo" icono={ultimo ? 'listo' : undefined} disabled={ocupado || !config} data-testid="primer-seguir" onclick={() => void avanzar()}>{ultimo ? 'Terminar' : 'Seguir'}</Boton>
       </div>
     </section>
-    <p class="m-0 text-control text-tinta-suave">
-      Paso {paso} de {pasos.length}{ultimo ? '' : ' · Podés vender sin terminar estos pasos. Los que saltes quedan avisados en Hoy.'}
-    </p>
+    {#if !ultimo}<p class="m-0 text-control text-tinta-suave">Podés vender sin terminar estos pasos. Los que saltes quedan avisados en Hoy.</p>{/if}
   </div>
 </div>
 

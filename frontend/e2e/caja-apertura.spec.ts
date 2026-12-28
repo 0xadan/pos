@@ -70,7 +70,7 @@ test.beforeAll(async ({ browser }) => {
   }
 })
 
-const TXT_SIN_TURNO = 'La caja está cerrada'
+const TXT_SIN_TURNO = 'El turno está cerrado'
 const TXT_ILEGIBLE = 'Ingresá un importe válido'
 const TXT_YA_ABIERTA = 'La caja ya está abierta.'
 const TXT_ERROR_LECTURA = 'No se pudo saber si la caja está abierta.'
@@ -231,7 +231,7 @@ test('caja: F y una lectura mientras carga', async ({ page }) => {
   soltar()
   await expect(modal(page)).toBeVisible()
   await expect(campoFondo(page)).toHaveValue('')
-  await expect(page.getByTestId('aviso-lector')).toContainText('Abrí la caja con F antes de escanear.')
+  await expect(page.getByTestId('aviso-lector')).toContainText('Primero abrí el turno.')
   await page.keyboard.press('Escape')
   await expect(modal(page)).toHaveCount(0)
 })

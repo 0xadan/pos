@@ -329,7 +329,7 @@
       {#if buscando}
         <BuscarProductoOferta {productosApi} onElegir={sumarFoto} etiqueta="Código o nombre" testid="whatsapp-buscar-foto" />
       {:else}
-        <Boton variante="punteado" tamano="chico" class="mt-1" disabled={!lista || extras.length >= MAXIMO} data-testid="whatsapp-otra-foto" onclick={() => (buscando = true)}>+ Otra foto del catálogo</Boton>
+        <Boton tamano="chico" class="mt-1" disabled={!lista || extras.length >= MAXIMO} data-testid="whatsapp-otra-foto" onclick={() => (buscando = true)}>+ Otra foto del catálogo</Boton>
       {/if}
     </div>
 
@@ -355,7 +355,7 @@
       <div class="mt-1 flex items-center gap-2">
         <label for="publicar-texto" class={ROTULO}>Texto</label>
         <span class="flex-1"></span>
-        {#if cupo}<span class="num text-detalle text-tinta-suave" data-testid="publicar-cupo">IA: {cupo.usados} de {cupo.total} hoy</span>{/if}
+        {#if cupo}<span class="num text-detalle text-tinta-suave" data-testid="publicar-cupo">Lecturas de hoy: {cupo.usados} de {cupo.total}</span>{/if}
       </div>
       <textarea
         id="publicar-texto"
@@ -368,7 +368,7 @@
       ></textarea>
       <div class="flex items-center gap-2">
         <Boton data-testid="whatsapp-ia" disabled={!lista || pensando || sinInternet} onclick={proponer}>{pensando ? 'Pensando el texto…' : 'Proponer el texto con IA'}</Boton>
-        <span class="min-w-0 text-minimo text-tinta-suave">{sinInternet ? 'Sin internet no se puede pedir el texto.' : 'Pide el PIN del Dueño. Cada pedido cuenta en el cupo del día.'}</span>
+        <span class="min-w-0 text-minimo text-tinta-suave">{sinInternet ? 'Sin internet no se puede pedir el texto.' : 'Pide el PIN del Dueño. Cada pedido gasta una lectura de hoy.'}</span>
       </div>
       {#if errorIA}<Aviso tipo="error" titulo={errorIA} rol="alert" testid="whatsapp-ia-error" />{/if}
       <!-- P-WhatsApp: el aviso de red va en la columna derecha, debajo del botón de la IA. -->

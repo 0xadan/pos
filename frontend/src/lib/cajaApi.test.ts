@@ -221,7 +221,7 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
 
   it('409 sin_turno, 400 datos_invalidos (proveedor de baja) → ErrorApi con el mensaje del backend', async () => {
     for (const [estado, codigo, mensaje] of [
-      [409, 'sin_turno', 'Abrí la caja con F antes de vender.'],
+      [409, 'sin_turno', 'Primero abrí el turno.'],
       [400, 'datos_invalidos', 'Elegí un proveedor activo.'],
       [400, 'datos_invalidos', 'Escribí un concepto de hasta 80 caracteres.'],
     ] as const) {
@@ -300,7 +300,7 @@ describe('cajaApi: cierreX (X)', () => {
   })
 
   it('409 sin_turno → ErrorApi', async () => {
-    const { cliente } = fetchFalso(errorBackend(409, 'sin_turno', 'Abrí la caja con F antes de vender.'))
+    const { cliente } = fetchFalso(errorBackend(409, 'sin_turno', 'Primero abrí el turno.'))
     const e = await capturar(cliente.cierreX({ imprimir: false }))
     expect(e.codigo).toBe('sin_turno')
   })

@@ -251,12 +251,11 @@ test('venta cruzada: la tarjeta con el texto del backend, un solo «mostrado», 
     await llenarDisparadores(page, d)
     await expect(tarjeta(page)).toBeVisible()
     // RF-84: el texto sale del backend tal cual (`aviso.texto`).
-    const backend = (await (await page.request.get('/api/caja/ofertas/aviso')).json()) as { aviso: { texto: string; motivo: string; oferta_id: number } }
+    const backend = (await (await page.request.get('/api/caja/ofertas/aviso')).json()) as { aviso: { texto: string; oferta_id: number } }
     expect(backend.aviso.texto).not.toBe('')
     await expect(page.getByTestId('cruzada-texto')).toHaveText(backend.aviso.texto)
-    // C-Venta: al lado va el motivo («Oferta porque lleva …»), también del backend.
-    expect(backend.aviso.motivo).toMatch(/^Oferta porque lleva /)
-    await expect(page.getByTestId('cruzada-motivo')).toHaveText(backend.aviso.motivo)
+    // El motivo («Oferta porque lleva …») no se muestra: ya está en el ticket.
+    await expect(page.getByTestId('cruzada-motivo')).toHaveCount(0)
     // RF-30 (lienzo C-Consultor): desde el disparador, el consultor dice con qué se lleva.
     await page.keyboard.press('v')
     const consultor = page.getByTestId('modal-consultor')

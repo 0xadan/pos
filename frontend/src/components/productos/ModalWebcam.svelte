@@ -70,7 +70,7 @@
 
 <Ventana titulo="Sacar con la cámara" {onCerrar} tamano="max-w-155" testid="modal-webcam" bind:dialogo>
   {#if estado === 'sin_camara'}
-    <div class="flex h-75 flex-col items-center justify-center gap-2 rounded-control border border-dashed border-borde-control bg-fondo" data-testid="webcam-sin-camara">
+    <div class="flex h-75 flex-col items-center justify-center gap-2 rounded-control border border-linea bg-fondo" data-testid="webcam-sin-camara">
       <Icono nombre="atencion" tamano={30} class="text-atencion" />
       <b class="text-panel">No se encontró la cámara</b>
       <div class="flex gap-2">

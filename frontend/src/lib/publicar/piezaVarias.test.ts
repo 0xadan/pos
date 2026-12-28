@@ -29,3 +29,18 @@ describe('renglón de una oferta por kilo', () => {
     }
   })
 })
+
+// Punto 2 de la revisión visual del 2026-12-28: la suma de los productos no es un precio que se ofrezca.
+describe('renglón de una venta cruzada', () => {
+  const cruzada = () =>
+    mapearPublicacion({
+      ...fixture, tipo: 'CRUZADA', cantidad_minima: null, precio_centavos: null, descuento_centavos: 30_000, precio_normal_centavos: 990_000, precio_oferta_centavos: 960_000,
+      cruzada: { lleva: 'Hamburguesas y Pan', menos: '$300 menos', en: 'Manteca' },
+    })
+  it('dice el descuento y qué hay que llevar, nunca un total', () => {
+    expect(renglonDe(cruzada())).toEqual({ nombre: 'Manteca', antes: '', precio: '$300 menos', kilo: '', condicion: 'Llevando Hamburguesas y Pan' })
+    const textos = armarPiezaVarias([cruzada()], 'El Molino', 'posteo', (t, tam) => t.length * tam * 0.5).operaciones.flatMap((o) => (o.tipo === 'texto' ? [o.texto] : []))
+    expect(textos).toContain('Llevando Hamburguesas y Pan')
+    expect(textos.join(' ')).not.toMatch(/9\.[69]00/)
+  })
+})

@@ -119,9 +119,9 @@ describe('tarjeta por CUIT', () => {
     expect(textoTopeMontos(t)).toBe('$6.420.000 de $10.200.000')
     expect(textoTopeMontos({ ...t, topeAnualCentavos: null })).toBe('')
   })
-  it('NC con signo menos y espacio', () => {
-    expect(textoNC(2600000)).toBe('− $26.000')
-    expect(textoNC(450000)).toBe('− $4.500')
+  it('NC con signo menos, sin espacio', () => {
+    expect(textoNC(2600000)).toBe('−$26.000')
+    expect(textoNC(450000)).toBe('−$4.500')
   })
   it('CUIT con guiones', () => {
     expect(cuitConGuiones('20123456789')).toBe('20-12345678-9')
@@ -153,9 +153,11 @@ describe('fechas', () => {
     expect(diaCorto('')).toBe('—')
   })
   it('fechaHoraBA respeta UTC−3 (borde a las 03:00Z)', () => {
-    expect(fechaHoraBA('2026-11-09T13:42:00Z')).toBe('09/11 10:42')
-    expect(fechaHoraBA('2026-11-10T02:59:00Z')).toBe('09/11 23:59')
-    expect(fechaHoraBA('2026-11-10T03:00:00Z')).toBe('10/11 00:00')
+    const ahora = new Date('2026-12-28T15:00:00Z')
+    expect(fechaHoraBA('2026-11-09T13:42:00Z', ahora)).toBe('09/11 10:42')
+    expect(fechaHoraBA('2026-11-10T02:59:00Z', ahora)).toBe('09/11 23:59')
+    expect(fechaHoraBA('2026-11-10T03:00:00Z', ahora)).toBe('10/11 00:00')
+    expect(fechaHoraBA('2026-12-28T13:00:00Z', ahora)).toBe('Hoy 10:00')
     expect(fechaHoraBA('')).toBe('—')
   })
 })

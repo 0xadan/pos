@@ -1,7 +1,7 @@
 // Textos puros de «Listas de corredores» (RF-17, CU-03, CP-17, RN-24; plan T-PC6-01, tanda 1). Sin DOM. Los motivos son
 // los nueve de diseno.md (decisión 8); el contrato da solo códigos. La diferencia en % sale de `diferencia_max_pb`
 // (puntos básicos enteros, sin float). Lo que trae la IA es texto (RN-24).
-import { formatearPantalla, decimasDePb, miles } from './dinero'
+import { formatearPantalla, decimasDePb, miles, precioElKilo } from './dinero'
 import type { TipoProductoLista } from './listasApi'
 
 export const MOTIVOS_LISTA: readonly string[] = [
@@ -18,7 +18,7 @@ export const MOTIVOS_LISTA: readonly string[] = [
 
 const TEXTO_MOTIVO: Readonly<Record<string, string>> = {
   confianza_baja: 'Lectura dudosa.',
-  sin_cruce: 'No está en el catálogo.',
+  sin_cruce: 'No lo encontramos.',
   ambiguo: 'Hay varios parecidos.',
   codigo_sin_nombre: 'El código no coincide con el nombre.',
   sin_costo: 'No se leyó el costo.',
@@ -130,12 +130,12 @@ export function textoDiferenciaPb(pb: number | null, cantidadProveedores: number
   return `${miles(entero)}${dec === 0 ? '' : `,${dec}`} %`
 }
 
-/** Importe por unidad; los pesables van por kilo: «$6.200/kg». */
+/** Importe por unidad; los pesables van por kilo: «$6.200 el kilo». */
 export function textoPorUnidad(centavos: number, tipo: TipoProductoLista): string {
-  return `${formatearPantalla(centavos)}${tipo === 'PESABLE' ? '/kg' : ''}`
+  return tipo === 'PESABLE' ? precioElKilo(centavos) : formatearPantalla(centavos)
 }
 
-/** «Actual $1.180»; con pesable «Actual $6.000/kg». */
+/** «Actual $1.180»; con pesable «Actual $6.000 el kilo». */
 export function textoActual(centavos: number, tipo: TipoProductoLista): string {
   return `Actual ${textoPorUnidad(centavos, tipo)}`
 }

@@ -6,7 +6,7 @@ import { errorMarcaTarjeta, nuevoTramo } from '../../lib/tramosCobro'
 import PanelTarjeta from './PanelTarjeta.svelte'
 import { createRawSnippet } from 'svelte'
 
-const valores = { marca: '', cuotas: '1', recargoPct: '0', lote: '', cupon: '', ultimos4: '' }
+const valores = { marca: '', cuotas: '1', recargoPct: '0', lote: '', cupon: '' }
 const tarjeta = (extra: Record<string, unknown>): string =>
   render(PanelTarjeta, {
     props: {
@@ -30,6 +30,19 @@ describe('marca de la tarjeta', () => {
     expect(html).toMatch(/aria-invalid="true"[^>]*data-campo="marca"|data-campo="marca"[^>]*aria-invalid="true"/)
     expect(html).toContain('id="cobro-tarjeta-marca-1-error"')
     expect(html).toContain('Ingresá la marca de la tarjeta.')
+  })
+
+  // RF-53, CP-99 (pedido del Dueño, 2026-12-28): a mano se cargan la marca y las cuotas, nada más.
+  it('no pide los últimos 4; lote y cupón, solo si se controlan los lotes', () => {
+    const sin = tarjeta({})
+    expect(sin).toContain('Marca')
+    expect(sin).toContain('Cuotas')
+    for (const campo of ['Lote', 'Cupón', 'Últimos 4']) expect(sin).not.toContain(campo)
+    const con = tarjeta({ controlarLotes: true })
+    expect(con).toContain('Lote')
+    expect(con).toContain('Cupón')
+    expect(con).not.toContain('Últimos 4')
+    expect(con.match(/data-campo="marca"/g)).toHaveLength(1)
   })
 })
 

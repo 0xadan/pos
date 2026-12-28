@@ -129,12 +129,12 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
   })
   await modal.locator('#ventas-desde').fill('0202-01-01')
   await listarPeriodo(page)
-  await expect(modal.getByRole('alert')).toHaveText('Completá las dos fechas.')
+  await expect(modal.getByRole('alert')).toHaveText('Poné la fecha como dd/mm/aaaa.')
   expect(consultas).toEqual([])
 
   // Un texto que no es número ni importe avisa sin consultar.
   await buscarVenta(page, 'abc')
-  await expect(modal.getByRole('alert')).toHaveText('Escribí un número de ticket o un importe.')
+  await expect(modal.getByRole('alert').filter({ hasText: 'Escribí un número de ticket o un importe.' })).toBeVisible()
   expect(consultas).toEqual([])
 })
 

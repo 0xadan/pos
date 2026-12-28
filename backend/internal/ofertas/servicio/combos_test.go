@@ -163,7 +163,7 @@ func TestSugerencias_EjemploHU11(t *testing.T) {
 		t.Fatalf("rango pedido = %v → %v", c.ventas.desde, c.ventas.hasta)
 	}
 	g := c.terna()
-	if g.Titulo != "Hamburguesa + Pan → Cheddar feta" || g.TicketsGrupo != 35 || g.TicketsDisparadores != 120 || g.FrecuenciaPB != 2916 {
+	if g.Titulo != "Hamburguesa + Pan + Cheddar feta: llevá los tres y ahorrá" || g.Titulo != g.Frase || g.TicketsGrupo != 35 || g.TicketsDisparadores != 120 || g.FrecuenciaPB != 2916 {
 		t.Fatalf("sugerencia = %+v", g)
 	}
 	if g.Disparadores[0].Nombre != "Hamburguesa" || g.Disparadores[0].Tickets != 120 || g.Complemento.Nombre != "Cheddar feta" || g.Complemento.Tickets != 35 {
@@ -332,7 +332,7 @@ func TestAceptar_BorradorSugerida(t *testing.T) {
 		t.Fatalf("AceptarSugerencia: %v", err)
 	}
 	if o.Estado != servicio.EstadoBorrador || o.Origen != "SUGERIDA" || o.Tipo != dominio.TipoCruzada || o.DescuentoCentavos != 36_500 ||
-		o.MargenMinimoPB != 1500 || o.Titulo != "Hamburguesa + Pan → Cheddar feta" || !o.Evaluacion.CumplePiso {
+		o.MargenMinimoPB != 1500 || o.Titulo != "Hamburguesa + Pan + Cheddar feta: llevá los tres y ahorrá" || !o.Evaluacion.CumplePiso {
 		t.Fatalf("oferta = %+v", o)
 	}
 	ahora := inicio
@@ -387,7 +387,7 @@ func TestAceptar_Errores(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = c.aceptarTerna()
-	quiere(t, err, "sugerencia_ya_aceptada", `Ya hay una oferta con esos productos: "Hamburguesa + Pan → Cheddar feta". Revisala en Ofertas.`)
+	quiere(t, err, "sugerencia_ya_aceptada", `Ya hay una oferta con esos productos: "Hamburguesa + Pan + Cheddar feta: llevá los tres y ahorrá". Revisala en Ofertas.`)
 	if n := c.contar(`SELECT COUNT(*) FROM oferta WHERE origen = 'SUGERIDA'`); n != 1 {
 		t.Fatalf("ofertas sugeridas = %d; quiero 1", n)
 	}
@@ -565,7 +565,7 @@ func (r *redactorFalso) RedactarTituloCombo(_ context.Context, nombres []string)
 }
 
 // RF-85 a (T-NUE-34): el período se puede pedir (30 por defecto) y la idea puede quedar como combo,
-// con el título de la IA o, apagada, «A + B → C».
+// con el título de la IA o, apagada, el mismo texto que muestra la idea, sin flecha.
 func TestIdeas_PeriodoComboYTitulo(t *testing.T) {
 	c := nuevoEntornoCombos(t)
 	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30})
@@ -605,7 +605,7 @@ func TestIdeas_PeriodoComboYTitulo(t *testing.T) {
 		}
 	}
 	red.err = errors.New("sin conexión")
-	if o, err = c.svc.AceptarSugerencia(c.ctx, pedido); err != nil || !strings.Contains(o.Titulo, " → ") {
+	if o, err = c.svc.AceptarSugerencia(c.ctx, pedido); err != nil || o.Titulo != s.Sugerencias[0].Frase && !strings.HasSuffix(o.Titulo, ": llevá los tres y ahorrá") {
 		t.Fatalf("con la IA caída = %q, %v", o.Titulo, err)
 	}
 }

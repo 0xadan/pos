@@ -172,13 +172,15 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
   }
 })
 
-// @PC-4 RN-21: el Dueño sin verificar no ve «Usuarios» (entra con U y su PIN).
-test('usuarios: @PC-4 RN-21 el Dueño sin verificar no ve la sección Usuarios', async ({ page }) => {
+// @PC-4 RN-21: el Dueño sin verificar ve «Usuarios y PIN» en el menú y al entrar se le pide el PIN.
+test('usuarios: @PC-4 RN-21 al Dueño sin verificar la sección Usuarios le pide el PIN', async ({ page }) => {
   await prepararCaja(page)
   await irAConfiguracion(page)
   // Lienzo 64be: «Comercio» pasó a «Local y equipos». Lienzo 00f4: «PIN del Dueño» cuelga de «Usuarios y PIN», que pide al Dueño verificado.
-  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Usuarios y PIN', exact: true })).toHaveCount(0)
-  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Local y equipos', exact: true })).toBeVisible()
+  await seccionesConfiguracion(page).getByRole('link', { name: 'Usuarios y PIN', exact: true }).click()
+  await expect(page.getByTestId('usuarios-falta-pin')).toContainText('Falta tu PIN')
+  await expect(page.getByTestId('usuarios-poner-pin')).toBeVisible()
+  await expect(page.getByTestId('usuario-fila')).toHaveCount(0)
 })
 
 // @PC-4 RN-21 ConfigCajero: con un Cajero, barra sin «Compras», «Ana · Cajero», sin Usuarios, Facturación ni Tope anual.

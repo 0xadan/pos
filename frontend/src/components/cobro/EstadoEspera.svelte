@@ -4,7 +4,7 @@
   // botones abajo. Con `lista` (transferencias encontradas): encabezado, lista y botones. Nunca solo color: ícono y
   // título. Los botones no toman el foco (RN-15).
   import type { Snippet } from 'svelte'
-  import type { VisualEspera } from '../../lib/estadoVisualEspera'
+  import { NO_SE_PUDO_CANCELAR, type VisualEspera } from '../../lib/estadoVisualEspera'
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
   import type { NombreIcono } from '../base/iconos'
@@ -41,7 +41,9 @@
   }: Props = $props()
 
   const conProblema = $derived(visual.tono !== 'espera')
-  const repiteTitulo = $derived(mensajeRedundante || mensaje.trim().replace(/\.$/, '') === visual.titulo)
+  // Un solo aviso por vez: si no se pudo cancelar, cambia el texto del que ya está.
+  const sinCancelar = $derived(conProblema && error?.startsWith(NO_SE_PUDO_CANCELAR) === true)
+  const repiteTitulo = $derived(sinCancelar || mensajeRedundante || mensaje.trim().replace(/\.$/, '') === visual.titulo)
   const CAJA = { espera: '', aviso: 'border-atencion-borde bg-atencion-fondo', error: 'border-error-borde bg-error-fondo' } as const
 </script>
 
@@ -84,9 +86,13 @@
       <Icono nombre={deTiempo ? 'reloj' : 'atencion'} tamano={18} />
     </span>
     <span class="min-w-0 flex-1">
-      <h3 class="m-0 inline text-control font-bold after:content-['.']" data-testid="estado-espera-titulo">{visual.titulo}</h3>
+      <h3 class="m-0 inline text-control font-bold after:content-['.']" data-testid="estado-espera-titulo">{sinCancelar ? NO_SE_PUDO_CANCELAR : visual.titulo}</h3>
       {@render mensajeEnAviso()}
-      <span class="text-tinta-suave">{@render texto()}</span>
+      {#if sinCancelar}
+        <span class="text-tinta-suave" role="alert" data-testid="estado-espera-texto">{error?.slice(NO_SE_PUDO_CANCELAR.length + 2)}</span>
+      {:else}
+        <span class="text-tinta-suave">{@render texto()}</span>
+      {/if}
     </span>
   </div>
 {/if}
@@ -116,7 +122,7 @@
   {#if accionesAbajo}{@render acciones()}{/if}
 {/if}
 
-{#if error && error !== mensaje}
+{#if error && error !== mensaje && !sinCancelar}
   <p class="m-0 flex items-center gap-2.5 rounded-control border border-error-borde bg-error-fondo px-2.5 py-2 text-control" role="alert">
     <span aria-hidden="true" class="text-error"><Icono nombre="atencion" tamano={18} /></span>{error}
   </p>

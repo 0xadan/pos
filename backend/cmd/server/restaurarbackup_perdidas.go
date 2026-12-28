@@ -13,7 +13,7 @@ import (
 )
 
 // palabraRestaurar es lo que hay que escribir para restaurar un backup que borra ventas posteriores.
-const palabraRestaurar = "VOLVER"
+const palabraRestaurar = "RECUPERAR"
 
 // errRestauracionSinConfirmar: no se escribió la palabra; no se tocó nada.
 var errRestauracionSinConfirmar = errors.New("no se confirmó: no se restauró nada")
@@ -88,7 +88,7 @@ func recorrerClaves(ctx context.Context, b lectorSQL, tabla, consulta string, ve
 	return filas.Err()
 }
 
-// confirmarPerdidas avisa qué se borra al restaurar el paquete ya descifrado en staging y pide escribir VOLVER. Si no se
+// confirmarPerdidas avisa qué se borra al restaurar el paquete ya descifrado en staging y pide escribir RECUPERAR. Si no se
 // pierde nada, sigue sin preguntar.
 func confirmarPerdidas(ctx context.Context, actual *db.Base, staging string, lector LectorPIN, stdout io.Writer) error {
 	backup, err := db.AbrirExistenteSinMigrar(ctx, filepath.Join(staging, "datos", archivoBase))
@@ -126,7 +126,7 @@ func confirmarPerdidas(ctx context.Context, actual *db.Base, staging string, lec
 }
 
 // confirmarBaseDanada: la base actual no se puede leer, así que no hay PIN que verificar ni pérdidas que contar. Se sigue
-// solo si se escribe VOLVER; la frase del backup se pide igual.
+// solo si se escribe RECUPERAR; la frase del backup se pide igual.
 func confirmarBaseDanada(ctx context.Context, lector LectorPIN, stdout io.Writer) error {
 	fmt.Fprintln(stdout, "ATENCIÓN: la base actual está dañada y no se puede leer. No se sabe qué se cargó después de este backup.")
 	fmt.Fprintln(stdout, "Al restaurar, la base dañada se guarda aparte. Lo cobrado y facturado después del backup no va a estar en el POS.")

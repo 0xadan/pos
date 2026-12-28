@@ -17,9 +17,9 @@ export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
   { id: '60', nombre: '60 días' },
 ]
 
-/** «$3.000»; los negativos van con «− » (U+2212) como lib/cierre, nunca con «-». */
+/** «$3.000»; los negativos van con «−» (U+2212), sin espacio, como lib/cierre, nunca con «-». */
 export function importeConSigno(centavos: number): string {
-  return formatearConMenos(centavos, true)
+  return formatearConMenos(centavos)
 }
 
 export interface Celda {
@@ -45,7 +45,7 @@ export function textoCantidad(milesimas: number, unidad: string): string {
   const abs = Math.abs(milesimas)
   const resto = fraccionSinCeros(abs % 1000)
   const cuerpo = `${miles(Math.floor(abs / 1000))}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
-  return milesimas < 0 ? `− ${cuerpo}` : cuerpo
+  return milesimas < 0 ? `−${cuerpo}` : cuerpo
 }
 
 export interface OtraComision {
@@ -85,7 +85,7 @@ export function parteSobreVendidoPb(centavos: number, vendidoCentavos: number): 
 /** «27,2 %»: un decimal (mitad lejos de cero). */
 export function textoUnDecimalPb(pb: number): string {
   const decimas = decimasDePb(pb)
-  return `${pb < 0 && decimas > 0 ? '− ' : ''}${Math.floor(decimas / 10)},${decimas % 10} %`
+  return `${pb < 0 && decimas > 0 ? '−' : ''}${Math.floor(decimas / 10)},${decimas % 10} %`
 }
 
 export interface TarjetaRentabilidad {
@@ -141,7 +141,7 @@ function derivadas(p: { montoCentavos: number; costoCentavos: number; netaCentav
   const margen = sinCosto ? null : parteSobreVendidoPb(p.netaCentavos, p.montoCentavos)
   return {
     costo: { texto: sinCosto ? SIN_DATO : importeConSigno(p.costoCentavos), estimada },
-    margen: { texto: margen === null ? SIN_DATO : `${margen < 0 ? '− ' : ''}${Math.floor((Math.abs(margen) + 50) / 100)} %`, estimada: estimada && margen !== null },
+    margen: { texto: margen === null ? SIN_DATO : `${margen < 0 ? '−' : ''}${Math.floor((Math.abs(margen) + 50) / 100)} %`, estimada: estimada && margen !== null },
     netaCelda: { texto: sinCosto ? SIN_DATO : importeConSigno(p.netaCentavos), estimada },
     sinCosto,
   }
@@ -197,7 +197,7 @@ export const GRUPOS_MAPA: ReadonlyArray<{
 ]
 
 /** La ganancia sobre lo vendido, sin decimales: el mismo número en la tarjeta del grupo y en su lista. */
-const margenMapa = (pb: number): string => `${pb < 0 ? '− ' : ''}${Math.floor((Math.abs(pb) + 50) / 100)} %`
+const margenMapa = (pb: number): string => `${pb < 0 ? '−' : ''}${Math.floor((Math.abs(pb) + 50) / 100)} %`
 
 /** El dato chico de cada renglón del mapa: «412 kg · 49 %», «2 u. · 14 en stock»; lo que no llega, «—». */
 export function datoMapa(p: ProductoMapa, grupo: GrupoMapa): string {

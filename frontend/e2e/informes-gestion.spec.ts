@@ -41,7 +41,7 @@ test('menú «Caja y cierres» en tres grupos y «Gestión» con Informes y Cont
   await page.getByRole('button', { name: 'Caja y turno' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   await expect(menu).not.toContainText('Otros')
-  await expect(page.getByTestId('menu-item-reimprimir-cierres')).toHaveText(/Reimprimir cierres/)
+  await expect(page.getByTestId('menu-item-reimprimir-cierres')).toHaveText(/Cierres anteriores/)
   await expect(page.getByTestId('menu-item-ayuda')).toHaveCount(0)
   await page.keyboard.press('Escape')
   const gestion = page.getByTestId('barra-gestion')

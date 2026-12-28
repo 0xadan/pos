@@ -51,8 +51,6 @@
     alUsarSugerida?: () => void
     /** De dónde salió la foto que se muestra (null = foto propia). */
     atribucion?: AtribucionFoto | null
-    /** Nombre del producto, para el recuadro sin foto. */
-    nombre?: string
   }
   let {
     productoId,
@@ -65,7 +63,6 @@
     sugeridaElegida = false,
     alUsarSugerida,
     atribucion = null,
-    nombre = '',
   }: Props = $props()
 
   /** Ventana «Foto del producto» abierta. */
@@ -276,9 +273,9 @@
       </div>
     </div>
   {:else}
-    <div class="flex h-52 flex-col items-center justify-center gap-2 rounded-control border border-dashed border-borde-control bg-fondo px-2 text-center text-detalle text-tinta-suave" data-testid="foto-vacia">
+    <div class="flex h-52 flex-col items-center justify-center gap-2 rounded-control border border-linea bg-fondo px-2 text-center text-detalle text-tinta-suave" data-testid="foto-vacia">
       <Icono nombre="imagen" tamano={30} />
-      <span>Sin foto{nombre === '' ? '' : ` · ${nombre}`}</span>
+      <span>Sin foto</span>
     </div>
   {/if}
 

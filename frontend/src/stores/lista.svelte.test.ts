@@ -94,7 +94,7 @@ describe('leer', () => {
     [413, 'lista_muy_grande', 'El archivo es muy pesado (hasta 10 MB).', false],
     [409, 'padre_inactivo', 'El proveedor está dado de baja.', true],
     [409, 'ia_desactivada', 'La IA está desactivada.', true],
-    [409, 'ia_sin_clave', 'Falta cargar la clave de la IA.', true],
+    [409, 'ia_sin_clave', 'Falta activar la IA.', true],
     [409, 'ia_clave_danada', 'Volvé a cargar la clave de la IA.', true],
     [409, 'leyendo_lista', 'Ya se está leyendo una lista. Esperá que termine.', true],
     [429, 'tope_lecturas', 'Llegaste al tope de lecturas de listas de hoy.', true],

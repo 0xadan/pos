@@ -3,7 +3,7 @@
   import { pinDirecto } from '../../lib/ventanaPin'
   import { operador } from '../../stores/operador.svelte'
   // «Recuperar una copia» (RF-25, ADR 0087; lámina H-Recuperar-copia): paso 1, PIN y contraseña de las copias; paso 2,
-  // qué se pierde y escribir VOLVER; después el sistema se reinicia y la ventana espera para contar cómo salió.
+  // qué se pierde y escribir RECUPERAR; después el sistema se reinicia y la ventana espera para contar cómo salió.
   // El PIN y la contraseña viajan solo en el pedido y se vacían al usarlos o al cerrar (RNF-04).
   import { onDestroy, tick } from 'svelte'
   import { fechaHoraFila } from '../../lib/backupDrive'
@@ -26,7 +26,7 @@
     onCerrar: () => void
   } = $props()
 
-  const PALABRA = 'VOLVER'
+  const PALABRA = 'RECUPERAR'
   const ESPERA_MS = 2000
   const TOPE_ESPERA_MS = 180_000
 
@@ -144,11 +144,11 @@
     {#if error}<Aviso tipo="error" titulo={error} rol="alert" />{/if}
     {#snippet pie()}
       <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
-      <Boton type="submit" form="form-recuperar" variante="principal" disabled={ocupado}>{ocupado ? 'Abriendo…' : 'Abrir la copia'}</Boton>
+      <Boton type="submit" form="form-recuperar" variante="principal" {ocupado}>{ocupado ? 'Abriendo…' : 'Abrir la copia'}</Boton>
     {/snippet}
   </Ventana>
 {:else if paso === 2 && preparada}
-  <Ventana titulo="Vas a volver al {cuando}" tamano="max-w-134" cerrarDeshabilitado={ocupado} onCerrar={onCerrar}>
+  <Ventana titulo="Recuperar la copia del {cuando}" tamano="max-w-134" cerrarDeshabilitado={ocupado} onCerrar={onCerrar}>
     <p class="m-0">Paso 2 de 2 · Todo lo que se hizo después de esa copia <b>se pierde</b>:</p>
     <dl class="m-0 rounded-control border border-linea text-control">
       {#each PERDIDAS as [rotulo, n] (rotulo)}
@@ -164,8 +164,8 @@
     <p class="m-0 text-detalle text-tinta-suave">El sistema se reinicia solo y tarda cerca de un minuto. La pantalla espera y avisa cómo salió. Si pasan 10 minutos sin confirmar, hay que empezar de nuevo.</p>
     {#if error}<Aviso tipo="error" titulo={error} rol="alert" />{/if}
     {#snippet pie()}
-      <Boton data-foco-inicial disabled={ocupado} onclick={onCerrar}>No recuperar</Boton>
-      <Boton variante="peligro" disabled={ocupado || palabra.trim() !== PALABRA} onclick={() => void confirmar()}>Volver al {cuando}</Boton>
+      <Boton data-foco-inicial disabled={ocupado} onclick={onCerrar}>Volver</Boton>
+      <Boton variante="peligro-lleno" disabled={palabra.trim() !== PALABRA} {ocupado} onclick={() => void confirmar()}>Recuperar la copia del {cuando}</Boton>
     {/snippet}
   </Ventana>
 {:else if paso === 'esperando'}
@@ -181,7 +181,7 @@
 {:else if resultado}
   <Ventana titulo={resultado.estado === 'restaurada' ? 'Copia recuperada' : 'No se pudo recuperar'} tamano="max-w-105" onCerrar={seguir}>
     {#if resultado.estado === 'restaurada'}
-      <Aviso tipo="listo" titulo="El sistema volvió al {cuando}." texto="Ya podés abrir el turno." />
+      <Aviso tipo="listo" titulo="Se recuperó la copia del {cuando}." texto="Ya podés abrir el turno." />
       {#if resultado.emparejar}<Aviso tipo="atencion" titulo="Hay que emparejar esta pantalla de nuevo." texto="Te va a pedir el PIN del Dueño." />{/if}
     {:else}
       <Aviso tipo="error" titulo="No se pudo recuperar la copia. El sistema quedó como estaba." texto={resultado.motivo ?? ''} rol="alert" />

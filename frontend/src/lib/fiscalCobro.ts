@@ -175,6 +175,9 @@ export function errorDelNumero(errorVisible: string | null, errorDoc: string | n
 
 export function errorCuitFactura(pedirCuitFactura: boolean, cuitFacturaElegido: string): ErrorCobro | null {
   return pedirCuitFactura && cuitFacturaElegido === ''
-    ? { mensaje: 'Elegí con qué CUIT se factura.', selector: '[data-testid="selector-cuit-factura"]' }
+    ? { mensaje: MENSAJE_SIN_NEGOCIO, selector: '[data-testid="selector-cuit-factura"]' }
     : null
 }
+
+/** Va debajo del campo del negocio, no en la franja. */
+export const MENSAJE_SIN_NEGOCIO = 'Elegí el negocio que hace la factura.'

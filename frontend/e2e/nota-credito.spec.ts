@@ -2,8 +2,8 @@
 // Backend con POS_ARCA=falso, POS_MP=falso y POS_IMPRESORA=falso (servidor.sh): ni ARCA, ni Mercado Pago ni la impresora reales.
 //
 // Contrato de pantalla (ModalConsultarVentas + ComprobantesVenta): en el detalle de la venta, por comprobante
-// [data-testid="comprobante-{id}"], estado-{id} («Facturada», «Con NC parcial», «Anulada con NC»), saldo-{id}, nc-con-cae-{id},
-// nc-asociado-{id}, btn-imprimir-nc-{id}, btn-entregue-digital-{id}, btn-no-la-quiso-{id}; en la ventana de devolución
+// [data-testid="comprobante-{id}"], estado-{id} («Facturada», «Con devolución parcial», «Anulada con NC»), saldo-{id}, nc-con-cae-{id},
+// nc-asociado-{id}, btn-imprimir-nc-{id}, btn-whatsapp-factura-{id}, btn-no-la-quiere-{id}; en la ventana de devolución
 // (T-DIS-04: ModalDevolucion, − / + y PIN en la ventanita) nc-factura-{medio}-{id} (tarjetas tocables), nc-bloqueo y
 // btn-confirmar-devolucion; de vuelta en Consultar ventas, resumen-nc.
 // Los comprobantes se leen de la base temporal (solo lectura): <POS_E2E_TMP>/pos-e2e-datos/pos.db.
@@ -129,7 +129,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 // RF-38 CP-11: NC parcial ($3.000 de una factura de $10.000 por transferencia) y después el resto → anulada.
-test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) y a Anulada con NC (saldo $0)', async ({ page }) => {
+test('NC parcial y luego total: la factura pasa a Con devolución parcial (saldo $7.000) y a Anulada con NC (saldo $0)', async ({ page }) => {
   const cuenta = await prepararFiscal(page)
   await producto(page, 'Café NC 7000', '7798001070011', 700_000)
   await producto(page, 'Azúcar NC 3000', '7798001070028', 300_000)
@@ -144,7 +144,7 @@ test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) 
 
   let modal = await abrirVenta(page, venta)
   await expect(modal.getByTestId(`estado-${factura.id}`)).toHaveText('Facturada')
-  await expect(modal.getByTestId(`saldo-${factura.id}`)).toHaveText('$10.000')
+  await expect(modal.getByTestId(`saldo-${factura.id}`)).toHaveCount(0)
 
   await devolver(page, ['Azúcar NC 3000'])
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $3.000')
@@ -156,7 +156,7 @@ test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) 
 
   await cerrarModal(page)
   modal = await abrirVenta(page, venta)
-  await expect(modal.getByTestId(`estado-${factura.id}`)).toHaveText('Con NC parcial')
+  await expect(modal.getByTestId(`estado-${factura.id}`)).toHaveText('Con devolución parcial')
   await expect(modal.getByTestId(`nc-con-cae-${factura.id}`)).toHaveText('$3.000')
   await expect(modal.getByTestId(`saldo-${factura.id}`)).toHaveText('$7.000')
   await expect(modal.getByTestId(`comprobante-${nc.id}`)).toBeVisible()
@@ -252,7 +252,7 @@ test('elección de factura: dos transferencias, sin elegir pide elegir y con la 
   const t6 = dev.getByTestId(`nc-factura-TRANSFERENCIA-${f6.id}`)
   await t6.click()
   await expect(t6).toHaveAttribute('aria-pressed', 'true')
-  await expect(dev.getByTestId('devolucion-resumen')).toContainText(/Devolvele por Transferencia\s*\$4\.000/)
+  await expect(dev.getByTestId('devolucion-resumen')).toContainText(/Devolvele vos por transferencia\s*\$4\.000/)
   await expect(dev.getByTestId('devolucion-resumen')).toContainText('Sale la Nota de Crédito C por $4.000 contra la factura')
   await confirmarDevolucion(page, dev, PIN_E2E)
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $4.000')
@@ -266,7 +266,7 @@ test('elección de factura: dos transferencias, sin elegir pide elegir y con la 
   await cerrarModal(page)
   const det = await abrirVenta(page, venta)
   await expect(det.getByTestId(`saldo-${f6.id}`)).toHaveText('$2.000')
-  await expect(det.getByTestId(`saldo-${f4.id}`)).toHaveText('$4.000')
+  await expect(det.getByTestId(`saldo-${f4.id}`)).toHaveCount(0)
 })
 
 // RF-38 CP-11: con una factura en trámite (PendienteCAE) la devolución se bloquea con el mensaje del plan. El arnés
@@ -294,7 +294,7 @@ test('bloqueo: con una factura en trámite el botón Confirmar devolución queda
 })
 
 // RF-38 RF-55: la NC con CAE se reimprime (impresora falsa, sin cajón) y la entrega se marca con los botones.
-test('NC: Imprimir la reimprime sin abrir el cajón; Entregué digital y No la quiso cambian la entrega', async ({ page }) => {
+test('NC: Imprimir la reimprime sin abrir el cajón; No la quiere cambia la entrega', async ({ page }) => {
   const cuenta = await prepararFiscal(page)
   await producto(page, 'Café NC 7000', '7798001070011', 700_000)
   await producto(page, 'Azúcar NC 3000', '7798001070028', 300_000)
@@ -322,8 +322,7 @@ test('NC: Imprimir la reimprime sin abrir el cajón; Entregué digital y No la q
   expect(leerImpresoraFalsa().subarray(desde).includes(PULSO)).toBe(false)
 
   // Imprimir marca IMPRESO solo si la entrega está vacía; los botones de entrega la sobrescriben.
-  await modal.getByTestId(`btn-entregue-digital-${nc.id}`).click()
-  await expect.poll(() => notas(venta)[0].entrega, { timeout: 10_000 }).toBe('DIGITAL')
-  await modal.getByTestId(`btn-no-la-quiso-${nc.id}`).click()
+  await expect(modal.getByTestId(`btn-whatsapp-factura-${nc.id}`)).toHaveText('Mandar por WhatsApp')
+  await modal.getByTestId(`btn-no-la-quiere-${nc.id}`).click()
   await expect.poll(() => notas(venta)[0].entrega, { timeout: 10_000 }).toBe('RECHAZADO')
 })

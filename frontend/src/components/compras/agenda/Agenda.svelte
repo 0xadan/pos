@@ -16,6 +16,7 @@
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
   import EstadoVacio from '../../base/EstadoVacio.svelte'
+  import Cargando from '../../base/Cargando.svelte'
   import Icono from '../../base/Icono.svelte'
   import Menu from '../../base/Menu.svelte'
   import Panel from '../../base/Panel.svelte'
@@ -165,8 +166,10 @@
       {#snippet acciones()}
         <span class="shrink-0 text-detalle text-tinta-suave" data-testid="agenda-total">En total {formatearPantalla(total)}</span>
       {/snippet}
-      {#if cargado && tramos.length === 0}
-        <EstadoVacio titulo="No hay pagos pendientes." icono="listo" testid="agenda-vacia" />
+      {#if !cargado && !falloCarga}
+        <Cargando class="p-4 text-center text-control" />
+      {:else if cargado && tramos.length === 0}
+        <EstadoVacio titulo="No hay pagos pendientes." testid="agenda-vacia" />
       {/if}
       {#each tramos as t (t.id)}
         <div class="shrink-0 rounded-control border border-linea" role="table" aria-label={t.titulo}>
@@ -178,7 +181,7 @@
             <div
               role="row"
               tabindex="0"
-              class="flex h-10.5 cursor-pointer items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 hover:bg-azul-muy-claro"
+              class="flex h-10 cursor-pointer items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 hover:bg-azul-muy-claro"
               data-testid="agenda-pago"
               data-pago={pg.id}
               aria-label="Pago a {pg.proveedorNombre}: {pg.concepto}"
@@ -192,21 +195,19 @@
               <span role="cell" class="w-55 min-w-0 truncate 2xl:w-70 text-detalle text-tinta-suave max-lg:hidden" title={pg.concepto}>{deDondeViene(pg)}{pg.repite ? ' · todos los meses' : ''}</span>
               <b role="cell" class="w-25 shrink-0 text-right">{formatearPantalla(pg.montoCentavos)}</b>
               <span role="cell" class="flex w-40 shrink-0 items-center justify-end gap-1.5">
-                {#if si}
-                  <Boton tamano="chico" data-testid="agenda-pagado" aria-label="Marcar pagado: {pg.concepto}" onclick={() => abrirConfirmar('pagado', pg)}>Marcar pagado</Boton>
-                  <Menu
-                    texto="Más acciones: ver proveedor, anular"
-                    soloIcono
-                    icono="puntos"
-                    tamano="chico"
-                    alinear="derecha"
-                    testid="agenda-mas-pago-{pg.id}"
-                    items={[
-                      { id: 'ficha', texto: 'Ver proveedor', href: hrefGestion('compras', 'proveedores', pg.proveedorId), testid: 'agenda-ver-ficha' },
-                      { id: 'anular', texto: 'Anular pago', peligro: true, onElegir: () => abrirConfirmar('anular', pg), testid: 'agenda-anular' },
-                    ]}
-                  />
-                {/if}
+                <Boton tamano="chico" data-testid="agenda-pagado" aria-label="Marcar pagado: {pg.concepto}" onclick={() => abrirConfirmar('pagado', pg)}>Marcar pagado</Boton>
+                <Menu
+                  texto="Más acciones: ver proveedor, anular"
+                  soloIcono
+                  icono="puntos"
+                  tamano="chico"
+                  alinear="derecha"
+                  testid="agenda-mas-pago-{pg.id}"
+                  items={[
+                    { id: 'ficha', texto: 'Ver proveedor', href: hrefGestion('compras', 'proveedores', pg.proveedorId), testid: 'agenda-ver-ficha' },
+                    { id: 'anular', texto: 'Anular pago', peligro: true, onElegir: () => abrirConfirmar('anular', pg), testid: 'agenda-anular' },
+                  ]}
+                />
               </span>
             </div>
           {/each}

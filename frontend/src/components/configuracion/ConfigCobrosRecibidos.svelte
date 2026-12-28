@@ -17,18 +17,16 @@
   let intervaloTexto = $state(untrack(guardado))
   let estado = $state('')
   let error = $state('')
+  let errorIntervalo = $state('')
 
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
+    errorIntervalo = ''
     const limpio = intervaloTexto.trim()
-    if (!/^\d{1,3}$/.test(limpio)) {
-      error = `El intervalo debe ser un entero entre ${MIN_INTERVALO_S} y ${MAX_INTERVALO_S} segundos.`
-      return
-    }
     const n = Number(limpio)
-    if (n < MIN_INTERVALO_S || n > MAX_INTERVALO_S) {
-      error = `El intervalo va de ${MIN_INTERVALO_S} a ${MAX_INTERVALO_S} segundos.`
+    if (!/^\d{1,3}$/.test(limpio) || n < MIN_INTERVALO_S || n > MAX_INTERVALO_S) {
+      errorIntervalo = `Poné un número entre ${MIN_INTERVALO_S} y ${MAX_INTERVALO_S}.`
       return
     }
     try {
@@ -40,13 +38,15 @@
 </script>
 
 <Panel titulo="Cobros recibidos" class="shrink-0">
-  <p class="m-0 text-detalle text-tinta-suave">Cada cuánto consulta el sistema los cobros de las cuentas activadas.</p>
   <Campo
-    class="w-90"
-    rotulo="Revisar cobros nuevos cada (segundos, de {MIN_INTERVALO_S} a {MAX_INTERVALO_S})"
+    class="w-60"
+    rotulo="Revisar cobros nuevos cada"
+    unidad="segundos"
+    ayuda="De {MIN_INTERVALO_S} a {MAX_INTERVALO_S}."
     inputmode="numeric"
-    bind:value={intervaloTexto}
-    invalido={error !== ''}
+    value={intervaloTexto}
+    oninput={(ev) => ((intervaloTexto = ev.currentTarget.value), (errorIntervalo = ''))}
+    error={errorIntervalo || null}
   />
   <GuardarPanel inactivo={intervaloTexto.trim() === guardado()} {estado} {error} guardar={() => alGuardar()} />
 </Panel>

@@ -89,7 +89,7 @@ async function irAClientes(page: Page): Promise<void> {
 
 async function irADeudores(page: Page): Promise<void> {
   await page.goto(`/${RUTA_GESTION.clientes}/deudores`)
-  await expect(page.getByTestId('tabla-deudores')).toBeVisible()
+  await expect(page.getByTestId('deudores-panel')).toBeVisible()
 }
 
 async function conDeudores(page: Page, lista: DeudorFalso[] | null): Promise<void> {
@@ -182,7 +182,7 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await abrirEmparejada(page)
     await conDeudores(page, null)
     await irADeudores(page)
-    await expect(page.getByTestId('clientes-vacio')).toContainText('No se pudieron cargar los deudores.')
+    await expect(page.getByTestId('deudores-error')).toContainText('No se pudieron leer los deudores.')
   })
 
   // HU-07 @PC-4 CP-62 + (1) CP-63 con backend real

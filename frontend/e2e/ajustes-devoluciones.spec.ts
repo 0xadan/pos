@@ -78,7 +78,6 @@ import {
   NOMBRE_DEVOLVER_CON_PIN,
   TITULO_AJUSTE,
   TITULO_SENA_ENVASE,
-  TITULO_VENTANA_PIN,
   ventanaPin,
   tonosError,
   esperarConectada, TITULO_COBRO, elegirMedio,  esperadoDelTurno,
@@ -429,7 +428,7 @@ test('cajón: G con PIN del Dueño confirma apertura y envía pulso', async ({ p
   await page.keyboard.press('g')
   const modalG = ventanaPin(page)
   await expect(modalG).toBeVisible()
-  await expect(modalG.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
+  await expect(modalG.getByRole('heading')).toHaveText(LINEA_PIN_CAJON)
   await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   await ingresarPin(page, '0000')
@@ -508,7 +507,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await expect(modalDevSena.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.000')
   await page.keyboard.press('Enter')
   const vPin = ventanaPin(page)
-  await expect(vPin.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_ENVASE)
+  await expect(vPin.getByRole('heading')).toHaveText(LINEA_PIN_ENVASE)
   // PIN incorrecto: queda en la ventanita; no se devuelve nada.
   await ingresarPin(page, '0000')
   await expect(vPin.getByRole('alert')).toBeVisible()
@@ -538,7 +537,7 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
 
   const aperturas: Array<{ nombre: string; abrir: () => Promise<void> }> = [
     { nombre: TITULO_AJUSTE, abrir: async () => page.keyboard.press('e') },
-    { nombre: TITULO_VENTANA_PIN, abrir: async () => page.keyboard.press('g') },
+    { nombre: LINEA_PIN_CAJON, abrir: async () => page.keyboard.press('g') },
     { nombre: TITULO_VENTAS, abrir: async () => page.keyboard.press('Alt+t') },
     { nombre: TITULO_SENA_ENVASE, abrir: async () => abrirMas(page, 'sena') },
   ]

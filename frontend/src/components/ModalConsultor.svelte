@@ -6,7 +6,7 @@
   // nombre, la lista para elegir con ↑/↓ y Enter o tocando (stores/consultorNombre). Para un pesable el precio es por kilo y para un pack se ve
   // el del pack y el de la unidad: nunca un precio a secas que engañe.
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
-  import { formatearPantalla, precioCada100g } from '../lib/dinero'
+  import { formatearPantalla, precioCada100g, precioElKilo } from '../lib/dinero'
   import { enOferta, textoPorCantidad } from '../lib/precioOferta'
   import { consultarFichaExtra, renglonesFicha, type FichaExtraConsultor } from '../lib/consultorFichaApi'
   import { consultorNombre } from '../stores/consultorNombre.svelte'
@@ -100,7 +100,7 @@
 
   function precioFila(f: FilaBusqueda): string {
     if (f.tipo === 'PRECIO_LIBRE') return 'Importe libre'
-    if (f.tipo === 'PESABLE') return f.precioKgCentavos !== null ? `${formatearPantalla(f.precioKgCentavos)}/kg` : 'Sin precio'
+    if (f.tipo === 'PESABLE') return f.precioKgCentavos !== null ? precioElKilo(f.precioKgCentavos) : 'Sin precio'
     return f.precioVentaCentavos !== null ? formatearPantalla(f.precioVentaCentavos) : 'Sin precio'
   }
 
@@ -108,7 +108,7 @@
   const precio = $derived.by((): { rotulo: string; valor: string } | null => {
     if (ficha === null) return null
     if (ficha.tipo === 'PRECIO_LIBRE') return { rotulo: 'Precio', valor: 'Importe libre' }
-    if (ficha.tipo === 'PESABLE') return precioKg === null ? null : { rotulo: oferta === null || ficha.precioKgCentavos === null ? 'Precio' : `Oferta, antes ${formatearPantalla(ficha.precioKgCentavos)}`, valor: `${formatearPantalla(precioKg)} el kilo` }
+    if (ficha.tipo === 'PESABLE') return precioKg === null ? null : { rotulo: oferta === null || ficha.precioKgCentavos === null ? 'Precio' : `Oferta, antes ${formatearPantalla(ficha.precioKgCentavos)}`, valor: precioElKilo(precioKg) }
     if (ficha.precioVentaCentavos === null) return null
     if (pack !== null) return { rotulo: 'Precio del pack', valor: pack.replace(/^.*: /, '') }
     if (oferta?.precioVentaCentavos != null) return { rotulo: `Oferta, antes ${formatearPantalla(ficha.precioVentaCentavos)}`, valor: formatearPantalla(oferta.precioVentaCentavos) }
@@ -211,13 +211,11 @@
         </ul>
         {#if consultorNombre.hayMas}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">Hay más: escribí un poco más del nombre.</p>
-        {:else if lista.length > 3}
-          <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">{lista.length} productos: elegí con ↑ ↓ y Enter, o tocá uno.</p>
         {/if}
       {:else if cargando}
         <p class="m-0 py-3 text-control text-tinta-suave">Consultando…</p>
       {:else}
-        <p class="m-0 py-3 text-control text-tinta-suave">Escaneá o escribí un producto. No se suma al ticket.</p>
+        <p class="m-0 py-3 text-control text-tinta-suave">No se suma al ticket.</p>
       {/if}
     </div>
     {#snippet pie()}

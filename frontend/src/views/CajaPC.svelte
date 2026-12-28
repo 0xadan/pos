@@ -591,7 +591,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       try {
         await cobrosCuentaApi.resolverTardio(c.clienteId, c.id, d, pin)
         modales.avisoCaja = null
-        if (d === 'anotar') void ops.alCobrarCC({ cliente: { id: c.clienteId }, pago: { medio: 'QR' } })
+        if (d === 'anotar') {
+          void ops.alCobrarCC({ cliente: { id: c.clienteId }, pago: { medio: 'QR' } })
+          modales.avisarBien({ titulo: `Se anotó en la cuenta de ${c.clienteNombre}.`, texto: '', hecho: true })
+        }
         else if (typeof d === 'object') modales.avisarBien({ titulo: `Listo: es el cobro de ${d.clienteNombre}.`, texto: 'No se anotó ni se factura de nuevo.', hecho: true })
       } catch (e) {
         if (e instanceof ErrorApi && esErrorDePin(e.codigo) && pin !== undefined) return resultadoErrorPin(e.codigo, e.message)
@@ -1221,17 +1224,17 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       titulo: 'Cierres',
       items: [
         ...itemsAbrirTurno(turno.estado.carga, teclaMapa('fondo_fijo', 'F'), ops.abrirModalFondo),
-        { id: 'declaracion', texto: 'Contar la caja', icono: 'efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
-        { id: 'cierre-x', texto: 'Cómo va el turno (Cierre X)', icono: 'fiado', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
+        { id: 'declaracion', texto: 'Contar el efectivo', icono: 'efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
+        { id: 'cierre-x', texto: 'Cómo va el turno', icono: 'fiado', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
         {
           id: 'cierre-z',
-          texto: 'Cerrar el turno (Cierre Z)',
+          texto: 'Cerrar el turno',
           icono: 'candado',
           tecla: teclaMapa('cierre_z', 'Z'),
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
-        { id: 'reimprimir-cierres', texto: 'Reimprimir cierres', icono: 'impresora', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
+        { id: 'reimprimir-cierres', texto: 'Cierres anteriores', icono: 'impresora', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
       ],
     },
     {
@@ -1249,9 +1252,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const teclasAlt = $derived([
     { teclas: [teclaMapa('buscar_articulo', 'A')], accion: 'buscar por código' },
     { teclas: [teclaBorrar], accion: 'quitar uno' },
-    { teclas: [teclaMapa('sumar_uno', '+'), teclaMapa('restar_uno', '-')], accion: 'sumar o restar uno' },
-    { teclas: ['↑', '↓'], accion: 'renglón' },
-    { teclas: [teclaEsperaF3], accion: 'mandar a espera' },
+    { teclas: [teclaMapa('sumar_uno', '+'), teclaMapa('restar_uno', '-')], accion: 'sumar o restar' },
+    { teclas: [teclaEsperaF3], accion: 'a espera' },
     { teclas: [teclaMapa('cancelar_ticket', 'F11')], accion: 'cancelar' },
     { teclas: [teclaMapa('abrir_cajon', 'G')], accion: 'cajón' },
   ])
@@ -1380,7 +1382,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       errorTicket={ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso ? avisoConSalida(ticket.estado.error) : null}
       devoluciones={devolucionesSinResolver.length > 0 && !cobro.abierto ? textoDevoluciones : null}
       onVerDevoluciones={modales.abrirDevolucionesPartes}
-      oferta={turno.estado.carga === 'abierto' && tarjetaCruzada !== null ? { texto: tarjetaCruzada.texto, motivo: tarjetaCruzada.motivo, faltaUna: tarjetaCruzada.faltaUna, bloqueada: cruzadaBloqueada } : null}
+      oferta={turno.estado.carga === 'abierto' && tarjetaCruzada !== null ? { texto: tarjetaCruzada.texto, faltaUna: tarjetaCruzada.faltaUna, bloqueada: cruzadaBloqueada } : null}
       onOfertaALaVista={alVerseLaOferta}
       onAgregarOferta={() => void agregarCruzada()}
       onCerrarOferta={cerrarCruzada}
@@ -1413,7 +1415,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisoCaja={avisoConSalida(avisoActivo)}
       avisoBueno={modales.avisoBueno}
       sinPermiso={operador.estado.sinPermiso}
-      nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      nota={vistaNotas === 'banda' && (ticket.estado.venta?.items.length ?? 0) === 0 ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
       convieneRetiro={delSistema.convieneRetiro}
       onHacerRetiro={() => modales.abrirModalCaja('retiro')}
       onCerrarRetiro={() => { avisoRetiro.cerrar(); enfocarCampo() }}
@@ -1440,7 +1442,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     {@const venta = abierta ? ticket.estado.venta : null}
     {@const items = venta?.items ?? []}
 
-    <div class="flex min-h-0 flex-1 gap-3 p-3">
+    <div class="teclas-encima flex min-h-0 flex-1 gap-3 p-3">
       <section aria-label="Ticket" class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie">
         <!-- Grilla de código y ticket: la búsqueda se superpone a las dos (PanelBusqueda). -->
         <div class="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)]">
@@ -1476,7 +1478,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
               </div>
             {:else}
               <div class="flex h-10 items-center gap-2 rounded-control border border-borde-control bg-fondo px-3 text-panel text-tinta-suave" data-testid="campo-codigo-cerrado">
-                <Icono nombre="codigo" tamano={18} />Abrí la caja para escanear
+                <Icono nombre="codigo" tamano={18} />Abrí el turno para escanear
               </div>
             {/if}
           </div>
@@ -1531,7 +1533,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
               onAlternarStock={alternarStock}
               teclaStock={teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'stock_articulo') : null}
               onCerrar={() => busq.cerrarBusqueda()}
-              productosEnTicket={items.filter((i) => i.tipo !== 'AJUSTE').length}
               soloLectura={!abierta}
               onCrearProducto={operador.estado.rol === 'DUENO' ? crearDesdeBusqueda : null}
             />
@@ -1659,10 +1660,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onConfirmar={() => void ops.confirmarFondo()}
     onCancelar={ops.cerrarModalFondo}
     onEditar={() => (ops.errorFondo = null)}
-    onVerNotas={() => {
-      ops.cerrarModalFondo()
-      modales.abrirNotas()
-    }}
   />
 {/if}
 
@@ -1776,6 +1773,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     clientePreseleccionadoNombre={ticket.estado.venta?.cliente?.nombre ?? null}
     onCobrado={ops.alCobrarCC}
     onEnviandoChange={(v) => (modales.operandoCobroCC = v)}
+    onSeguimosBuscando={(nombre) => modales.avisarBien({ titulo: `Seguimos buscando la transferencia de ${nombre}.`, texto: 'Te avisamos acá cuando llegue.' })}
     onCerrar={ops.cerrarModalCobroCC}
   />
 {/if}
@@ -1802,6 +1800,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onConfirmarCobro={cobro.alConfirmarCobro}
     onCancelar={cobro.cerrarModalCobro}
     onPartesDevueltas={() => cobro.leerCobroQR()}
+    onDevuelto={(c) => modales.avisarBien({ titulo: `Se devolvieron ${formatearPantalla(c)}.`, texto: '', hecho: true })}
     onLimpiarError={() => ticket.limpiarError()}
     qrIntegrado={cobro.qrIntegrado}
     pointIntegrado={cobro.pointIntegrado}
@@ -1871,6 +1870,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
+    conPago={(ticket.estado.venta?.pagosParciales ?? []).length > 0}
     onConfirmar={ops.confirmarCancelacion}
     onCancelar={ops.cerrarModalCancelar}
     onLimpiarError={() => ticket.limpiarError()}
@@ -1911,6 +1911,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       bind:this={modalCajaRef}
       modo={modales.modalCaja}
       onCerrado={ops.alCerrarZ}
+      onYaCerrado={ops.alEncontrarTurnoCerrado}
       onVerTickets={() => {
         volverAlCierre = modales.modalCaja === 'cierre_z'
         modales.cerrarModalCaja()
@@ -2018,3 +2019,23 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     <AvisoLector texto={modales.avisoLector.texto} marca={modales.avisoLector.marca} onCerrar={() => (modales.avisoLector = null)} />
   {/key}
 {/if}
+
+<style>
+  /* Alt no mueve ni agranda nada (caja): la tecla de un botón o de una pestaña va montada sobre su borde, sin ocupar
+     lugar. Los renglones de menú tienen el suyo reservado y quedan como están. */
+  :global(.teclas-encima button:not([role='menuitem']):has(> kbd)) {
+    position: relative;
+  }
+  :global(.teclas-encima button:not([role='menuitem']) > kbd) {
+    position: absolute;
+    top: -0.5rem;
+    right: -0.25rem;
+    z-index: 1;
+    pointer-events: none;
+  }
+  /* Con dos teclas (Descuento o recargo), una en cada punta. */
+  :global(.teclas-encima button:not([role='menuitem']) > kbd:has(+ kbd)) {
+    right: auto;
+    left: -0.25rem;
+  }
+</style>

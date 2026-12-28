@@ -347,6 +347,8 @@ test('clientes: el foco no se pierde al esperar la transferencia de un cobro de 
     expect(await dentro()).toBe(true)
     await captura(page, 'cc-espera-transferencia')
     await v.getByTestId('cc-espera-cancelar').click()
+    await expect(v.getByTestId('cc-espera-aviso-cancelar')).toBeVisible()
+    await v.getByTestId('cc-espera-cancelar').click()
     await expect(v.getByTestId('cobro-cc-confirmar')).toBeVisible()
     await expect.poll(dentro).toBe(true)
   } finally {

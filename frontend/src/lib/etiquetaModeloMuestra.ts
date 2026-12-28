@@ -1,6 +1,6 @@
 // Textos de muestra y ayudas de pantalla de los modelos de etiqueta (RF-15, T-PC6-21 tanda 4). Los textos de
 // muestra son cadenas fijas del dibujo (no se calcula plata); el precio de un producto real sale del servidor.
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, precioElKilo } from './dinero'
 import type { DatosEtiqueta, MarcaEtiqueta, ModeloEtiqueta } from './modelosEtiquetaApi'
 import type { Producto } from './productosApi'
 
@@ -66,7 +66,7 @@ export function lineaProducto(p: Producto): string {
   const precio =
     p.tipo === 'PESABLE'
       ? p.precioKgCentavos != null
-        ? `${formatearPantalla(p.precioKgCentavos)} el kilo`
+        ? precioElKilo(p.precioKgCentavos)
         : ''
       : p.precioVentaCentavos != null
         ? formatearPantalla(p.precioVentaCentavos)

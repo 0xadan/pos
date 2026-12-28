@@ -30,6 +30,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Estado from '../base/Estado.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
@@ -37,7 +38,6 @@
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
-  import { hoyAR } from '../../lib/fechaAR'
   import PagoDeCompra from './PagoDeCompra.svelte'
   import SelectorPedido from './SelectorPedido.svelte'
   import VenceDeCompra from './VenceDeCompra.svelte'
@@ -162,7 +162,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 gap-3 text-texto max-[1279px]:w-full max-[1279px]:flex-none max-[1279px]:flex-col" data-testid="compra-de-boleta">
   <Panel titulo="Cargar una compra" class="flex-1 max-[1279px]:flex-none" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     {#snippet acciones()}
-      <Boton tamano="chico" class="h-8!" data-testid="leer-otra" disabled={guardando} onclick={alDescartar}>Descartar</Boton>
+      <Boton variante="peligro" tamano="chico" class="h-8!" data-testid="leer-otra" disabled={guardando} onclick={alDescartar}>Descartar</Boton>
     {/snippet}
 
     {@render avisos?.()}
@@ -184,7 +184,7 @@
         }}
       />
       <Campo id="boleta-compra-numero" rotulo="N.º de factura" maxlength={40} value={estado.numero} oninput={(ev) => cambiarNumero(estado, ev.currentTarget.value)} />
-      <Campo id="boleta-compra-fecha" rotulo="Fecha" type="date" class="[&_input::-webkit-calendar-picker-indicator]:hidden" value={estado.fecha} oninput={(ev) => cambiarFecha(estado, ev.currentTarget.value)} />
+      <CampoFecha id="boleta-compra-fecha" rotulo="Fecha" value={estado.fecha} alCambiar={(f) => cambiarFecha(estado, f)} />
       <SelectorPedido id="boleta-revision-pedido" proveedorId={estado.proveedorId} bind:valor={estado.pedidoId} {reposicionApi} recargar={fallaPedido} />
     </div>
 
@@ -287,17 +287,17 @@
       {/if}
       <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold"><dt>Total de la boleta</dt><dd class="m-0" data-testid="boleta-total">{formatearPantalla(Math.max(0, total - descuento))}</dd></div>
     </dl>
-    <PagoDeCompra bind:pago={estado.pago} hoy={hoyAR()} idBase="boleta" />
+    <PagoDeCompra bind:pago={estado.pago} idBase="boleta" />
     <span class="flex-1"></span>
     {@const porQueNoGuardar = guardando || guardarBloqueado ? null : motivoNoGuardar({ tildadas: contarTildadas(estado), bloqueo: bloqueoImpuestos, calculo: calculo.fase })}
     {#if porQueNoGuardar !== null}<p class="m-0 shrink-0 text-detalle font-semibold text-atencion" data-testid="guardar-boleta-motivo">{porQueNoGuardar}</p>{/if}
     <Boton
       variante="principal"
       tamano="codigo"
-      icono="listo"
-      class="w-full shrink-0 disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!"
+      class="w-full shrink-0"
       data-testid="guardar-boleta"
-      disabled={guardando || guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(estado) === 0 || calculo.fase !== 'inactivo'}
+      ocupado={guardando}
+      disabled={guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(estado) === 0 || calculo.fase !== 'inactivo'}
       title={bloqueoImpuestos ?? undefined}
       onclick={alGuardar}>{guardando ? 'Guardando…' : 'Guardar la compra'}</Boton
     >

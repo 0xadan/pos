@@ -207,7 +207,7 @@
     const con = (id: Pestana, nombre: string, ...partes: string[]) => ({ id, nombre, href: hrefGestion('productos', ...partes), testid: `pestana-${id}` })
     const dueno = !soloLectura
     return [
-      con('productos', textoPestana('Productos', total)),
+      con('productos', textoPestana('Lista', total)),
       ...(dueno ? [con('grupos', textoPestana('Grupos de precio', totalGrupos), 'grupos'), con('aumento', 'Aumentar precios', 'aumento')] : []),
       con('categorias', 'Categorías y rubros', 'categorias'),
       ...(dueno ? [con('genericos', 'Genéricos', 'genericos'), con('sinonimos', 'Sinónimos', 'sinonimos')] : []),
@@ -331,7 +331,6 @@
     {:else if pestana === 'genericos'}
       <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'genericos', 'nuevo')} data-testid="nuevo-generico">Genérico nuevo</Boton>
     {:else if pestana === 'productos'}
-      {#if vista !== 'fotos'}<Boton tamano="encabezado" icono="imagen" href={hrefGestion('productos', 'fotos')} data-testid="ir-fotos" title="Buscar fotos"><span class="max-[1439px]:sr-only">Buscar fotos</span></Boton>{/if}
       <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>Producto nuevo</Boton>
     {/if}
   {/snippet}
@@ -445,7 +444,7 @@
     <ListaGruposPrecio bind:this={listaGrupos} {gruposApi} elegidoId={grupoId} alContar={(n) => (totalGrupos = n)} alCrearSugerido={crearSugerido} />
     {#if grupoId === null}
       <section class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center rounded-bloque border border-linea bg-superficie p-6" aria-label="Ficha del grupo" data-testid="panel-vacio-grupo">
-        <EstadoVacio class="w-full max-w-115" titulo="Tocá un grupo para verlo acá" texto="Los productos de un grupo comparten precio y costo." />
+        <EstadoVacio class="w-full max-w-115" titulo="Elegí un grupo de la lista" texto="Los productos de un grupo comparten precio y costo." />
       </section>
     {:else}
       {#key grupoId}

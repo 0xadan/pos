@@ -28,7 +28,6 @@
   const QUITAR = 'quitar'
   let archivo: HTMLInputElement | undefined = $state()
   const bloqueado = $derived(respondiendo || apagado)
-  const APAGADO = 'disabled:border-dashed! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!'
 
   function alElegir(ev: Event & { currentTarget: HTMLInputElement }): void {
     const f = ev.currentTarget.files?.[0]
@@ -47,7 +46,7 @@
 
 <footer class="flex shrink-0 flex-wrap items-center gap-2 border-t border-linea pt-3">
   <input bind:this={archivo} type="file" accept="image/jpeg,image/png" class="hidden" tabindex="-1" aria-hidden="true" data-testid="asistente-archivo" onchange={alElegir} />
-  <Boton tamano="codigo" class={APAGADO} disabled={bloqueado} title={adjunto?.nombre} data-testid="asistente-adjuntar" onclick={() => archivo?.click()}>Adjuntar una boleta</Boton>
+  <Boton tamano="codigo" disabled={bloqueado} title={adjunto?.nombre} data-testid="asistente-adjuntar" onclick={() => archivo?.click()}>Adjuntar una boleta</Boton>
   {#if adjunto}
     <span class="flex min-w-0 items-center gap-2" data-testid="asistente-tira" data-error-foto={adjunto.error === 'foto' ? '' : undefined}>
       <label class="flex h-10 items-center gap-1.5 rounded-control border px-2.5 text-detalle whitespace-nowrap {adjunto.error === null ? 'border-borde-control' : 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]'}">
@@ -85,7 +84,7 @@
     disabled={bloqueado}
     value={respondiendo ? '' : texto}
     data-testid="asistente-campo"
-    class="h-10 min-w-40 flex-1 rounded-control border bg-superficie px-3 text-control text-tinta placeholder:text-tinta-suave disabled:border-dashed disabled:border-borde-control disabled:bg-fondo {bordeRojo ? 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]' : 'border-borde-control'}"
+    class="h-10 min-w-40 flex-1 rounded-control border bg-superficie px-3 text-control text-tinta placeholder:text-tinta-suave disabled:bg-fondo{bordeRojo ? 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]' : 'border-borde-control'}"
     oninput={(ev) => onTexto(ev.currentTarget.value)}
     onkeydown={(ev) => {
       if (ev.key === 'Enter' && !ev.repeat) {
@@ -94,5 +93,5 @@
       }
     }}
   />
-  <Boton tamano="codigo" variante={bloqueado ? 'secundario' : 'principal'} class={APAGADO} disabled={bloqueado} data-testid="asistente-enviar" onclick={onEnviar}>Preguntar</Boton>
+  <Boton tamano="codigo" variante={bloqueado ? 'secundario' : 'principal'} disabled={bloqueado} data-testid="asistente-enviar" onclick={onEnviar}>Preguntar</Boton>
 </footer>

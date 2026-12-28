@@ -1,15 +1,15 @@
 <script lang="ts">
   // «Vence el» de un renglón de la compra (RF-36, propuesta 0143). Opcional: vacío no cambia la fecha de la ficha. Si el
   // producto ya tiene una fecha anterior que todavía rige, ofrece dejarla (la ficha lleva la del que vence primero).
-  import { fechaVence, avisoVence, MENSAJE_FECHA_INCOMPLETA, MENSAJE_FECHA_INVALIDA } from '../../lib/vencimiento'
+  import { fechaVence, avisoVence } from '../../lib/vencimiento'
   import { vencePrimero } from '../../lib/vencimientosCompra'
-  import Campo from '../base/Campo.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import { hoyAR } from '../../lib/fechaAR'
 
   interface Props {
     /** «AAAA-MM-DD» o vacío. */
     valor: string
-    /** La fecha quedó a medio escribir: no se puede guardar así. */
+    /** Hay algo escrito que no es una fecha (a medias o imposible): no se puede guardar así. */
     aMedias?: boolean
     /** La que tiene hoy la ficha; null sin fecha o si no se sabe. */
     actual: string | null
@@ -21,36 +21,8 @@
   }
   let { valor = $bindable(), aMedias = $bindable(false), actual, nombre = '', enTabla = false, class: clase = '', testid = 'linea-vence' }: Props = $props()
 
-  let campo = $state<HTMLInputElement>()
-  let error = $state<string | null>(null)
   const anterior = $derived(vencePrimero(actual, valor, hoyAR()))
   const aviso = $derived(avisoVence(valor === '' ? null : valor, hoyAR()))
-
-  function mirar(): void {
-    if (!campo) return
-    aMedias = campo.validity.badInput
-    // A medias `valor` no se toca: escribirlo en el campo borraría lo que se está tipeando.
-    if (aMedias) return
-    error = null
-    valor = campo.value
-  }
-
-  /** En la tabla no entra el ícono del calendario: se abre al tocar el campo, como «Fecha» de la compra. */
-  function abrirCalendario(): void {
-    if (!enTabla) return
-    try {
-      campo?.showPicker()
-    } catch {
-      // Sin calendario (navegador viejo o sin gesto): se escribe la fecha igual.
-    }
-  }
-
-  function alRechazar(ev: Event): void {
-    ev.preventDefault()
-    mirar()
-    error = aMedias ? MENSAJE_FECHA_INCOMPLETA : MENSAJE_FECHA_INVALIDA
-    campo?.focus()
-  }
 </script>
 
 {#snippet dejar()}
@@ -62,22 +34,12 @@
 {/snippet}
 
 <div class="flex min-w-0 flex-col {clase}">
-  <Campo
+  <CampoFecha
     rotulo={enTabla ? `Vencimiento de ${nombre}` : 'Vence el'}
     rotuloOculto={enTabla}
-    class={enTabla ? '[&_input::-webkit-calendar-picker-indicator]:hidden' : ''}
-    type="date"
-    max="2100-12-31"
-    value={valor}
-    bind:elemento={campo}
-    {error}
-    invalido={aMedias}
+    bind:value={valor}
+    bind:mal={aMedias}
     data-testid={testid}
-    oninput={mirar}
-    onkeyup={mirar}
-    onblur={mirar}
-    oninvalid={alRechazar}
-    onclick={abrirCalendario}
     junto={enTabla ? undefined : dejar}
   />
   {#if enTabla}{@render dejar()}{/if}

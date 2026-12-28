@@ -307,7 +307,7 @@
   {/if}
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onVolver}>Volver</Boton>
-    <Boton variante="peligro" sinFoco data-testid="nc-venta-confirmar" disabled={enviando} onclick={() => void confirmar()}
+    <Boton variante="peligro-lleno" sinFoco data-testid="nc-venta-confirmar" disabled={enviando} onclick={() => void confirmar()}
       >{enviando ? 'Enviando…' : `Hacer la nota de crédito${todoSinImporte ? ' por todo lo que queda' : centavos > 0 ? ` por ${formatearPantalla(centavos)}` : ''}`}</Boton
     >
   {/snippet}

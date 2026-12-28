@@ -2,13 +2,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 
-const cobros = vi.hoisted(() => ({ lista: [] as unknown[] }))
+const cobros = vi.hoisted(() => ({ lista: [] as unknown[], sinCuentas: false }))
 vi.mock('../stores/cobrosRecibidos.svelte', () => ({
   cobrosRecibidos: {
     get estado() {
       return {
         cobros: cobros.lista,
-        cuentas: [{ cuentaCobroId: 1, cuentaNombre: 'Almacén MP', verCobros: true, rubroId: null, estadoConsulta: 'OK', ultimaConsultaEn: null }],
+        cuentas: cobros.sinCuentas ? [] : [{ cuentaCobroId: 1, cuentaNombre: 'Almacén MP', verCobros: true, rubroId: null, estadoConsulta: 'OK', ultimaConsultaEn: null }],
         cargado: true,
         cargando: false,
         actualizando: false,
@@ -37,6 +37,25 @@ const cobro = (id: number) => ({
   motivoARevisar: null,
   fiados: [],
   tickets: [],
+})
+
+// RF-80: sin una cuenta que muestre sus cobros no va a entrar nada; se dice y se lleva a conectarla.
+describe('Cobros recibidos: sin cuentas', () => {
+  it('avisa que falta la cuenta, con el botón a Configuración', async () => {
+    cobros.lista = []
+    cobros.sinCuentas = true
+    const { default: Vista } = await import('./CobrosRecibidos.svelte')
+    const h = render(Vista).body
+    cobros.sinCuentas = false
+    expect(h).toContain('Ninguna cuenta de Mercado Pago muestra sus cobros.')
+    expect(h).toContain('href="#/configuracion/cuentas-de-cobro"')
+    expect(h).not.toContain('Todavía no entró ningún cobro.')
+  })
+  it('con una cuenta y sin cobros, el vacío de siempre', async () => {
+    cobros.lista = []
+    const { default: Vista } = await import('./CobrosRecibidos.svelte')
+    expect(render(Vista).body).toContain('Todavía no entró ningún cobro.')
+  })
 })
 
 describe('Cobros recibidos: «para revisar»', () => {

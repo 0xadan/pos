@@ -32,7 +32,7 @@ export function tipoModalCobro(e: { cobroAbierto: boolean; esperaQR: boolean; re
   return e.cobroAbierto || e.esperaQR || e.reabriendo ? 'cobro' : null
 }
 
-export const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
+export const AVISO_SIN_TURNO = 'Primero abrí el turno.'
 /** La carga del turno falló con lecturas en cola: no se agregaron y hay que volver a escanear. */
 export function avisoLecturasSinCaja(cuantas: number): string {
   const aviso = 'No se cargó la caja. Reintentá y escaneá de nuevo.'

@@ -123,7 +123,7 @@
 {#snippet archivo(id: string, rotulo: string, aria: string, nombre: string, accept: string, tipo: 'certificado' | 'clave')}
   <div class="flex min-w-0 flex-col gap-0.75">
     <span class="text-minimo font-semibold text-tinta-suave">{rotulo}</span>
-    <label for={id} class="flex h-8.5 cursor-pointer items-center gap-2 rounded-control border border-dashed border-borde-control bg-superficie px-2.5 text-control font-semibold focus-within:border-azul hover:bg-azul-muy-claro">
+    <label for={id} class="flex h-8.5 cursor-pointer items-center gap-2 rounded-control border border-borde-control bg-superficie px-2.5 text-control font-semibold focus-within:border-azul hover:bg-azul-muy-claro">
       <span class="min-w-0 truncate">{nombre || 'Elegir archivo'}</span>
       <input {id} class="sr-only" type="file" {accept} aria-label={aria} onchange={(ev) => void elegir(ev, tipo)} />
     </label>
@@ -147,7 +147,7 @@
   {/if}
   {#snippet pie()}
     <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
-    <Boton variante="principal" icono="candado" disabled={ocupado || !hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN">Cargar certificado</Boton>
+    <Boton variante="principal" icono="candado" {ocupado} disabled={!hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN">{ocupado ? 'Cargando…' : 'Cargar certificado'}</Boton>
   {/snippet}
 </Ventana>
 

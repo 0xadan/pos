@@ -11,6 +11,7 @@ import {
   mezclarCerrados,
   opcionesCambioPedido,
   textoAviso,
+  textoAvisosPagos,
   textoCambioPedido,
   textoCompraPedido,
   textoDetallePago,
@@ -21,6 +22,15 @@ import {
 const pago = (id: number, proveedorId: number, o: Partial<PagoPendiente> = {}): PagoPendiente => ({
   id, proveedorId, proveedorNombre: `P${proveedorId}`, concepto: 'Factura', montoCentavos: 15000000, vence: '2026-12-20', estado: 'PENDIENTE',
   situacion: 'AL_DIA', diasParaVencer: 2, usuarioId: 1, usuarioNombre: 'D', cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T10:00:00Z', repite: null, compraId: null, reabrePagoId: null, reabiertoComoId: null, ...o,
+})
+
+describe('textoAvisosPagos: la pestaña «Pagos» dice qué cuenta (RF-43)', () => {
+  const a = (vence: string) => ({ datos: { vence } })
+  it('los vencidos, o los que están por vencer', () => {
+    expect(textoAvisosPagos([a('2026-12-19'), a('2026-12-20'), a('2026-12-21')], '2026-12-20')).toBe('1 vencido')
+    expect(textoAvisosPagos([a('2026-12-01'), a('2026-12-02')], '2026-12-20')).toBe('2 vencidos')
+    expect(textoAvisosPagos([a('2026-12-20'), a('2026-12-21')], '2026-12-20')).toBe('2 por vencer')
+  })
 })
 
 describe('insigniaComparacion (HU-14, CP-71)', () => {

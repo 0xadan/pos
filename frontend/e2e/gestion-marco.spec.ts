@@ -114,14 +114,13 @@ test.describe('gestión: marco y navegación', () => {
 // «Usuarios» solo se ve con el Dueño verificado (T-PC4-02; lo cubre usuarios.spec.ts).
 // Genéricos se maneja en Productos, no está en el menú. El menú del lienzo (Comercio, Impresora, Impresión y Balanza son «Local y equipos»; los alias `en` no cuentan); «PIN del Dueño» cuelga de Usuarios (que el Dueño sin verificar no ve).
 const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios' && s.id !== 'pin' && s.id !== 'genericos' && s.en === undefined)
-const ITEMS_DEL_MENU = SECCIONES_VISIBLES.filter((s) => s.madre === undefined)
 
 test.describe('gestión: Configuración por secciones', () => {
-  test('secciones del lienzo 64be (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por «Local y equipos» y la sección queda en la ruta', async ({ page }) => {
+  test('secciones del lienzo 64be (Usuarios y PIN se ve y pide el PIN al entrar), una por vez; entra por «Local y equipos» y la sección queda en la ruta', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page)
     const nav = seccionesConfiguracion(page)
-    await expect(nav.getByRole('link')).toHaveText(ITEMS_DEL_MENU.map((s) => s.texto))
+    await expect(nav.getByRole('link')).toHaveText(SECCIONES_CONFIGURACION.filter((s) => s.id !== 'pin' && s.id !== 'genericos' && s.en === undefined && s.madre === undefined).map((s) => s.texto))
     await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'comercio')
     await expect(page.getByRole('region', { name: 'Local y equipos', exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Impresora', exact: true })).toHaveCount(0)

@@ -1,7 +1,7 @@
 // Lotes de tarjeta de la terminal a mano (RN-22, CP-93; propuesta 0132, ADR 0130): el Dueño controla cada lote contra la
 // liquidación después del Cierre Z. Cliente de /api/lotes-tarjeta y lógica de la pantalla. Importes en centavos enteros.
 import type { Api } from './api'
-import { fechaHoraBA } from './conciliacionVista'
+import { diaVisible } from './fechaAR'
 import { formatearPantalla, parsearCentavos } from './dinero'
 import { sinComaFinal } from './montoEntrada'
 
@@ -144,8 +144,8 @@ export function validarControl(total: string, nota: string, cerrarConDiferencia:
 }
 
 /** «21/12», «21/12 · 2 cierres», «21/12 y 22/12» o «21/12 al 23/12», en hora argentina. */
-export function cuandoCerro(cierres: readonly CierreLote[]): string {
-  const dias = [...new Set(cierres.map((c) => fechaHoraBA(c.cierre).slice(0, 5)))]
+export function cuandoCerro(cierres: readonly CierreLote[], ahora: Date = new Date()): string {
+  const dias = [...new Set(cierres.map((c) => diaVisible(new Date(c.cierre), ahora) || '—'))]
   if (dias.length === 1) return cierres.length === 1 ? dias[0] : `${dias[0]} · ${cierres.length} cierres`
   return `${dias[0]} ${dias.length === 2 ? 'y' : 'al'} ${dias[dias.length - 1]}`
 }

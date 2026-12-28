@@ -114,6 +114,6 @@
   </form>
   {#snippet pie()}
     <Boton onclick={() => (ocupado ? undefined : onCerrar())}>Volver</Boton>
-    <Boton variante="principal" icono="listo" type="submit" form="form-usuario-alta" disabled={!puede}>Crear el usuario</Boton>
+    <Boton variante="principal" icono="listo" type="submit" form="form-usuario-alta" {ocupado} disabled={!puede}>{ocupado ? 'Creando…' : 'Crear el usuario'}</Boton>
   {/snippet}
 </Ventana>

@@ -22,7 +22,7 @@ func TestErrores_Mensajes(t *testing.T) {
 	}{
 		{dominio.ErrFondoInvalido, "datos_invalidos", "El fondo fijo tiene que ser un importe entre $0 y $100.000.000."},
 		{dominio.ErrTurnoAbierto, "turno_abierto", "La caja ya está abierta."},
-		{dominio.ErrSinTurno, "sin_turno", "Abrí la caja con F antes de vender."},
+		{dominio.ErrSinTurno, "sin_turno", "Primero abrí el turno."},
 		{dominio.ErrFaltaDueno, "falta_dueno", "Primero configurá el PIN del Dueño."},
 	}
 	jerga := []string{"sql", "constraint", "unique", "null", "tx", "check", "error:"}

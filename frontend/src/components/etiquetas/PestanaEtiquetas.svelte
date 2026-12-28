@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Pestaña «Etiquetas» (lámina P-Etiquetas y P-Etiquetas-falla; RF-13, RF-15, RN-15). Izquierda: la cola «Para
-  // imprimir · N» con el buscador (por nombre o código), «Sumar por categoría…», la tabla con casillas y «Quitar» por
+  // Pestaña «Para imprimir» (lámina P-Etiquetas y P-Etiquetas-falla; RF-13, RF-15, RN-15). Izquierda: la cola «En
+  // la cola» con el buscador (por nombre o código), «Sumar por categoría…», la tabla con casillas y «Quitar» por
   // renglón. Derecha: «Cómo salen» (modelo, vista previa del renglón elegido e «Imprimir N etiquetas»).
   // La lectura del lector (RN-15) suma el código a la cola. Si la impresora falla, lo que no salió queda pendiente.
   // Las copias no existen en la API de la cola (cada etiqueta sale una vez): sin contador.
@@ -517,7 +517,7 @@
 {/snippet}
 
 <div class="flex min-h-0 flex-1 gap-3 text-texto" data-testid="pestana-etiquetas">
-  <Panel titulo={`Para imprimir · ${etiquetas.length}`} class="min-w-0 flex-[1.5]" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
+  <Panel titulo="En la cola" class="min-w-0 flex-[1.5]" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
     {#snippet acciones()}
       {#if etiquetas.length > 0}
         <Boton tamano="encabezado" data-testid="etiquetas-quitar" disabled={trabajando} onclick={() => (confirmando = { ids: etiquetas.map((e) => e.id) })}>Vaciar la cola</Boton>
@@ -582,20 +582,16 @@
         <span class="py-6 text-tinta-suave" data-testid="etiquetas-vista-vacia">Elegí una etiqueta para verla.</span>
       {/if}
     </div>
-    <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
-      <div class="flex h-7.5 items-center justify-between px-2.5">
-        <dt>Etiquetas marcadas</dt>
-        <dd class="m-0 font-bold" data-testid="etiquetas-elegidos">{nElegidos}</dd>
-      </div>
-      {#if impresora !== null}
-        <div class="flex h-7.5 items-center justify-between border-t border-linea-renglon px-2.5">
+    {#if impresora !== null}
+      <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
+        <div class="flex h-7.5 items-center justify-between px-2.5">
           <dt>Impresora</dt>
           <dd class="m-0 inline-flex items-center gap-1 font-bold {impresora ? '' : 'text-atencion'}" data-testid="etiquetas-impresora">
             {#if !impresora}<Icono nombre="atencion" tamano={13} />{/if}{impresora ? 'Epson · lista' : 'Epson · no se encontró'}
           </dd>
         </div>
-      {/if}
-    </dl>
+      </dl>
+    {/if}
     <span class="min-h-0 flex-1"></span>
     {#if aviso}
       <Aviso tipo="atencion" titulo={aviso.titulo} texto={aviso.resto} testid="aviso-modelo-etiqueta" onCerrar={() => (aviso = null)} />

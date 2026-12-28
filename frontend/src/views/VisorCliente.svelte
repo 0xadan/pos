@@ -72,23 +72,17 @@
   <div class="flex shrink-0 items-baseline gap-4">
     <h1 class="m-0 min-w-0 truncate text-cifra font-bold">{comercio}</h1>
     <span class="flex-1"></span>
-    {#if est.factura !== null}
+    {#if est.factura !== null && !est.sinConexion && !est.apagado}
       <span class="text-panel text-menu-texto">¡Gracias por tu compra!</span>
     {:else if enCompra}
       <span class="text-panel text-menu-texto">Tu compra · <span data-testid="visor-articulos">{textoArticulos(contarArticulos(items))}</span></span>
     {/if}
   </div>
 
-  {#if est.sinConexion}
-    <section class="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="visor-sin-conexion">
-      <Icono nombre="sin-internet" tamano={54} />
-      <div class="text-n54 leading-tight font-black">Reconectando…</div>
-      <div class="text-pantalla text-menu-texto">Sin conexión</div>
-    </section>
-  {:else if est.apagado}
-    <section class="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="visor-apagado">
-      <Icono nombre="prohibido" tamano={54} />
-      <div class="text-n40 leading-tight font-black text-balance">El visor del cliente está apagado.</div>
+  <!-- Sin conexión o apagado, al cliente no se le muestran textos del sistema: el local y «¡Bienvenido!». -->
+  {#if est.sinConexion || est.apagado}
+    <section class="flex flex-1 items-center justify-center text-center" data-testid={est.sinConexion ? 'visor-sin-conexion' : 'visor-apagado'}>
+      <div class="text-n76 leading-none font-black tracking-[-0.03em]">¡Bienvenido!</div>
     </section>
   {:else if est.factura !== null}
     <section class="flex flex-1 items-center justify-center gap-14" data-testid="visor-factura">

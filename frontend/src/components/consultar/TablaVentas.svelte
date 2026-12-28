@@ -7,10 +7,14 @@
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import { fechaDM2, fechaEnAR } from '../../lib/fechaAR'
   import Cargando from '../base/Cargando.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
 
   let {
     ventas,
     cargando,
+    fallo = false,
+    onReintentar = () => {},
     seleccionadaId,
     tope,
     hoy,
@@ -18,6 +22,9 @@
   }: {
     ventas: VentaResumen[]
     cargando: boolean
+    /** La lista no se pudo leer: va el error con «Reintentar», nunca «No hay ventas». */
+    fallo?: boolean
+    onReintentar?: () => void
     seleccionadaId: number | null
     tope: number
     /** Hoy en AAAA-MM-DD (Buenos Aires): las ventas de otro día suman la fecha bajo la hora. */
@@ -46,8 +53,10 @@
   <div class="min-h-0 flex-1 overflow-y-auto">
     {#if cargando}
       <Cargando texto="Cargando ventas…" class="px-3 py-4 text-center" />
+    {:else if fallo}
+      <ErrorCarga sinFoco class="m-2" mensaje="No se pudieron leer las ventas." testid="ventas-error-carga" {onReintentar} />
     {:else if ventas.length === 0}
-      <p class="m-0 px-3 py-4 text-center text-tinta-suave">No hay ventas para mostrar.</p>
+      <EstadoVacio class="m-2" titulo="No hay ventas para mostrar." />
     {:else}
       {#each ventas as v (v.id)}
         {@const elegida = v.id === seleccionadaId}
@@ -73,7 +82,7 @@
           <b class="w-25 shrink-0 text-right {v.estado === 'Anulada' ? 'text-tinta-suave line-through' : ''}">{formatearPantalla(v.totalFinalCentavos)}</b>
           <span class="flex w-30 shrink-0 flex-col items-start">
             {#if v.estado !== 'Confirmada'}
-              <Estado tono="apagado" texto={v.estado === 'Anulada' ? 'Anulada' : 'Dev. parcial'} />
+              <Estado tono="apagado" texto={v.estado === 'Anulada' ? 'Anulada' : 'Devolución parcial'} />
             {/if}
             {#if f}
               <span data-testid="venta-fila-factura"><Estado tono={f.tono} texto={f.texto} /></span>
@@ -90,8 +99,6 @@
       {/each}
       {#if ventas.length >= tope}
         <p class="m-0 px-3 py-2 text-detalle text-tinta-suave">Se ven las {tope} más recientes. Buscá por número o achicá las fechas.</p>
-      {:else}
-        <p class="m-0 px-3 py-2 text-detalle text-tinta-suave">Se muestran hasta {tope}. Para ver más, achicá el período.</p>
       {/if}
     {/if}
   </div>

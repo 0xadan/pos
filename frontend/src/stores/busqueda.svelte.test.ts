@@ -329,7 +329,7 @@ describe('busqueda store: errores', () => {
     const { cliente } = clienteInmediato({
       yerba: YERBAS,
       falla: new ErrorApi('sin_conexion', 'x', 0),
-      turno: new ErrorApi('sin_turno', 'Abrí la caja con F antes de vender.', 409),
+      turno: new ErrorApi('sin_turno', 'Primero abrí el turno.', 409),
     })
     const s = crearEstadoBusqueda(cliente)
     s.abrir('nombre')
@@ -344,7 +344,7 @@ describe('busqueda store: errores', () => {
 
     s.escribir('turno')
     await vi.runAllTimersAsync()
-    expect(s.estado.error).toBe('Abrí la caja con F antes de vender.')
+    expect(s.estado.error).toBe('Primero abrí el turno.')
 
     s.escribir('yerba')
     await vi.runAllTimersAsync()

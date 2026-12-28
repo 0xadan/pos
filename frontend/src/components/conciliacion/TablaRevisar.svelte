@@ -23,7 +23,7 @@
 
   const MEDIOS: Record<string, string> = { TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta', OTRO: 'otro cobro' }
 
-  const COLUMNAS = 'grid-cols-[5.625rem_minmax(0,1fr)_8.125rem_6.25rem_20rem_9.375rem] max-[1279px]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,6rem)_5.5rem_minmax(0,9rem)_7.5rem]'
+  const COLUMNAS = 'grid-cols-[5.625rem_minmax(0,1fr)_11rem_6.25rem_17rem_9.375rem] max-[1279px]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,6rem)_5.5rem_minmax(0,9rem)_7.5rem]'
 </script>
 
 <Rejilla
@@ -47,7 +47,7 @@
         ? detalleCobro(cobro)
         : (MEDIOS[i.medio ?? ''] ?? i.medio ?? '—')}
     {@const fechaHora = i.fechaHora || (i.fecha.includes('T') ? i.fecha : (cobro?.fechaPago ?? ''))}
-    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-inconsistencia" data-tipo={i.tipo} data-cobro={String(i.cobroRecibidoId ?? '')}>
+    <div role="row" class="grid min-h-10 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-inconsistencia" data-tipo={i.tipo} data-cobro={String(i.cobroRecibidoId ?? '')}>
       <span role="cell">{fechaHora ? fechaHoraBA(fechaHora) : `${diaCorto(i.fecha)} —`}</span>
       <span role="cell" class="min-w-0">
         {#if esCobro}
@@ -57,7 +57,7 @@
         {/if}
       </span>
       <span role="cell" class="min-w-0 truncate" title={negocio(i.cuit)}>{negocio(i.cuit)}</span>
-      <span role="cell" class="text-right">{formatearPantalla(i.montoCentavos)}</span>
+      <span role="cell" class="pr-0.5 text-right font-bold">{formatearPantalla(i.montoCentavos)}</span>
       <span role="cell" class="min-w-0"><Estado tono="error" texto={queFalta(i)} /></span>
       <span role="cell" class="flex justify-start max-[1279px]:justify-end">
         <Boton tamano="renglon" data-testid="accion-{i.acciones[0] ?? 'revisar'}" onclick={() => alIr(destino)}>{textoDestino(destino)}</Boton>

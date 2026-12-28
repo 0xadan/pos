@@ -21,12 +21,12 @@
   testid="tabla-cobros-anulados"
 >
   {#each filas as f (f.pagoId)}
-    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-cobro-anulado">
+    <div role="row" class="grid min-h-10 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-cobro-anulado">
       <span role="cell">{fechaHoraBA(f.anuladoFechaHora)}</span>
       <span role="cell" class="truncate">{f.clienteNombre}</span>
       <span role="cell" class="truncate">{nombreMedio(f.medio)} · {f.cuentaNombre}</span>
       <span role="cell" class="truncate">{negocio(f.cuit)}</span>
-      <span role="cell" class="text-right">{formatearPantalla(f.montoCentavos)}</span>
+      <span role="cell" class="pr-0.5 text-right font-bold">{formatearPantalla(f.montoCentavos)}</span>
       <span role="cell" class="min-w-0"><Estado tono="atencion" texto="Cobro anulado: la plata entró" /></span>
       <span role="cell" class="text-right"><Boton tamano="chico" href={hrefGestion('clientes', f.clienteId)}>Ver la cuenta</Boton></span>
     </div>

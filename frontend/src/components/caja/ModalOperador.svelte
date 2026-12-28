@@ -174,6 +174,7 @@
         {#each usuarios as u (u.id)}
           {@const hasta = hastaDe(u)}
           {@const marcada = u.id === elegido?.id}
+          {@const rol = u.rol === 'CAJERO' ? 'Cajero' : 'Dueño'}
           <button
             type="button"
             role="option"
@@ -186,7 +187,7 @@
             onclick={() => elegir(u)}
           >
             <Icono nombre={hasta ? 'candado' : 'usuario'} />
-            <span class="min-w-0 flex-1 truncate"><b>{u.nombre}</b> · {u.rol === 'CAJERO' ? 'Cajero' : 'Dueño'}</span>
+            <span class="min-w-0 flex-1 truncate"><b>{u.nombre}</b>{u.nombre.trim().toLowerCase() === rol.toLowerCase() ? '' : ` · ${rol}`}</span>
             {#if hasta}
               <span class="shrink-0 text-detalle tabular-nums">Bloqueado hasta las {horaBloqueo(hasta)}</span>
             {:else if u.id === operador.estado.usuarioId}
@@ -198,7 +199,7 @@
       {#if elegido}
         <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
           <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
-          <span class="min-w-0 flex-1 text-detalle text-tinta-suave">PIN de {elegido.nombre}. Enter confirma.</span>
+          <span class="min-w-0 flex-1 text-detalle text-tinta-suave">PIN de {elegido.nombre}</span>
           <CampoPin
             bind:elemento={campo}
             etiqueta="PIN de {elegido.nombre}"

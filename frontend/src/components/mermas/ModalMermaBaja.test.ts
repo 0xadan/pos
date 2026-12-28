@@ -44,7 +44,8 @@ describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
 
   it('los cinco motivos en orden y ninguno elegido; «Otro» sin campo de texto', () => {
     const t = limpio(h)
-    expect(t).toMatch(/Motivo Vencido Roto En mal estado Uso del local Otro se escribe el motivo/)
+    expect(t).toMatch(/Motivo Vencido Roto En mal estado Uso del local Otro/)
+    expect(t).not.toContain('se escribe el motivo')
     expect((h.match(/\schecked(=|\s|\/|>)/g) ?? []).length).toBe(0)
     expect(h).toContain('data-testid="baja-motivo-otro"') // el círculo «Otro»
     expect(h).not.toContain('data-testid="baja-motivo-texto"')

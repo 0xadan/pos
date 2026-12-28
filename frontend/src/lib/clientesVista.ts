@@ -5,7 +5,7 @@ import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla, MAX_IMPORTE_CENTAVOS, parsearCentavos, miles } from './dinero'
 import { sinComaFinal } from './montoEntrada'
 import { numeroVentaCorto } from './ventasLista'
-import { fechaDMHora, partesAR, type PartesAR } from './fechaAR'
+import { cuandoVisible, partesAR, type PartesAR } from './fechaAR'
 
 /** Tarjetas de la lista: deuda total, cuántos deben y cuántos hay. Solo clientes activos (3.2). */
 export function resumenClientes(clientes: readonly Cliente[]): { deudaCentavos: number; conDeuda: number; clientes: number } {
@@ -181,11 +181,9 @@ export function textoBloqueoAnulacion(codigo: string | null | undefined): Bloque
   return codigo ? (BLOQUEOS_ANULACION[codigo] ?? null) : null
 }
 
-/** «12/12 13:41» en hora de Buenos Aires (4.8). Si no se entiende, la deja como vino. */
-export function fechaHoraCorta(iso: string): string {
-  const f = new Date(iso)
-  if (Number.isNaN(f.getTime())) return iso
-  return fechaDMHora(f)
+/** «Hoy 13:41», «12/12 13:41» en hora de Buenos Aires (4.8). Si no se entiende, la deja como vino. */
+export function fechaHoraCorta(iso: string, ahora: Date = new Date()): string {
+  return cuandoVisible(new Date(iso), ahora) || iso
 }
 
 function normalizar(t: string): string {
@@ -313,11 +311,13 @@ export function estadoFilaCliente(c: Cliente): EstadoFila {
   return { tono: 'apagado', texto: `${debe} · al día`, sinIcono: true }
 }
 
-/** La columna de estado de Deudores: «Pasó su límite · vencido», «Vencido hace 12 días» o «Al día». */
+/** La columna de estado de Deudores: «Pasó su límite · vencido», «Vencido hace 12 días», «Dentro del plazo» o «Al día». */
 export function estadoDeudor(c: Cliente): EstadoFila {
   const d = diasVencido(c)
   if (c.estadoDeuda === 'limite_superado') return { tono: 'error', texto: d > 0 ? 'Pasó su límite · vencido' : 'Pasó su límite' }
   if (d > 0) return { tono: 'error', texto: `Vencido hace ${d} ${d === 1 ? 'día' : 'días'}` }
+  // El verde con tilde queda para quien no debe: al lado de una deuda se leería «no hay nada».
+  if (c.saldoCentavos > 0) return { tono: 'apagado', texto: 'Dentro del plazo', sinIcono: true }
   return { tono: 'listo', texto: 'Al día' }
 }
 

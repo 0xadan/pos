@@ -11,6 +11,8 @@ import {
   rubroDeCategoria,
   textoPestana,
   textoPrecioCambiado,
+  textoCambioDePrecio,
+  conMarca,
 } from './productosVista'
 import type { Producto } from './productosApi'
 
@@ -40,9 +42,9 @@ describe('chips: Todos / Pesables / Dados de baja (1.5, 1.6)', () => {
 })
 
 describe('columnas Código y Precio (1.7, 1.9, 1.11)', () => {
-  it('precio: «$12.000/kg», «Importe libre» y sin precio «—»', () => {
+  it('precio: «$12.000 el kilo», «Importe libre» y sin precio «—»', () => {
     expect(precioDeFila(prod({}))).toBe('$4.500')
-    expect(precioDeFila(prod({ tipo: 'PESABLE', precioKgCentavos: 1_200_000 }))).toBe('$12.000/kg')
+    expect(precioDeFila(prod({ tipo: 'PESABLE', precioKgCentavos: 1_200_000 }))).toBe('$12.000 el kilo')
     expect(precioDeFila(prod({ tipo: 'PRECIO_LIBRE' }))).toBe('Importe libre')
     expect(precioDeFila(prod({ precioVentaCentavos: null }))).toBe('—')
   })
@@ -64,6 +66,21 @@ describe('precio cambiado (1.7): días de calendario en Buenos Aires', () => {
   })
   it('fecha inválida: vacío', () => {
     expect(textoPrecioCambiado('nada', ahora)).toBe('')
+  })
+  it('sin cambios desde el alta no dice «Cambió»', () => {
+    const alta = '2026-12-14T12:00:00Z'
+    expect(textoCambioDePrecio({ createdAt: alta, precioActualizadoEn: alta }, ahora)).toBe('')
+    expect(textoCambioDePrecio({ createdAt: '2026-12-01T12:00:00Z', precioActualizadoEn: alta }, ahora)).toBe('Cambió hoy')
+  })
+})
+
+describe('«Marcar varios»: tocar el renglón (RF-62)', () => {
+  it('marca, desmarca y deja afuera lo que no se puede', () => {
+    const uno = conMarca({}, prod({ id: 1 }))
+    expect(Object.keys(uno)).toEqual(['1'])
+    expect(conMarca(uno, prod({ id: 1 }))).toEqual({})
+    expect(conMarca(uno, prod({ id: 2, activo: false }))).toBe(uno)
+    expect(conMarca(uno, prod({ id: 3, tipo: 'PRECIO_LIBRE' }))).toBe(uno)
   })
 })
 

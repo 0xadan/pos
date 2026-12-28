@@ -103,7 +103,7 @@ func TestPublicacion_DatosEnCadaEstado(t *testing.T) {
 	if err != nil || a.Estado != servicio.EstadoActiva || !a.Vigente || a.PrecioNormalCentavos != 272000 || a.PrecioOfertaCentavos != 242000 {
 		t.Fatalf("Publicacion(ACTIVA) = %+v, %v", a, err)
 	}
-	if a.TextoPropuesto != "🛒 ¡Oferta de la semana!\n• Hamburguesa + pan por $2.420\nHasta el 30/12 o hasta agotar stock." {
+	if a.TextoPropuesto != "🛒 ¡Oferta de la semana!\n• Llevando Hamburguesa: $300 menos en Pan\nHasta el 30/12 o hasta agotar stock." {
 		t.Errorf("TextoPropuesto ACTIVA = %q", a.TextoPropuesto)
 	}
 

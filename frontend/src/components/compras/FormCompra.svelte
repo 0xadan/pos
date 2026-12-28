@@ -65,6 +65,7 @@
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Campo from '../base/Campo.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import Estado from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
@@ -76,6 +77,7 @@
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
   import VenceDeCompra from './VenceDeCompra.svelte'
+  import { MENSAJE_FECHA_INCOMPLETA } from '../../lib/vencimiento'
   import { guardarVencimientos } from '../../lib/vencimientosCompra'
   import { fechaVence } from '../../lib/vencimiento'
 
@@ -113,6 +115,8 @@
   let elegido = $state<Producto | null>(null)
   let campos = $state<CamposLinea>({ ...CAMPOS_VACIOS })
   let venceEl = $state('')
+  /** Hay algo escrito en «Vence el» que no es una fecha. */
+  let venceMal = $state(false)
   let codigoDesconocido = $state<string | null>(null)
   let sinResultados = $state(false)
   let codigoAlta = $state<string | null>(null)
@@ -387,6 +391,10 @@
       return
     }
     error = null
+    if (venceMal) {
+      error = MENSAJE_FECHA_INCOMPLETA
+      return
+    }
     const l = armarLinea(elegido, campos)
     if (!l.ok) {
       error = l.error
@@ -550,14 +558,16 @@
     { id: 'PACK', nombre: 'Por pack' },
   ] as const
 
-  // Con menos de 1536 px no entran «Viene en» y «Son»: la cantidad lo dice todo junto.
+  // «Viene en» y «Son» solo dicen algo si algún renglón es por pack, y con menos de 1536 px no entran: en los dos casos la
+  // cantidad lo dice todo junto.
   let ancho = $state(1920)
   const angosto = $derived(ancho < 1536)
+  const junto = $derived(angosto || !borrador.lineas.some((l) => l.modo === 'PACK'))
   const columnas = $derived<readonly ColumnaTabla[]>([
     { id: 'producto', titulo: 'Producto' },
-    ...(angosto ? [] : [{ id: 'viene', titulo: 'Viene en', ancho: 84 }]),
-    { id: 'cantidad', titulo: 'Cantidad', ancho: angosto ? 84 : 64, derecha: true },
-    ...(angosto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
+    ...(junto ? [] : [{ id: 'viene', titulo: 'Viene en', ancho: 84 }]),
+    { id: 'cantidad', titulo: 'Cantidad', ancho: junto ? 84 : 64, derecha: true },
+    ...(junto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
     { id: 'costo', titulo: 'Costo por unidad', ancho: angosto ? 100 : 112, derecha: true },
     ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 86 }] : []),
     { id: 'vence', titulo: 'Vence el', ancho: 84 },
@@ -605,7 +615,7 @@
 <div inert={modalAbierto} class="flex min-h-0 flex-1 gap-3 text-texto max-[1279px]:flex-none max-[1279px]:flex-col">
   <Panel titulo="Cargar una compra" class="flex-1 max-[1279px]:flex-none" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     {#snippet acciones()}
-      <Boton tamano="chico" class="h-8!" data-testid="descartar-compra" disabled={guardando || !conDatos} onclick={() => (confirmandoDescartar = true)}>Descartar</Boton>
+      <Boton variante="peligro" tamano="chico" class="h-8!" data-testid="descartar-compra" disabled={guardando || !conDatos} onclick={() => (confirmandoDescartar = true)}>Descartar</Boton>
     {/snippet}
 
     {#if conflicto}
@@ -626,6 +636,8 @@
       >
         {#snippet acciones()}
           {#if otra !== null}<Boton tamano="chico" href={hrefGestion('compras', otra.id)}>Abrir esa compra</Boton>{/if}
+          <!-- «Guardar la compra» queda apagado; la salida para una factura que sí es otra va acá, a la vista. -->
+          <Boton tamano="chico" data-testid="guardar-igual" disabled={guardando} onclick={() => void guardar(true)}>Guardar igual</Boton>
         {/snippet}
       </Aviso>
     {:else if error}
@@ -644,19 +656,7 @@
         {/each}
       </ListaElegir>
       <Campo rotulo="N.º de factura" maxlength={40} bind:value={borrador.numero} />
-      <Campo
-        rotulo="Fecha"
-        type="date"
-        class="[&_input::-webkit-calendar-picker-indicator]:hidden"
-        bind:value={borrador.fecha}
-        onclick={(ev) => {
-          try {
-            ev.currentTarget.showPicker()
-          } catch {
-            // Sin calendario (navegador viejo o sin gesto): se escribe la fecha igual.
-          }
-        }}
-      />
+      <CampoFecha rotulo="Fecha" bind:value={borrador.fecha} />
       <SelectorPedido proveedorId={borrador.proveedorId} bind:valor={borrador.pedidoId} {reposicionApi} recargar={fallaPedido} />
     </div>
 
@@ -704,9 +704,9 @@
             <Campo class="min-w-32 flex-1" rotulo="Unidades por pack" derecha inputmode="numeric" bind:value={campos.unidadesPorPack} />
           {/if}
           <Campo class="min-w-36 flex-1" rotulo={campos.modo === 'PACK' ? 'Costo del pack' : pesable ? 'Costo por kg' : 'Costo unitario'} unidad="$" derecha inputmode="decimal" bind:value={campos.costo} />
-          {#key elegido.id}<VenceDeCompra class="w-40" bind:valor={venceEl} actual={elegido.venceEl} />{/key}
+          {#key elegido.id}<VenceDeCompra class="w-40" bind:valor={venceEl} bind:aMedias={venceMal} actual={elegido.venceEl} />{/key}
+          <Boton data-testid="cancelar-linea" onclick={cancelarEdicion}>Volver</Boton>
           <Boton type="submit" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : editandoId !== null ? 'Guardar cambio' : 'Agregar'}</Boton>
-          <Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>
         </div>
         {#if campos.modo === 'PACK' && unitarioPack !== null && !sumando}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
@@ -732,7 +732,7 @@
         {:else if col.id === 'viene'}
           {l.modo === 'PACK' ? `Pack de ${l.unidadesPorPack}` : l.pesable ? 'Por kg' : 'Unidad'}
         {:else if col.id === 'cantidad'}
-          <b>{l.modo === 'PACK' ? (angosto ? `${l.packs} × ${l.unidadesPorPack}` : l.packs) : kg(l, l.cantidadMilesimas)}</b>
+          <b>{l.modo === 'PACK' ? (junto ? `${l.packs} × ${l.unidadesPorPack}` : l.packs) : kg(l, l.cantidadMilesimas)}</b>
         {:else if col.id === 'son'}
           {l.pesable ? kg(l, l.cantidadMilesimas) : `${formatearCantidadEntera(l.cantidadMilesimas)} u.`}
         {:else if col.id === 'costo'}
@@ -771,7 +771,7 @@
           />
         {/if}
       {/snippet}
-      {#snippet vacio()}<EstadoVacio titulo="Escaneá o buscá un producto para sumarlo a la compra." class="border-0" />{/snippet}
+      {#snippet vacio()}<EstadoVacio titulo="Todavía no hay productos." class="border-0" />{/snippet}
     </Tabla>
 
     {#if avisoCosto !== null}
@@ -821,22 +821,18 @@
     {#if difPack !== null}
       <p class="m-0 text-detalle text-atencion" data-testid="compra-diferencia-pack">Los packs suman {formatearPantalla(difPack.sumanCentavos)} y no {formatearPantalla(difPack.porPackCentavos)}: el costo por unidad se redondea al centavo.</p>
     {/if}
-    <PagoDeCompra bind:pago={borrador.pago} hoy={hoyAR()} />
+    <PagoDeCompra bind:pago={borrador.pago} />
     <span class="flex-1"></span>
     <Boton
       variante="principal"
       tamano="codigo"
-      icono="listo"
-      class="w-full shrink-0 disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!"
+      class="w-full shrink-0"
       data-testid="guardar-compra"
-      disabled={guardando || borrador.lineas.length === 0 || calculoPendiente || repetidoVisible !== null}
+      ocupado={guardando}
+      disabled={borrador.lineas.length === 0 || calculoPendiente || repetidoVisible !== null}
       onclick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar la compra'}</Boton
     >
     <p class="m-0 text-detalle text-tinta-suave">Guardar suma el stock y actualiza los costos. Los precios de venta no cambian solos.</p>
-    {#if repetidoVisible !== null}
-      <!-- La lámina deja «Guardar la compra» apagado; la salida para una factura que sí es otra queda acá, chica. -->
-      <Boton variante="fantasma" tamano="chico" class="shrink-0 self-center" disabled={guardando} onclick={() => void guardar(true)}>Guardar igual</Boton>
-    {/if}
   </Panel>
 </div>
 

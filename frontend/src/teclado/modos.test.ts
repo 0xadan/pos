@@ -22,7 +22,7 @@
 //     | { tipo: 'ignorar'; aviso: string }
 //   export function destinoLectura(e: EstadoModos & { turno: CargaTurno }): DestinoLectura
 //     // CargaTurno de ../stores/turno.svelte ('cargando' | 'sin_turno' | 'abierto' | 'error')
-//   export const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
+//   export const AVISO_SIN_TURNO = 'Primero abrí el turno.'
 //   export const AVISO_COBRO = 'Terminá el cobro antes de escanear'
 //   export const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 //   export function entradaParaLectura(tecleado: string, lectura: string): string
@@ -59,7 +59,7 @@ describe('modos: modoDe (RF-27, prioridad modal > búsqueda > escaneo)', () => {
 
 describe('modos: textos de los avisos (huecos 8 y 14)', () => {
   it('son los del documento y del análisis', () => {
-    expect(AVISO_SIN_TURNO).toBe('Abrí la caja con F antes de escanear.')
+    expect(AVISO_SIN_TURNO).toBe('Primero abrí el turno.')
     expect(AVISO_COBRO).toBe('Terminá el cobro antes de escanear')
     expect(AVISO_MODAL).toBe('Cerrá esta ventana antes de escanear.')
   })

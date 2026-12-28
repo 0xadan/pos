@@ -348,7 +348,7 @@ func TestAPI_Sugerir_SinIA(t *testing.T) {
 		a.producto("Yerba Playadito 1kg", "", a.categoriaID("Almacén", "General"))
 		s, b := a.pedir("POST", rutaSugerir, pedidoSugerir)
 		cod, msj := codigoError(t, b)
-		if s != http.StatusConflict || cod != "ia_sin_clave" || msj != "Falta cargar la clave de la IA." {
+		if s != http.StatusConflict || cod != "ia_sin_clave" || msj != "Falta activar la IA." {
 			t.Errorf("= %d %q %q; quiero 409 ia_sin_clave", s, cod, msj)
 		}
 		if n := len(a.llm.Llamadas()); n != 0 {

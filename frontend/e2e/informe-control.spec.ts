@@ -97,8 +97,9 @@ test('informe de control: HU-19 RF-76 cajón sin venta y anulaciones de la seman
   // Del más nuevo al más viejo: cuándo, qué pasó, detalle, importe, quién y quién autorizó.
   const filas = m.getByTestId('control-evento')
   const mas = [...api.eventos].reverse()
+  const hoyBA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
   const primera = await filas.first().locator('[data-celda]').allInnerTexts()
-  expect(primera[0]).toMatch(/^\d{2}\/\d{2} \d{2}:\d{2}$/)
+  expect(primera[0]).toMatch(/^Hoy \d{2}:\d{2}$/)
   expect(primera[1].trim()).toBe(mas[0].tipo === 'ANULACION' ? 'Devolución' : mas[0].tipo === 'DESCUENTO' ? 'Descuento' : 'Cajón abierto sin venta')
   expect(primera[4]).not.toBe('')
   const celdas = await filas.evaluateAll((els) => els.map((e) => [...e.querySelectorAll('[data-celda]')].map((c) => (c as HTMLElement).innerText.trim())))
@@ -109,7 +110,7 @@ test('informe de control: HU-19 RF-76 cajón sin venta y anulaciones de la seman
   expect(anul, 'devolución con el motivo').toBeTruthy()
   // La API viene del más viejo al más nuevo; la pantalla la invierte (fecha y hora completas).
   expect(api.eventos.map((e) => e.fecha_hora)).toEqual([...api.eventos.map((e) => e.fecha_hora)].sort())
-  expect(celdas.map((c) => c[0])).toEqual(mas.map((e) => `${e.fecha_hora.slice(8, 10)}/${e.fecha_hora.slice(5, 7)} ${e.fecha_hora.slice(11, 16)}`))
+  expect(celdas.map((c) => c[0])).toEqual(mas.map((e) => `${e.fecha_hora.slice(0, 10) === hoyBA ? 'Hoy' : `${e.fecha_hora.slice(8, 10)}/${e.fecha_hora.slice(5, 7)}`} ${e.fecha_hora.slice(11, 16)}`))
 
   // Por usuario, al costado.
   await expect(m.getByTestId('control-usuario')).toHaveCount(api.usuarios.length)
@@ -141,7 +142,7 @@ test('informe de control: HU-19 período sin eventos y error con reintento', asy
 
   const m = await abrirInforme(page)
   await elegirOtroRango(m, 'control', '2001-01-01', '2001-01-07')
-  await expect(m.getByTestId('control-vacio')).toContainText('No hubo movimientos de este tipo en el período.')
+  await expect(m.getByTestId('control-vacio')).toContainText('No hubo movimientos en este período.')
   await expect(m.getByTestId('control-tarjeta-cajones-cantidad')).toHaveText('0')
   await expect(m.getByTestId('control-csv')).toBeDisabled()
 

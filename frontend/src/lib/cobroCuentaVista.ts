@@ -66,3 +66,6 @@ export function crearLecturaOpciones<T>(leer: () => Promise<T>, alLeer: (v: T) =
     },
   }
 }
+
+/** Primer clic en «Cancelar el cobro» mientras se espera la transferencia de una deuda; el segundo, dentro del plazo, cancela. */
+export const AVISO_CANCELAR_ESPERA_CC = 'Si el cliente ya transfirió, esa plata va a entrar sin anotarse en su cuenta. Tocá otra vez «Cancelar el cobro» para dejar de buscarla.'

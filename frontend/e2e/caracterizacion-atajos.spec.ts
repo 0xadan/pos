@@ -97,7 +97,7 @@ async function preparar(page: Page, prep: string): Promise<void> {
       if (prep === 'cobro_efectivo_justo') {
         // Vacío, J («Agregar») no anota nada: lo que sigue cobra justo (propuestas 0141 y 0142).
         await tecla(page, 'j')
-        await expect(page.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
+        await expect(page.getByTestId('cobro-vuelto')).toHaveText('Pagó justo')
         await expect(page.getByTestId('cobro-parte')).toHaveCount(0)
       }
       if (prep === 'cobro_efectivo_con_1000') {

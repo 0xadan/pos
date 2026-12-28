@@ -19,8 +19,11 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
   ['enviar_espera', 'ticket', 'Mandar a espera (también esperando una transferencia)'], ['ver_espera', 'ticket'], ['1…9', 'ticket', 'En espera: retomar ese'], ['Tab', 'ticket', 'En espera: poner seña'],
   ['cancelar_ticket', 'ticket'], ['reimprimir_ultimo', 'ticket'],
   ['cobro_cuenta_corriente', 'ticket', 'Cobrar una cuenta'],
-  ['fondo_fijo', 'caja', 'Abrir turno'], ['retiro', 'caja'], ['ingreso_valores', 'caja'], ['pago_proveedores', 'caja'], ['abrir_cajon', 'caja'],
-  ['declaracion_caja', 'caja', 'Contar la caja'], ['cierre_x', 'caja'], ['cierre_z', 'caja'], ['reimprimir_cierres', 'caja'],
+  // Los mismos nombres que el menú «Caja y turno».
+  ['fondo_fijo', 'caja', 'Abrir turno'], ['retiro', 'caja', 'Retiro de efectivo'], ['ingreso_valores', 'caja', 'Ingreso de efectivo'],
+  ['pago_proveedores', 'caja', 'Pago a proveedor'], ['abrir_cajon', 'caja', 'Abrir el cajón'],
+  ['declaracion_caja', 'caja', 'Contar el efectivo'], ['cierre_x', 'caja', 'Cómo va el turno'], ['cierre_z', 'caja', 'Cerrar el turno'],
+  ['reimprimir_cierres', 'caja', 'Cierres anteriores'],
   ['cambiar_usuario', 'caja', 'Cambiar de usuario'],
   ['billete_1000', 'cobro', 'Billete de $1.000'], ['billete_2000', 'cobro', 'Billete de $2.000'], ['billete_10000', 'cobro', 'Billete de $10.000'],
   ['billete_20000', 'cobro', 'Billete de $20.000'], ['justo', 'cobro', 'Agregar otro pago'], ['confirmar_imprimir', 'cobro', 'Confirmar e imprimir'],

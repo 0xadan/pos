@@ -326,7 +326,7 @@ test('búsqueda: M "jamon" abre el recuadro de pesable; Esc vuelve a Escaneo; 25
   await buscar(page, 'm', 'jamon')
   const fila = filas(page).filter({ hasText: 'Jamón cocido' })
   await expect(fila).toHaveCount(1)
-  await expect(fila).toContainText('$12.000/kg')
+  await expect(fila).toContainText('$12.000 el kilo')
   await page.keyboard.press('Enter')
   const recuadro = page.getByRole('dialog', { name: /Jamón cocido/ })
   await expect(recuadro).toBeVisible()
@@ -670,7 +670,7 @@ test('consultor: fichas de inexistente, PLU 101, sin precio, 02 y pack', async (
 })
 
 // RF-30 RN-15 (hueco 13): V anda sin turno; la lectura llena su campo (no
-// avisa «Abrí la caja con F antes de escanear.»).
+// avisa «Primero abrí el turno.»).
 test('consultor: V sin turno consulta por teclado y por lector', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
@@ -680,7 +680,7 @@ test('consultor: V sin turno consulta por teclado y por lector', async ({ page }
   )
   await page.reload()
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   const ps = capturarPedidos(page)
 
   await page.keyboard.press('v')
@@ -845,7 +845,7 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
     r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }),
   )
   await page.reload()
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   const ps = capturarPedidos(page)
 
   await escanearConLector(page, `v${EAN_COCA}`)
@@ -853,7 +853,7 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_COCA)
   await expect(modal.getByTestId('ficha-consultor')).toContainText('Coca-Cola 2.25L')
   await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
-  await expect(page.getByText('Abrí la caja con F antes de escanear.')).toHaveCount(0)
+  await expect(page.getByText('Primero abrí el turno.')).toHaveCount(0)
   expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     [`/api/caja/consultor/${EAN_COCA}`, 'lector'],
   ])

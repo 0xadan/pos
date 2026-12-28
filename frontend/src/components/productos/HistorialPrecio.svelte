@@ -14,6 +14,8 @@
   // subió, la tabla con los últimos cambios y «Ver todo el historial» (con de dónde salió cada uno). El Cajero ve solo el
   // precio de venta, por otra ruta sin costos (RN-24). El backend da los importes; acá el % solo se muestra.
   import FilaBotones from '../base/FilaBotones.svelte'
+  import Boton from '../base/Boton.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
   import { hrefGestion } from '../../lib/gestion'
   import { mensajeError } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
@@ -182,7 +184,7 @@
         <span role="cell" class="truncate" title={ORIGENES[c.origen] ?? c.origen}>{quien(c)}{#if c.origen !== ''}<span class="sr-only"> · {ORIGENES[c.origen] ?? c.origen}</span>{/if}</span>
       </div>
     {:else}
-      <div class="px-2.5 py-2 text-tinta-suave" role="row"><span role="cell">Sin cambios todavía.</span></div>
+      <div role="row"><div role="cell"><EstadoVacio class="m-2" titulo="Sin cambios todavía." /></div></div>
     {/each}
   </div>
 {/snippet}
@@ -191,7 +193,7 @@
   <section class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto" aria-label="Historial" data-testid="modal-historial">
     <header class="flex shrink-0 items-center justify-between gap-2 border-b border-linea px-3 py-2.5">
       <h2 class="m-0 truncate text-pantalla font-extrabold">{nombre === '' ? 'Historial' : `${nombre} · historial`}</h2>
-      <a class="shrink-0 text-control font-bold text-azul" href={hrefGestion('productos', productoId)} data-testid="historial-volver">Volver a la ficha</a>
+      <Boton tamano="chico" class="shrink-0" href={hrefGestion('productos', productoId)} data-testid="historial-volver">Volver a la ficha</Boton>
     </header>
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       <FilaBotones

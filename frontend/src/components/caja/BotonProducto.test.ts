@@ -41,7 +41,7 @@ describe('BotonProducto con fotos en la pestaña', () => {
     const h = html(JAMON, { conFotos: true })
     expect(h).not.toContain('truncate')
     expect(h).not.toContain('text-ellipsis')
-    expect(h).toContain('$1.200/100 g') // RF-63: los fiambres, cada 100 g
+    expect(h).toMatch(/\$1\.200<\/span>.*los 100 g/) // RF-63: los fiambres, cada 100 g
   })
 
   it('sin conFotos: sin hueco ni miniatura de foto, aunque el producto tenga fotoUrl (como hoy)', () => {

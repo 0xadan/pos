@@ -1,6 +1,7 @@
 // RF-54 RN-04 RN-16 (auditoría 2026-12-26, N-01): la frase de la factura no promete «Se factura sola» cuando al
 // negocio de la cuenta elegida le falta el certificado o el punto de venta. Sin saberlo (no llegó la aptitud), sigue igual.
 import { describe, expect, it } from 'vitest'
+import { AVISO_COBRO_SIN_RESPUESTA } from '../../lib/cobro'
 import { MENSAJE_SIN_CONEXION } from '../../lib/api'
 import { etiquetaPrincipal, ofreceFacturaEnCobro, negocioListoParaFacturar, textoErrorCobro, textoFactura } from './vistaCobro'
 
@@ -21,12 +22,16 @@ describe('textoFactura', () => {
 
   it('si al negocio le falta el certificado o el punto de venta, avisa que la factura queda pendiente', () => {
     for (const medio of ['TRANSFERENCIA', 'QR', 'TARJETA'] as const) {
-      expect(textoFactura({ ...base, medio, negocioListo: false })).toEqual({
+      expect(textoFactura({ ...base, medio, negocioListo: false, esDueno: true })).toEqual({
         titulo: 'La factura queda pendiente:',
         texto: 'al negocio de esta cuenta le falta el certificado o el punto de venta de ARCA.',
         pendiente: true,
       })
     }
+  })
+
+  it('al Cajero le dice a quién avisar, sin certificados ni puntos de venta', () => {
+    expect(textoFactura({ ...base, medio: 'QR', negocioListo: false }).texto).toBe('falta terminar la facturación de este negocio. Avisale al Dueño.')
   })
 
   it('en un cobro mixto también avisa', () => {
@@ -63,7 +68,7 @@ describe('negocioListoParaFacturar', () => {
 // RF-06 RN-15 (auditoría 2026-12-26, U-114 y U-025): el botón principal no nombra un medio digital distinto del que se
 // está cargando, y sin cliente no repite lo que ya pregunta el panel del fiado.
 describe('etiquetaPrincipal', () => {
-  const base = { faltaElegirCentavos: null, difCentavos: 0, faltaCentavos: 0, noSuma: false, soloFiado: false, visible: 'EFECTIVO' as const, visibleEsElPedido: false, pedido: null, hayAnotados: false }
+  const base = { noSuma: false, soloFiado: false, visible: 'EFECTIVO' as const, visibleEsElPedido: false, pedido: null, hayAnotados: false }
 
   it('mirando la tarjeta con un QR anotado, dice «Cobrar» a secas (U-114)', () => {
     expect(etiquetaPrincipal({ ...base, visible: 'TARJETA', pedido: { medio: 'QR', centavos: 200_000 }, hayAnotados: true })).toBe('Cobrar')
@@ -83,10 +88,9 @@ describe('etiquetaPrincipal', () => {
     expect(etiquetaPrincipal({ ...base, visible: 'FIADO', soloFiado: true })).toBe('Anotar en su cuenta')
   })
 
-  it('lo que falta o sobra sigue igual', () => {
-    expect(etiquetaPrincipal({ ...base, noSuma: true, faltaCentavos: 150 })).toBe('Falta $1,50')
-    expect(etiquetaPrincipal({ ...base, noSuma: true, difCentavos: -150 })).toBe('Sobran $1,50')
-    expect(etiquetaPrincipal({ ...base, visible: null, faltaElegirCentavos: 100_000 })).toBe('Falta $1.000')
+  it('si no suma dice «Cobrar»: cuánto falta se ve una sola vez, en el recuadro', () => {
+    expect(etiquetaPrincipal({ ...base, noSuma: true })).toBe('Cobrar')
+    expect(etiquetaPrincipal({ ...base, noSuma: true, visible: null, pedido: { medio: 'QR', centavos: 200_000 }, hayAnotados: true })).toBe('Cobrar')
     expect(etiquetaPrincipal(base)).toBe('Cobrar')
   })
 })
@@ -94,8 +98,9 @@ describe('etiquetaPrincipal', () => {
 // RNF-03 (auditoría 2026-12-26, U-005): el aviso de que no hay conexión dice qué hacer.
 describe('textoErrorCobro', () => {
   it('sin conexión agrega qué hacer; otro mensaje queda igual', () => {
-    expect(textoErrorCobro(MENSAJE_SIN_CONEXION)).toBe('Sin conexión con el sistema. Esperá a que vuelva antes de cobrar.')
-    expect(textoErrorCobro('Algo falló. Probá de nuevo.')).toBe('Algo falló. Probá de nuevo.')
+    expect(textoErrorCobro(MENSAJE_SIN_CONEXION, false)).toBe('Sin conexión con el sistema. Esperá a que vuelva antes de cobrar.')
+    expect(textoErrorCobro(MENSAJE_SIN_CONEXION, true)).toBe(AVISO_COBRO_SIN_RESPUESTA)
+    expect(textoErrorCobro('Algo falló. Probá de nuevo.', true)).toBe('Algo falló. Probá de nuevo.')
   })
 })
 

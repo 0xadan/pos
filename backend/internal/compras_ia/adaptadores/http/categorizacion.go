@@ -16,7 +16,7 @@ import (
 // Mensajes de la categorización (plan T-PC1-07, "API" y "Ajustes").
 const (
 	msjIADesactivada    = "La IA está desactivada."
-	msjIASinClave       = "Falta cargar la clave de la IA."
+	msjIASinClave       = "Falta activar la IA."
 	msjIAClaveDanada    = "Volvé a cargar la clave de la IA."
 	msjIAClaveRechazada = "La IA rechazó la clave. Revisala en Configuración."
 	msjIANoDisponible   = "No se pudo conectar con la IA. Probá más tarde."

@@ -14,7 +14,7 @@
   import Circulos from './base/Circulos.svelte'
   import Tecla from './base/Tecla.svelte'
   import Ventana from './base/Ventana.svelte'
-  import ErrorCarga from './caja/ErrorCarga.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
   import ErrorCampo from './base/ErrorCampo.svelte'
 
   let {
@@ -187,8 +187,8 @@
             <b class="min-w-24 shrink-0 text-right text-panel tabular-nums" data-testid="espera-importe">{formatearPantalla(t.totalFinalCentavos)}</b>
             <span class={ACCIONES}>
               {#if editando === t.id}
+                <!-- El «Guardar la seña» es el del pie (y Enter). -->
                 {@render campoSena(textoFila, false)}
-                <Boton sinFoco class="h-8!" data-testid="guardar-sena" disabled={enviando} onclick={alTocar(onConfirmar)}>Guardar la seña</Boton>
               {:else}
                 <Boton variante="fantasma" sinFoco class="h-8! px-2!" data-testid="poner-sena" disabled={enviando} onclick={alTocar(() => onEditarSena(t.id))}>{t.sena ? 'Cambiar la seña' : 'Poner una seña'}</Boton>
                 <Boton
@@ -218,24 +218,21 @@
       </div>
     {/if}
     {#if fallaCarga && error !== null}
-      <ErrorCarga mensaje={error} testid="espera-error-carga" {onReintentar} />
+      <ErrorCarga mensaje={error} sinFoco testid="espera-error-carga" {onReintentar} />
     {:else if tickets.length === 0}
       <p class="m-0 text-center text-control text-tinta-suave {actual === null ? 'py-4' : ''}">{listaCargada ? 'No hay tickets en espera.' : 'Cargando…'}</p>
     {/if}
-    <p class="m-0 hidden flex-wrap items-center [.con-teclas_&]:flex gap-x-3.5 gap-y-1 text-detalle text-tinta-suave" data-testid="espera-teclas">
-      {#if editando !== null}
-        {@render ayudaTecla(['Enter'], editandoFila ? 'guardar la seña' : 'guardar este ticket')}
-        {@render ayudaTecla(['Esc'], 'dejarla como estaba')}
-      {:else}
-        {#if tickets.length > 0}{@render ayudaTecla(['↑', '↓'], 'elegir')}{/if}
-        {#if enActual}{@render ayudaTecla(['Enter'], 'guardar este ticket')}{:else if marcado !== null}{@render ayudaTecla(['Enter'], 'retomar el marcado')}{/if}
-        {#if tickets.length > 0}{@render ayudaTecla(['1', '9'], 'retomar ese ticket', ' a ')}{/if}
-        {#if enActual || marcado !== null}{@render ayudaTecla(['Tab'], 'escribir la seña')}{/if}
-        {@render ayudaTecla(['Esc'], 'cerrar')}
-      {/if}
-    </p>
   </div>
   {#snippet pie()}
+    <!-- Con Alt, solo lo que no tiene botón. Va en el pie, a la izquierda: no deja un hueco bajo la lista y Alt no mueve nada. -->
+    <p class="invisible m-0 flex min-w-0 flex-1 items-center gap-x-3.5 text-detalle text-tinta-suave [.con-teclas_&]:visible" data-testid="espera-teclas">
+      {#if editando !== null}
+        {@render ayudaTecla(['Esc'], 'dejarla como estaba')}
+      {:else}
+        {#if tickets.length > 0}{@render ayudaTecla(['1', '9'], 'retomar ese ticket', ' a ')}{/if}
+        {#if enActual || marcado !== null}{@render ayudaTecla(['Tab'], 'escribir la seña')}{/if}
+      {/if}
+    </p>
     <Boton sinFoco onclick={onCerrar}>Cerrar</Boton>
     {#if editandoFila}
       <Boton variante="principal" sinFoco icono="listo" data-testid="espera-confirmar" disabled={enviando} onclick={onConfirmar}>Guardar la seña</Boton>

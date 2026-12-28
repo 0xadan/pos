@@ -2,7 +2,7 @@
 // textos, se filtran acciones y se validan los campos antes de pedir el PIN. `ahora` siempre se inyecta.
 import { validarDocumento, type ResultadoDocumento } from './cobro'
 import { formatearPantalla, miles } from './dinero'
-import { fechaDM, horaAR } from './fechaAR'
+import { cuandoVisible, diaVisible, fechaDM } from './fechaAR'
 import type {
   AccionPendiente,
   ComprobantePendiente,
@@ -184,18 +184,17 @@ export function textoResultadoReintento(r: ResultadoReintento): string {
 // ── T-CERO-08: tablas de «Facturas» (láminas I-Facturas-*) ──
 
 
-/** «12/12» (hora de Argentina). */
-export function diaCorto(iso: string): string {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : fechaDM(d)
-}
-
-/** «hoy 16:40» o «21/12 11:03». */
-export function cuandoFue(iso: string, ahora: Date): string {
+/** «12/12» (hora de Argentina); el año solo si no es este. */
+export function diaCorto(iso: string, ahora: Date = new Date()): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const dia = fechaDM(d)
-  return `${dia === fechaDM(ahora) ? 'hoy' : dia} ${horaAR(d)}`
+  const dia = diaVisible(d, ahora)
+  return dia === 'Hoy' ? fechaDM(d) : dia
+}
+
+/** «Hoy 16:40» o «21/12 11:03». */
+export function cuandoFue(iso: string, ahora: Date): string {
+  return cuandoVisible(new Date(iso), ahora)
 }
 
 /** «Venta 84 · hoy 16:40», «Devolución · venta 70 · 12/12 10:00», «Cobro recibido · …». */
@@ -206,7 +205,7 @@ export function porQueSeHizo(c: Pick<ComprobantePendiente, 'tipoCbte' | 'ventaId
   else partes.push(c.pagoId !== null ? 'Cobro de cuenta' : 'Cobro recibido')
   // De otro día, solo la fecha (como la lámina).
   const cuando = cuandoFue(c.creado, ahora)
-  if (cuando !== '') partes.push(cuando.startsWith('hoy') ? cuando : diaCorto(c.creado))
+  if (cuando !== '') partes.push(cuando.startsWith('Hoy') ? cuando : diaCorto(c.creado, ahora))
   return partes.join(' · ')
 }
 
@@ -300,10 +299,21 @@ export function datosParaCopiar(c: ComprobantePendiente, negocio: string): strin
   return lineas.join('\n')
 }
 
-/** El panel de arriba cuando no hay comprobantes trabados pero abajo hay ventas que esperan (propuesta 0151). */
-export function tituloVentasEsperando(n: number): { titulo: string; detalle: string } | null {
+/** El panel cuando no hay comprobantes trabados pero hay ventas que esperan (propuesta 0151), con el botón a la pestaña. */
+export function tituloVentasEsperando(n: number): { titulo: string; boton: string } | null {
   if (n <= 0) return null
   return n === 1
-    ? { titulo: 'Hay 1 venta que todavía espera su factura.', detalle: 'Está abajo, en «Ventas sin factura».' }
-    : { titulo: `Hay ${n} ventas que todavía esperan su factura.`, detalle: 'Están abajo, en «Ventas sin factura».' }
+    ? { titulo: 'Hay 1 venta que todavía espera su factura.', boton: 'Ver la venta' }
+    : { titulo: `Hay ${n} ventas que todavía esperan su factura.`, boton: `Ver las ${n}` }
+}
+
+/**
+ * El aviso de facturas pendientes sin internet. Solo las que esperan a ARCA (`reintentables`) salen solas cuando
+ * vuelve: el worker las reintenta sin tope. Las rechazadas, trabadas o vencidas no, y no se les promete.
+ */
+export function avisoSinInternet(total: number, solas: number): string | null {
+  if (solas <= 0) return null
+  return solas >= total
+    ? 'Sin internet: las facturas salen solas cuando vuelva.'
+    : 'Sin internet: las que esperan a ARCA salen solas cuando vuelva. Las rechazadas o trabadas, no.'
 }

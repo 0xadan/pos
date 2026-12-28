@@ -340,7 +340,7 @@ test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y R
   // Vacío: J no agrega nada y Enter cobra justo (propuestas 0141 y 0142).
   await pausaHumana(page)
   await page.keyboard.press('j')
-  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('Pagó justo')
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
@@ -1011,7 +1011,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: tarjeta manual con recargo AJUSTE, P lib
     await expect(campoMarca).toHaveValue('Prex')
     await expect(modal).toBeVisible()
 
-    await subTarjeta.getByLabel('Cuotas', { exact: true }).fill('3')
+    await subTarjeta.getByRole('radio', { name: '3', exact: true }).click()
     await subTarjeta.getByLabel('Recargo (%)').fill('10')
     await expect(subTarjeta.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.000')
     await expect(subTarjeta.getByTestId('cobro-tarjeta-total')).toHaveText('$11.000')

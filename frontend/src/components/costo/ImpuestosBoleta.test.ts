@@ -81,11 +81,12 @@ describe('ModalEditarLineaBoleta con impuestos (RF-92)', () => {
         },
       }).body
   const editar = (impuestos: ImpuestosBoleta | null) => texto(html(impuestos))
-  /** El IVA marcado en las píldoras de «IVA de este producto». */
+  /** El IVA elegido en la lista de «IVA de este producto». */
   const marcado = (impuestos: ImpuestosBoleta): string => {
-    const botones = [...html(impuestos).matchAll(/<button(?=[^>]*data-testid="editar-iva-)(?=[^>]*aria-(?:checked|pressed)="true")[^>]*>([\s\S]*?)<\/button>/g)]
-    expect(botones).toHaveLength(1)
-    return texto(botones[0][1])
+    const lista = /<select[^>]*data-testid="editar-iva"[^>]*>([\s\S]*?)<\/select>/.exec(html(impuestos))![1]
+    const elegidas = [...lista.matchAll(/<option[^>]*\sselected=""[^>]*>([\s\S]*?)<\/option>/g)]
+    expect(elegidas).toHaveLength(1)
+    return texto(elegidas[0][1]).trim()
   }
 
   it('con «Falta sumar»: IVA de este producto (el propio marcado) y «La boleta va con 21 %.»', () => {

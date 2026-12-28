@@ -44,7 +44,7 @@ En la caja, `decidirLectura` (`lecturaCaja.ts`) y `destinoLectura` (`modos.ts`):
 | Producto nuevo o consultor de precios | Llena el campo de código |
 | Cobro o una espera | Se ignora, con sonido y aviso |
 | Otra ventana, o un menú desplegado | Se ignora, con sonido y aviso |
-| Caja sin turno | Se ignora: «Abrí la caja con F antes de escanear.» |
+| Caja sin turno | Se ignora: «Primero abrí el turno.» |
 | No se pudo leer el turno | Se ignora: «No se cargó la caja. Reintentá y escaneá de nuevo.» |
 | El turno todavía se está leyendo | Espera en la cola y entra al ticket si el turno está abierto |
 

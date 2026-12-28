@@ -37,7 +37,7 @@ async function cargar(page: Page, boton: 'Cargar la clave' | 'Cambiar la clave',
   await expect(campo).toHaveAttribute('type', 'password')
   await campo.fill(clave)
   await duenoSinVerificar(page) // ADR 0133: para que cada carga vuelva a pedir el PIN.
-  await tarjeta(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
+  await tarjeta(page).getByRole('button', { name: 'Guardar la clave · PIN', exact: true }).click()
   await pinConMouse(page)
   await expect(ventanaPin(page)).toBeHidden()
 }
@@ -60,7 +60,7 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   // PIN mal: la ventanita avisa y la clave no queda.
   await tarjeta(page).getByRole('button', { name: 'Cargar la clave', exact: true }).click()
   await tarjeta(page).getByLabel('Clave de la IA (no se muestra)').fill(CLAVE_A)
-  await tarjeta(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
+  await tarjeta(page).getByRole('button', { name: 'Guardar la clave · PIN', exact: true }).click()
   await expect(tarjeta(page).getByLabel('Clave de la IA (no se muestra)')).toHaveValue('')
   await pinConMouse(page, '0000')
   await expect(ventanaPin(page).getByRole('alert')).toBeVisible()
@@ -69,7 +69,7 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('Falta cargar la clave.')
 
   // Carga.
-  await tarjeta(page).getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await tarjeta(page).getByRole('button', { name: 'Volver', exact: true }).click()
   await cargar(page, 'Cargar la clave', CLAVE_A)
   await expect(tarjeta(page).getByText('Clave guardada.')).toBeVisible()
   await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('La clave de la IA está cargada.')

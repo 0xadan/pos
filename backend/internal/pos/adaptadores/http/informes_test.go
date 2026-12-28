@@ -186,7 +186,7 @@ func TestHTTPInformes_CSVIgualAlJSON_CP42(t *testing.T) {
 			t.Errorf("CSV %s = %q; quiero %q", vista, got, quiero)
 		}
 	}
-	dia := [][]string{{"Fecha", "Tickets", "Ventas", "Devoluciones", "Neto"}}
+	dia := [][]string{{"Fecha", "Ventas", "Vendido", "Devoluciones", "Neto"}}
 	for _, f := range inf.Dias {
 		dia = append(dia, []string{f.Fecha, strconv.Itoa(f.Tickets), pesos(f.Ventas), pesos(f.Devoluciones), pesos(f.Neto)})
 	}

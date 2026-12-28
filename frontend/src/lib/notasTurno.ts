@@ -1,28 +1,17 @@
 // Lógica pura de las notas para el turno siguiente (T-PC4-08; RF-91, CP-72). Sin DOM ni stores.
 import type { NotaTurno } from './notasTurnoApi'
-import { partesAR } from './fechaAR'
+import { cuandoVisible } from './fechaAR'
 
 export type { NotaTurno }
 
 export const TOPE_NOTA = 200
 
-function partes(d: Date) {
-  const p = partesAR(d)
-  return { a: Number(p.anio), m: Number(p.mes), d: Number(p.dia), h: Number(p.hora), min: Number(p.minuto) }
-}
-
-/** «hoy H:MM», «ayer H:MM», «D/M H:MM» o «D/M/AAAA H:MM» (otro año), en hora de Buenos Aires. */
+/** «Hoy 10:49», «28/12 10:49» o, de otro año, «28/12/2025 10:49», en hora de Buenos Aires. */
 export function cuandoNota(iso: string, ahora: Date): string {
-  const n = partes(new Date(iso))
-  const h = partes(ahora)
-  const hora = `${n.h}:${String(n.min).padStart(2, '0')}`
-  const dias = Math.round((Date.UTC(h.a, h.m - 1, h.d) - Date.UTC(n.a, n.m - 1, n.d)) / 86_400_000)
-  if (dias === 0) return `hoy ${hora}`
-  if (dias === 1) return `ayer ${hora}`
-  return n.a === h.a ? `${n.d}/${n.m} ${hora}` : `${n.d}/${n.m}/${n.a} ${hora}`
+  return cuandoVisible(new Date(iso), ahora)
 }
 
-/** «Dueño · ayer 21:05» (pendiente) o «✓ Ana · hoy 8:12» (hecha). */
+/** «Dueño · 27/12 21:05» (pendiente) o «✓ Ana · Hoy 08:12» (hecha). */
 export function pieNota(n: NotaTurno, ahora: Date): string {
   if (n.hecha && n.hechaPor !== null && n.hechaEn !== null) return `✓ ${n.hechaPor} · ${cuandoNota(n.hechaEn, ahora)}`
   return `${n.creadaPor} · ${cuandoNota(n.creadaEn, ahora)}`

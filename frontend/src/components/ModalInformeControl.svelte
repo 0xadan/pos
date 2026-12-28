@@ -50,7 +50,7 @@
     {#snippet acciones()}
       <SelectorPeriodo id="control" bind:desde bind:hasta {hoy} error={estado.tipo === 'invertido' ? MENSAJE_RANGO_INVERTIDO : ''} onCambio={cargar} />
       <BotonCsvControl url={urlCsv} />
-      <BotonesInforme imprimir="/api/informes/control/imprimir" periodo={{ desde, hasta }} />
+      <BotonesInforme imprimir="/api/informes/control/imprimir" periodo={{ desde, hasta }} apagado={urlCsv === null} />
     {/snippet}
   </EncabezadoPantalla>
   <CuerpoControl {estado} onReintentar={() => void carga.reintentar()} />

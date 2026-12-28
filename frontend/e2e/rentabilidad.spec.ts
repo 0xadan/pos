@@ -230,7 +230,7 @@ test('HU-12 @PC-5 «Mapa de productos» CP-67 RF-22: Fideos con costo mayor que 
     if (g === 'A_REVISAR') {
       const f = modal.locator(`[data-testid="mapa-fila"][data-producto-id="${fideos.id}"]`)
       await expect(f).toHaveCount(1)
-      await expect(f.getByTestId('mapa-celda-neta')).toHaveText('− $1.000')
+      await expect(f.getByTestId('mapa-celda-neta')).toHaveText('−$1.000')
       await expect(f.getByTestId('mapa-celda-margen')).toContainText('−')
     } else expect(ids, `grupo ${g}`).not.toContain(String(fideos.id))
   }
@@ -259,7 +259,6 @@ test('RentabilidadFecha RF-22 RN-26: «Otro rango» de más de un año muestra e
   await expect(modal.getByTestId('rent-error')).toContainText('Elegí un período de hasta un año.')
   await expect(modal.locator('#rent-desde')).toHaveAttribute('aria-invalid', 'true')
   await expect(modal.locator('#rent-hasta')).toHaveAttribute('aria-invalid', 'true')
-  await expect(modal.locator('#rent-desde')).toHaveClass(/border-error/)
   for (const t of ['neta', 'vendido', 'margen', 'comisiones']) await expect(modal.getByTestId(`rent-tarjeta-${t}-cifra`)).toHaveText('—')
   await expect(modal.getByTestId('rent-fila')).toHaveCount(0)
 })
@@ -280,20 +279,11 @@ test('RN-15 RF-22: el lector se ignora con tono de error, el ticket no cambia, e
   await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-  // El campo de fecha de Chromium dispara `change` con cada tecla de la ráfaga: esperamos a que termine (el último
-  // pedido restaura el período y no quedan pedidos en vuelo) y recién ahí comprobamos el estado final.
-  await expect.poll(() => pedidos.at(-1) ?? '').toContain(`desde=2026-12-01&hasta=${hoy()}`)
-  let largo = -1
-  await expect
-    .poll(async () => {
-      const estable = pedidos.length === largo
-      largo = pedidos.length
-      await page.waitForTimeout(300)
-      return estable && pedidos.length === largo
-    })
-    .toBe(true)
-  await expect(desde).toHaveValue('2026-12-01')
-  await expect(modal.locator('#rent-hasta')).toHaveValue(hoy())
+  // La ráfaga no queda en el campo y no consulta nada.
+  await expect(desde).toHaveValue('01/12/2026')
+  await expect(modal.locator('#rent-hasta')).toHaveValue(hoy().split('-').reverse().join('/'))
+  await page.waitForTimeout(300)
+  expect(pedidos).toEqual([])
   await expect(modal.getByTestId('rent-error')).toHaveCount(0)
 })
 

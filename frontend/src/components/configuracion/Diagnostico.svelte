@@ -15,6 +15,7 @@
   import Estado from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe, type GuardarSeccion } from './comun'
+  import { textoAtajo } from '../../lib/atajosConfiguracion'
   import GuardarPanel from './GuardarPanel.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -91,7 +92,7 @@
     ultima = ev.altKey && ev.key !== 'Alt' ? `Alt + ${nombre}` : nombre
     const id = idDeEvento(ev)
     const atajo = id === null ? undefined : teclado.estado.config?.atajos.find((a) => a.tecla === id)
-    queHace = atajo?.descripcion ?? 'Nada'
+    queHace = atajo ? textoAtajo(atajo) : 'Nada'
   }
 
   // --- Ticket largo ---

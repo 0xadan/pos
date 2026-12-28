@@ -240,9 +240,10 @@ test('RF-43: avisos de vencido, vence hoy y vence mañana en Compras; pasado ma�
     try {
       // Lienzo 00f4: los avisos ya no van sueltos en Compras; la cuenta está en la pestaña «Agenda de pagos» y en la barra.
       await ir(page, '/#/compras')
-      const api = (await (await page.request.get('/api/pagos-pendientes/avisos')).json()) as { avisos: unknown[] }
+      const api = (await (await page.request.get('/api/pagos-pendientes/avisos')).json()) as { avisos: { datos: { vence: string } }[] }
       await expect(page.getByTestId('contador-nav-compras')).toHaveAttribute('title', `${api.avisos.length} para resolver`)
-      await expect(page.getByTestId('pestanas-compras-agenda-aviso')).toHaveText(String(api.avisos.length))
+      const vencidos = api.avisos.filter((a) => a.datos.vence < fechaAR(0)).length
+      await expect(page.getByTestId('pestanas-compras-agenda-aviso')).toHaveText(vencidos === 1 ? '1 vencido' : `${vencidos} vencidos`)
 
       await ir(page, '/#/compras/reposicion/agenda')
       for (const id of ids) await expect(page.locator(`[data-pago="${id}"]`)).toBeVisible()

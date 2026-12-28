@@ -265,21 +265,19 @@
   {:else}
     <p class="m-0 text-detalle text-tinta-suave" data-testid="ajuste-alcance-unico">Se aplica a todo el ticket.</p>
   {/if}
-  <div class="flex items-center gap-3" data-testid="ajuste-previa">
-    <!-- El margen interior va en el hijo: en el propio hijo flexible ensancha la caja. -->
-    <div class="min-w-0 flex-1">
-    <div class="rounded-control bg-amarillo px-3 py-2 text-azul-oscuro" data-testid="ajuste-nuevo-total">
+  <!-- Todo el ancho: el total a la izquierda y de cuánto es el ajuste a la derecha, en el mismo recuadro. -->
+  <div class="flex items-end justify-between gap-3 rounded-control bg-amarillo px-3 py-2 text-azul-oscuro" data-testid="ajuste-previa">
+    <div class="min-w-0" data-testid="ajuste-nuevo-total">
       <div class="text-minimo font-bold">Nuevo total</div>
       <div class="truncate text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums">{formatearPantalla(previa?.totalNuevoCentavos ?? totalCentavos)}</div>
     </div>
-    </div>
-    <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums" data-testid="ajuste-previa-cuenta">
+    <span class="shrink-0 pb-1 text-control font-bold tabular-nums" data-testid="ajuste-previa-cuenta">
       {previa === null ? '' : `${previa.ajusteCentavos < 0 ? 'Descuento' : 'Recargo'} de ${formatearPantalla(Math.abs(previa.ajusteCentavos))}`}
     </span>
   </div>
   {#if alcance === 'TOTAL' && modo === 'PORCENTAJE'}
     <!-- Queda fijo en pesos aunque después se agreguen productos (auditoría U-107). -->
-    <p class="m-0 text-detalle text-tinta-suave">Se calcula sobre lo cargado hasta ahora.</p>
+    <p class="m-0 text-detalle text-tinta-suave">No se aplica a lo que agregues después.</p>
   {/if}
   {#if pidePin}
     <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">

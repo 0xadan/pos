@@ -2,7 +2,7 @@
   // Cuerpo de «Movimientos de caja» (RF-76, HU-19): tres tarjetas, «Qué pasó en la caja» con filtros por tipo y por
   // usuario (sobre lo ya traído) y, al costado, «Por usuario». Solo presentación: la carga vive en
   // ModalInformeControl.svelte y lib/informeControl.ts.
-  import { filasEventos, filasUsuarios, MENSAJE_ERROR_CONTROL, MENSAJE_VACIO_CONTROL, tarjetasControl, type EstadoControl } from '../../lib/informeControl'
+  import { filasEventos, filasUsuarios, MENSAJE_ERROR_CONTROL, textoVacioControl, tarjetasControl, type EstadoControl } from '../../lib/informeControl'
   import type { TipoEventoControl } from '../../lib/informesApi'
   import Aviso from '../base/Aviso.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
@@ -40,21 +40,22 @@
   const vacio = $derived(informe !== null && eventos.length === 0)
 </script>
 
+{#if estado.tipo === 'error'}
+  <!-- Sin datos no se dibujan tarjetas ni tablas. -->
+  <Aviso tipo="error" rol="alert" titulo={MENSAJE_ERROR_CONTROL} testid="control-error" class="shrink-0" accion={{ texto: 'Reintentar', onclick: onReintentar, testid: 'control-reintentar' }} />
+{:else}
 <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_25rem] xl:overflow-visible">
   <div class="flex min-h-0 min-w-0 flex-col gap-3">
     <div class="grid shrink-0 grid-cols-3 gap-3">
       {#each tarjetas as t (t.id)}
         <Tarjeta rotulo={t.rotulo} valor={t.cantidad} testid="control-tarjeta-{t.id}" testidValor="control-tarjeta-{t.id}-cantidad">
           {#if t.importe !== null}
-            <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul" data-testid="control-tarjeta-{t.id}-importe"><Icono nombre="info" tamano={13} />{t.importe}</span>
+            <span class="text-detalle font-semibold text-tinta-suave" data-testid="control-tarjeta-{t.id}-importe">{t.importe}</span>
           {/if}
         </Tarjeta>
       {/each}
     </div>
 
-    {#if estado.tipo === 'error'}
-      <Aviso tipo="error" rol="alert" titulo={MENSAJE_ERROR_CONTROL} testid="control-error" accion={{ texto: 'Reintentar', onclick: onReintentar, testid: 'control-reintentar' }} />
-    {:else}
       <Panel titulo="Qué pasó en la caja" class="min-h-80 flex-1" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
         <div class="flex flex-wrap items-center gap-2">
           <FilaBotones variante="pildoras" opciones={FILTROS} elegido={filtro} onElegir={(f) => (filtro = f)} etiqueta="Tipo de movimiento" testid="control-filtro" />
@@ -62,7 +63,7 @@
           <ListaElegir etiqueta="Usuario" bind:value={usuario} opciones={opcionesUsuario} data-testid="control-filtro-usuario" class="w-56" />
         </div>
         {#if vacio}
-          <EstadoVacio titulo={MENSAJE_VACIO_CONTROL} texto="Probá con otro período u otro filtro." testid="control-vacio" />
+          <EstadoVacio titulo={textoVacioControl(filtro === 'todo' && usuario === '')} texto={filtro === 'todo' && usuario === '' ? 'Probá con otro período.' : 'Probá con otro período u otro filtro.'} testid="control-vacio" />
         {:else if informe === null}
           {#if estado.tipo !== 'invertido'}
             <p class="m-0 py-6 text-center text-tinta-suave" data-testid="control-cargando">
@@ -92,7 +93,7 @@
                       {:else}{f.tipo}{/if}
                     </td>
                     <td class={TD} data-celda title={f.texto}>{f.texto}</td>
-                    <td class="{TD} text-right" data-celda>{f.importe}</td>
+                    <td class="{TD} pr-3! text-right font-bold" data-celda>{f.importe}</td>
                     <td class={TD} data-celda title={f.usuario}>{f.usuario}</td>
                     <td class={TD} data-celda title={f.autorizo}>{f.autorizo}</td>
                   </tr>
@@ -102,10 +103,12 @@
           </div>
         {/if}
       </Panel>
-    {/if}
   </div>
 
   <Panel titulo="Por usuario" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
+    {#if informe !== null && usuarios.length === 0}
+      <EstadoVacio titulo="Nadie hizo movimientos en este período." testid="control-usuarios-vacio" />
+    {:else}
     <div class={MARCO_TABLA}>
       <table class={TABLA} aria-label="Por usuario">
         <thead class="sobre-azul">
@@ -130,5 +133,7 @@
         </tbody>
       </table>
     </div>
+    {/if}
   </Panel>
 </div>
+{/if}

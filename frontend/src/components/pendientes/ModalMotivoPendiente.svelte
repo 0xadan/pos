@@ -150,9 +150,9 @@
         />
       {/if}
     </div>
-    <p id="aviso-motivo-pendiente" class="m-0 text-detalle text-tinta-suave" data-testid="aviso-motivo">{AVISO_MOTIVO} Queda registrado.</p>
+    <p id="aviso-motivo-pendiente" class="m-0 text-detalle text-tinta-suave" data-testid="aviso-motivo">{AVISO_MOTIVO}</p>
     {#if errorArca}<Aviso tipo="error" titulo={errorArca} rol="alert" testid="error-arca" />{/if}
-    {#if !pin.oculto}<PinEnVentana errorChico texto={accion === 'descartar' ? 'Descartar una factura pide el PIN del Dueño.' : 'Destrabar una serie pide el PIN del Dueño y queda registrado.'} bind:value={pin.pin} error={pin.error} disabled={pin.bloqueado || pin.enviando} />{/if}
+    {#if !pin.oculto}<PinEnVentana errorChico texto={accion === 'descartar' ? 'Descartar una factura pide el PIN del Dueño y queda registrado.' : 'Destrabar una serie pide el PIN del Dueño y queda registrado.'} bind:value={pin.pin} error={pin.error} disabled={pin.bloqueado || pin.enviando} />{/if}
     {#if pin.enviando && accion === 'destrabar'}<p class="m-0 text-control font-semibold" role="status" data-testid="consultando-arca">Consultando a ARCA… puede tardar unos segundos.</p>{/if}
   </form>
   {#snippet pie()}

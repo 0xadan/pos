@@ -170,6 +170,7 @@
       if (c) facturarPara = c
     }}
     onNoEsVenta={noEsVenta}
+    onVolverARevisar={(id) => void ejecutar(() => facturacion.volverARevisar(id))}
     {onActualizar}
   />
 </div>

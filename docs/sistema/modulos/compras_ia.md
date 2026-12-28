@@ -78,7 +78,7 @@ devuelve.
   Dueño después. Sirve también para las filas del importador.
 - **Quitar fondo** (`fondo.go`): reemplaza la foto solo si nadie la cambió mientras tanto.
 - **Textos de ofertas:** se rechaza un texto con un número que no estaba en los datos, para que no invente un precio.
-  Si falla el título de un combo, queda «A + B → C».
+  Si falla el título de un combo, queda la frase de la idea («A + B: llevá los dos y ahorrá»).
 
 ## Puertos y adaptadores
 

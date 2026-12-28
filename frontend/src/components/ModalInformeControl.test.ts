@@ -89,10 +89,13 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
     expect(h).not.toContain('Ticket 40')
   })
 
-  it('fecha dd/mm HH:MM tal como viene (-03:00), sin convertir la zona', () => {
+  it('«Hoy HH:MM» o «dd/mm HH:MM», con el año solo si no es este', () => {
     // RF-76
-    expect(fechaHoraCorta('2026-12-12T23:59:00-03:00')).toBe('12/12 23:59')
-    expect(fechaHoraCorta('2026-01-02T00:05:00-03:00')).toBe('02/01 00:05')
+    const ahora = new Date('2026-12-28T15:00:00Z')
+    expect(fechaHoraCorta('2026-12-12T23:59:00-03:00', ahora)).toBe('12/12 23:59')
+    expect(fechaHoraCorta('2026-01-02T00:05:00-03:00', ahora)).toBe('02/01 00:05')
+    expect(fechaHoraCorta('2026-12-28T10:40:00-03:00', ahora)).toBe('Hoy 10:40')
+    expect(fechaHoraCorta('2025-12-31T10:40:00-03:00', ahora)).toBe('31/12/2025 10:40')
   })
 
   it('por usuario: una fila por usuario, cancelados «—» sin dato y marcado quien más abrió el cajón', () => {
@@ -107,23 +110,21 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
     // RF-76
     const h = cuerpo(listo(VACIO))
     expect(h).toContain('data-testid="control-vacio"')
-    expect(limpio(h)).toContain('No hubo movimientos de este tipo en el período.')
+    // Con «Todo» no se habla de «este tipo».
+    expect(limpio(h)).toContain('No hubo movimientos en este período.')
     expect(h).toMatch(/data-testid="control-tarjeta-cajones-cantidad"[^>]*>0</)
     expect(h).toMatch(/data-testid="control-tarjeta-descuentos-cantidad"[^>]*>0</)
     expect(h).not.toContain('control-evento"')
   })
 
-  it('error: panel único con «Reintentar» en lugar de la tabla y tarjetas con «—» sin importe', () => {
+  it('error: solo el aviso con «Reintentar», sin tarjetas ni tabla', () => {
     // RF-76
     const h = cuerpo({ tipo: 'error' })
     expect(h).toContain('role="alert"')
     expect(limpio(h)).toContain('No se pudo cargar el informe.')
     expect(h).toContain('data-testid="control-reintentar"')
     expect(h).not.toContain('control-tabla')
-    for (const id of ['cajones', 'cancelados', 'descuentos']) {
-      expect(h).toMatch(new RegExp(`data-testid="control-tarjeta-${id}-cantidad"[^>]*>—<`))
-      expect(h).not.toContain(`control-tarjeta-${id}-importe`)
-    }
+    expect(h).not.toContain('control-tarjeta-')
   })
 
   it('cargando: tarjetas «—» y el aviso de carga', () => {

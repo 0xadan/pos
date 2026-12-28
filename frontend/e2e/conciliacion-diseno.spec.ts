@@ -228,7 +228,7 @@ test('ConciliacionOtroMes, ConciliacionNC, ConciliacionDevoluciones y Conciliaci
 
   await page.getByTestId('pestana-nc').click()
   await expect(page.getByTestId('fila-nc')).toHaveCount(2)
-  await expect(page.getByTestId('fila-nc').first()).toContainText('− $4.500')
+  await expect(page.getByTestId('fila-nc').first()).toContainText('−$4.500')
   await expect(page.getByTestId('fila-nc').first()).toContainText('0003-00000012')
   await expect(page.getByTestId('fila-nc').first()).toContainText('0003-00000431')
 
@@ -274,7 +274,7 @@ test('ConciliacionError: con 500 se ve el aviso y Reintentar muestra las tarjeta
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(0)
   await expect(page.getByTestId('boton-paquete')).toBeDisabled()
   fallar = false
-  await page.getByTestId('conciliacion-reintentar').click()
+  await page.getByTestId('conciliacion-error-reintentar').click()
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(2)
   await expect(page.getByTestId('conciliacion-error')).toHaveCount(0)
 })

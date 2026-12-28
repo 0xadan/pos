@@ -42,7 +42,7 @@ es el que factura. Se recuerda solo mientras la caja está abierta.
 
 **2. Se cargan los datos** en `frontend/src/components/cobro/PanelTarjeta.svelte`:
 
-- **Marca y cuotas**, obligatorias. **Últimos 4**, opcional.
+- **Marca y cuotas**, obligatorias. Los últimos 4 no se piden: viajan vacíos y la API los sigue aceptando.
 - **Lote y cupón**, solo con la opción «Controlar lotes de tarjeta» prendida (`controlar_lotes`, en
   `config/features.json`). Viene apagada: ahí ni se muestran. El lote es el grupo de ventas que la terminal cierra
   junta; el cupón, el número de cada venta.

@@ -70,6 +70,9 @@ desde Compras, solo para el alta). Un campo que se carga al crear va en las dos.
 - `ModalWebcam` la usa Leer boleta; `PistaStock`, Configuración; `Guardado`, Ofertas.
 - `components/productos/importador/memoria.ts` recuerda el resultado de la última importación (no el archivo) hasta
   recargar. Lo usan también los primeros pasos.
+- **El precio de venta se dibuja igual en todos lados** con `components/productos/RecuadroPrecio.svelte` (recuadro
+  amarillo, sin otro borde adentro; al escribir se marca su contorno). Lo usan `BloquePrecioProducto`, `CampoConUnidad`, `FichaGrupoPrecio` y la
+  alta rápida de la caja (`ModalProductoRapido`).
 - `lib/vencimiento.ts` sirve a la caja, a Compras y a Hoy.
 - **Los impuestos se eligen con piezas distintas:** la ficha usa `ModalImpuestosCosto`; el grupo, un selector propio en
   `FichaGrupoPrecio`; Compras, `components/costo/FranjaImpuestos.svelte`. La cuenta la hace el servidor.

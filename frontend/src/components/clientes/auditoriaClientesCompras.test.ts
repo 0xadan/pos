@@ -73,7 +73,9 @@ describe('Compras', () => {
   it('los vacíos distinguen «no hay» de «no coincide»', () => {
     expect(K('reposicion/PedidosLista.svelte')).toContain('No hay pedidos con ese filtro.')
     expect(K('agenda/PagosCerrados.svelte')).toContain('No hay pagos cerrados con ese filtro.')
-    expect(K('ListaCompras.svelte')).toContain('!cargando && !error && errorRango === null')
+    // El error va en lugar de la tabla y, mientras carga, no se dice «no hay».
+    expect(K('ListaCompras.svelte')).toContain('<ErrorCarga mensaje={error}')
+    expect(K('ListaCompras.svelte')).toContain('{:else if errorRango === null}')
   })
   it('«Otro rango» no pide nada sin las dos fechas y las tarjetas del mes muestran «—» si no cargaron', () => {
     const s = K('ListaCompras.svelte')

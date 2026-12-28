@@ -105,6 +105,22 @@ export function fechaCorta(fecha: string): string {
   return fecha.split('-').reverse().join('/')
 }
 
+/**
+ * El día como lo muestran todas las pantallas: «Hoy», «28/12» o, si no es de este año, «28/12/2025».
+ * Un instante roto o vacío da ''.
+ */
+export function diaVisible(d: Date, ahora: Date = new Date()): string {
+  if (Number.isNaN(d.getTime())) return ''
+  if (fechaEnAR(d) === fechaEnAR(ahora)) return 'Hoy'
+  return fechaEnAR(d).slice(0, 4) === fechaEnAR(ahora).slice(0, 4) ? fechaDM2(d) : fechaDMA4(d)
+}
+
+/** Día y hora: «Hoy 10:40», «28/12 10:40», «28/12/2025 10:40». */
+export function cuandoVisible(d: Date, ahora: Date = new Date()): string {
+  const dia = diaVisible(d, ahora)
+  return dia === '' ? '' : `${dia} ${horaAR(d)}`
+}
+
 /** Si el instante es del día de hoy en Argentina. */
 export function esHoyAR(d: Date, ahora: Date = new Date()): boolean {
   return !Number.isNaN(d.getTime()) && fechaEnAR(d) === fechaEnAR(ahora)

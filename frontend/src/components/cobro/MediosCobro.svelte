@@ -14,16 +14,17 @@
     /** El QR con Mercado Pago no anda sin internet: se dice, pero se puede tocar (queda cargar a mano). */
     qrSinInternet?: boolean
     onTocar: (medio: MedioPago) => void
+    testid?: string
   }
-  const { items, qrSinInternet = false, onTocar }: Props = $props()
+  const { items, qrSinInternet = false, onTocar, testid = 'cobro-selector' }: Props = $props()
 
   const ICONOS: Record<MedioPago, NombreIcono> = { EFECTIVO: 'efectivo', TRANSFERENCIA: 'transferencia', QR: 'qr', TARJETA: 'tarjeta', FIADO: 'fiado' }
 </script>
 
-<div role="group" aria-label="Medio de pago" class="flex shrink-0 pl-px" data-testid="cobro-selector">
+<div role="group" aria-label="Medio de pago" class="flex shrink-0 pl-px" data-testid={testid}>
   {#each items as it (it.medio)}
     {@const sinRed = qrSinInternet && it.medio === 'QR'}
-    {@const no = !it.elegido && (it.avisaAlTocar || sinRed)}
+    {@const no = !it.elegido && (it.avisaAlTocar || sinRed || it.nota === 'Sin cuenta')}
     <button
       type="button"
       data-testid={it.testid}
@@ -41,7 +42,7 @@
     >
       <Icono nombre={sinRed && !it.elegido ? 'sin-internet' : ICONOS[it.medio]} tamano={15} class="max-xl:hidden" />{it.etiqueta}{#if sinRed}{ESPACIO}· sin internet{/if}
       {#if it.nota}<span class="sr-only">{it.nota}</span>{/if}
-      <kbd class="tecla-alt">{it.atajo.replace('Alt+', '')}</kbd>
+      {#if it.atajo}<kbd class="tecla-alt">{it.atajo.replace('Alt+', '')}</kbd>{/if}
     </button>
   {/each}
 </div>

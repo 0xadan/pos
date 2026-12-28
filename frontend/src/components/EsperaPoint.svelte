@@ -79,7 +79,6 @@
 </script>
 
 <MarcoEspera
-  subtitulo="Tarjeta con el Point"
   idTitulo="titulo-espera-point"
   testid="esperando-point"
   {enviando}

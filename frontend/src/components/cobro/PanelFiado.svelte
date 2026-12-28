@@ -8,6 +8,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import CampoPin from '../base/CampoPin.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
   import Icono from '../base/Icono.svelte'
   import { tomarCambiarClienteFiado } from './contextoFiado'
   import { fechaDM } from '../../lib/fechaAR'
@@ -20,7 +21,7 @@
     /** El Dueño ya está verificado: pasar el límite no pide PIN. */
     sinPin?: boolean
     /** Paso del PIN: se muestra el campo. */
-    pin?: { texto: string; elemento?: HTMLInputElement; onInput: (ev: Event) => void } | null
+    pin?: { texto: string; elemento?: HTMLInputElement; error?: string | null; onInput: (ev: Event) => void } | null
     campoPin?: HTMLInputElement
     /** RF-86: fecha de la deuda más vieja del cliente (ISO); null si no debe o no se pudo leer. */
     debeDesde?: string | null
@@ -94,9 +95,10 @@
       <span class="text-tinta-suave">{sinPin ? 'Se puede anotar igual.' : 'Se puede anotar igual con el PIN del Dueño.'}</span>
       {#snippet acciones()}
         {#if pin !== null}
-          <span data-testid="cobro-pin">
-            <label class="sr-only" for="cobro-pin-input">PIN del Dueño</label>
+          <span class="flex flex-col gap-0.75" data-testid="cobro-pin">
+            <label class="text-minimo font-semibold text-tinta-suave" for="cobro-pin-input">PIN del Dueño</label>
             <CampoPin id="cobro-pin-input" bind:elemento={campoPin} value={pin.texto} oninput={pin.onInput} />
+            {#if pin.error}<ErrorCampo>{pin.error}</ErrorCampo>{/if}
           </span>
         {/if}
       {/snippet}

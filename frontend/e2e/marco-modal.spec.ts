@@ -51,7 +51,7 @@ test('ventanita de PIN 1366: un solo campo enmascarado, textos, Aceptar y ✕', 
   expect(Math.abs(caja.width - 460)).toBeLessThanOrEqual(2)
   await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
-  await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
+  await expect(v.getByRole('heading')).toHaveText(LINEA_PIN_CAJON)
   await expect(v.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
   await expect(v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true })).toBeVisible()
 

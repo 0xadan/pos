@@ -4,7 +4,7 @@ import type { ConsultaCuenta, DevolucionMes, Inconsistencia, TopeCuit } from './
 import { formatearPantalla, formatearRestado } from './dinero'
 import { fechaEnAR } from './periodo'
 import { numeroVenta } from './ventasLista'
-import { fechaDMHora } from './fechaAR'
+import { cuandoVisible } from './fechaAR'
 
 export type TonoInsignia = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
 
@@ -63,12 +63,10 @@ export function diaCorto(fecha: string): string {
   return m ? `${m[2]}/${m[1]}` : '—'
 }
 
-/** Instante ISO → «09/11 10:42» en hora argentina; vacío o inválido → «—». */
-export function fechaHoraBA(iso: string): string {
+/** Instante ISO → «Hoy 10:42» o «09/11 10:42» en hora argentina (el año solo si no es este); vacío o inválido → «—». */
+export function fechaHoraBA(iso: string, ahora: Date = new Date()): string {
   if (iso === '') return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return fechaDMHora(d)
+  return cuandoVisible(new Date(iso), ahora) || '—'
 }
 
 const TITULOS: Record<string, string> = {
@@ -172,9 +170,9 @@ export function textoTopeMontos(t: TopeCuit): string {
   return `${formatearPantalla(t.facturado12MesesCentavos)} de ${formatearPantalla(t.topeAnualCentavos)}`
 }
 
-/** «− $4.500» (signo menos y espacio). */
+/** «−$4.500». */
 export function textoNC(centavos: number): string {
-  return formatearRestado(centavos, true)
+  return formatearRestado(centavos)
 }
 
 export function estadoDevolucion(d: Pick<DevolucionMes, 'notaCreditoEstado' | 'pagoFacturado'>): { texto: string; tono: TonoInsignia } {

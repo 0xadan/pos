@@ -664,7 +664,7 @@ export const PIN_PARA_CAJON = { para: 'Para', que: 'abrir el cajón' }
 export const PIN_PARA_DESCUENTO = { para: 'Para hacer un', que: 'descuento al ticket' }
 export const PIN_PARA_SENA = { para: 'Para devolver', que: 'la seña' }
 export const PIN_PARA_ENVASE = { para: 'Para devolver', que: 'el envase' }
-/** T-PC4-02: las ventanas de la CAJA pintan una sola línea [data-testid="ventana-pin-linea"] (dibujos PinDueno*). */
+/** T-PC4-02: en las ventanas de la CAJA la acción es el título de la ventana (dibujos PinDueno*). */
 export const LINEA_PIN_CAJON = 'Abrir el cajón'
 export const LINEA_PIN_DESCUENTO = 'Descuento al ticket'
 export const LINEA_PIN_SENA = 'Devolver la seña'
@@ -672,9 +672,9 @@ export const LINEA_PIN_ENVASE = 'Devolver el envase'
 /** «Para devolver» / «$4.500» (Devolución; el importe sale del modal). */
 export const PIN_PARA_DEVOLUCION = { para: 'Para devolver' }
 
-/** La ventanita abierta (dialog «PIN del Dueño»). */
+/** La ventanita abierta: en la caja el título es la acción («Abrir el cajón»); en Gestión, «PIN del Dueño». */
 export function ventanaPin(page: Page): Locator {
-  return page.getByRole('dialog', { name: TITULO_VENTANA_PIN })
+  return page.getByTestId(TESTID_VENTANA_PIN)
 }
 
 /**
@@ -767,7 +767,7 @@ export const TITULO_DECLARACION = /contar el efectivo/i // F2 y Z, paso 1 («Cie
 export const BOTON_DECLARAR = 'Declarar'
 export const BOTON_SEGUIR = 'Seguir'
 /** F2, paso 2: resultado después de declarar. */
-export const TITULO_ARQUEO = 'Resultado del arqueo'
+export const TITULO_ARQUEO = 'Resultado del conteo'
 /** Frase del backup que usan las specs que la cargan por API (el Cierre Z ya no la pide, T-PC6-14). */
 export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */

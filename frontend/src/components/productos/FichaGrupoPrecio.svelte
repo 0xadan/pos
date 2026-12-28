@@ -22,6 +22,7 @@
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Guardado from './Guardado.svelte'
+  import RecuadroPrecio from './RecuadroPrecio.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Campo from '../base/Campo.svelte'
@@ -381,7 +382,7 @@
         <span class="inline-flex items-center gap-1.25 text-detalle font-bold whitespace-nowrap text-atencion"><span class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>
       {/if}
       <Guardado visible={recienGuardado && !sucio} testid="grupo-guardado" />
-      <Boton variante="principal" tamano="chico" icono="listo" type="submit" form="form-grupo" disabled={trabajando}>{trabajando ? 'Guardando…' : 'Guardar'}</Boton>
+      <Boton variante="principal" tamano="chico" type="submit" form="form-grupo" ocupado={trabajando}>{trabajando ? 'Guardando…' : 'Guardar'}</Boton>
     </header>
 
     <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
@@ -398,7 +399,7 @@
         {:else}
           <div class="flex flex-wrap items-end gap-2">
             <Campo rotulo="Nombre del grupo" bind:value={nombre} maxlength={60} class="min-w-52 flex-2" />
-            <Campo rotulo="Precio" bind:value={precio} unidad="$" inputmode="decimal" class="min-w-24 flex-1" />
+            <RecuadroPrecio rotulo="Precio" bind:value={precio} inputmode="decimal" class="min-w-36 flex-1" />
             <Campo rotulo="Costo" bind:value={costo} unidad="$" inputmode="decimal" class="min-w-24 flex-1" />
             <ListaElegir rotulo="Impuestos" bind:value={impuestoId} opciones={opcionesImpuesto} class="min-w-36 flex-[1.3]" />
           </div>
@@ -471,7 +472,7 @@
       <span class="flex-1"></span>
       <div class="flex shrink-0 items-center gap-2.5 border-t border-linea pt-2">
         <span class="flex-1 text-detalle text-tinta-suave">Solo se puede borrar un grupo sin productos.</span>
-        <Boton variante={vacio ? 'peligro' : 'punteado'} tamano="chico" disabled={!vacio || trabajando} data-testid="grupo-borrar" onclick={() => (borrando = true)}>Borrar el grupo</Boton>
+        <Boton variante="peligro" tamano="chico" disabled={!vacio || trabajando} data-testid="grupo-borrar" onclick={() => (borrando = true)}>Borrar el grupo</Boton>
       </div>
     </div>
   {/if}
@@ -508,7 +509,7 @@
     <p class="m-0 font-bold">¿Borrar el grupo «{grupo?.nombre}»?</p>
     <p class="m-0 text-control text-tinta-suave">Está vacío: no se pierde ningún producto.</p>
     {#snippet pie()}
-      <Boton tamano="codigo" data-foco-inicial onclick={() => (borrando = false)}>Cancelar</Boton>
+      <Boton tamano="codigo" data-foco-inicial onclick={() => (borrando = false)}>Volver</Boton>
       <Boton variante="peligro-lleno" tamano="codigo" disabled={trabajando} onclick={() => void borrar()}>Borrar grupo</Boton>
     {/snippet}
   </Ventana>

@@ -41,6 +41,8 @@ Trampas:
 
 - **Componentes** (`components/cobros/`): `TablaCobros`, `FacturarCobro`, `NoEsVentaConPin`, `VentanaConPin`. Las
   pestañas Cobros, Conciliación y Lotes las pone `components/marco/PestanasCobros.svelte`.
+- **La pantalla:** la búsqueda («Buscar por nombre o importe») filtra al escribir, sin botón. Un cobro marcado «No es
+  venta» muestra «Deshacer», que lo vuelve a «A revisar» (`volverARevisar`, en `lib/cobrosFacturacion.ts`).
 - **Rutas:** `/api/cobros-recibidos…`; la nota de crédito, `/api/fiscal/cobros-recibidos/{id}/nota-credito`; la pausa,
   `/api/cuentas-cobro/{id}/facturacion`. Con `lib/cobrosRecibidos.ts` (cliente), `cobrosFacturacion.ts` (acciones) y
   `cobrosRecibidosVista.ts` (textos).

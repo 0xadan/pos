@@ -100,7 +100,7 @@
     {/each}
   </ul>
   {#if !creando}
-    <Boton variante="punteado" tamano="codigo" icono="mas" data-testid="grupo-crear-nuevo" onclick={() => void abrirCrear()}>Crear grupo nuevo</Boton>
+    <Boton tamano="codigo" icono="mas" data-testid="grupo-crear-nuevo" onclick={() => void abrirCrear()}>Crear grupo nuevo</Boton>
   {:else}
     <div class="flex shrink-0 flex-col gap-2" data-testid="grupo-nuevo">
       <Campo
@@ -119,7 +119,7 @@
     </div>
   {/if}
   {#snippet pie()}
-    <Boton tamano="codigo" onclick={onCerrar}>Cancelar</Boton>
+    <Boton tamano="codigo" onclick={onCerrar}>Volver</Boton>
     {#if creando}
       <Boton variante="principal" tamano="codigo" data-testid="grupo-crear-y-sumar" disabled={ocupado || nombreNuevo.trim() === ''} onclick={crear}>Crear grupo y sumar</Boton>
     {/if}

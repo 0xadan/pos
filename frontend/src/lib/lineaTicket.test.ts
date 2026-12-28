@@ -18,7 +18,7 @@ describe('lineaTicket', () => {
     expect(detalleLinea({ ...base, cantidadMilesimas: 3000 })).toBe('$1.100 c/u')
     expect(detalleLinea({ ...base, unidadesPorPack: 6, precioUnitarioCentavos: 400_000 })).toBe('Pack de 6')
     expect(detalleLinea({ ...base, tipo: 'GENERICO', productoId: null })).toBe('Importe libre')
-    expect(detalleLinea({ ...base, tipo: 'PESABLE', cantidadMilesimas: 250, precioUnitarioCentavos: 1_200_000 })).toBe('0,250 kg × $12.000/kg')
+    expect(detalleLinea({ ...base, tipo: 'PESABLE', cantidadMilesimas: 250, precioUnitarioCentavos: 1_200_000 })).toBe('0,250 kg × $12.000 el kilo')
   })
   it('+ solo en productos comunes y packs', () => {
     expect(puedeSumar(base)).toBe(true)

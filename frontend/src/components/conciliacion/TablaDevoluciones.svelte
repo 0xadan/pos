@@ -32,11 +32,11 @@
   {/snippet}
   {#each filas as d (d.id)}
     {@const e = estadoDevolucion(d)}
-    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-devolucion">
+    <div role="row" class="grid min-h-10 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-devolucion">
       <span role="cell">{fechaHoraBA(d.fechaHora)}</span>
       <span role="cell">{d.ventaNumero === null ? '—' : numeroVenta(d.ventaNumero)}</span>
       <span role="cell" class="truncate">{negocio(d.cuit)}</span>
-      <span role="cell" class="text-right">{formatearPantalla(d.montoCentavos)}</span>
+      <span role="cell" class="text-right font-bold">{formatearPantalla(d.montoCentavos)}</span>
       <span role="cell" class="text-right">{formatearPantalla(d.digitalDevueltoCentavos)}</span>
       <span role="cell" class="min-w-0"><Estado tono={TONOS[e.tono]} texto={e.texto.replace(/^[✓!✕…] /, '')} testid="dev-estado" /></span>
     </div>

@@ -15,13 +15,14 @@ import (
 
 // OfertaParaTexto es la lista blanca de una oferta. Los importes van ya formateados.
 type OfertaParaTexto struct {
-	Titulo       string   `json:"titulo"`
-	Productos    []string `json:"productos"`
-	Oferta       string   `json:"oferta"`
-	Detalle      string   `json:"detalle,omitempty"`
-	Vigencia     string   `json:"vigencia"`
-	PrecioNormal string   `json:"precio_normal"`
-	PrecioOferta string   `json:"precio_oferta"`
+	Titulo    string   `json:"titulo"`
+	Productos []string `json:"productos"`
+	Oferta    string   `json:"oferta"`
+	Detalle   string   `json:"detalle,omitempty"`
+	Vigencia  string   `json:"vigencia"`
+	// En una venta cruzada van vacíos: la suma de los productos no es un precio que se ofrezca.
+	PrecioNormal string `json:"precio_normal,omitempty"`
+	PrecioOferta string `json:"precio_oferta,omitempty"`
 }
 
 // MaxTextoOferta es el largo máximo del texto propuesto, en letras.

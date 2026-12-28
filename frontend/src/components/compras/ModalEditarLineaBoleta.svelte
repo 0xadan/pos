@@ -12,6 +12,7 @@
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import Ventana from '../base/Ventana.svelte'
 
   interface Props {
@@ -131,19 +132,16 @@
       <p class="m-0 shrink-0 text-control text-tinta-suave" data-testid="editar-cada-unidad">Cada unidad: {formatearPantalla(unitarioPack)}</p>
     {/if}
     {#if sumando && impuestos !== null}
-      <div class="flex shrink-0 flex-col gap-1" data-testid="editar-iva">
-        <span class="text-minimo font-semibold text-tinta-suave">IVA de este producto</span>
-        <div class="flex flex-wrap items-center gap-2">
-          <FilaBotones
-            variante="pildoras"
-            etiqueta="IVA de este producto"
-            opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
-            elegido={String(iva)}
-            onElegir={(pb) => (iva = Number(pb))}
-            testid="editar-iva"
-          />
-          <span class="text-detalle text-tinta-suave" data-testid="editar-iva-boleta">La boleta va {impuestos.ivaPb === 0 ? 'sin IVA' : `con ${etiquetaIva(impuestos.ivaPb)}`}.</span>
-        </div>
+      <div class="flex shrink-0 flex-wrap items-end gap-2">
+        <ListaElegir
+          class="w-40"
+          rotulo="IVA de este producto"
+          data-testid="editar-iva"
+          value={String(iva)}
+          opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
+          onchange={(pb) => (iva = Number(pb))}
+        />
+        <span class="pb-2 text-detalle text-tinta-suave" data-testid="editar-iva-boleta">La boleta va {impuestos.ivaPb === 0 ? 'sin IVA' : `con ${etiquetaIva(impuestos.ivaPb)}`}.</span>
       </div>
       <p class="m-0 shrink-0 text-control text-tinta-suave" role="status" data-testid="editar-adelanto">
         {#if adelanto !== null}Cada unidad: <b>{formatearPantalla(adelanto.unitario)}</b>{adelanto.resto}{:else if calculo.fase === 'error'}<span class="font-bold text-error">No se pudo calcular el costo final.</span>{:else if lineaPedida === null}Poné el costo para ver el final.{:else}Calculando…{/if}
@@ -155,7 +153,7 @@
   </form>
 
   {#snippet pie()}
-    <Boton data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</Boton>
+    <Boton data-testid="editar-cancelar" onclick={alCerrar}>Volver</Boton>
     <span class="flex-1"></span>
     <Boton variante="principal" type="submit" form="form-editar-linea" data-testid="editar-listo">Listo</Boton>
   {/snippet}

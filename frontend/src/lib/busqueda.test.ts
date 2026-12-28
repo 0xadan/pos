@@ -269,11 +269,11 @@ describe('busqueda API: buscar', () => {
   })
 
   it('pasa los errores del backend (409 sin_turno, 400) y no reintenta sin conexión', async () => {
-    const fTurno = fetchFalso(respuesta(409, { error: { codigo: 'sin_turno', mensaje: 'Abrí la caja con F antes de vender.' } }))
+    const fTurno = fetchFalso(respuesta(409, { error: { codigo: 'sin_turno', mensaje: 'Primero abrí el turno.' } }))
     const eTurno = await capturar(cliente(fTurno).buscar('nombre', 'yerba'))
     expect(eTurno.codigo).toBe('sin_turno')
     expect(eTurno.estado).toBe(409)
-    expect(eTurno.message).toBe('Abrí la caja con F antes de vender.')
+    expect(eTurno.message).toBe('Primero abrí el turno.')
 
     const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, { resultados: [], hay_mas: false }))
     const eRed = await capturar(cliente(fRed).buscar('nombre', 'yerba'))

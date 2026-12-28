@@ -26,7 +26,7 @@ describe('alta rápida en la caja', () => {
     expect(orden).toEqual([...orden].sort((a, b) => a - b))
     // Entre el nombre y el precio no hay otro campo: es adonde cae Tab.
     expect(h.slice(orden[0], orden[1]).match(/<input/g)?.length).toBe(1)
-    expect(h).not.toContain('bg-amarillo')
+    expect(h).toContain('data-testid="recuadro-precio"')
   })
 
   it('el precio escrito después del nombre se guarda tal cual, sin costo', () => {

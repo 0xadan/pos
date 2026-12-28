@@ -50,6 +50,12 @@ func TestTextoMensaje(t *testing.T) {
 		{"varias con días distintos: en cada renglón", "", "", []dominio.RenglonMensaje{cocaMie, yerba, jamonFinde},
 			"🛒 ¡Ofertas de la semana!\n• Coca-Cola 2,25 L a $3.500 (solo los miércoles)\n• 2 × Yerba Playadito 1 kg por $8.400\n" +
 				"• Jamón cocido a $12.900 el kilo (solo los sábados y domingos)\nHasta el 20/12 o hasta agotar stock."},
+		{"combo con el precio ya en el título: una sola vez", "", "", []dominio.RenglonMensaje{{Nombre: "Combo merienda a $2.300", Varios: true, PrecioCentavos: 230000, Hasta: hasta20}},
+			"🛒 ¡Oferta de la semana!\n• Combo merienda a $2.300\nHasta el 20/12 o hasta agotar stock."},
+		{"un precio que solo termina parecido no cuenta", "", "", []dominio.RenglonMensaje{{Nombre: "Combo de $12.300", Varios: true, PrecioCentavos: 230000, Hasta: hasta20}},
+			"🛒 ¡Oferta de la semana!\n• Combo de $12.300 por $2.300\nHasta el 20/12 o hasta agotar stock."},
+		{"venta cruzada: el descuento, nunca un total", "", "", []dominio.RenglonMensaje{{Nombre: "Hamburguesa + pan", Frase: "Llevando Hamburguesas y Pan: $300 menos en Manteca", Varios: true, PrecioCentavos: 960000, Hasta: hasta20}},
+			"🛒 ¡Oferta de la semana!\n• Llevando Hamburguesas y Pan: $300 menos en Manteca\nHasta el 20/12 o hasta agotar stock."},
 		{"ninguna", "El Molino", "", nil, ""},
 	}
 	for _, c := range casos {

@@ -213,7 +213,7 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 3 packs (36); e
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 3 packs ${d.yerba}`)
 
   const emergente = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Mandar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   const textoWa = decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')
@@ -253,7 +253,7 @@ test('HU-14: «Incluir el último costo» muestra el total estimado y el texto y
   await expect(vista).toContainText('$3.300')
   await expect(vista).toContainText('Total estimado: $98.200')
   const emergente = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Mandar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$')
@@ -279,7 +279,7 @@ test(`HU-14: enviar a los ${esperaMs} ms de tildar «Incluir el último costo» 
   await page.getByLabel('Incluir el último costo').check()
   await page.waitForTimeout(esperaMs) // 0: el guardado aún no salió; 700: salió y todavía no volvió
   const emergente = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Mandar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$3.300')
@@ -299,7 +299,7 @@ test('RF-90: en la ventana de la caja, enviar pide el enlace de WhatsApp ya arma
     const pedidas: string[] = []
     Object.assign(window, { POS_VENTANA: true, pedidas, open: (u: string) => (pedidas.push(u), null) })
   })
-  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Mandar por WhatsApp' }).click()
   await expect(page.getByTestId('pedido-enviado-estado')).toContainText('por WhatsApp')
   const pedidas = await page.evaluate(() => (window as unknown as { pedidas: string[] }).pedidas)
   expect(pedidas.at(-1)).toMatch(/^https:\/\/wa\.me\/5491112345678\?text=/)
@@ -319,7 +319,7 @@ test('CP-70: sin teléfono avisa que no hay WhatsApp, «Copiar el texto» sirve 
 
   await expect(page.getByTestId('enviar-sin-telefono')).toBeVisible()
   await expect(page.getByTestId('enviar-ir-ficha')).toHaveAttribute('href', /#\/compras\/proveedores\/\d+$/)
-  await expect(page.getByRole('button', { name: 'Enviar por WhatsApp' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Mandar por WhatsApp' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Copiar el texto' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 2 packs ${d.yerba}`)
 
@@ -354,7 +354,7 @@ test('409: el pedido ya enviado en otra pestaña se muestra enviado con aviso; p
   await armar(page, e)
   const baja = await page.request.post(`/api/proveedores/${e.proveedorId}/baja`, { headers: { Origin: ORIGEN } })
   expect(baja.status(), await baja.text()).toBe(204)
-  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Mandar por WhatsApp' }).click()
   await expect(page.getByTestId('pedido-error')).toContainText('El proveedor está dado de baja.')
 })
 

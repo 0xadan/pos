@@ -9,6 +9,7 @@
   import { textoDesdeApertura } from '../lib/modalesDinero'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
   import Boton from './base/Boton.svelte'
   import Ventana from './base/Ventana.svelte'
   import ResumenCierre from './cierre/ResumenCierre.svelte'
@@ -88,19 +89,23 @@
   {onCerrar}
   cerrarDeshabilitado={enviando}
 >
-  {#if error}
+  {#if error && visto !== null}
     <Aviso tipo="error" texto={error} rol="alert" />
   {/if}
-  {#if cargando}
+  {#if error && visto === null && !cargando}
+    <ErrorCarga sinFoco mensaje={error} testid="cierre-x-error-carga" onReintentar={() => void cargar()} />
+  {:else if cargando}
     <Cargando class="py-6 text-center text-panel" role="status" />
   {:else if visto}
     <ResumenCierre resumen={visto.resumen} />
   {/if}
   {#snippet pie()}
-    <Boton icono="impresora" sinFoco disabled={enviando || cargando} data-testid="cierre-x-imprimir" onclick={() => void confirmar()}>
-      {enviando ? 'Imprimiendo…' : visto === null && !cargando ? 'Reintentar' : 'Imprimir'}
-    </Boton>
+    {#if visto !== null}
+      <Boton icono="impresora" sinFoco disabled={cargando} ocupado={enviando} data-testid="cierre-x-imprimir" onclick={() => void confirmar()}>
+        {enviando ? 'Imprimiendo…' : 'Imprimir'}
+      </Boton>
+    {/if}
     <span class="flex-1"></span>
-    <Boton variante="principal" sinFoco disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
+    <Boton sinFoco disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
   {/snippet}
 </Ventana>

@@ -36,6 +36,7 @@
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
   import { recuperarFoco } from './foco'
+  import { fechaDesdeTexto } from '../../lib/topeVista'
 
   let {
     cuenta,
@@ -87,7 +88,7 @@
   const COL_HISTORIAL: ColumnaTabla[] = [
     { id: 'medio', titulo: 'Medio' },
     { id: 'comision', titulo: 'Comisión', ancho: 76, derecha: true },
-    { id: 'desde', titulo: 'Rige desde', ancho: 90, derecha: true },
+    { id: 'desde', titulo: 'Vale desde', ancho: 90, derecha: true },
     { id: 'cargada', titulo: 'Cargada', ancho: 90, derecha: true },
   ]
 
@@ -182,7 +183,10 @@
     if (c.tipo === 'error') return ponerError('comision', c.mensaje)
     const q = cuotasParaEnviar(medio, cuotasTxt)
     if (q.tipo === 'error') return ponerError('cuotas', q.mensaje)
-    await cargarNueva({ medio, cuotas: q.cuotas, comisionPb: c.pb, vigenteDesde: desde === '' ? null : desde }, false)
+    // «dd/mm/aaaa» escrito, como en los topes; a la API va AAAA-MM-DD.
+    const vigenteDesde = desde.trim() === '' ? null : fechaDesdeTexto(desde)
+    if (desde.trim() !== '' && vigenteDesde === null) return ponerError('fecha', 'Escribí la fecha así: dd/mm/aaaa.')
+    await cargarNueva({ medio, cuotas: q.cuotas, comisionPb: c.pb, vigenteDesde }, false)
   }
 
   async function usarInformada(i: ComisionInformada): Promise<void> {
@@ -290,13 +294,13 @@
       {/if}
       <Campo rotulo="Comisión" id="comision-valor" unidad="%" inputmode="decimal" data-foco-inicial value={valorTxt} oninput={alValor} error={errores.comision} data-testid="comision-valor" />
       <Campo
-        rotulo="Rige desde"
+        rotulo="Vale desde"
         id="comision-desde"
-        type="date"
-        min="2000-01-01"
-        max="2099-12-31"
-        bind:value={desde}
-        ayuda={desde === '' ? 'Sin fecha: rige desde hoy.' : undefined}
+        inputmode="numeric"
+        maxlength={10}
+        placeholder="dd/mm/aaaa"
+        value={desde}
+        ayuda={desde === '' ? 'Sin fecha: vale desde hoy.' : undefined}
         oninput={(ev) => {
           desde = ev.currentTarget.value
           errores = { ...errores, fecha: undefined, general: undefined }
@@ -309,6 +313,6 @@
   </form>
   {#snippet pie()}
     <Boton onclick={onCerrar} disabled={enviando}>Volver</Boton>
-    <Boton type="submit" form="form-comisiones" variante="principal" icono="listo" disabled={!puedeGuardar} data-testid="comisiones-guardar" aria-label="Guardar comisión · PIN">Guardar comisión</Boton>
+    <Boton type="submit" form="form-comisiones" variante="principal" icono="listo" disabled={!puedeGuardar} ocupado={enviando} data-testid="comisiones-guardar" aria-label="Guardar comisión · PIN">{enviando ? 'Guardando…' : 'Guardar comisión'}</Boton>
   {/snippet}
 </Ventana>

@@ -25,10 +25,11 @@
   data-testid={testid}
   data-tono={tono}
 >
-  <div class="min-w-0 flex-1">
+  <!-- Arriba: en una misma fila de tarjetas el rótulo queda a la misma altura. -->
+  <div class="min-w-0 flex-1 self-start">
     <p class="m-0 truncate text-detalle font-bold {amarilla ? '' : 'text-tinta-suave'}">{rotulo}</p>
     <p class="m-0 flex flex-wrap items-baseline gap-x-2">
-      <span class="text-cifra font-black tracking-[-0.02em] whitespace-nowrap" data-testid={testidValor}>{valor}</span>
+      {#if valor !== ''}<span class="text-cifra font-black tracking-[-0.02em] whitespace-nowrap" data-testid={testidValor}>{valor}</span>{/if}
       {#if children}{@render children()}{/if}
     </p>
     {#if debajo}{@render debajo()}{/if}

@@ -1,8 +1,8 @@
 // RF-33 RF-47 HU-17 T-DIS-04 (carril D, lienzo Ventas): buscador «Número o importe», unión de las dos consultas,
 // columnas Medio y Factura (siempre ícono + texto) y número con 4 dígitos.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { VentaResumen } from './devolucionesApi'
-import { interpretarBusqueda, numeroComprobante, numeroVenta, textoArticulos, unirVentas } from './ventasLista'
+import { crearBusquedaSola, ESPERA_VENTAS_MS, interpretarBusqueda, numeroComprobante, numeroVenta, textoArticulos, unirVentas } from './ventasLista'
 
 describe('interpretarBusqueda', () => {
   it('vacío lista el período', () => {
@@ -47,5 +47,34 @@ describe('lista', () => {
     expect(textoArticulos(1)).toBe('1 artículo')
     expect(textoArticulos(3)).toBe('3 artículos')
     expect(numeroComprobante(1, 412)).toBe('00001-00000412')
+  })
+})
+
+describe('crearBusquedaSola', () => {
+  it('busca al dejar de escribir, sin Enter; lo escrito a medias no busca y vaciar vuelve en el acto', () => {
+    vi.useFakeTimers()
+    const buscar = vi.fn()
+    const invalida = vi.fn()
+    const b = crearBusquedaSola({ buscar, invalida })
+    b.escribir('9')
+    b.escribir('99999')
+    vi.advanceTimersByTime(ESPERA_VENTAS_MS - 1)
+    expect(buscar).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(buscar).toHaveBeenCalledTimes(1)
+
+    b.escribir('12,')
+    vi.advanceTimersByTime(ESPERA_VENTAS_MS)
+    expect(invalida).toHaveBeenCalledTimes(1)
+    expect(buscar).toHaveBeenCalledTimes(1)
+
+    b.escribir('')
+    expect(buscar).toHaveBeenCalledTimes(2)
+
+    b.escribir('15')
+    b.dejar()
+    vi.advanceTimersByTime(ESPERA_VENTAS_MS)
+    expect(buscar).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
   })
 })

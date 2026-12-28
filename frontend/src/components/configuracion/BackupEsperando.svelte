@@ -120,7 +120,7 @@
       <Boton disabled={cancelando} onclick={() => void cancelar()}>Cerrar</Boton>
       <Boton variante="principal" data-foco-inicial onclick={onPedirNuevo}>Pedir un código nuevo</Boton>
     {:else}
-      <Boton disabled={cancelando} onclick={() => void cancelar()}>Cancelar</Boton>
+      <Boton disabled={cancelando} onclick={() => void cancelar()}>Volver</Boton>
     {/if}
   {/snippet}
 </Ventana>

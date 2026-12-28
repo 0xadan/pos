@@ -98,7 +98,7 @@
     <AjusteLlave
       titulo="Permitir vender fiado"
       etiqueta="Fiado (cuenta corriente)"
-      detalle="Apagado, «Fiado» no aparece en el cobro y Clientes queda solo para consultar."
+      detalle="Si lo apagás, «Fiado» no aparece en el cobro y Clientes queda solo para consultar."
       prendida={b.fiado_enabled}
       onCambiar={(v) => (b.fiado_enabled = v)}
       testid="flag-fiado_enabled"

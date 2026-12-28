@@ -127,13 +127,13 @@ auditoría que el cajero vio cuánto cambió.
 | Dónde | Qué pasa | Qué ve el cajero |
 | :--- | :--- | :--- |
 | **Sin internet** | El cierre no la usa. Las facturas y la subida a Google Drive esperan | Cierra normal |
-| **No llega la respuesta del cierre** | Pudo cerrar o no. La pantalla no reintenta | «Sin conexión con el sistema.» y sigue en el resumen |
-| **Se repite el pedido** | No cierra dos veces: ya no hay turno abierto | «Abrí la caja con F antes de vender.» Quiere decir que ya había cerrado. Se confirma con `F6` |
+| **No llega la respuesta del cierre** | Pudo cerrar o no. La pantalla no reintenta sola | «No sabemos si el turno se cerró. Tocá Reintentar…». Al tocarlo consulta el turno: si ya no está abierto, lo dice y no manda otro cierre |
+| **Se repite el pedido** | No cierra dos veces: ya no hay turno abierto | «El turno ya estaba cerrado». Desde otro lado, el servidor contesta «Primero abrí el turno.» |
 | **Entró o salió efectivo entre el resumen y «Cerrar el turno»** | `esperado_cambio` | «Todavía no se puede cerrar», con cuánto cambió |
 | **Falla la lista de facturas** | La pantalla cierra sin decir cuáles vio, y el servidor pide las de todos los cobros sin dudas | Un aviso |
 | **Falla la copia** | El cierre vale | «No se pudo hacer la copia. Probá de nuevo desde Configuración.» |
 | **Falta la contraseña de las copias** | Cierra, pero no hay copia | «Falta la contraseña de las copias: cargala en Configuración.» |
-| **Impresora apagada** | Reintenta 120 segundos y descarta | La ventana dice igual «El cierre se imprimió.»: es un texto fijo. Se reimprime con `F6`, aun sin turno abierto |
+| **Impresora apagada** | Reintenta 120 segundos y descarta | La ventana dice «El cierre se mandó a imprimir.»: no sabe si salió. Se reimprime con `F6`, aun sin turno abierto |
 | **Un QR de una deuda se pasó a mano, se cerró la caja y el pago entró después** | No se anota otra vez: se une al cobro a mano si lo hubo, o queda como pago tardío | Si se unió, nada. Si quedó como pago tardío, un aviso al abrir el turno siguiente ([cobro de cuenta con Mercado Pago](cobro-de-cuenta-integrado.md)) |
 
 Una transferencia que alguien esperaba para una deuda **no** frena el cierre: solo se avisa.

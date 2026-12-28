@@ -12,6 +12,7 @@
   import Boton from '../components/base/Boton.svelte'
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import Estado from '../components/base/Estado.svelte'
+  import EstadoVacio from '../components/base/EstadoVacio.svelte'
   import Icono from '../components/base/Icono.svelte'
   import Panel from '../components/base/Panel.svelte'
   import Pestanas from '../components/base/Pestanas.svelte'
@@ -28,6 +29,7 @@
     accionDeFila,
     accionesVisibles,
     AVISO_REENVIA_DUENO,
+    avisoSinInternet,
     reenviaSoloElDueno,
     cuandoFue,
     datosParaCopiar,
@@ -57,6 +59,9 @@
     type ReceptorCompleto,
   } from '../lib/pendientesApi'
   import { hoyLocal } from '../lib/fecha'
+  import { esHoyAR } from '../lib/fechaAR'
+  import { internet, observarInternet } from '../lib/enLinea.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
   import { pedir as pedirConsulta } from '../stores/consultaPedida.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { clientePendientes, facturacionPendiente } from '../stores/facturacionPendiente.svelte'
@@ -87,6 +92,7 @@
   }
 
   const audio = crearAudioWeb()
+  const AVISO_PLAZO = 'A los 5 días sin salir se vence y traba la serie.'
 
   // Operando un Cajero no se ofrece «Corregir y reenviar»: es solo del Dueño (ADR 0045, enmienda de 2026-12-26).
   const cajero = $derived(operador.estado.rol === 'CAJERO')
@@ -138,6 +144,9 @@
   ])
   const actual = $derived(comprobantes.find((c) => c.id === elegida) ?? comprobantes[0] ?? null)
   const masViejo = $derived(comprobantes.reduce((m, c) => (m === '' || c.creado < m ? c.creado : m), ''))
+  // Lo que el worker reintenta solo: las que esperan a ARCA y los pedidos en espera.
+  const esperanSolas = $derived(comprobantes.filter((c) => puedeReintentar(c)).length + (datos?.eventos.filter((e) => e.motivo === 'EN_ESPERA').length ?? 0))
+  const textoSinInternet = $derived(internet.enLinea ? null : avisoSinInternet(comprobantes.length + (datos?.eventos.length ?? 0), esperanSolas))
   // «Trabada» y «vencida» frenan su serie (ADR 0039 y 0045); las demás no.
   const trabaSerie = $derived(actual !== null && (actual.motivo === 'SERIE_TRABADA' || actual.motivo === 'VENCIDO'))
 
@@ -157,6 +166,7 @@
       .then((r) => (negocios = Object.fromEntries((r.cuits ?? []).map((c) => [c.cuit, c.razon_social ?? '']))))
       .catch(() => {})
     const parar = facturacionPendiente.observar()
+    const dejarDeMirarLaRed = observarInternet()
     const quitarLector = instalarLector<null>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       contexto: () => null,
@@ -167,6 +177,7 @@
     })
     return () => {
       parar()
+      dejarDeMirarLaRed()
       quitarLector()
     }
   })
@@ -210,6 +221,12 @@
   /** El detalle de la venta es el de «Consultar ventas» de la caja (Alt+T). */
   function verVenta(s: SinFactura): void {
     pedirConsulta({ ventaId: s.ventaId, dia: hoyLocal(new Date(s.creado)) })
+    irA('#/')
+  }
+
+  /** La nota de crédito sale de la venta (U-086): «Consultar ventas» de la caja, sin ninguna elegida. */
+  function buscarVenta(): void {
+    pedirConsulta({ ventaId: null, dia: null })
     irA('#/')
   }
 
@@ -297,9 +314,10 @@
   ])
   const columnasSin = $derived<ColumnaTabla[]>([
     { id: 'venta', titulo: 'Venta', ancho: 180 },
-    ...(angosta ? [] : [{ id: 'medio', titulo: 'Medio', ancho: 200 }]),
+    // El ancho que sobra es del medio (lleva el nombre de la cuenta que cobró); angosto, del motivo.
+    ...(angosta ? [] : [{ id: 'medio', titulo: 'Medio' }]),
     { id: 'importe', titulo: 'Importe', ancho: 100, derecha: true },
-    { id: 'porque', titulo: 'Por qué no tiene factura' },
+    { id: 'porque', titulo: 'Por qué no tiene factura', ancho: angosta ? undefined : 320 },
     { id: 'accion', titulo: 'Acción', ancho: 150, derecha: true, tituloOculto: true },
   ])
 </script>
@@ -319,8 +337,7 @@
   />
 {/snippet}
 {#snippet actualizar()}
-  <!-- La nota de crédito sale de la venta: desde acá se llega a la lista (U-086). -->
-  <Boton tamano="encabezado" href="#/informes/ventas" data-testid="facturas-ventas">Ventas</Boton>
+  <Boton tamano="encabezado" data-testid="facturas-ventas" onclick={buscarVenta}>Buscar una venta</Boton>
   <Boton tamano="encabezado" disabled={facturacionPendiente.estado.cargando} data-testid="actualizar-pendientes" onclick={() => void facturacionPendiente.cargar()}>
     {facturacionPendiente.estado.cargando ? 'Actualizando…' : 'Actualizar'}
   </Boton>
@@ -333,28 +350,43 @@
   </div>
 {/if}
 {#if facturacionPendiente.estado.error}
-  <Aviso tipo="error" titulo={datos === null ? 'No se pudo cargar. Revisá la conexión y tocá Actualizar.' : facturacionPendiente.estado.error} rol="alert" />
+  <ErrorCarga
+    mensaje="No se pudieron leer las facturas."
+    texto={datos === null ? undefined : 'Se muestra lo último que se supo.'}
+    testid="facturas-error"
+    ocupado={facturacionPendiente.estado.cargando}
+    onReintentar={() => void facturacionPendiente.cargar()}
+  />
+{/if}
+{#if textoSinInternet}
+  <Aviso tipo="atencion" titulo={textoSinInternet} testid="facturas-sin-internet" />
 {/if}
 {#if pedidaAusente}
   <Aviso tipo="atencion" titulo="Esa factura ya no está pendiente." testid="aviso-factura-ausente" />
 {/if}
 
+<!-- Pide una decisión: va en las dos pestañas, nunca detrás de un botón. -->
+{#snippet aElegir()}
+  {#if datos?.eventos.some((e) => e.motivo === 'ELEGIR_TRANSFERENCIA')}
+    <ElegirTransferencia
+      marca={datos}
+      fechaHora={(iso) => cuandoFue(iso, ahora)}
+      alElegir={(texto) => {
+        aviso = { texto, error: false }
+        void facturacionPendiente.cargar()
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet panelSinFactura(crece: boolean)}
-  <Panel titulo={sinFactura.length > 0 ? `Ventas sin factura · ${sinFactura.length}` : 'Ventas sin factura'} class={crece ? 'flex-1' : 'max-h-[45%] shrink-0'} claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
-    {#if datos?.eventos.some((e) => e.motivo === 'ELEGIR_TRANSFERENCIA')}
-      <ElegirTransferencia
-        marca={datos}
-        fechaHora={(iso) => cuandoFue(iso, ahora)}
-        alElegir={(texto) => {
-          aviso = { texto, error: false }
-          void facturacionPendiente.cargar()
-        }}
-      />
-    {/if}
+  <!-- Sin título: la pestaña ya dice qué es y cuántas. -->
+  <Panel etiqueta="Ventas sin factura" class={crece ? 'flex-1' : 'max-h-[45%] shrink-0'} claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+    {@render aElegir()}
     <p class="m-0 text-detalle text-tinta-suave">Solo las que tenían que llevar factura y no la tienen. El efectivo y el fiado no la llevan si no la pedís.</p>
-    <Tabla columnas={columnasSin} filas={sinFactura} clave={(s) => s.clave} testidFila={(s) => s.testid} etiqueta="Ventas sin factura" testid="lista-omitidos" class="shrink-0">
+    <Tabla columnas={columnasSin} filas={sinFactura} clave={(s) => s.clave} testidFila={(s) => s.testid} etiqueta="Ventas sin factura" testid="lista-omitidos" altoFila={40} class="shrink-0">
       {#snippet celda(s, col)}
-        <div class="flex h-10.75 items-center {col.derecha ? 'justify-end' : ''}">
+        <div class="flex h-9.5 items-center {col.derecha ? 'justify-end' : ''} {col.id === 'importe' ? 'pr-0.5 font-bold' : ''}">
           {#if col.id === 'venta'}
             <span class="truncate">{origenSinFactura(s)} · {cuandoFue(s.creado, ahora)}</span>
           {:else if col.id === 'medio'}
@@ -370,7 +402,7 @@
           {/if}
         </div>
       {/snippet}
-      {#snippet vacio()}<p class="m-0 text-control text-tinta-suave" data-testid="pestana-vacia">No hay ventas sin factura.</p>{/snippet}
+      {#snippet vacio()}<EstadoVacio titulo="No hay ventas sin factura." testid="pestana-vacia" />{/snippet}
     </Tabla>
   </Panel>
 {/snippet}
@@ -382,12 +414,13 @@
     {#if vista === 'sin'}
       {@render panelSinFactura(true)}
     {:else if comprobantes.length === 0}
+      {@render aElegir()}
       <Panel titulo="Comprobantes sin terminar" class="min-h-60 flex-1" claseCuerpo="flex p-3">
         <div class="flex flex-1 flex-col items-center justify-center gap-2 text-center text-tinta-suave" data-testid="pendientes-vacio">
           {#if esperan}
             <Icono nombre="atencion" tamano={34} class="text-atencion" />
             <b class="text-panel text-tinta">{esperan.titulo}</b>
-            <span class="max-w-95 text-control">{esperan.detalle}</span>
+            <Boton data-testid="ver-sin-factura" onclick={() => (vista = 'sin')}>{esperan.boton}</Boton>
           {:else}
             <Icono nombre="listo" tamano={34} />
             <b class="text-panel text-tinta">Todas las facturas salieron.</b>
@@ -395,11 +428,16 @@
           <span class="max-w-95 text-control">Última revisión: {cuandoFue(ahora.toISOString(), ahora)}.</span>
         </div>
       </Panel>
-      {#if sinFactura.length > 0}{@render panelSinFactura(false)}{/if}
     {:else}
+      {@render aElegir()}
       <Panel titulo="Comprobantes sin terminar" class="shrink-0" claseCuerpo="flex flex-col gap-2.5 p-3">
         <!-- La cantidad ya la dice la pestaña (propuesta 0161, punto 28). -->
-        <Aviso tipo="atencion" titulo={comprobantes.length === 1 ? `Es del ${diaCorto(masViejo)}.` : `El más viejo es del ${diaCorto(masViejo)}.`} />
+        <!-- El plazo de 5 días (ADR 0045) se dice siempre: en ámbar cuando ya hay algo de antes de hoy. -->
+        {#if esHoyAR(new Date(masViejo), ahora)}
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="plazo-facturas">{AVISO_PLAZO}</p>
+        {:else}
+          <Aviso tipo="atencion" titulo={comprobantes.length === 1 ? `Es del ${diaCorto(masViejo, ahora)}.` : `El más viejo es del ${diaCorto(masViejo, ahora)}.`} texto={AVISO_PLAZO} testid="plazo-facturas" />
+        {/if}
         <Tabla
           {columnas}
           filas={comprobantes}
@@ -409,10 +447,11 @@
           testidFila={(c) => `comprobante-pendiente-${c.id}`}
           etiqueta="Facturas pendientes"
           testid="lista-comprobantes"
+          altoFila={40}
           class="max-h-90"
         >
           {#snippet celda(c, col)}
-            <div class="flex h-10.75 items-center {col.derecha ? 'justify-end' : ''}">
+            <div class="flex h-9.5 items-center {col.derecha ? 'justify-end' : ''} {col.id === 'importe' ? 'pr-0.5 font-bold' : ''}">
               {#if col.id === 'tipo'}
                 <b class="truncate">{nombreTipoCbte(c.tipoCbte)}</b>
               {:else if col.id === 'porque'}
@@ -462,7 +501,7 @@
                 <dd class="m-0 min-w-0 text-right font-bold">{valor}</dd>
               </div>
             {/snippet}
-            {@render dato('Comprobante', `${nombreTipoCbte(c.tipoCbte)} · número reservado ${c.numero === null ? '—' : numeroComprobante(c.puntoVenta, c.numero)}`)}
+            {@render dato('Comprobante', `${nombreTipoCbte(c.tipoCbte)} · ${c.numero === null ? 'todavía sin número' : `número reservado ${numeroComprobante(c.puntoVenta, c.numero)}`}`)}
             {#if angosta}{@render dato('Negocio', `${negocio(c.cuit)} · Punto de venta ${c.puntoVenta}`)}{/if}
             {@render dato('Cliente', textoReceptor(c.receptor))}
             {#if c.rechazo.length > 0}
@@ -473,7 +512,8 @@
                 </dd>
               </div>
             {/if}
-            {@render dato('Intentos', `${c.intentos} · ${cuandoFue(c.creado, ahora)}`)}
+            <!-- Sin intentos anotados no se escribe «0» (una rechazada tuvo al menos uno): queda cuándo se pidió. -->
+            {@render dato(c.intentos > 0 ? 'Intentos' : 'Se pidió', c.intentos > 0 ? `${c.intentos} · ${cuandoFue(c.creado, ahora)}` : cuandoFue(c.creado, ahora))}
           </dl>
           {#if trabaSerie}
             <Aviso tipo="info" titulo="Hasta resolverla, las facturas siguientes de {negocio(c.cuit)} · Punto de venta {c.puntoVenta} esperan." texto="Las ventas se siguen cobrando normal." />
@@ -507,11 +547,6 @@
           {#if reenviaSoloElDueno(c, cajero)}
             <p class="m-0 text-control" data-testid="reenvia-dueno-{c.id}">{AVISO_REENVIA_DUENO}</p>
           {/if}
-          <p class="m-0 text-detalle text-tinta-suave">
-            «Copiar los datos» lleva también el código de ARCA{c.rechazo.length > 0 ? ` (${c.rechazo[0].codigo})` : ''}, para el contador. Corregir, descartar y
-            destrabar piden un motivo. Una nota de crédito rechazada se reenvía, no se descarta. A los 5 días sin salir pasa a
-            «Vencida» y traba su serie.
-          </p>
         </Panel>
       {/if}
     {/if}

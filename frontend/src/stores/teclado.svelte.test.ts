@@ -29,7 +29,7 @@ const CONFIG: ConfigTeclado = {
   lectorUmbralMs: 50,
   atajos: [
     { accion: 'retiro', tecla: 'R', modo: 'escaneo', descripcion: 'Retiro de valores (sangría)', etapa: 'PC-1' },
-    { accion: 'volver', tecla: 'Alt+V', modo: 'global', descripcion: 'Volver a ventas / cancelar modal', etapa: 'PC-1' },
+    { accion: 'volver', tecla: 'Alt+V', modo: 'global', descripcion: 'Volver a la venta o cerrar la ventana', etapa: 'PC-1' },
   ],
   fijas: ['Enter', 'Esc'],
   eliminadas: ['N'],

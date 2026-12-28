@@ -5,8 +5,8 @@
   import { mensajeError } from '../../lib/api'
   import { hoyLocal } from '../../lib/fecha'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import { avisoVence, MENSAJE_FECHA_INCOMPLETA, MENSAJE_FECHA_INVALIDA } from '../../lib/vencimiento'
-  import Campo from '../base/Campo.svelte'
+  import { avisoVence, MENSAJE_FECHA_INCOMPLETA } from '../../lib/vencimiento'
+  import CampoFecha from '../base/CampoFecha.svelte'
 
   interface Props {
     productoId: number | null
@@ -27,20 +27,11 @@
   let guardando = $state(false)
   let error = $state<string | null>(null)
   let campo = $state<HTMLInputElement>()
-  /** Se escribió la fecha a medias: el navegador da el campo como vacío, y guardarlo así borraría la que había. */
+  /** Hay algo escrito que no es una fecha: `valor` queda vacío, y guardarlo así borraría la que había. */
   let aMedias = $state(false)
 
   const cambio = $derived(!sinStock && (aMedias || (valor === '' ? null : valor) !== venceEl))
   const aviso = $derived(sinStock ? null : avisoVence(valor === '' ? null : valor, hoyLocal()))
-
-  function mirar(): void {
-    if (!campo) return
-    aMedias = campo.validity.badInput
-    // A medias `valor` no se toca: escribirlo en el campo borraría lo que se está tipeando.
-    if (aMedias) return
-    if (valor !== campo.value || error === MENSAJE_FECHA_INCOMPLETA) error = null
-    valor = campo.value
-  }
 
   export function textoNuevo(): string | null {
     return sinStock || valor === '' ? null : valor
@@ -54,7 +45,6 @@
   /** La fecha está entera (o vacía). Si no, lo dice en el campo. */
   export function completa(): boolean {
     if (sinStock) return true
-    mirar()
     if (aMedias) {
       error = MENSAJE_FECHA_INCOMPLETA
       campo?.focus()
@@ -81,12 +71,6 @@
     }
   }
 
-  /** El navegador frena el envío del formulario: el aviso va en el campo, no en su globo (que sale en inglés). */
-  function alRechazar(ev: Event): void {
-    ev.preventDefault()
-    if (completa()) error = MENSAJE_FECHA_INVALIDA
-  }
-
   function alTeclear(ev: KeyboardEvent): void {
     if (ev.key !== 'Enter' || !guardaConEnter) return
     ev.preventDefault()
@@ -94,24 +78,21 @@
   }
 </script>
 
-<Campo
+{#snippet junto()}
+  {#if aviso}<span class="truncate text-minimo font-bold {aviso.vencido ? 'text-error' : 'text-atencion'}" data-testid="vence-aviso">{aviso.corto}</span>{/if}
+{/snippet}
+
+<CampoFecha
   rotulo="Vence el"
   id="prod-vence"
-  type="date"
-  max="2100-12-31"
-  value={valor}
+  bind:value={valor}
+  bind:mal={aMedias}
   bind:elemento={campo}
   {error}
   data-testid="prod-vence"
   disabled={sinStock}
   title={sinStock ? 'Sin stock no hay nada que venza' : undefined}
-  oninput={mirar}
-  onkeyup={mirar}
-  onblur={mirar}
+  alCambiar={() => (error = null)}
   onkeydown={alTeclear}
-  oninvalid={alRechazar}
->
-  {#snippet junto()}
-    {#if aviso}<span class="truncate text-minimo font-bold {aviso.vencido ? 'text-error' : 'text-atencion'}" data-testid="vence-aviso">{aviso.corto}</span>{/if}
-  {/snippet}
-</Campo>
+  {junto}
+/>

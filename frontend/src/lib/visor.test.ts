@@ -36,8 +36,8 @@ describe('detalleFila (RF-52)', () => {
   it('entera mayor a 1: cantidad y «$X c/u»', () => {
     expect(detalleFila(item(3000, 110_000, 330_000))).toEqual({ cantidad: '3', detalle: '$1.100 c/u' })
   })
-  it('con fracción: «1» y «0,250 kg × $12.000/kg»', () => {
-    expect(detalleFila(item(250, 1_200_000, 300_000))).toEqual({ cantidad: '1', detalle: '0,250 kg × $12.000/kg' })
+  it('con fracción: «1» y «0,250 kg × $12.000 el kilo»', () => {
+    expect(detalleFila(item(250, 1_200_000, 300_000))).toEqual({ cantidad: '1', detalle: '0,250 kg × $12.000 el kilo' })
   })
 })
 

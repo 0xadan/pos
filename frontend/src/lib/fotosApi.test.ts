@@ -89,7 +89,7 @@ describe('fotosApi: cada error del contrato llega como ErrorApi con su código y
     ['404', 404, 'no_existe', 'Eso no existe.', 'quitar'],
     ['409 sin_foto', 409, 'sin_foto', 'Primero cargá una foto.', 'quitarFondo'],
     ['409 ia_desactivada', 409, 'ia_desactivada', 'La IA está desactivada.', 'quitarFondo'],
-    ['409 ia_sin_clave', 409, 'ia_sin_clave', 'Falta cargar la clave de la IA.', 'quitarFondo'],
+    ['409 ia_sin_clave', 409, 'ia_sin_clave', 'Falta activar la IA.', 'quitarFondo'],
     ['409 foto_cambio', 409, 'foto_cambio', 'La foto cambió mientras se quitaba el fondo. Probá de nuevo.', 'quitarFondo'],
     ['409 quitando_fondo', 409, 'quitando_fondo', 'Ya se está quitando el fondo de esta foto.', 'quitarFondo'],
     ['409 ya_sin_fondo', 409, 'ya_sin_fondo', 'Esta foto ya no tiene fondo.', 'quitarFondo'],

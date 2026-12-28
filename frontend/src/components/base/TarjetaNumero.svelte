@@ -21,7 +21,7 @@
 </script>
 
 <div
-  class="flex min-w-0 flex-wrap items-center gap-2.5 {amarilla ? 'rounded-control bg-amarillo px-3 py-2 text-azul-oscuro' : 'rounded-bloque border border-linea bg-superficie px-3.5 py-2.25'} {clase}"
+  class="flex min-w-0 flex-wrap items-start gap-2.5 {amarilla ? 'rounded-control bg-amarillo px-3 py-2 text-azul-oscuro' : 'rounded-bloque border border-linea bg-superficie px-3.5 py-2.25'} {clase}"
   data-testid={testid}
 >
   <div class="flex-1">
@@ -31,5 +31,5 @@
       {#if children}{@render children()}{/if}
     </div>
   </div>
-  {#if accion}{@render accion()}{/if}
+  {#if accion}<div class="self-center">{@render accion()}</div>{/if}
 </div>

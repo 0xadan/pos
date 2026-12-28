@@ -2,7 +2,7 @@
 // backend calcula costos, márgenes y el precio sugerido; acá solo se formatean con `formatearPantalla`. La pantalla
 // no calcula porcentajes: «Subió X%» sale de `variacionPb` (`textoVariacion`, lib/boletaVista).
 import type { RevisionCosto } from './comprasApi'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, precioElKilo } from './dinero'
 
 /** Hay algo que mostrar: el costo subió más que el umbral o el margen quedó bajo, y el costo nuevo es mayor a 0. */
 export function alertaVisible(r: RevisionCosto): boolean {
@@ -18,10 +18,10 @@ export function hayPrecioParaRevisar(r: RevisionCosto): boolean {
 }
 
 function importe(centavos: number, pesable: boolean): string {
-  return `${formatearPantalla(centavos)}${pesable ? '/kg' : ''}`
+  return pesable ? precioElKilo(centavos) : formatearPantalla(centavos)
 }
 
-/** El precio vigente con «/kg» en los pesables; sin precio, «—». */
+/** El precio vigente con « el kilo» en los pesables; sin precio, «—». */
 export function textoPrecioVigente(r: RevisionCosto, pesable: boolean): string {
   return r.precioVigenteCentavos === null ? '—' : importe(r.precioVigenteCentavos, pesable)
 }

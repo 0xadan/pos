@@ -13,8 +13,8 @@
   // «Datos», «Mercado Pago», «Cobros recibidos y comisiones» y «Dar de baja la cuenta», todo a la vista. Lo cambiado se
   // guarda junto, desde el «Guardar» de la sección. Cada parte va en su
   // pedido de siempre: la que ya salió no se repite si el PIN se vuelve a pedir. La clave de Mercado Pago nunca se muestra.
-  // Fuera de la lámina quedan, plegados: «Alias y CVU» y, detrás del campo de la comisión de QR y transferencia, todas las
-  // comisiones (RN-26). El rubro de la factura está siempre a la vista: hace falta también para facturar a mano.
+  // Alias y CVU van siempre a la vista, como el resto. Todas las comisiones se abren con «Cambiar comisiones» (RN-26).
+  // El rubro de la factura está siempre a la vista: hace falta también para facturar a mano.
   import { onMount, tick, untrack } from 'svelte'
   import { avisoFacturarSolos, datosFacturacion, errorRubroFactura, estadoFacturacionCuenta, llavesAlFacturar, llavesAlVer, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
@@ -35,7 +35,7 @@
   import Panel from '../base/Panel.svelte'
   import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type PedirPin, leerRubros } from './comun'
   import ConexionMP from './ConexionMP.svelte'
-  import { esHoyAR, fechaDM, horaAR, sinTirar } from '../../lib/fechaAR'
+  import { cuandoVisible, horaAR } from '../../lib/fechaAR'
 
   let {
     cuenta,
@@ -121,18 +121,11 @@
 
   const nombreNegocio = $derived(cuits.find((c) => c.cuit === cuenta.cuit)?.razonSocial ?? '')
   const revisar = $derived(conectada && (cuenta.mpEstado === 'rechazada' || (prueba?.estado === 'fallo' && prueba.rechazada === true)))
-  let verAlias = $state(false)
-
-  const hhmm = sinTirar(horaAR)
-  const ddmm = sinTirar(fechaDM)
   const probada = $derived.by(() => {
-    if (cuenta.probadaEn) {
-      const d = new Date(cuenta.probadaEn)
-      return esHoyAR(d) ? `hoy ${hhmm(d)}` : `el ${ddmm(d)} ${hhmm(d)}`
-    }
-    return prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : ''
+    if (cuenta.probadaEn) return cuandoVisible(new Date(cuenta.probadaEn))
+    return prueba?.estado === 'ok' ? `Hoy ${prueba.hora}` : ''
   })
-  const anduvo = $derived(cuenta.ultimaOkEn ? `${ddmm(new Date(cuenta.ultimaOkEn))} ${hhmm(new Date(cuenta.ultimaOkEn))}` : '—')
+  const anduvo = $derived((cuenta.ultimaOkEn && cuandoVisible(new Date(cuenta.ultimaOkEn))) || '—')
   const faltaCaja = $derived(conectada && b.qr && !b.caja)
   const porPrender = $derived(cuenta.activo && !revisar ? llavesPorPrender(llaves, cuenta) : null)
   // El «Guardar» de la sección guarda por partes (propuesta 0149). «Datos» y «Mercado Pago» van juntos: el QR necesita su caja y el
@@ -170,7 +163,8 @@
       const f = vigentes.find((v) => v.medio === medio && v.cuotas === null)
       return f ? [`${texto} ${textoPb(f.comisionPb)}`] : []
     })
-    return partes.length > 0 ? partes.join(' · ') : 'la que informa Mercado Pago'
+    if (partes.length > 0) return partes.join(' · ')
+    return conectada ? 'La que informa Mercado Pago' : 'Sin cargar'
   })
 
   async function cargarListas(): Promise<void> {
@@ -399,18 +393,13 @@
         <Casilla class="min-h-7" texto="QR" bind:checked={b.qr} />
         <Casilla class="min-h-7" texto="Tarjeta con Point" bind:checked={b.point} />
         <Casilla class="min-h-7" texto="Tarjeta a mano" bind:checked={b.manual} />
-        {#if !verAlias}
-          <Boton class="ml-auto" variante="fantasma" tamano="renglon" data-testid="cuenta-ver-alias" onclick={() => (verAlias = true)}>Alias y CVU</Boton>
-        {/if}
       </div>
       {#if b.manual && !base.manual}<p class="m-0 text-detalle text-tinta-suave" data-testid="ayuda-terminales">{AYUDA_TERMINALES}</p>{/if}
     </fieldset>
-    {#if verAlias}
-      <div class="grid grid-cols-2 gap-2">
-        <Campo rotulo="Alias" bind:value={b.alias} disabled={esCajero} />
-        <Campo rotulo="CVU" bind:value={b.cvu} inputmode="numeric" disabled={esCajero} />
-      </div>
-    {/if}
+    <div class="grid grid-cols-2 gap-2">
+      <Campo rotulo="Alias" bind:value={b.alias} disabled={esCajero} />
+      <Campo rotulo="CVU" bind:value={b.cvu} inputmode="numeric" disabled={esCajero} />
+    </div>
     {#if !esCajero}<GuardarPanel inactivo={!cambioEn('datos')} deshabilitado={ocupado} {...resultado('datos')} guardar={() => guardar('datos')} />{/if}
   </Panel>
 
@@ -436,7 +425,7 @@
         <Aviso
           tipo="listo"
           titulo="Conectada con Mercado Pago."
-          texto="{probada ? `Probada ${probada}` : 'Todavía no se probó'}{cuenta.mpCuit ? ` · la cuenta es de ${cuitConGuiones(cuenta.mpCuit)}` : ''}."
+          texto="{probada ? `Última prueba: ${probada}` : 'Todavía no se probó'}{cuenta.mpCuit ? ` · la cuenta es de ${cuitConGuiones(cuenta.mpCuit)}` : ''}."
           testid="cuenta-mp-detalle"
         />
         <div class="grid grid-cols-2 items-end gap-2">
@@ -521,22 +510,18 @@
           prendida={b.sonidoCobros}
           onCambiar={(v) => (b.sonidoCobros = v)}
           titulo="Sonar cuando entra un cobro"
-          detalle="Apagado, solo se resalta en el panel de la caja."
+          detalle="Si lo apagás, solo se resalta en el panel de la caja."
           testid="llave-sonido"
         />
       {/if}
       <div class="grid grid-cols-[1fr_1.6fr] items-end gap-2">
         <Campo rotulo="Comisión de tarjeta a mano" unidad="%" inputmode="decimal" bind:value={b.comision} data-testid="cuenta-comision" />
         <div class="flex min-w-0 flex-col gap-0.75">
-          <span class="truncate text-minimo font-semibold text-tinta-suave">Comisión de QR y transferencia</span>
-          <button
-            type="button"
-            class="h-8.5 cursor-pointer truncate rounded-control border border-borde-control bg-superficie px-2.5 text-left text-texto font-medium"
-            title="Ver todas las comisiones"
-            aria-label="Ver todas las comisiones. QR y transferencia: {comisionQR}"
-            data-testid="cuenta-comisiones-{cuenta.id}"
-            onclick={(ev) => abrirComisiones(cuenta.id, ev.currentTarget)}>{comisionQR}</button
-          >
+          <span class="text-minimo font-semibold text-tinta-suave">Comisión de QR y transferencia</span>
+          <div class="flex min-h-8.5 items-center gap-2">
+            <span class="min-w-0 flex-1 text-texto font-medium" data-testid="cuenta-comision-qr">{comisionQR}</span>
+            <Boton data-testid="cuenta-comisiones-{cuenta.id}" onclick={(ev) => abrirComisiones(cuenta.id, ev.currentTarget as HTMLElement)}>Cambiar comisiones</Boton>
+          </div>
         </div>
       </div>
       <GuardarPanel inactivo={!cambioEn('cobros')} deshabilitado={ocupado} {...resultado('cobros')} guardar={() => guardar('cobros')} />

@@ -204,7 +204,7 @@ test('frase: @PC-6 RNF-04 si no carga el estado, avisa y reintenta', async ({ pa
   const s = await simular(page, false)
   s.estadoGet = 500
   await abrirBackup(page)
-  await expect(page.getByTestId('frase-no-carga')).toContainText('No se pudo cargar el backup.')
+  await expect(page.getByTestId('frase-no-carga')).toContainText('No se pudieron cargar las copias.')
   await expect(tarjeta(page)).toHaveCount(0)
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
   s.estadoGet = 200

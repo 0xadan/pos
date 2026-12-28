@@ -67,7 +67,7 @@
   <p class="m-0 text-control text-tinta-suave">Solo cambia a qué pedido corresponde. La compra queda igual.</p>
   {#if error}<Aviso tipo="error" rol="alert" titulo={error} testid="cambiar-pedido-error" />{/if}
   {#snippet pie()}
-    <Boton data-testid="cambiar-pedido-cancelar" disabled={guardando} onclick={alCerrar}>Cancelar</Boton>
+    <Boton data-testid="cambiar-pedido-cancelar" disabled={guardando} onclick={alCerrar}>Volver</Boton>
     <Boton variante="principal" data-testid="cambiar-pedido-guardar" disabled={guardando || valor === undefined} onclick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
   {/snippet}
 </Ventana>

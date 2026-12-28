@@ -54,7 +54,7 @@
       {#if g.estado && !g.cambiado}
         <span role="status" class="flex items-center gap-1.5 text-control font-semibold text-listo"><Icono nombre="listo" tamano={16} />{g.estado}</span>
       {/if}
-      <BotonGuardar inactivo={!g.cambiado} deshabilitado={g.deshabilitado} testid={testidGuardar ?? 'config-guardar'} onclick={() => void g.guardar()} />
+      <BotonGuardar inactivo={!g.cambiado} deshabilitado={g.deshabilitado} ocupado={g.guardando} testid={testidGuardar ?? 'config-guardar'} onclick={() => void g.guardar()} />
     </div>
   {/if}
 </section>

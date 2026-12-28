@@ -6,7 +6,7 @@
   // costado, las llaves de «Más usados» y «Búsqueda y lector» (`pie`).
   import { untrack, type Snippet } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
-  import { ACCIONES_LAMINA, ordenarAtajos, textoAtajo } from '../../lib/atajosConfiguracion'
+  import { ACCIONES_LAMINA, accionQueUsa, ordenarAtajos, textoAtajo } from '../../lib/atajosConfiguracion'
   import type { ClienteConfiguracion, Seccion } from '../../lib/configuracionApi'
   import type { Atajo, ConfigTeclado } from '../../lib/teclado'
   import { CapturaTecla, TECLAS_DE_PASO } from '../../teclado/capturaTecla'
@@ -97,6 +97,14 @@
     }
     const r = captura.c.procesar(ev)
     if (r.tipo === 'asignada') {
+      // Se avisa al apretarla, no al guardar: la tecla usada no se anota.
+      const otra = accionQueUsa(config.atajos, teclas, accion, r.tecla)
+      if (otra) {
+        captura = null
+        audio.error()
+        aviso = `${r.tecla} ya es de «${textoAtajo(otra)}». Elegí otra.`
+        return
+      }
       teclas[accion] = r.tecla
       asignada = true
       hecho = ''
@@ -140,17 +148,17 @@
   <Panel titulo="Teclas de la caja" class="max-[1279px]:min-h-120" claseCuerpo="flex min-h-0 flex-col gap-3 p-3">
     <div class="flex items-center gap-2">
       <Buscador etiqueta="Buscar una acción" class="flex-1" bind:value={busqueda} />
-      <Boton aria-label="Volver a las teclas de fábrica · PIN" data-testid="atajos-restaurar" onclick={() => void alRestaurar()}>Volver a las teclas de fábrica</Boton>
+      <Boton variante="peligro" aria-label="Volver a las teclas de fábrica · PIN" data-testid="atajos-restaurar" onclick={() => void alRestaurar()}>Volver a las teclas de fábrica</Boton>
     </div>
     <Resultado estado={hecho} error={aviso} />
     {#if enEspera && !asignada}
-      <Aviso tipo="info" titulo="Apretá la tecla nueva para «{textoAtajo(enEspera)}»…" texto="Esc cancela. Si ya la usa otra acción: «Esa tecla ya abre el cajón. Elegí otra.»" testid="atajo-esperando" />
+      <Aviso tipo="info" titulo="Apretá la tecla nueva para «{textoAtajo(enEspera)}». Esc cancela." testid="atajo-esperando" />
     {/if}
     <div class="min-h-0 overflow-y-auto rounded-bloque border border-linea">
       <table class="w-full table-fixed border-collapse text-control" aria-label="Teclas de la caja">
         <thead class="sticky top-0 bg-azul text-white">
           <tr class="text-left text-detalle">
-            <th class="h-6.5 w-[43.6%] px-3 font-bold">Acción</th>
+            <th class="h-6.5 w-[40%] px-3 font-bold">Acción</th>
             <th class="px-3 font-bold">Tecla</th>
             <th class="w-28 px-3"><span class="sr-only">Estado</span></th>
             <th class="w-36 px-3"><span class="sr-only">Cambiar</span></th>
@@ -163,8 +171,8 @@
             <tr class="border-b border-linea-renglon last:border-b-0 {esperando ? 'bg-azul-claro font-bold' : ''}" data-testid="atajo-{a.accion}">
               <td class="h-9 px-3 {esperando ? 'shadow-[inset_4px_0_0_var(--color-azul)]' : ''}">{textoAtajo(a)}</td>
               <td class="px-3"><kbd class="rounded-etiqueta border border-borde-control bg-superficie px-2.5 py-px font-sans text-detalle font-bold" data-testid="atajo-tecla">{teclas[a.accion]}</kbd></td>
-              <td class="px-3">{#if distinta}<Estado tono="info" texto="Cambiada" />{/if}</td>
-              <td class="px-3">
+              <td class="pr-3 pl-2">{#if distinta}<Estado tono="info" texto="Cambiada" />{/if}</td>
+              <td class="px-3 text-right">
                 <Boton
                   tamano="renglon"
                   aria-label="Cambiar la tecla de {textoAtajo(a)}"

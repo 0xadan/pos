@@ -27,6 +27,7 @@ import {
   prepararCuitFacturable,
   tituloCaja,
 } from '../e2e/ayudas'
+import { guardarFlagsMedios } from '../e2e/ayudas-medios'
 
 const DIR = resolve(process.env.POS_CAPTURAS_DIR ?? join(process.cwd(), '..', '..', 'pos-rediseno', 'capturas'))
 const INDICE = join(DIR, 'INDICE.md')
@@ -292,12 +293,17 @@ const MEDIOS: Array<[string, string, string]> = [
   ['1', 'efectivo', 'Cobro en efectivo con billete rápido F8 ($20.000) y vuelto'],
   ['2', 'transferencia', 'Cobro por transferencia: elegir cuenta de cobro'],
   ['3', 'qr', 'Cobro con QR: elegir cuenta de cobro'],
-  ['4', 'tarjeta', 'Cobro con tarjeta (modo Manual: marca, lote y cupón)'],
+  ['4', 'tarjeta', 'Cobro con tarjeta (a mano: marca, cuotas y recargo)'],
   ['5', 'fiado', 'Fiado: pide el cliente'],
 ]
 
 test('06 cobro', async ({ page }) => {
   await cajaLista(page)
+  // Como viene el local: sin controlar lotes (e2e/servidor.sh los prende). La caja lee la llave al cargar.
+  await guardarFlagsMedios(page, { controlar_lotes: false })
+  await page.reload()
+  await esperarConectada(page)
+  await page.getByLabel('Código').focus()
   await ticketConItems(page)
   await tecla(page, 'Space')
   await foto(page, 'modal-cobro', 'Modal de cobro al abrir: medios 1–5')
@@ -312,6 +318,7 @@ test('06 cobro', async ({ page }) => {
     await page.keyboard.press('Escape')
     await page.waitForTimeout(300)
   }
+  await guardarFlagsMedios(page, { controlar_lotes: true })
 })
 
 const MODALES_CAJA: Array<[string, string, string, string, boolean]> = [
@@ -508,7 +515,7 @@ test('76 alta con foto sugerida', async ({ page }) => {
   await codigo.press('Enter')
   await expect(page.getByTestId('foto-sugerida')).toBeVisible({ timeout: 8_000 })
   await page.waitForTimeout(600)
-  await foto(page, 'producto-alta-foto-sugerida', 'Alta por código: de dónde vino cada dato y la foto sugerida con «Usar esta foto»')
+  await foto(page, 'producto-alta-foto-sugerida', 'Alta por código: los datos completados y la foto sugerida con «Usar esta foto»')
 })
 
 test('41 menu mas almacen', async ({ page }) => {

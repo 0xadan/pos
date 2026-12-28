@@ -6,7 +6,7 @@
   import { onMount, untrack } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import Aviso from '../components/base/Aviso.svelte'
-  import Boton from '../components/base/Boton.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import EstadoVacio from '../components/base/EstadoVacio.svelte'
   import FilaBotones from '../components/base/FilaBotones.svelte'
@@ -201,12 +201,12 @@
       <Cargando como="span" class="text-control" role="status" data-testid="conciliacion-cargando" />
     {/if}
     {#if todos}
-      <ListaElegir etiqueta="Quién factura" data-testid="conciliacion-cuits" class="w-40 max-[1279px]:w-32" value={cuitElegido ?? ''} opciones={opcionesCuit} onchange={elegirCuit} />
+      <ListaElegir etiqueta="Quién factura" data-testid="conciliacion-cuits" class="w-40 max-[1439px]:w-32" value={cuitElegido ?? ''} opciones={opcionesCuit} onchange={elegirCuit} />
     {/if}
     <ListaElegir
       etiqueta="Mes"
       data-testid="conciliacion-mes"
-      class="w-40 max-[1279px]:w-32"
+      class="w-40 max-[1439px]:w-32"
       value={mesInvalido || !mesValido(mesRuta) ? '' : mesRuta}
       error={mesInvalido ? 'Elegí un mes' : null}
       onchange={elegirMes}
@@ -246,10 +246,7 @@
 {/if}
 
 {#if error?.tipo === 'carga'}
-  <div role="alert" data-testid="conciliacion-error">
-    <EstadoVacio titulo={TEXTO_ERROR_CARGA} icono="atencion" />
-    <div class="flex justify-center"><Boton data-testid="conciliacion-reintentar" onclick={() => reintento++}>Reintentar</Boton></div>
-  </div>
+  <ErrorCarga mensaje={TEXTO_ERROR_CARGA} testid="conciliacion-error" onReintentar={() => reintento++} />
 {:else if error?.tipo === 'mes'}
   <div data-testid="conciliacion-vacia-mes"><EstadoVacio titulo="Elegí un mes de la lista." icono="info" /></div>
 {:else if datos}
@@ -259,7 +256,7 @@
     {/each}
   </div>
   <Panel titulo="Lo que no cierra" class="shrink-0 {cargando ? 'opacity-50' : ''}">
-    <FilaBotones opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Conciliación" semantica="pestanas" testid="pestana" estirar class="max-[1279px]:flex-wrap [&>*]:flex-auto!" />
+    <FilaBotones variante="pildoras" opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Conciliación" semantica="pestanas" testid="pestana" />
     {#if pestana === 'revisar'}
       <TablaRevisar filas={paraRevisar} {cobroDe} negocio={nombreCuit} sinFilas={vacioRevisar} alIr={ir} />
     {:else if pestana === 'monto'}

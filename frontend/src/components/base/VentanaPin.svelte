@@ -51,7 +51,7 @@
     onCancelar,
     enviando = false,
     aviso = '',
-    titulo = 'PIN del Dueño',
+    titulo,
     etiquetaCampo = 'PIN del Dueño',
     secundario,
     bloqueadoHasta: bloqueadoInicial = null,
@@ -59,6 +59,11 @@
     errorInicial = null,
   }: Props = $props()
 
+  // El PIN se nombra una sola vez: con la acción de título (ventanas de la caja), lo dice el renglón del campo; si la
+  // acción no entra en el título (nombre e importe largos), va abajo entera y el título sigue siendo el PIN.
+  const PIN_DUENO = 'PIN del Dueño'
+  const accionEnTitulo = $derived(titulo === undefined && !!pedido.linea && pedido.linea.length <= 40)
+  const tituloVentana = $derived(titulo ?? (accionEnTitulo ? (pedido.linea as string) : PIN_DUENO))
   // Las ventanas de la caja (una línea) llevan los textos de los dibujos PinDuenoMalo y PinDuenoBloqueado.
   const formatoAlmacen = $derived(formatoAlmacenProp || !!pedido.linea)
   const audio = crearAudioWeb()
@@ -152,7 +157,7 @@
 </script>
 
 <Ventana
-  {titulo}
+  titulo={tituloVentana}
   onCerrar={onCancelar}
   idTitulo="titulo-ventana-pin"
   testid="ventana-pin"
@@ -163,18 +168,20 @@
   escCierra={false}
   cuidaFoco="gestion"
 >
-  <div>
-    {#if pedido.linea}
-      <div class="text-panel font-bold" data-testid="ventana-pin-linea">{pedido.linea}</div>
-    {:else}
-      {#if pedido.para}<div class="text-control text-tinta-suave">{pedido.para}</div>{/if}
-      <div class="text-panel font-bold" data-testid="ventana-pin-que">{pedido.que}</div>
-    {/if}
-  </div>
+  {#if !accionEnTitulo}
+    <div>
+      {#if pedido.linea}
+        <div class="text-panel font-bold" data-testid="ventana-pin-linea">{pedido.linea}</div>
+      {:else}
+        {#if pedido.para}<div class="text-control text-tinta-suave">{pedido.para}</div>{/if}
+        <div class="text-panel font-bold" data-testid="ventana-pin-que">{pedido.que}</div>
+      {/if}
+    </div>
+  {/if}
 
   <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
     <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
-    <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Pide el PIN del Dueño y queda registrado.</span>
+    <span class="min-w-0 flex-1 text-detalle text-tinta-suave">{tituloVentana === PIN_DUENO ? 'Queda registrado.' : `${PIN_DUENO} · queda registrado`}</span>
     <CampoPin
       bind:elemento={campo}
       etiqueta={etiquetaCampo}

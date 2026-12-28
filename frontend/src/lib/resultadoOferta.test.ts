@@ -26,11 +26,11 @@ describe('resultadoOferta: parcial de venta cruzada (RF-85 b, RN-26)', () => {
       ['Costo real', '$62.400'],
       ['Ganancia', '$10.800'],
       ['Margen mínimo', '$9.360'],
-      ['Comisiones', '− $650'],
+      ['Comisiones', '−$650'],
     ])
   })
   it('«Solo el producto ofrecido» con la neta negativa', () => {
-    expect(x.soloOfrecido).toBe('− $710')
+    expect(x.soloOfrecido).toBe('−$710')
   })
 })
 
@@ -39,7 +39,7 @@ describe('resultadoOferta: final, bajo el piso y sin comisión (RN-25, RN-17)', 
     const x = v(R('final'))
     expect(x).toMatchObject({ rotulo: 'La oferta dejó', cifra: '$14.150', estado: 'final', costoEstimado: true })
     expect(fila(x, 'costo')?.rotulo).toBe('Costo estimado')
-    expect(fila(x, 'comisiones')?.valor).toBe('− $1.050')
+    expect(fila(x, 'comisiones')?.valor).toBe('−$1.050')
   })
   it('bajo el piso: ganancia $13.000 < requerido $19.500', () => {
     const x = v(R('bajoPiso'))
@@ -73,7 +73,7 @@ describe('resultadoOferta: sin ventas y comisión (condiciones 1, 3 y 8)', () =>
     j.conjunto.comision_centavos = 5000
     j.conjunto.neta_centavos = -5000
     const x = v(mapearResultado(j))
-    expect(x.cifra).toBe('− $50')
+    expect(x.cifra).toBe('−$50')
   })
   it('0 ventas y solo la neta distinta de 0: panel completo (condición 1)', () => {
     const j = JSON.parse(JSON.stringify(fixture.sinVentas))
@@ -84,19 +84,19 @@ describe('resultadoOferta: sin ventas y comisión (condiciones 1, 3 y 8)', () =>
     const x = v(R('estimada'))
     expect(x.cifra).toBe('≈ $1.800')
     expect(x.comisionEstimada).toBe(true)
-    expect(fila(x, 'comisiones')).toMatchObject({ valor: '− $200', estimada: true })
+    expect(fila(x, 'comisiones')).toMatchObject({ valor: '−$200', estimada: true })
   })
   it('celdaComision: ninguna, estimada y real; «$0» sin avisos y «—» con avisos', () => {
     expect(celdaComision({ comisionCentavos: 0, comisionTipo: 'ninguna' })).toEqual({ texto: '$0', estimada: false })
     expect(celdaComision({ comisionCentavos: 0, comisionTipo: 'ninguna' }, true)).toEqual({ texto: '—', estimada: false })
-    expect(celdaComision({ comisionCentavos: 65000, comisionTipo: 'estimada' })).toEqual({ texto: '− $650', estimada: true })
-    expect(celdaComision({ comisionCentavos: 65000, comisionTipo: 'real' })).toEqual({ texto: '− $650', estimada: false })
+    expect(celdaComision({ comisionCentavos: 65000, comisionTipo: 'estimada' })).toEqual({ texto: '−$650', estimada: true })
+    expect(celdaComision({ comisionCentavos: 65000, comisionTipo: 'real' })).toEqual({ texto: '−$650', estimada: false })
     expect(celdaComision({ comisionCentavos: 0, comisionTipo: 'real' })).toEqual({ texto: '$0', estimada: false })
   })
-  it('neta negativa: «− $…»', () => {
+  it('neta negativa: «−$…»', () => {
     const j = JSON.parse(JSON.stringify(fixture.parcial))
     j.conjunto.neta_centavos = -123456
-    expect(v(mapearResultado(j)).cifra).toBe('− $1.234,56')
+    expect(v(mapearResultado(j)).cifra).toBe('−$1.234,56')
   })
 })
 

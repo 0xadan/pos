@@ -74,7 +74,7 @@
   function enlace(c: ComprobanteVenta): string | null {
     if (!completa(c)) return null
     return urlWhatsAppFactura(telefono, {
-      tipo: c.tipoCbte === 11 ? 'Factura C' : 'Factura',
+      tipo: c.tipoCbte === 13 ? 'Nota de crédito C' : c.tipoCbte === 11 ? 'Factura C' : 'Factura',
       puntoVenta: c.puntoVenta,
       numero: c.numero as number,
       fechaCbte: c.fechaCbte as string,
@@ -116,33 +116,28 @@
               {#if esNC(c) && textoAsociado(c) !== null}
                 · <span data-testid="nc-asociado-{c.id}">{textoAsociado(c)}</span>
               {/if}
-              {#if !esNC(c) && c.saldoCentavos !== null}
-                · NC con CAE: <span data-testid="nc-con-cae-{c.id}">{formatearPantalla(c.ncConCaeCentavos)}</span> · Saldo:
+              {#if !esNC(c) && c.saldoCentavos !== null && c.ncConCaeCentavos > 0}
+                · Nota de crédito por <span data-testid="nc-con-cae-{c.id}">{formatearPantalla(c.ncConCaeCentavos)}</span> · quedan
                 <span data-testid="saldo-{c.id}">{formatearPantalla(c.saldoCentavos)}</span>
               {/if}
             </p>
           </div>
-          <span data-testid="estado-{c.id}" class="shrink-0"><Estado tono={TONO[c.estado] ?? 'info'} texto={textoEstadoFactura(c.estado)} /></span>
+          <span data-testid="estado-{c.id}" class="shrink-0"><Estado tono={TONO[c.estado] ?? 'info'} texto={esNC(c) && c.estado === 'FacturadaCAE' ? 'Autorizada' : textoEstadoFactura(c.estado)} /></span>
         </div>
         <div class="flex flex-wrap gap-1.5 px-3 py-2">
-          {#if esNC(c)}
-            <Boton tamano="chico" sinFoco icono="impresora" data-testid="btn-imprimir-nc-{c.id}" disabled={!con || ocupado} onclick={() => alImprimir(c.id)}>Imprimir</Boton>
-            <Boton tamano="chico" sinFoco data-testid="btn-entregue-digital-{c.id}" disabled={!con || ocupado} onclick={() => alWhatsApp(c.id)}>Entregué digital</Boton>
-            <Boton tamano="chico" sinFoco variante="fantasma" data-testid="btn-no-la-quiso-{c.id}" disabled={!con || ocupado} onclick={() => alRechazar(c.id)}>No la quiso</Boton>
+          <!-- Los mismos botones en la factura y en la nota de crédito. -->
+          <Boton tamano="chico" sinFoco icono="impresora" data-testid="btn-imprimir-{esNC(c) ? 'nc' : 'factura'}-{c.id}" disabled={!con || ocupado} onclick={() => alImprimir(c.id)}>Imprimir</Boton>
+          {#if url !== null && !ocupado}
+            <a data-testid="btn-whatsapp-factura-{c.id}" class={ENLACE} href={url} target="_blank" rel="noopener noreferrer" tabindex="-1" onclick={() => void alAbrirWhatsApp(c.id)}>
+              Mandar por WhatsApp
+            </a>
           {:else}
-            <Boton tamano="chico" sinFoco icono="impresora" data-testid="btn-imprimir-factura-{c.id}" disabled={!con || ocupado} onclick={() => alImprimir(c.id)}>Imprimir</Boton>
-            {#if url !== null && !ocupado}
-              <a data-testid="btn-whatsapp-factura-{c.id}" class={ENLACE} href={url} target="_blank" rel="noopener noreferrer" tabindex="-1" onclick={() => void alAbrirWhatsApp(c.id)}>
-                Mandar por WhatsApp
-              </a>
-            {:else}
-              <Boton tamano="chico" sinFoco data-testid="btn-whatsapp-factura-{c.id}" disabled={!completa(c) || ocupado} onclick={() => alPedirTelefono()}>Mandar por WhatsApp</Boton>
-            {/if}
-            {#if alMostrarQR}
-              <Boton tamano="chico" sinFoco data-testid="btn-qr-factura-{c.id}" disabled={!completa(c) || ocupado} onclick={() => alMostrarQR(c.id)}>Mostrar el QR</Boton>
-            {/if}
-            <Boton tamano="chico" sinFoco variante="fantasma" data-testid="btn-no-la-quiere-{c.id}" disabled={!con || ocupado} onclick={() => alRechazar(c.id)}>No la quiere</Boton>
+            <Boton tamano="chico" sinFoco data-testid="btn-whatsapp-factura-{c.id}" disabled={!completa(c) || ocupado} onclick={() => alPedirTelefono()}>Mandar por WhatsApp</Boton>
           {/if}
+          {#if alMostrarQR}
+            <Boton tamano="chico" sinFoco data-testid="btn-qr-factura-{c.id}" disabled={!completa(c) || ocupado} onclick={() => alMostrarQR(c.id)}>Mostrar el QR</Boton>
+          {/if}
+          <Boton tamano="chico" sinFoco variante="fantasma" data-testid="btn-no-la-quiere-{c.id}" disabled={!con || ocupado} onclick={() => alRechazar(c.id)}>No la quiere</Boton>
         </div>
       </div>
     {/each}

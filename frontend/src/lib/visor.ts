@@ -1,7 +1,7 @@
 // Visor del cliente (RF-52, HU-13, CP-16): lógica pura de la segunda pantalla, sin DOM. El backend arma
 // lo que se ve (items, total, descuento y recargo); acá solo se decide el texto de cada fila, el aviso
 // del QR y cuántas filas entran. Importes siempre en centavos enteros. T-PC5-05.
-import { formatearCantidadEntera, formatearPantalla, formatearConMenos } from './dinero'
+import { formatearCantidadEntera, formatearPantalla, formatearConMenos, precioElKilo } from './dinero'
 
 export type EstadoVisor = 'vacio' | 'en_curso' | 'esperando_pago'
 
@@ -107,13 +107,13 @@ const esEntera = (milesimas: number): boolean => milesimas % 1000 === 0
 export interface FilaVisor {
   /** Columna de la izquierda: «1», «3». Un pesable siempre «1». */
   cantidad: string
-  /** Segunda línea chica: «$1.100 c/u» o «0,250 kg × $12.000/kg»; null si no hace falta. */
+  /** Segunda línea chica: «$1.100 c/u» o «0,250 kg × $12.000 el kilo»; null si no hace falta. */
   detalle: string | null
 }
 
 export function detalleFila(it: VisorItem): FilaVisor {
   if (!esEntera(it.cantidadMilesimas)) {
-    return { cantidad: '1', detalle: `${formatearCantidadEntera(it.cantidadMilesimas)} × ${formatearPantalla(it.precioUnitarioCentavos)}/kg` }
+    return { cantidad: '1', detalle: `${formatearCantidadEntera(it.cantidadMilesimas)} × ${precioElKilo(it.precioUnitarioCentavos)}` }
   }
   const n = it.cantidadMilesimas / 1000
   return { cantidad: String(n), detalle: n > 1 ? `${formatearPantalla(it.precioUnitarioCentavos)} c/u` : null }

@@ -175,9 +175,9 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
       asociado: { tipoCbte: 11, puntoVenta: 2, numero: 123 }, ncConCaeCentavos: 0, saldoCentavos: null,
     }
 
-    it('la factura muestra NC con CAE, saldo y estado "Con NC parcial"', () => {
+    it('la factura muestra la nota de crédito, lo que queda y "Con devolución parcial"', () => {
       const h = html([PARCIAL], '11 5555-1234')
-      expect(texto(h, 'estado-501')).toBe('Con NC parcial')
+      expect(texto(h, 'estado-501')).toBe('Con devolución parcial')
       expect(texto(h, 'nc-con-cae-501')).toBe('$1.000')
       expect(texto(h, 'saldo-501')).toBe('$3.950')
     })
@@ -198,13 +198,14 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
       expect(html([CON_CAE])).not.toContain('btn-qr-factura-501')
     })
 
-    it('la NC se muestra como "Nota de crédito C Nº" con su asociado y sus tres botones', () => {
+    it('la NC se muestra como "Nota de crédito C Nº" con su asociado y los mismos botones que la factura', () => {
       const h = html([CON_CAE, NC], '11 5555-1234')
       expect(texto(h, 'comprobante-503')).toContain('Nota de crédito C 00002-00000007')
       expect(texto(h, 'nc-asociado-503')).toBe('Anula la Factura C 00002-00000123')
       expect(texto(h, 'btn-imprimir-nc-503')).toBe('Imprimir')
-      expect(texto(h, 'btn-entregue-digital-503')).toBe('Entregué digital')
-      expect(texto(h, 'btn-no-la-quiso-503')).toBe('No la quiso')
+      expect(texto(h, 'btn-whatsapp-factura-503')).toBe('Mandar por WhatsApp')
+      expect(texto(h, 'btn-no-la-quiere-503')).toBe('No la quiere')
+      expect(texto(h, 'estado-503')).toBe('Autorizada')
       expect(apertura(h, 'btn-imprimir-nc-503')).not.toMatch(/\sdisabled=""/)
       expect(h).not.toContain('saldo-503')
       expect(h).not.toContain('btn-hacer-nc-503')
@@ -212,7 +213,7 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
 
     it('una NC sin CAE no ofrece botones habilitados', () => {
       const h = html([{ ...NC, estado: 'PendienteCAE', numero: null, cae: null, caeVto: null, fechaCbte: null }])
-      for (const id of ['btn-imprimir-nc-503', 'btn-entregue-digital-503', 'btn-no-la-quiso-503']) {
+      for (const id of ['btn-imprimir-nc-503', 'btn-whatsapp-factura-503', 'btn-no-la-quiere-503']) {
         expect(apertura(h, id)).toMatch(/\sdisabled=""/)
       }
       expect(texto(h, 'estado-503')).toBe('En trámite')

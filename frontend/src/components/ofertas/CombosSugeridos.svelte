@@ -139,8 +139,11 @@
 
 <svelte:window bind:innerWidth={ancho} />
 
-<Panel titulo="Ideas: se llevan juntos" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="combos">
-  <Aviso tipo="info" titulo="Productos que tus clientes ya compran juntos." texto="«Armar la oferta» deja un borrador de combo, con el título y el texto ya redactados: no activa nada." />
+<!-- La pestaña ya dice qué es: sin título repetido. La franja, solo cuando hay ideas que armar. -->
+<Panel etiqueta="Ideas: se llevan juntos" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="combos">
+  {#if estado !== 'error' && estado !== 'cargando' && (lista?.sugerencias.length ?? 0) > 0}
+    <Aviso tipo="info" titulo="«Armar la oferta» deja un borrador: no activa nada." />
+  {/if}
 
   {#if aviso}
     <Aviso tipo={aviso.tono === 'exito' ? 'listo' : 'error'} rol={aviso.tono === 'error' ? 'alert' : 'status'} testid="combos-aviso" onCerrar={aviso.verId !== undefined ? () => (aviso = null) : undefined}>

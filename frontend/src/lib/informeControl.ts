@@ -2,6 +2,7 @@
 // único error y la marca «✓ Descargado»). Los importes vienen del backend en centavos enteros; acá solo se les
 // da formato con lib/dinero. Sin sonido de error (decisión 8 del diseño: el sonido queda para el lector, RN-15).
 import { formatearPantalla } from './dinero'
+import { cuandoVisible } from './fechaAR'
 import type { InformeControl, Periodo, TipoEventoControl } from './informesApi'
 import { rangoInvertido } from './rangoFechas'
 
@@ -28,10 +29,14 @@ export type EstadoControl =
   | { tipo: 'error' }
   | { tipo: 'listo'; informe: InformeControl; periodo: Periodo }
 
-/** `dd/mm HH:MM` del texto ISO del backend (ya en hora de Buenos Aires, -03:00): no se convierte la zona. */
-export function fechaHoraCorta(iso: string): string {
-  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso)
-  return m ? `${m[2]}/${m[1]} ${m[3]}:${m[4]}` : iso
+/** Con un filtro puesto se habla de «este tipo»; con «Todo», del período. */
+export function textoVacioControl(sinFiltro: boolean): string {
+  return sinFiltro ? 'No hubo movimientos en este período.' : MENSAJE_VACIO_CONTROL
+}
+
+/** «Hoy 10:40», «28/12 10:40» (el año solo si no es este). Ilegible: tal cual. */
+export function fechaHoraCorta(iso: string, ahora: Date = new Date()): string {
+  return cuandoVisible(new Date(iso), ahora) || iso
 }
 
 function texto(s: string): string {

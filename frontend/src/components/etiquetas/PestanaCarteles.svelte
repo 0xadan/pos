@@ -257,12 +257,12 @@
         <Aviso tipo="error" rol="alert" testid="carteles-ofertas-error" titulo="No se pudieron cargar las ofertas." accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
       {:else if sinOfertas}
         <EstadoVacio titulo="No hay ofertas vigentes." texto="Cuando tengas una, acá ves e imprimís su cartel." testid="carteles-vacio">
-          {#snippet accion()}<Boton variante="principal" href={hrefGestion('ofertas')} data-testid="carteles-crear-oferta">Crear oferta</Boton>{/snippet}
+          {#snippet accion()}<Boton variante="principal" href={hrefGestion('ofertas')} data-testid="carteles-crear-oferta">Oferta nueva</Boton>{/snippet}
         </EstadoVacio>
       {:else if cargando}
         <Cargando />
       {:else}
-        <Tabla altoFila={42} class="shrink-0" {columnas} filas={visibles} clave={(o) => o.id} {celda} etiqueta="Carteles" elegida={vistaId} onElegir={(o) => (vistaId = o.id)} {seleccion} onSeleccionar={marcar} nombreFila={(o) => o.titulo} testid="carteles-lista" testidFila={() => 'cartel-oferta'} />
+        <Tabla altoFila={40} class="shrink-0" {columnas} filas={visibles} clave={(o) => o.id} {celda} etiqueta="Carteles" elegida={vistaId} onElegir={(o) => (vistaId = o.id)} {seleccion} onSeleccionar={marcar} nombreFila={(o) => o.titulo} testid="carteles-lista" testidFila={() => 'cartel-oferta'} />
       {/if}
       {#if avisoTope}<Aviso tipo="atencion" titulo={`Hasta ${TOPE_ELEGIDAS} ofertas por vez.`} />{/if}
       {#if pendientes.length > 0}

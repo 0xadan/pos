@@ -428,7 +428,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await irA(page, '#/facturacion-pendiente', 'Facturas')
       const panel = page.getByTestId('pendientes-vacio')
       await expect(panel).toContainText(/Hay (1 venta que todavía espera|\d+ ventas que todavía esperan) su factura\./)
-      await expect(panel).toContainText(/Están? abajo, en «Ventas sin factura»\./)
+      await expect(panel.getByTestId('ver-sin-factura')).toHaveText(/Ver (la venta|las \d+)/)
       await expect(panel).not.toContainText('Todas las facturas salieron.')
     })
 
@@ -437,7 +437,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await irA(page, '#/facturacion-pendiente', 'Facturas')
       await expect(page.getByTestId('pendientes-vacio')).toContainText('Todas las facturas salieron.')
       // T-NUE-146 sacó la aclaración repetida: quedan el título y cuándo se revisó.
-      await expect(page.getByTestId('pendientes-vacio')).toContainText(/Última revisión: hoy \d{2}:\d{2}\./)
+      await expect(page.getByTestId('pendientes-vacio')).toContainText(/Última revisión: Hoy \d{2}:\d{2}\./)
     })
   })
 })

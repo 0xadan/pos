@@ -3,13 +3,13 @@
 // (tono, nombre corto de cada función, tabla de datos). Nunca se recalcula un importe ni se usa parseFloat.
 import { ErrorApi } from './api'
 import { validarFotoLocal } from './boletaVista'
-import { diaMesDeFecha, fechaEnAR, horaAR } from './fechaAR'
+import { cuandoVisible } from './fechaAR'
 
 export const MENSAJE_SIN_CONEXION_IA = 'No me pude conectar con la IA. Revisá internet; la caja sigue funcionando igual.'
 export const MENSAJE_ALGO_FALLO = 'Algo falló. Probá de nuevo.'
 export const MAX_LETRAS_CONSULTA = 1000
 
-/** Las 11 de lectura (decisión 5 de T-PC5-10) y las 5 de borrador (decisión 1 de T-PC6-09); el resto muestra solo su nombre real. */
+/** Las 11 de lectura (decisión 5 de T-PC5-10), las 5 de borrador (decisión 1 de T-PC6-09) y lo que la IA pide sin tener. */
 export const NOMBRES_FUNCION: Readonly<Record<string, string>> = {
   ventas_resumen: 'Ventas del período',
   productos_mas_vendidos: 'Más vendidos',
@@ -27,6 +27,7 @@ export const NOMBRES_FUNCION: Readonly<Record<string, string>> = {
   armar_cartel: 'Cartel',
   cargar_boleta: 'Leer boleta',
   armar_reposicion: 'Armar pedido',
+  cambiar_precio: 'Cambiar un precio',
 }
 
 /** Nombre corto de una función, o null si no está en la tabla. */
@@ -88,12 +89,21 @@ function textoValor(v: unknown): string {
   return JSON.stringify(v)
 }
 
-/** `clave: valor` unidos con « · » en el orden del JSON; las fechas AAAA-MM-DD salen dd/mm; sin pedido, «—». */
-export function formatearPedido(argumentos: unknown): string {
-  if (typeof argumentos !== 'object' || argumentos === null || Array.isArray(argumentos)) return '—'
-  const pares = Object.entries(argumentos as Record<string, unknown>)
-  if (pares.length === 0) return '—'
-  return pares.map(([k, v]) => `${k}: ${textoValor(v)}`).join(' · ')
+/** El período que se consultó («últimos 7 días», «del 10/12 al 16/12»); sin fechas en el pedido, ''. */
+export function periodoDePedido(argumentos: unknown): string {
+  if (typeof argumentos !== 'object' || argumentos === null || Array.isArray(argumentos)) return ''
+  const { dias, desde, hasta } = argumentos as Record<string, unknown>
+  if (typeof dias === 'number') return dias === 1 ? 'hoy' : `últimos ${dias} días`
+  if (desde !== undefined && hasta !== undefined) return `del ${textoValor(desde)} al ${textoValor(hasta)}`
+  if (desde !== undefined) return `desde el ${textoValor(desde)}`
+  if (hasta !== undefined) return `hasta el ${textoValor(hasta)}`
+  return ''
+}
+
+/** El nombre del paso: el de la tabla o, si no está, el de la función sin guiones bajos. */
+export function nombrePaso(herramienta: string): string {
+  const texto = herramienta.replaceAll('_', ' ')
+  return nombreCorto(herramienta) ?? texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
 export interface ColumnaDatos {
@@ -180,7 +190,7 @@ export function etiquetaUso(n: number): string {
 
 /** «Usó 3 consultas: compras, más vendidos y buscar producto.» */
 export function detalleUso(pasos: readonly Pick<PasoAsistente, 'herramienta'>[]): string {
-  const nombres = [...new Set(pasos.map((p) => (nombreCorto(p.herramienta) ?? p.herramienta).toLowerCase()))]
+  const nombres = [...new Set(pasos.map((p) => nombrePaso(p.herramienta).toLowerCase()))]
   const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : (nombres[0] ?? '')
   return `${etiquetaUso(pasos.length)}: ${lista}.`
 }
@@ -209,17 +219,9 @@ export function validarAdjunto(f: { type: string; size: number }): string | null
   return validarFotoLocal(f)
 }
 
-/** «hoy 10:42», «ayer 19:30» o «14/12 11:05» (Buenos Aires). `hoy` se inyecta en pruebas. */
+/** «Hoy 10:42» o «14/12 11:05» (Buenos Aires), como en todo el sistema. `hoy` se inyecta en pruebas. */
 export function fechaHistorial(iso: string, hoy: Date = new Date()): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  const dia = fechaEnAR(d)
-  const hh = horaAR(d)
-  const hoyDia = fechaEnAR(hoy)
-  const ayerDia = fechaEnAR(new Date(hoy.getTime() - 24 * 3600 * 1000))
-  if (dia === hoyDia) return `hoy ${hh}`
-  if (dia === ayerDia) return `ayer ${hh}`
-  return `${diaMesDeFecha(dia)} ${hh}`
+  return cuandoVisible(new Date(iso), hoy)
 }
 
 export type TonoAviso = 'ambar' | 'azul' | 'rojo' | 'neutro'
@@ -260,7 +262,7 @@ export type MotivoNoDisponible = 'desactivado' | 'ia_desactivada' | 'sin_clave' 
 export const MOTIVOS_NO_DISPONIBLE: Readonly<Record<MotivoNoDisponible, string>> = {
   desactivado: 'El asistente está desactivado. Activalo en Configuración.',
   ia_desactivada: 'La IA está desactivada.',
-  sin_clave: 'Falta cargar la clave de la IA.',
+  sin_clave: 'Falta activar la IA.',
   clave_danada: 'Volvé a cargar la clave de la IA.',
   sin_verificar: 'Entrá como Dueño con tu PIN para usar el asistente.',
 }

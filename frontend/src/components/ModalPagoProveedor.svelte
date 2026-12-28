@@ -26,6 +26,8 @@
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import Aviso from './base/Aviso.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
+  import EstadoVacio from './base/EstadoVacio.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import EfectivoCajon from './cierre/EfectivoCajon.svelte'
@@ -124,7 +126,7 @@
     if (enviando) return 'Enviando…'
     if (registrado !== null) return 'Cerrar'
     if (paso === 'datos' && reintenta) return 'Reintentar'
-    if (paso === 'buscar') return errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar' : 'Elegir'
+    if (paso === 'buscar') return 'Elegir'
     if (paso === 'alta') return 'Crear'
     return 'Registrar el pago'
   })
@@ -394,7 +396,7 @@
   cerrarDeshabilitado={enviando}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  {#if error}
+  {#if error && !(errorCarga && proveedores.length === 0 && paso === 'buscar')}
     <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
   {/if}
   {#if registrado?.yaRegistrado}
@@ -462,11 +464,11 @@
       {#if cargando}
         <Cargando texto="Cargando proveedores…" class="px-3 py-4 text-center" role="status" />
       {:else if errorCarga && proveedores.length === 0}
-        <p class="m-0 px-3 py-4 text-center text-tinta-suave">No se pudieron cargar los proveedores.</p>
+        <ErrorCarga sinFoco mensaje="No se pudieron leer los proveedores." testid="proveedores-error-carga" class="m-2" onReintentar={() => void confirmar()} />
       {:else if proveedores.length === 0}
-        <p class="m-0 px-3 py-4 text-center text-tinta-suave">Todavía no hay proveedores. Creá el primero con «Proveedor nuevo».</p>
+        <EstadoVacio class="m-2" titulo="Todavía no hay proveedores." texto="Creá el primero con «Proveedor nuevo»." />
       {:else if filtrados.length === 0}
-        <p class="m-0 px-3 py-4 text-center text-tinta-suave">No hay proveedores que coincidan. Probá con otro nombre.</p>
+        <EstadoVacio class="m-2" titulo="No hay proveedores que coincidan." texto="Probá con otro nombre." />
       {:else}
         <div bind:this={lista} role="listbox" aria-label="Proveedores">
           {#each filtrados as p, i (p.id)}
@@ -497,6 +499,6 @@
     {:else}
       <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
     {/if}
-    <Boton variante="principal" icono={paso === 'datos' ? 'listo' : undefined} sinFoco data-testid="proveedor-confirmar" disabled={enviando} onclick={() => void confirmar()}>{rotulo}</Boton>
+    <Boton variante="principal" icono={paso === 'datos' ? 'listo' : undefined} sinFoco data-testid="proveedor-confirmar" disabled={paso === 'buscar' && errorCarga && proveedores.length === 0} ocupado={enviando} onclick={() => void confirmar()}>{rotulo}</Boton>
   {/snippet}
 </Ventana>

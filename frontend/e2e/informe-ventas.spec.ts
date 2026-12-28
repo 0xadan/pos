@@ -137,7 +137,10 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
     await expect(tab(nombre)).toHaveAttribute('aria-selected', 'true')
     const csv = await descargarCSV(page, modal, vista)
     expect(csv.length, vista).toBeGreaterThan(1)
-    expect(await filasPantalla(modal, vista), vista).toEqual(vista === 'dia' ? csv : csv.slice(1))
+    const pantalla = await filasPantalla(modal, vista)
+    // En pantalla, «Ventas» es cuántas y «Vendido», la plata; las filas son las del CSV.
+    if (vista === 'dia') expect(pantalla.shift()).toEqual(['Fecha', 'Ventas', 'Vendido', 'Devoluciones', 'Neto'])
+    expect(pantalla, vista).toEqual(csv.slice(1))
     if (vista === 'medio') {
       const senas = csv.find((f) => f[0] === 'Señas y envases')
       expect(Number(senas?.[1])).toBeLessThan(0)
@@ -159,7 +162,8 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   const tonos = await tonosError(page)
   await modal.getByTestId('informe-periodo').selectOption('otro')
   await modal.getByLabel('Desde').fill('0002-01-01')
-  await expect(modal.getByRole('alert')).toHaveText('Completá las dos fechas.')
+  await modal.getByLabel('Hasta').focus()
+  await expect(modal.getByRole('alert')).toHaveText('Poné la fecha como dd/mm/aaaa.')
   expect(consultas).toEqual([])
   expect(await tonosError(page)).toBe(tonos)
 

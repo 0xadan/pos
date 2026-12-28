@@ -24,7 +24,7 @@ describe('motivos (diseno.md decisión 8)', () => {
     expect(MOTIVOS_LISTA).toHaveLength(9)
     expect(MOTIVOS_LISTA.map((m) => textoMotivoLista(m))).toEqual([
       'Lectura dudosa.',
-      'No está en el catálogo.',
+      'No lo encontramos.',
       'Hay varios parecidos.',
       'El código no coincide con el nombre.',
       'No se leyó el costo.',
@@ -129,9 +129,9 @@ describe('comparación (CP-17)', () => {
 
   it('por unidad, costo actual (≈ si es estimado) y presentación', () => {
     expect(textoPorUnidad(300000, 'NORMAL')).toBe('$3.000')
-    expect(textoPorUnidad(620000, 'PESABLE')).toBe('$6.200/kg')
+    expect(textoPorUnidad(620000, 'PESABLE')).toBe('$6.200 el kilo')
     expect(textoActual(118000, 'NORMAL')).toBe('Actual $1.180')
-    expect(textoActual(600000, 'PESABLE')).toBe('Actual $6.000/kg')
+    expect(textoActual(600000, 'PESABLE')).toBe('Actual $6.000 el kilo')
   })
 
   it('textos de estados', () => {

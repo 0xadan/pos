@@ -257,16 +257,16 @@
       "accion": "borrar_item",
       "tecla": "Supr",
       "modo": "escaneo",
-      "descripcion": "Borrar el ítem seleccionado",
+      "descripcion": "Borrar el renglón elegido",
       "etapa": "PC-1",
       "tema": "venta",
-      "corto": "Quitar línea"
+      "corto": "Quitar renglón"
     },
     {
       "accion": "sumar_uno",
       "tecla": "+",
       "modo": "escaneo",
-      "descripcion": "Sumar uno al ítem seleccionado",
+      "descripcion": "Sumar uno al renglón elegido",
       "etapa": "PC-1",
       "tema": "venta",
       "corto": "Sumar uno"
@@ -275,7 +275,7 @@
       "accion": "restar_uno",
       "tecla": "-",
       "modo": "escaneo",
-      "descripcion": "Restar uno al ítem seleccionado",
+      "descripcion": "Restar uno al renglón elegido",
       "etapa": "PC-1",
       "tema": "venta",
       "corto": "Restar uno"
@@ -284,70 +284,70 @@
       "accion": "linea_anterior",
       "tecla": "↑",
       "modo": "escaneo",
-      "descripcion": "Seleccionar línea anterior",
+      "descripcion": "Renglón de arriba",
       "etapa": "PC-1",
       "tema": "venta",
-      "corto": "Moverse por las líneas"
+      "corto": "Moverse por renglones"
     },
     {
       "accion": "linea_siguiente",
       "tecla": "↓",
       "modo": "escaneo",
-      "descripcion": "Seleccionar línea siguiente",
+      "descripcion": "Renglón de abajo",
       "etapa": "PC-1",
       "tema": "venta",
-      "corto": "Moverse por las líneas"
+      "corto": "Moverse por renglones"
     },
     {
       "accion": "panel_pestana_1",
       "tecla": "Alt+1",
       "modo": "escaneo",
-      "descripcion": "Panel lateral, pestaña 1",
+      "descripcion": "Rubro 1",
       "etapa": "PC-1",
       "tema": "cobro_panel",
-      "corto": "Pestañas del panel"
+      "corto": "Rubros"
     },
     {
       "accion": "panel_pestana_2",
       "tecla": "Alt+2",
       "modo": "escaneo",
-      "descripcion": "Panel lateral, pestaña 2",
+      "descripcion": "Rubro 2",
       "etapa": "PC-1",
       "tema": "cobro_panel",
-      "corto": "Pestañas del panel"
+      "corto": "Rubros"
     },
     {
       "accion": "panel_pestana_3",
       "tecla": "Alt+3",
       "modo": "escaneo",
-      "descripcion": "Panel lateral, pestaña 3",
+      "descripcion": "Rubro 3",
       "etapa": "PC-1",
       "tema": "cobro_panel",
-      "corto": "Pestañas del panel"
+      "corto": "Rubros"
     },
     {
       "accion": "panel_pestana_4",
       "tecla": "Alt+4",
       "modo": "escaneo",
-      "descripcion": "Panel lateral, pestaña 4",
+      "descripcion": "Rubro 4",
       "etapa": "PC-1",
       "tema": "cobro_panel",
-      "corto": "Pestañas del panel"
+      "corto": "Rubros"
     },
     {
       "accion": "panel_pestana_5",
       "tecla": "Alt+5",
       "modo": "escaneo",
-      "descripcion": "Panel lateral, pestaña 5",
+      "descripcion": "Rubro 5",
       "etapa": "PC-1",
       "tema": "cobro_panel",
-      "corto": "Pestañas del panel"
+      "corto": "Rubros"
     },
     {
       "accion": "stock_articulo",
       "tecla": "Alt+S",
       "modo": "busqueda",
-      "descripcion": "Stock del artículo seleccionado",
+      "descripcion": "Stock del renglón elegido",
       "etapa": "PC-6",
       "tema": "otros",
       "corto": "Stock"
@@ -356,7 +356,7 @@
       "accion": "volver",
       "tecla": "Alt+V",
       "modo": "global",
-      "descripcion": "Volver a ventas / cancelar modal",
+      "descripcion": "Volver a la venta o cerrar la ventana",
       "etapa": "PC-1",
       "tema": "otros",
       "corto": "Volver"

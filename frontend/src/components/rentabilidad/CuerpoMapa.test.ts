@@ -47,10 +47,10 @@ describe('CuerpoMapa', () => {
     expect(h).toContain('aria-label="estimada"')
     expect(texto(h)).toContain('≈ $40.320')
   })
-  it('A revisar: neta y margen con «− »', async () => {
+  it('A revisar: neta y margen con «−»', async () => {
     const t = texto(dibujar(listo(await mapa()), 'A_REVISAR'))
-    expect(t).toContain('− $44,25')
-    expect(t).toContain('− 2 %')
+    expect(t).toContain('−$44,25')
+    expect(t).toContain('−2 %')
   })
   it('grupo vacío: «Sin productos en este grupo.»', async () => {
     const m = await mapa((j) => (j.productos = j.productos.filter((p) => p.categoria !== 'GANCHO')))

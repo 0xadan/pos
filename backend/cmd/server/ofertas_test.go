@@ -455,7 +455,7 @@ func TestCombos_PuntaAPunta(t *testing.T) {
 	}
 	var sug *sugerenciaHTTP
 	for i, g := range lista.Sugerencias {
-		if g.Titulo == "Hamburguesa + Pan → Cheddar feta" {
+		if g.Titulo == "Hamburguesa + Pan + Cheddar feta: llevá los tres y ahorrá" {
 			sug = &lista.Sugerencias[i]
 		}
 	}

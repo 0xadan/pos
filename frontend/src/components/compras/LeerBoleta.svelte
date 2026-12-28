@@ -95,6 +95,8 @@
   // Lo que ya se sabe antes de leer (IA apagada, sin clave, tope del día) se avisa en lugar del recuadro.
   const previo = $derived(usoIA === null ? null : motivoSinLectura(usoIA, 'boletas'))
   const bloqueado = $derived(previo !== null || clase?.bloquea === true)
+  // Sin IA (apagada o sin clave) no hay lecturas que contar: solo el aviso, con el acceso para activarla.
+  const sinIA = $derived(['ia_sin_clave', 'ia_desactivada'].includes(b.error?.codigo ?? previo?.codigo ?? ''))
   const puedeLeer = $derived(b.proveedorId !== null && b.foto !== null && !b.leyendo && !bloqueado)
 
   const aviso = $derived(b.avisoGuardar)
@@ -352,12 +354,15 @@
     <Aviso
       tipo={tipoAviso(codigo)}
       titulo={b.error === null ? previo?.titulo : undefined}
-      texto={b.error === null ? previo?.texto : undefined}
+      texto={b.error === null && !sinIA ? previo?.texto : undefined}
       onCerrar={b.error !== null && !bloqueado ? () => (b.error = null) : undefined}
       accion={(clase?.cargarAMano ?? previo !== null) ? { texto: 'Cargar a mano', href: hrefGestion('compras', 'nueva'), testid: 'boleta-cargar-a-mano' } : undefined}
     >
       {#if b.error !== null}<b>{b.error.mensaje}</b>{/if}
       {#snippet acciones()}
+        {#if sinIA}
+          <Boton tamano="chico" data-testid="boleta-ir-configuracion" href={hrefGestion('configuracion', 'asistente-e-ia')}>Configuración › Asistente e IA</Boton>
+        {/if}
         {#if cargada !== undefined}
           <Boton tamano="chico" data-testid="boleta-ver-compra-cargada" href={hrefGestion('compras', cargada)}>Ver compra</Boton>
         {/if}
@@ -381,7 +386,7 @@
 {/snippet}
 
 {#snippet accionesRevision()}
-  <Boton tamano="encabezado" data-testid="leer-otra" disabled={b.guardando} onclick={() => (confirmandoOtra = true)}>Descartar</Boton>
+  <Boton variante="peligro" tamano="encabezado" data-testid="leer-otra" disabled={b.guardando} onclick={() => (confirmandoOtra = true)}>Descartar</Boton>
   <Boton variante="principal" tamano="encabezado" icono="listo" data-testid="pasar-compra" disabled={b.guardando} onclick={() => (b.pasada = true)}>Pasar a la compra</Boton>
 {/snippet}
 
@@ -448,7 +453,9 @@
         {@const id = previa.lecturaId}
         <Aviso tipo="atencion" titulo="Esta foto ya la leíste {c.dia === 'hoy' ? 'hoy' : `el ${c.dia}`} a las {c.hora}." testid="boleta-ya-leida" accion={{ texto: 'Abrir esa lectura', testid: 'boleta-abrir-lectura', href: hrefGestion('compras', 'boleta', 'lectura', id) }} class="shrink-0" />
       {/if}
-      {#if (previo !== null || clase?.bloquea === true) && b.foto === null}
+      {#if sinIA && b.foto === null}
+        <!-- El aviso de arriba ya ofrece cargar a mano. -->
+      {:else if (previo !== null || clase?.bloquea === true) && b.foto === null}
         <div class="flex min-h-0 flex-1 items-center justify-center text-center text-control text-tinta-suave">Mientras tanto podés cargar la compra a mano.</div>
       {:else if b.foto === null}
         <div
@@ -496,6 +503,7 @@
         </div>
       {/if}
     </Panel>
+    {#if !sinIA}
     <Panel titulo="Lecturas" class="w-115 shrink-0 max-[1279px]:w-72">
       {#if usoIA?.boletas}
         <div class="rounded-control border border-linea text-control">
@@ -513,6 +521,7 @@
       {/if}
       <Aviso tipo="info" titulo="La foto se manda a Gemini para leerla." texto="Solo cuando tocás «Leer la boleta»." />
     </Panel>
+    {/if}
   {/if}
 </div>
 

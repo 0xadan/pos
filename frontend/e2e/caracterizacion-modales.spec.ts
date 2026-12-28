@@ -258,7 +258,7 @@ test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo
 
   await page.route('**/api/caja/turno', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }))
   await page.reload()
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   await tecla(page, 'f')
   const fondo = page.locator('[role="dialog"][aria-labelledby="titulo-fondo-fijo"]')
   await expect(fondo).toBeVisible()
@@ -278,7 +278,7 @@ test('modales: el foco vuelve a Código tras cobrar en efectivo y tras Esc en B�
   await expect(cobro).toBeVisible()
   // Con lo recibido vacío, J («Agregar») no anota nada y Enter cobra justo (propuestas 0141 y 0142).
   await tecla(page, 'j')
-  await expect(cobro.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
+  await expect(cobro.getByTestId('cobro-vuelto')).toHaveText('Pagó justo')
   await tecla(page, 'Enter')
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)

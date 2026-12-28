@@ -183,22 +183,24 @@
           <CampoPin bind:value={pin} data-testid="generico-pin" />
         </div>
       {/if}
-      <div class="flex items-center justify-between gap-2">
-        {#if !alta}
-          <Boton variante="peligro" tamano="codigo" data-testid="generico-baja" disabled={trabajando || !cargado} onclick={() => (confirmarBaja = true)}>Dar de baja</Boton>
-        {/if}
-        <span class="flex-1"></span>
-        <Boton variante="principal" tamano="codigo" icono="listo" type="submit" disabled={!cargado || trabajando || (alta && libres.length === 0)}>{alta ? 'Crear' : 'Guardar'}</Boton>
+      <div class="flex justify-end">
+        <Boton variante="principal" tamano="codigo" type="submit" ocupado={trabajando} disabled={!cargado || (alta && libres.length === 0)}>{alta ? 'Crear' : 'Guardar'}</Boton>
       </div>
     {/if}
   </form>
+  {#if !soloLectura && !alta}
+    <!-- Abajo a la derecha, como en las otras fichas. -->
+    <div class="mt-auto flex justify-end border-t border-linea pt-2.5">
+      <Boton variante="peligro" tamano="codigo" data-testid="generico-baja" disabled={trabajando || !cargado} onclick={() => (confirmarBaja = true)}>Dar de baja</Boton>
+    </div>
+  {/if}
 </Panel>
 
 {#if confirmarBaja}
   <Ventana titulo="¿Dar de baja este genérico?" onCerrar={() => (confirmarBaja = false)} testid="confirmar-accion">
     <p class="m-0">Su botón deja de aparecer en la caja. Las ventas ya hechas no cambian.</p>
     {#snippet pie()}
-      <Boton tamano="codigo" data-foco-inicial onclick={() => (confirmarBaja = false)}>Cancelar</Boton>
+      <Boton tamano="codigo" data-foco-inicial onclick={() => (confirmarBaja = false)}>Volver</Boton>
       <Boton variante="peligro-lleno" tamano="codigo" onclick={() => void darDeBaja()}>Dar de baja</Boton>
     {/snippet}
   </Ventana>

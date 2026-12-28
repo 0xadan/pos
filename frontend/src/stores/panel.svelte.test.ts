@@ -158,7 +158,7 @@ describe('panel store: ciclo de turno y recarga al reconectar WS', () => {
     const cErr = clienteFalso({
       obtener: [
         new ErrorApi('sin_conexion', 'Sin conexión con el sistema.', 0),
-        new ErrorApi('sin_turno', 'Abrí la caja con F antes de vender.', 409),
+        new ErrorApi('sin_turno', 'Primero abrí el turno.', 409),
       ],
     })
     const sErr = crearEstadoPanel(cErr)

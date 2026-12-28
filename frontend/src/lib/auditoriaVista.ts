@@ -6,7 +6,7 @@ import { etiquetaMotivoARevisar } from './cobrosFacturacion'
 import { formatearPantalla } from './dinero'
 import { hoyLocal } from './fecha'
 import { restarDias } from './periodo'
-import { fechaDMHora } from './fechaAR'
+import { cuandoVisible, fechaCorta as fechaDMA } from './fechaAR'
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_AUDITORIA = 'No se pudo cargar la auditoría.'
@@ -157,11 +157,11 @@ export function opcionesUsuario(f: FiltrosAuditoria): OpcionLista[] {
   return [{ valor: '', nombre: 'Todos' }, ...us]
 }
 
-/** «16/12 10:05» en hora argentina, del RFC 3339 del backend (con cualquier desfase). Ilegible: tal cual. */
-export function fechaCorta(iso: string): string {
+/** «Hoy 10:05» o «16/12 10:05» en hora argentina, del RFC 3339 del backend (con cualquier desfase). Ilegible: tal cual. */
+export function fechaCorta(iso: string, ahora: Date = new Date()): string {
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return iso
-  return fechaDMHora(new Date(t))
+  return cuandoVisible(new Date(t), ahora)
 }
 
 /** Período por defecto: «Hoy» en hora argentina. */
@@ -209,7 +209,28 @@ const VALORES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   ajuste: { dispositivo_emparejado: 'Caja emparejada', ia_clave: 'Clave de la IA' },
   operacion: { emparejado: 'Primera vez', reemparejado: 'Emparejada de nuevo', cargada: 'Cargada', reemplazada: 'Cambiada', borrada: 'Borrada' },
   origen: { pantalla: 'La pantalla', terminal: 'La terminal' },
-  accion: { no_es_venta: 'No es venta', volver_a_revisar: 'Volver a revisar', cobros_recibidos: 'Cobros recibidos' },
+  accion: {
+    no_es_venta: 'No es venta',
+    volver_a_revisar: 'Volver a revisar',
+    cobros_recibidos: 'Cobros recibidos',
+    datos_fiscales: 'Datos fiscales',
+    certificado_cargado: 'Certificado cargado',
+    rubros_cuit: 'Rubros del CUIT',
+    facturado_externo_alta: 'Facturado afuera cargado',
+    facturado_externo_borrado: 'Facturado afuera borrado',
+    facturado_externo_nada: 'No facturó nada afuera',
+    comision: 'Comisión',
+    alta: 'Alta',
+    modificacion: 'Cambio',
+  },
+  // Lo que cambió en los datos fiscales, con el nombre que tiene en pantalla.
+  campos: {
+    domicilio: 'Domicilio',
+    inicio_actividades: 'Inicio de actividades',
+    iibb: 'Ingresos Brutos',
+    punto_venta: 'Punto de venta',
+    categoria: 'Categoría',
+  },
   estado: ESTADO_COBRO,
   desde: ESTADO_COBRO,
   hacia: ESTADO_COBRO,
@@ -244,6 +265,9 @@ function vacio(v: unknown): boolean {
 function textoValor(clave: string, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'Sí' : 'No'
   if (typeof v === 'number') return clave.endsWith('_centavos') && Number.isSafeInteger(v) ? formatearPantalla(v) : String(v)
+  // Las fechas guardadas en formato de máquina se muestran como las de la columna «Cuándo».
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:/.test(v)) return fechaCorta(v)
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fechaDMA(v)
   if (typeof v === 'string') return clave === 'motivos' ? etiquetaMotivoARevisar(v) : (VALORES[clave]?.[v] ?? v)
   if (Array.isArray(v)) return v.filter((x) => !vacio(x)).map((x) => textoValor(clave, x)).join(', ')
   if (esObjeto(v)) return paresEnLinea(v)

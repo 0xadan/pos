@@ -100,7 +100,7 @@
     {#if aviso}<Aviso tipo="error" titulo={aviso} rol="alert" />{/if}
     {#snippet pie()}
       <Boton onclick={onCerrar}>Volver</Boton>
-      <Boton variante="principal" icono="mas" data-foco-inicial data-testid="cuenta-cargar-cuit" onclick={() => (cargandoCuit = true)}>Agregar un CUIT</Boton>
+      <Boton variante="principal" icono="mas" data-foco-inicial data-testid="cuenta-cargar-cuit" onclick={() => (cargandoCuit = true)}>CUIT nuevo</Boton>
     {/snippet}
   </Ventana>
 {:else}
@@ -133,7 +133,7 @@
     {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} rol="alert" />{/if}
     {#snippet pie()}
       <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
-      <Boton type="submit" form="form-cuenta-alta" variante="principal" icono="listo" disabled={ocupado} aria-label="Agregar · PIN">Agregar</Boton>
+      <Boton type="submit" form="form-cuenta-alta" variante="principal" icono="listo" {ocupado} aria-label="Agregar · PIN">{ocupado ? 'Agregando…' : 'Agregar'}</Boton>
     {/snippet}
   </Ventana>
 {/if}

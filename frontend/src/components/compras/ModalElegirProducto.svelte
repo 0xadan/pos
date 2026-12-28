@@ -208,7 +208,7 @@
       {/if}
     </div>
   {/if}
-  <Boton variante="punteado" icono="mas" class="w-full" data-testid="boleta-nuevo-producto" onclick={abrirAlta}>Nuevo producto</Boton>
+  <Boton icono="mas" class="w-full" data-testid="boleta-nuevo-producto" onclick={abrirAlta}>Nuevo producto</Boton>
 </Ventana>
 
 {#if codigoAlta !== null}

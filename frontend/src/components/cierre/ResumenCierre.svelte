@@ -101,7 +101,7 @@
   </div>
 
   <div class="flex min-w-0 flex-col gap-2">
-    <h3 class={TITULO}>{esperadoCentavos === null ? 'Movimientos del cajón' : 'Efectivo'}</h3>
+    <h3 class={TITULO}>Efectivo</h3>
     <div class={TABLA}>
       {@render dato('Efectivo inicial', formatearPantalla(resumen.fondoFijoCentavos))}
       {@render dato('Ventas en efectivo', formatearPantalla(efectivoVentas))}

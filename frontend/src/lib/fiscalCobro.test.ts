@@ -272,7 +272,7 @@ describe('errores al confirmar (mensaje y selector)', () => {
     expect(errorFiscalAlConfirmar({ avisoPendiente: null, receptorBloquea: false, docNro: '' })).toBeNull()
   })
   it('CUIT de la C sin elegir', () => {
-    expect(errorCuitFactura(true, '')).toStrictEqual({ mensaje: 'Elegí con qué CUIT se factura.', selector: '[data-testid="selector-cuit-factura"]' })
+    expect(errorCuitFactura(true, '')).toStrictEqual({ mensaje: 'Elegí el negocio que hace la factura.', selector: '[data-testid="selector-cuit-factura"]' })
     expect(errorCuitFactura(true, CUIT_A)).toBeNull()
     expect(errorCuitFactura(false, '')).toBeNull()
   })

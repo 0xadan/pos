@@ -77,7 +77,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     const carlos = `Carlos SinTel ${SUF}`
     await modal.getByLabel('Nombre').fill(carlos)
     await modal.getByLabel('Límite de fiado').fill('10000')
-    await modal.getByLabel('Ya debía (saldo inicial)').fill('5000')
+    await modal.getByLabel('Deuda inicial').fill('5000')
     await modal.getByRole('button', { name: 'Guardar' }).click()
     await expect(modal).toHaveCount(0)
     await expect(page.getByTestId('cliente-fila').filter({ hasText: carlos })).toContainText('Debe $5.000')
@@ -135,9 +135,9 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     // T-DIS-12: es el modal de la caja (Alt+W) con el cliente fijo: «Con» arranca en Efectivo y suma las cuentas de cobro que haya.
     await expect(cobro.getByTestId('cc-fila-previa').getByRole('cell').last()).toHaveText('$3.000')
     await expect(cobro.getByTestId('cobro-cc-vuelto')).toHaveText('$5.000')
-    await expect(cobro.getByRole('radiogroup', { name: 'Con qué paga' }).getByRole('radio').first()).toHaveText('Efectivo')
+    await expect(cobro.getByRole('group', { name: 'Medio de pago' }).getByRole('button').first()).toHaveText('Efectivo')
     await expect(cobro.getByTestId('cc-cambiar')).toHaveCount(0)
-    await expect(cobro.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'true')
+    await expect(cobro.getByTestId('cc-medio-EFECTIVO')).toHaveAttribute('aria-pressed', 'true')
     await cobro.getByTestId('cc-agregar-nota').click()
     await expect(cobro.getByLabel('Nota (opcional)')).toBeVisible()
     await cobro.getByTestId('cobro-cc-confirmar').click()

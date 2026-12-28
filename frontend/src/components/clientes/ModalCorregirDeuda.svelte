@@ -129,7 +129,7 @@
     {#if anterior > 0}Hoy figura: <b>{formatearPantalla(anterior)}</b>{:else}Hoy no figura ninguna.{/if}
   </p>
   <Campo
-    rotulo="Debía de verdad"
+    rotulo="Deuda inicial correcta"
     unidad="$"
     inputmode="decimal"
     importe
@@ -174,7 +174,7 @@
     <PinEnVentana bind:value={pin.pin} bind:elemento={campoPin} error={pin.error} disabled={pin.enviando || pin.bloqueado} />
   {/if}
   {#snippet pie()}
-    <Boton disabled={pin.enviando} onclick={cerrar}>Cancelar</Boton>
+    <Boton disabled={pin.enviando} onclick={cerrar}>Volver</Boton>
     <Boton variante="principal" icono="listo" data-testid="corregir-deuda-confirmar" disabled={pin.enviando || pin.bloqueado} onclick={() => void confirmar()}>{pin.enviando ? 'Guardando…' : 'Corregir'}</Boton>
   {/snippet}
 </Ventana>

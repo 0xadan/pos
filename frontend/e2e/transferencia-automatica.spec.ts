@@ -370,6 +370,7 @@ test('transferenciaCuenta_I10: aviso en la caja, Cierre Z y confirmar', async ({
     await expect(v).toHaveCount(0)
 
     await page.keyboard.press('z')
+    await page.getByRole('dialog').getByLabel('Monedas', { exact: true }).fill('0')
     await page.getByRole('dialog').getByTestId('conteo-confirmar').click()
     const linea = page.getByTestId('cierre-aviso-cuenta').filter({ hasText: nombre })
     await expect(linea).toContainText('confirmala')

@@ -61,6 +61,7 @@
   import CampoPin from '../base/CampoPin.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import Icono from '../base/Icono.svelte'
   import Panel from '../base/Panel.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
@@ -753,7 +754,8 @@
     if (t.startsWith('Empieza')) return { tono: 'espera', texto: t }
     return { tono: 'listo', texto: 'Vigente' }
   })
-  const titulo = $derived(form.titulo.trim() === '' ? (modo === 'nueva' ? 'Oferta nueva' : 'Oferta') : form.titulo)
+  // El nombre va en el campo «Título», justo abajo: acá no se repite.
+  const titulo = $derived(modo === 'nueva' ? 'Oferta nueva' : 'Oferta')
   const activa = $derived(modo === 'activa' || modo === 'con-ventas')
   const sinGuardar = $derived(textoSinGuardar(modo, sucio))
   const SECCION = 'm-0 flex h-6 shrink-0 items-end border-b border-linea pb-1 text-detalle font-bold text-azul'
@@ -819,9 +821,11 @@
   {@render precios()}
 {/snippet}
 
+{#snippet marcaObligatorio()}<span class="text-minimo font-bold text-error" title="Obligatorio" aria-hidden="true">*</span>{/snippet}
+
 {#snippet cartelYWhatsApp()}
   <Boton icono="impresora" data-testid="oferta-publicar-ficha" onclick={() => oferta !== null && pedirCartelesDeOfertas([oferta.id])}>Hacer el cartel</Boton>
-  <Boton data-testid="oferta-whatsapp" onclick={() => oferta !== null && alWhatsApp?.(oferta.id)}>Publicar en WhatsApp</Boton>
+  <Boton data-testid="oferta-whatsapp" onclick={() => oferta !== null && alWhatsApp?.(oferta.id)}>Publicar</Boton>
 {/snippet}
 
 {#if errorCarga !== null}
@@ -834,9 +838,6 @@
         {#if estadoCabecera}<Estado tono={estadoCabecera.tono} texto={estadoCabecera.texto} testid="oferta-estado-ficha" />{/if}
         {#if oferta?.origen === 'ASISTENTE'}<span class="text-detalle text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
         <Guardado visible={ok} testid="oferta-ok" />
-        {#if ok && esDueno && oferta?.estado === 'ACTIVA'}
-          <Boton tamano="chico" icono="impresora" data-testid="oferta-imprimir-cartel" onclick={() => oferta !== null && pedirCartelesDeOfertas([oferta.id])}>Hacer el cartel</Boton>
-        {/if}
         {#if sinGuardar !== null}
           <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● {sinGuardar}</span>
         {/if}
@@ -862,7 +863,6 @@
       {#if modo === 'con-ventas'}
         <!-- Como en el lienzo: los controles se ven como siempre; el recuadro dice que no se pueden cambiar. -->
         <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5 [&_[role=radio]:disabled]:opacity-100 [&_input:disabled]:bg-superficie! [&_input:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie">
-          <span class="flex items-center gap-1.5 text-detalle font-bold text-tinta-suave"><Icono nombre="candado" tamano={14} />Solo lectura: ya tuvo ventas</span>
           {@render tipoYProductos()}
         </div>
       {:else}
@@ -889,8 +889,8 @@
 
       <h3 class={SECCION}>Cuándo</h3>
       <div class="flex shrink-0 flex-wrap items-start gap-2.5">
-        <CampoOferta class="min-w-36 flex-1" rotulo="Desde" type="date" testid="oferta-desde" obligatorio={!soloLectura} bind:valor={form.desde} error={errorDe('desde')} disabled={congelado} />
-        <CampoOferta class="min-w-36 flex-1" rotulo="Hasta" type="date" testid="oferta-hasta" obligatorio={!soloLectura} bind:valor={form.hasta} error={errorDe('hasta')} disabled={soloLectura || sinVerificar} />
+        <CampoFecha class="min-w-36 flex-1" rotulo="Desde" data-testid="oferta-desde" junto={soloLectura ? undefined : marcaObligatorio} aria-required={soloLectura ? undefined : 'true'} bind:value={form.desde} error={errorDe('desde')} disabled={congelado} />
+        <CampoFecha class="min-w-36 flex-1" rotulo="Hasta" data-testid="oferta-hasta" junto={soloLectura ? undefined : marcaObligatorio} aria-required={soloLectura ? undefined : 'true'} bind:value={form.hasta} error={errorDe('hasta')} disabled={soloLectura || sinVerificar} />
         <ListaElegir class="min-w-36 flex-1" rotulo="Días" data-testid="oferta-dias" value={diasElegidos} opciones={opcionesDias} disabled={congelado} onchange={elegirDias} />
       </div>
       {#if porKilo && modo !== 'terminada'}

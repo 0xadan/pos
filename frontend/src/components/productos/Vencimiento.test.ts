@@ -12,9 +12,11 @@ describe('Vencimiento (RF-36)', () => {
   beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-26T15:00:00Z') }))
   afterEach(() => void vi.useRealTimers())
 
-  it('es un campo de fecha; sin fecha no avisa', () => {
+  it('se escribe como dd/mm/aaaa, sin el calendario del navegador; sin fecha no avisa', () => {
     const h = html(null)
-    expect(h).toContain('type="date"')
+    expect(h).not.toContain('type="date"')
+    expect(h).toContain('placeholder="dd/mm/aaaa"')
+    expect(html('2026-12-27')).toContain('value="27/12/2026"')
     expect(h).toContain('Vence el')
     expect(h).not.toContain('vence-aviso')
   })

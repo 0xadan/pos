@@ -9,7 +9,7 @@
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { api } from '../../stores/sesion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { formatearFilaAumento, validarAumento, type PedidoAumento, type TipoAumento } from '../../lib/aumento'
+  import { filtroVacio, formatearFilaAumento, validarAumento, type PedidoAumento, type TipoAumento } from '../../lib/aumento'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import { type Categoria, type ClienteProductos, type Rubro, type VistaAumento } from '../../lib/productosApi'
@@ -68,6 +68,7 @@
   let trabajando = $state(false)
 
   // Cualquier cambio en filtros, tipo o valor invalida la vista previa.
+  const sinFiltro = $derived(filtroVacio({ categoriaId, rubroId, marca, proveedorId }))
   const claveActual = $derived(JSON.stringify([categoriaId, rubroId, marca.trim(), proveedorId, tipo, valor.trim(), redondeoTxt, aumentarCosto]))
   const vistaVigente = $derived(vista !== null && pedidoVista !== null && claveVista === claveActual)
 
@@ -237,9 +238,10 @@
 </script>
 
 <div class="flex min-h-0 flex-1 gap-3">
-  <Panel titulo="Aumentar precios" class="w-85 max-w-[35%] shrink-0" claseCuerpo="overflow-y-auto p-3">
+  <Panel etiqueta="Qué aumentar" class="w-85 max-w-[35%] shrink-0" claseCuerpo="overflow-y-auto p-3">
     <form class="flex flex-col gap-2.5" aria-label="Aumentar precios" onsubmit={(ev) => void previsualizar(ev)}>
       <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">1 · Qué productos</h3>
+      {#if sinFiltro}<p class="m-0 text-detalle text-tinta-suave" data-testid="aumento-sin-filtro">Elegí al menos uno.</p>{/if}
       <ListaElegir rotulo="Rubro" id="aum-rubro" bind:value={rubroTxt} onchange={() => (categoriaTxt = '')}>
         <option value="">Todos</option>
         {#each rubros as r (r.id)}<option value={String(r.id)}>{r.nombre}</option>{/each}
@@ -263,7 +265,7 @@
         <ListaElegir rotulo="Redondear de a" id="aum-redondeo" bind:value={redondeoTxt} opciones={opcionesRedondeo} class="flex-1" />
       </div>
       <Casilla bind:checked={aumentarCosto} data-testid="aumento-costo" texto="Aumentar también el costo" />
-      <Boton tamano="codigo" type="submit" disabled={trabajando}>Ver cómo quedan</Boton>
+      <Boton tamano="codigo" type="submit" ocupado={trabajando} disabled={sinFiltro}>Ver cómo quedan</Boton>
       <p class="m-0 text-detalle text-tinta-suave">Para bajar precios, poné el número en negativo. El redondeo va al más cercano; si subís, el precio nunca queda igual.</p>
     </form>
   </Panel>

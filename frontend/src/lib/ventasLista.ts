@@ -41,6 +41,29 @@ export function interpretarBusqueda(texto: string): BusquedaVenta {
   return { tipo: 'invalida' }
 }
 
+export const ESPERA_VENTAS_MS = 300
+
+/** El buscador de «Ventas» busca solo al dejar de escribir; vaciarlo vuelve al período en el acto. */
+export function crearBusquedaSola(e: { buscar: () => void; invalida: () => void }): { escribir(texto: string): void; dejar(): void } {
+  let espera: ReturnType<typeof setTimeout> | null = null
+  function dejar(): void {
+    if (espera !== null) clearTimeout(espera)
+    espera = null
+  }
+  return {
+    dejar,
+    escribir(texto) {
+      dejar()
+      if (texto.trim() === '') return e.buscar()
+      espera = setTimeout(() => {
+        espera = null
+        if (interpretarBusqueda(texto).tipo === 'invalida') e.invalida()
+        else e.buscar()
+      }, ESPERA_VENTAS_MS)
+    },
+  }
+}
+
 /** Une las dos listas sin repetir, de la más nueva a la más vieja (por id). */
 export function unirVentas(a: readonly VentaResumen[], b: readonly VentaResumen[]): VentaResumen[] {
   const porId = new Map<number, VentaResumen>()

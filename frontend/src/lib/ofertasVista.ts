@@ -2,7 +2,7 @@
 // HU-11, RF-14, RF-85, RN-25, CP-58, CP-60. Importes en centavos enteros y porcentajes en puntos básicos
 // (sin float, RNF-12); el formato de dinero sale de `dinero.formatearPantalla`. Las fechas se muestran y se
 // arman en hora de Buenos Aires (UTC−3 fijo).
-import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros, porcentajeSinCeros } from './dinero'
+import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros, porcentajeSinCeros, precioElKilo } from './dinero'
 import type { CuerpoOferta, EvaluacionOferta, GrupoOferta, Oferta, TipoOferta } from './ofertasApi'
 
 const HORA_MS = 3_600_000
@@ -75,7 +75,7 @@ export function esPorKilo(o: { tipo: TipoOferta; items: readonly { tipoProducto:
 /** «$1.900 el kilo» en la lista de ofertas; null si no es por kilo o el título ya lo dice. */
 export function textoPrecioKilo(o: Pick<Oferta, 'tipo' | 'items' | 'precioCentavos' | 'titulo'>): string | null {
   if (!esPorKilo(o) || o.precioCentavos === null) return null
-  const t = `${formatearPantalla(o.precioCentavos)} el kilo`
+  const t = precioElKilo(o.precioCentavos)
   return o.titulo.includes(t) ? null : t
 }
 

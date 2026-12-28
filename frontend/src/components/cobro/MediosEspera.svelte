@@ -1,38 +1,32 @@
 <script lang="ts">
-  // Medios cuando el cobro terminó sin pago (lámina K-Espera-fallas): se puede elegir otro acá arriba. Con la espera
-  // abierta no se muestran: el medio no se cambia mientras Mercado Pago tiene la orden. Elegir uno cierra la espera,
-  // abre el cobro en ese medio.
+  // Medios cuando el cobro terminó sin pago (lámina K-Espera-fallas): se puede elegir otro acá arriba. Es la misma tira
+  // del cobro, así los botones no se corren. Con la espera abierta no se muestran: el medio no se cambia mientras
+  // Mercado Pago tiene la orden. Elegir uno cierra la espera y abre el cobro en ese medio.
   import type { MedioPago } from '../../lib/cobro'
-  import FilaBotones from '../base/FilaBotones.svelte'
+  import { listaMedios, type PasoCobro } from '../../lib/listaMedios'
+  import MediosCobro from './MediosCobro.svelte'
 
-  type Medio = 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'
   interface Props {
-    medio: Medio
+    medio: Exclude<PasoCobro, 'selector' | 'pin'>
     enviando: boolean
     /** Cierra la espera y vuelve a abrir el cobro en ese medio. */
     onElegir: (medio: MedioPago) => void
   }
   const { medio, enviando, onElegir }: Props = $props()
 
-  const MEDIOS = [
-    { id: 'efectivo', nombre: 'Efectivo', icono: 'efectivo' },
-    { id: 'transferencia', nombre: 'Transferencia', icono: 'transferencia' },
-    { id: 'qr', nombre: 'QR', icono: 'qr' },
-    { id: 'tarjeta', nombre: 'Tarjeta', icono: 'tarjeta' },
-    { id: 'fiado', nombre: 'Fiado', icono: 'fiado' },
-  ] as const
+  // Acá no se sabe qué cuentas hay: se ofrecen todos y el cobro que se abre avisa lo que falte.
+  const items = $derived(
+    listaMedios({
+      paso: medio,
+      medio: medio.toUpperCase() as MedioPago,
+      enviando,
+      fiadoEnabled: true,
+      cliente: null,
+      cuentas: { TRANSFERENCIA: 1, QR: 1, TARJETA: 1 },
+    }).map((it) => ({ ...it, testid: `espera-medio-${it.medio.toLowerCase()}`, nota: null, atajo: '' })),
+  )
 </script>
 
 <div class="shrink-0" data-testid="espera-medios">
-  <FilaBotones
-    etiqueta="Medio de pago"
-    opciones={MEDIOS}
-    elegido={medio}
-    onElegir={(m) => onElegir(m.toUpperCase() as MedioPago)}
-    deshabilitado={enviando}
-    estirar
-    sinFoco
-    testid="espera-medio"
-    class="[&>button]:h-9.5 [&>button]:px-2"
-  />
+  <MediosCobro {items} onTocar={onElegir} testid="espera-medio" />
 </div>

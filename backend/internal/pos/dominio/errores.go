@@ -59,7 +59,7 @@ var (
 	ErrNoExiste                = &Error{CodigoNoExiste, "Eso no existe en el ticket."}
 	ErrCodigoInexistente       = &Error{CodigoCodigoInexistente, "Ese código no existe."}
 	ErrPesableSinPrecio        = &Error{CodigoPesableSinPrecio, "Ese pesable no tiene precio por kilo cargado."}
-	ErrSinTurno                = &Error{CodigoSinTurno, "Abrí la caja con F antes de vender."}
+	ErrSinTurno                = &Error{CodigoSinTurno, "Primero abrí el turno."}
 	ErrNoDisponible            = &Error{CodigoNoDisponible, "Los pesables por código llegan en una próxima versión."}
 	ErrTransicionInvalida      = &Error{CodigoTransicionInvalida, "No se puede hacer ese cambio en el estado actual de la venta."}
 	ErrTicketVacio             = &Error{CodigoTicketVacio, "No hay ítems en el ticket para enviar a espera."}

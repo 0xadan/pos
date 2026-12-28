@@ -33,7 +33,7 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 
 | Pieza | Para | Props |
 |---|---|---|
-| `Boton` | todo botón o enlace con forma de botón | `variante?` principal / secundario / fantasma / peligro / peligro-lleno / punteado; `tamano?` renglon 28, chico 30, encabezado 34, normal 36, codigo 40, grande 48, cobrar 62; `icono?`, `soloIcono?` + `nombre` (obligatorio), `atajo?`, `sinFoco?`, `href?`, `bind:elemento`, children; el resto son atributos de `<button>` |
+| `Boton` | todo botón o enlace con forma de botón | `variante?` principal / secundario / fantasma / peligro / peligro-lleno / agregar; `tamano?` renglon 28, chico 30, encabezado 34, normal 36, codigo 40, grande 48, cobrar 62; `icono?`, `soloIcono?` + `nombre` (obligatorio), `atajo?`, `ocupado?` (mandando: conserva el color; el texto pasa a «Guardando…»), `sinFoco?`, `href?`, `bind:elemento`, children. Apagado (`disabled`) lo pinta la pieza: gris y borde punteado; el resto son atributos de `<button>` |
 | `Campo` | campo con rótulo | `rotulo`, `rotuloOculto?`, `bind:value` (o `value` + `oninput`, controlado), `unidad?`, `error?`, `invalido?`, `ayuda?`, `tamano? 'grande'`, `derecha?`, `bind:elemento`, `junto?`, children(`{id, describe}`) para otro control; atributos de `<input>` |
 | `CampoCodigo` | código de la caja | `etiqueta?`, `bind:value`, `bind:elemento`, `prefijo?` (snippet), `testidCaja?`; atributos de `<input>` |
 | `Buscador` | búsqueda con lupa | `etiqueta`, `bind:value`, `invalido?`, `bind:elemento`; atributos de `<input>` |
@@ -46,13 +46,15 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 | `Tabla` | tabla con orden y selección | `altoFila?` (px de lámina, 36 por defecto), `columnas {id,titulo,ancho?,derecha?,ordenable?,tituloOculto?}[]` (`tabla.ts`), `filas`, `clave(f)`, snippet `celda(f, columna)`, `etiqueta`, `orden?`, `onOrdenar?`, `elegida?`, `onElegir?`, `seleccion?`, `onSeleccionar?`, `onSeleccionarTodas?`, `nombreFila?`, `vacio?`, `testid?`, `testidFila?` |
 | `Lista` + `ItemLista` | lista con ficha al lado | `Lista`: `etiqueta`. `ItemLista`: `titulo`, `detalle?`, `importe?`, `elegido?`, `href?` u `onclick?`, snippets `inicio?` y `fin?`, `testid?` |
 | `BloqueFicha` | bloque de una ficha | `titulo`, `acciones?`, children, `testid?` |
-| `Panel` | panel blanco | `titulo?` o `etiqueta`, `acciones?`, `pie?`, children, `claseCuerpo?`, `testid?`, `bind:elemento` |
+| `Panel` | panel blanco | `titulo?` o `etiqueta`, `ficha?` (título grande: ficha de cliente o proveedor), `acciones?`, `pie?`, children, `claseCuerpo?`, `testid?`, `bind:elemento` |
 | `Ventana` | ventana modal | `titulo`, `tituloSufijo?`, `onCerrar`, children, `pie?`, `cabeceraExtra?`, `tamano?` (`max-w-115` por defecto = 460; cobro `max-w-195`; en gestión el velo y el centrado son sobre el contenido, a la derecha del menú; en la caja, toda la pantalla), `cabeceraGrande?`, `claseDialogo?`, `claseCuerpo?`, `clasePie?`, `alinearPie?`, `capa? 'encima'`, `escCierra?`, `cuidaFoco?`, `cerrarDeshabilitado?`, `testid?`, `testidCerrar?`, `ariaCerrar?`, `bind:dialogo`. Foco inicial: primer campo o `data-foco-inicial` |
 | `VentanaPin` | PIN del Dueño | las de siempre (`pedido`, `onEnviandoChange`, `onTerminar`, `onCancelar`, …); `confirmar()` |
 | `PinEnVentana` | PIN del Dueño dentro de una ventana que lo manda en su propio pedido (candado, para qué es, campo y error) | `bind:value`, `bind:elemento`, `texto?`, `error?`, `idError?`, `errorChico?`, `onEnter?`, `onRestaurar?(error)`; atributos de `<input>`. Deshace la ráfaga del lector |
 | `Menu` | desplegable | `texto`, `items ItemMenu[]` (`menu.ts`: id, texto, icono?, href?, onElegir?, deshabilitado?, peligro?, detalle?, atajo?, separador?, testid?), `icono?`, `soloIcono?`, `variante?`, `tamano?`, `atajo?`, `alinear?`, `arriba?`, `testid?`, `deshabilitado?` |
 | `Aviso` | qué pasó y a dónde ir | `tipo` info / listo / atencion / error / sin-internet / apagado, `titulo?`, `texto?`, children, `accion? {texto,onclick?,href?,testid?}`, `acciones?`, `onCerrar?`, `icono?`, `rol?`, `testid?` |
 | `EstadoVacio` | sin datos | `titulo`, `texto?`, `icono?`, `accion?`, `testid?` |
+| `CampoFecha` | una fecha a mano, «dd/mm/aaaa» | `value` y `alCambiar` en «AAAA-MM-DD» (vacío si está a medias), `mal`, `max?`; el resto, de `Campo` |
+| `ErrorCarga` | no se pudo leer: va en lugar de la lista, nunca un cero ni «No hay…» | `mensaje`, `texto?`, `onReintentar`, `ocupado?`, `sinFoco?` (caja), `testid?` (el botón es `{testid}-reintentar`) |
 | `Estado` | estado con ícono y palabra | `tono` listo / atencion / error / apagado / info / espera, `texto`, `icono?`, `testid?` |
 | `Contador` | «2 nuevos» | `tono?` azul / claro, children |
 | `EtiquetaRubro` | cuadrado con letra | `rubro`, `tamano?` 16 / 18 / 20 |
@@ -70,6 +72,6 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 - Lista a la izquierda y ficha a la derecha → `Panel` con `Lista`/`ItemLista`, y `Panel` con `BloqueFicha`.
 - Precio o total sobre amarillo → `TarjetaNumero amarilla`.
 - Chips de filtro → `FilaBotones variante="pildoras"`. Botones pegados → `variante="unida"`.
-- «Más», «Caja y turno» → `Menu`. Recuadro punteado para sumar → `Boton variante="punteado"`.
+- «Más», «Caja y turno» → `Menu`. Recuadro punteado para sumar → `Boton variante="agregar"`.
 - Franja de color con texto → `Aviso`. Palabra con ícono en una fila → `Estado`.
 - Ícono que falta: sumarlo a `iconos.ts` con el `path` del `.dc.html`.

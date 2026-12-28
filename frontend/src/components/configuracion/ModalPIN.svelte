@@ -34,7 +34,7 @@
     siempre?: boolean
     /**
      * Acción que no se deshace (nota de crédito, baja, desconectar…): con el Dueño ya verificado no aparece la ventana
-     * del PIN, así que antes se pregunta con esta confirmación (foco en «Cancelar»). Sin verificar, la ventana del PIN
+     * del PIN, así que antes se pregunta con esta confirmación (foco en «Volver»). Sin verificar, la ventana del PIN
      * ya es el freno y dice para qué es.
      */
     confirmar?: { titulo: string; texto: string; boton: string; peligro?: boolean }
@@ -108,7 +108,7 @@
   function alTeclear(ev: KeyboardEvent): void {
     if (teclaUsada(ev) || ev.isComposing) return
     if (preguntando) {
-      // Enter lo resuelve el botón enfocado (arranca en «Cancelar»); acá solo Esc y la tecla de volver.
+      // Enter lo resuelve el botón enfocado (arranca en «Volver»); acá solo Esc y la tecla de volver.
       if (esTeclaVolver(ev)) {
         usarTecla(ev)
         cancelar()
@@ -129,10 +129,10 @@
 <svelte:window onkeydown={alTeclear} />
 
 {#if preguntando && confirmar}
-  <Ventana titulo={confirmar.titulo} onCerrar={cancelar} cerrarDeshabilitado={enviando} ariaCerrar="Cancelar" capa="encima" escCierra={false} testid="confirmar-accion">
+  <Ventana titulo={confirmar.titulo} onCerrar={cancelar} cerrarDeshabilitado={enviando} ariaCerrar="Cerrar" capa="encima" escCierra={false} testid="confirmar-accion">
     <p class="m-0 text-texto whitespace-pre-line" data-testid="confirmar-accion-texto">{confirmar.texto}</p>
     {#snippet pie()}
-      <Boton data-foco-inicial data-testid="confirmar-accion-cancelar" disabled={enviando} onclick={cancelar}>Cancelar</Boton>
+      <Boton data-foco-inicial data-testid="confirmar-accion-cancelar" disabled={enviando} onclick={cancelar}>Volver</Boton>
       <Boton variante={confirmar!.peligro ? 'peligro-lleno' : 'principal'} data-testid="confirmar-accion-aceptar" disabled={enviando} onclick={aceptarConfirmacion}
         >{enviando ? 'Un momento…' : confirmar!.boton}</Boton
       >

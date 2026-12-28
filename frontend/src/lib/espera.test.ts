@@ -185,7 +185,7 @@ describe('espera API: crearClienteEspera', () => {
   it('traduce 409 ticket_vacio / sin_turno / 404 no_existe y nunca reintenta POST offline', async () => {
     const casos: Array<[number, string, string]> = [
       [409, 'ticket_vacio', 'No hay ítems en el ticket para enviar a espera.'],
-      [409, 'sin_turno', 'Abrí la caja con F antes de vender.'],
+      [409, 'sin_turno', 'Primero abrí el turno.'],
       [409, 'transicion_invalida', 'No se puede hacer ese cambio en el estado actual de la venta.'],
     ]
     for (const [estado, codigo, mensaje] of casos) {

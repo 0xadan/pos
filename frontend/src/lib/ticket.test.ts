@@ -314,7 +314,7 @@ describe('ticket API: POST escanear, supr y producto-rapido', () => {
   it('traduce 404, 409 y 400 a ErrorApi y no reintenta POST tras error de red', async () => {
     const casos: Array<[number, string, string]> = [
       [404, 'codigo_inexistente', 'Ese código no existe.'],
-      [409, 'sin_turno', 'Abrí la caja con F antes de vender.'],
+      [409, 'sin_turno', 'Primero abrí el turno.'],
       [409, 'no_disponible', 'Los pesables llegan en la próxima versión.'],
       [400, 'datos_invalidos', 'Ingresá un importe válido.'],
     ]

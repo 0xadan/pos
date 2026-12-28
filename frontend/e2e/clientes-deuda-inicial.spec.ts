@@ -2,7 +2,7 @@
 // RN-21, CP-81, HU-07 @PC-4. El PIN se escribe siempre bien: el backend se comparte entre specs.
 //
 // Contrato de pantalla: dato-deuda-inicial con «Corregir» (corregir-deuda-inicial) en «Datos»; ventana
-// modal-corregir-deuda con «Debía de verdad», «Motivo», resultado-correccion, aviso-a-favor y el PIN del Dueño.
+// modal-corregir-deuda con «Deuda inicial correcta», «Motivo», resultado-correccion, aviso-a-favor y el PIN del Dueño.
 import { expect, test, type Page } from '@playwright/test'
 import { LABEL_PIN, ORIGEN, PIN_E2E, RUTA_GESTION, abrirEmparejada, asegurarTurnoAbierto, escanearConLector, esperadoDelTurno } from './ayudas'
 import { crearClienteFiado } from './ayudas-fiado'
@@ -17,7 +17,7 @@ const dato = (page: Page) => page.getByTestId('dato-deuda-inicial')
 async function abrirVentana(page: Page, id: number) {
   await page.goto(`/${RUTA_GESTION.cliente(id)}`)
   await page.getByTestId('corregir-deuda-inicial').click()
-  await expect(ventana(page).getByLabel('Debía de verdad')).toBeFocused()
+  await expect(ventana(page).getByLabel('Deuda inicial correcta')).toBeFocused()
   return ventana(page)
 }
 
@@ -45,7 +45,7 @@ test('corregir una deuda inicial mal cargada: resultado, PIN, movimiento, edici�
   })
   await page.keyboard.press('Enter')
   await expect(w.getByRole('alert')).toHaveText('Escribí cuánto debía de verdad.')
-  await w.getByLabel('Debía de verdad').fill('5000')
+  await w.getByLabel('Deuda inicial correcta').fill('5000')
   await expect(w.getByTestId('resultado-correccion')).toHaveText(`Se descuentan $45.000. ${nombre} va a deber $5.000.`)
   await page.keyboard.press('Enter')
   await expect(w.getByRole('alert')).toHaveText('Escribí el motivo.')
@@ -72,7 +72,7 @@ test('corregir una deuda inicial mal cargada: resultado, PIN, movimiento, edici�
   await expect(page.getByTestId('tarjetas-cuenta')).toContainText(/Debe\s*\$5\.000/)
   const movs = page.getByTestId('movimiento-fila')
   await expect(movs).toHaveCount(2)
-  await expect(movs.first().getByRole('cell')).toHaveText([/\d{2}\/\d{2}/, `Corrección de la deuda inicial · ${MOTIVO}`, '−$45.000', '$5.000'])
+  await expect(movs.first().getByRole('cell')).toHaveText([/Hoy \d{2}:\d{2}/, `Corrección de la deuda inicial · ${MOTIVO}`, '−$45.000', '$5.000'])
   await expect(movs.nth(1)).toContainText('Deuda inicial')
   await captura(page, 'ficha-corregida')
   // No pasa por la caja.
@@ -80,8 +80,8 @@ test('corregir una deuda inicial mal cargada: resultado, PIN, movimiento, edici�
 
   await page.getByTestId('cliente-editar').click()
   const editar = page.getByRole('dialog', { name: 'Editar cliente' })
-  await expect(editar.getByLabel('Ya debía (saldo inicial)')).toHaveValue('5.000')
-  await expect(editar.getByLabel('Ya debía (saldo inicial)')).toBeDisabled()
+  await expect(editar.getByLabel('Deuda inicial')).toHaveValue('5.000')
+  await expect(editar.getByLabel('Deuda inicial')).toBeDisabled()
   await expect(editar).toContainText('La deuda inicial se corrige desde la ficha del cliente.')
   await captura(page, 'editar')
   await page.keyboard.press('Escape')
@@ -100,7 +100,7 @@ test('ya había pagado de más: avisa cuánto queda a favor', async ({ page }) =
   const pago = await page.request.post(`/api/clientes/${id}/pagos`, { headers: { Origin: ORIGEN }, data: { clave_solicitud: crypto.randomUUID(), monto_centavos: 1_000_000, medio: 'EFECTIVO' } })
   expect(pago.ok(), await pago.text()).toBe(true)
   const w = await abrirVentana(page, id)
-  await w.getByLabel('Debía de verdad').fill('5000')
+  await w.getByLabel('Deuda inicial correcta').fill('5000')
   await expect(w.getByTestId('aviso-a-favor')).toContainText('Ya pagó $10.000 de esta deuda: le quedan $5.000 a favor.')
   await captura(page, 'ventana-a-favor')
   await w.getByLabel('Motivo').fill(MOTIVO)
@@ -116,7 +116,7 @@ test('cargar la deuda vieja de quien no tenía; un envío sin respuesta se repit
   const w = await abrirVentana(page, id)
   await expect(dato(page)).toContainText('No tenía')
   await expect(w.getByTestId('deuda-que-figura')).toHaveText('Hoy no figura ninguna.')
-  await w.getByLabel('Debía de verdad').fill('8000')
+  await w.getByLabel('Deuda inicial correcta').fill('8000')
   await expect(w.getByTestId('resultado-correccion')).toHaveText(`Se agregan $8.000. ${nombre} va a deber $8.000.`)
   await w.getByLabel('Motivo').fill('Faltó cargarla')
   await w.getByLabel(LABEL_PIN).fill(PIN_E2E)
@@ -140,14 +140,14 @@ test('si cambió mientras tanto, avisa y muestra la que figura; «Cancelar» no 
   const corregir = (anterior: number, nueva: number) =>
     page.request.post(`/api/clientes/${id}/deuda-inicial`, { headers: { Origin: ORIGEN }, data: { anterior_centavos: anterior, nueva_centavos: nueva, motivo: 'otra pantalla', clave_solicitud: crypto.randomUUID(), pin: PIN_E2E } })
   expect((await corregir(200_000, 300_000)).status()).toBe(201)
-  await w.getByLabel('Debía de verdad').fill('1000')
+  await w.getByLabel('Deuda inicial correcta').fill('1000')
   await w.getByLabel('Motivo').fill(MOTIVO)
   await w.getByLabel(LABEL_PIN).fill(PIN_E2E)
   await page.keyboard.press('Enter')
   await expect(w.getByRole('alert')).toContainText('La deuda inicial cambió mientras la corregías.')
   await expect(w.getByTestId('deuda-que-figura')).toHaveText('Hoy figura: $3.000')
   await captura(page, 'ventana-cambio')
-  await w.getByRole('button', { name: 'Cancelar' }).click()
+  await w.getByRole('button', { name: 'Volver', exact: true }).first().click()
   await expect(w).toHaveCount(0)
   await expect(page.getByTestId('corregir-deuda-inicial')).toBeFocused()
   await expect(page.getByTestId('movimiento-fila')).toHaveCount(2)

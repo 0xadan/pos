@@ -12,9 +12,7 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
-  import { notasTurno } from '../stores/notasTurno.svelte'
   import { operador } from '../stores/operador.svelte'
-  import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import Ventana from './base/Ventana.svelte'
@@ -26,7 +24,6 @@
     onConfirmar,
     onCancelar,
     onEditar,
-    onVerNotas,
   }: {
     /** Entrada canónica de montoEntrada («20000», «1250,5»): la que entiende validarFondo. */
     texto: string
@@ -35,8 +32,6 @@
     onConfirmar: () => void
     onCancelar: () => void
     onEditar: () => void
-    /** «Ver la nota» del turno anterior: cierra esta ventana y abre las notas. */
-    onVerNotas?: () => void
   } = $props()
 
   const caja = crearClienteCaja(api)
@@ -47,7 +42,6 @@
   // Igual que validarFondo: «20000,» todavía no se entiende.
   const centavos = $derived(parsearCentavos(texto))
   const atajo = $derived(ATAJOS_FONDO.find((a) => a.centavos === centavos)?.id ?? null)
-  const notas = $derived(notasTurno.estado.pendientes)
 
   onMount(() => {
     void caja
@@ -139,7 +133,6 @@
   onfocusout={alDesenfocar}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  <span class="text-panel font-semibold">¿Con cuánto efectivo arranca el cajón?</span>
   <Campo
     rotulo="Efectivo inicial"
     unidad="$"
@@ -169,17 +162,9 @@
       </div>
     </div>
   {/if}
-  {#if notas.length > 0}
-    <Aviso
-      tipo="info"
-      titulo="Hay {notas.length} {notas.length === 1 ? 'nota' : 'notas'} del turno anterior."
-      texto="«{notas[0].texto}»"
-      accion={onVerNotas ? { texto: notas.length === 1 ? 'Ver la nota' : 'Ver las notas', onclick: onVerNotas } : undefined}
-    />
-  {/if}
 
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
-    <Boton variante="principal" icono="listo" sinFoco data-testid="fondo-confirmar" disabled={enviando} onclick={onConfirmar}>Abrir turno</Boton>
+    <Boton variante="principal" icono="listo" sinFoco data-testid="fondo-confirmar" ocupado={enviando} onclick={onConfirmar}>Abrir turno</Boton>
   {/snippet}
 </Ventana>

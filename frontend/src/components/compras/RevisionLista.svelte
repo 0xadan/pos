@@ -17,7 +17,7 @@
   } from '../../lib/lista'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
-  import Campo from '../base/Campo.svelte'
+  import CampoFecha from '../base/CampoFecha.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
@@ -88,7 +88,7 @@
   function lecturaDe(i: number): { tono: TonoEstado; texto: string } {
     if (estadoFila(estado, i) === 'buena') return { tono: 'listo', texto: 'Seguro' }
     const l = estado.lineas[i]!
-    if (l.producto === null && l.leida.candidatos.length === 0) return { tono: 'apagado', texto: 'No lo tenés: se saltea' }
+    if (l.producto === null && l.leida.candidatos.length === 0) return { tono: 'apagado', texto: 'No lo encontramos' }
     return estadoFila(estado, i) === 'bloqueada' ? { tono: 'error', texto: 'No se puede incluir' } : { tono: 'atencion', texto: 'Dudoso' }
   }
 
@@ -125,7 +125,7 @@
       <span class="flex h-8.5 items-center truncate rounded-control border border-linea bg-fondo px-2.5 text-texto font-medium" data-testid="guardar-proveedor">{proveedor}</span>
     </div>
     <div class="flex min-w-0 flex-col gap-0.75">
-      <Campo id="guardar-vigencia" rotulo="Fecha de la lista" type="date" invalido={errorFecha !== null} value={estado.vigenciaDesde} data-testid="guardar-vigencia" oninput={(ev) => alCambiarVigencia(ev.currentTarget.value)} />
+      <CampoFecha id="guardar-vigencia" rotulo="Fecha de la lista" invalido={errorFecha !== null} value={estado.vigenciaDesde} data-testid="guardar-vigencia" alCambiar={alCambiarVigencia} />
       {#if errorFecha !== null}
         <ErrorCampo data-testid="guardar-error">{errorFecha}</ErrorCampo>
       {/if}
@@ -216,7 +216,7 @@
           </span>
           {#if l.producto !== null}
             <span class="shrink-0 {oculto}">
-              <Boton variante="fantasma" tamano="renglon" data-testid="lista-editar" onclick={() => alEditar(i)}>Editar</Boton>
+              <Boton tamano="renglon" data-testid="lista-editar" onclick={() => alEditar(i)}>Editar</Boton>
             </span>
           {/if}
         </span>

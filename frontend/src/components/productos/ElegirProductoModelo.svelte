@@ -73,6 +73,6 @@
     {/each}
   </ul>
   <div class="flex justify-end">
-    <Boton tamano="chico" data-cancelar-eleccion onclick={onCancelar}>Cancelar</Boton>
+    <Boton tamano="chico" data-cancelar-eleccion onclick={onCancelar}>Volver</Boton>
   </div>
 </div>

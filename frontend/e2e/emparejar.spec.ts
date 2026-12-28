@@ -108,7 +108,7 @@ test('emparejar: la guía de primeros pasos sale y al terminarla no vuelve', asy
 
   await page.goto('/#/primer-uso/4')
   await page.reload()
-  await page.getByTestId('primer-escanear').click()
+  await page.getByTestId('primer-seguir').click()
   await expect(tituloCaja(page)).toBeVisible()
   await page.waitForTimeout(1000)
   await expect(tituloCaja(page)).toBeVisible()

@@ -30,7 +30,7 @@
 //     "Desde PC-x"); las eliminadas en data-testid="ayuda-eliminadas".
 //   - AvisoLector: data-testid="aviso-lector" con el aviso de la lectura
 //     ignorada ("Cerrá esta ventana antes de escanear.", "Terminá el cobro
-//     antes de escanear", "Abrí la caja con F antes de escanear.").
+//     antes de escanear", "Primero abrí el turno.").
 //   - Tecla del mapa sin implementar: texto "Todavía no está disponible.".
 //   - Lo ya existente: "Código" (campo), "ticket-item", "ticket-total",
 //     diálogos "Abrir turno" (campo "Fondo fijo"), genérico (campo
@@ -59,7 +59,7 @@ test.describe.configure({ mode: 'serial' })
 
 const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 const AVISO_COBRO = 'Terminá el cobro antes de escanear'
-const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
+const AVISO_SIN_TURNO = 'Primero abrí el turno.'
 const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
 const TXT_RESULTADOS = 'Los resultados llegan en una próxima versión.'
 const EAN_NUEVO_1 = '7799999000071'
@@ -125,7 +125,7 @@ async function simularSinTurno(page: Page): Promise<void> {
   )
   await page.reload()
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
 }
 
 /** Caja emparejada que se cree sin turno. */
@@ -385,7 +385,7 @@ test('modos: CP-01 con lector real (3* humano + ráfaga) → x4 y Pan; < 300 ms 
 })
 
 // RN-15 hueco 14: sin turno la lectura se ignora con sonido y aviso.
-test('modos: lector sin turno → "Abrí la caja con F antes de escanear."', async ({ page }) => {
+test('modos: lector sin turno → "Primero abrí el turno."', async ({ page }) => {
   await cajaSinTurno(page)
   const posts = capturarPosts(page)
 

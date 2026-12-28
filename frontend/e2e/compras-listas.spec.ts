@@ -146,7 +146,7 @@ test('RF-17, CP-17: leer dos listas de dos proveedores con packs distintos, guar
     await expect(filas.filter({ hasText: 'Yerba Playadito 1 kg' }).getByTestId('lista-precio')).toContainText(impar ? '$3.120' : '$3.200')
     expect(await costos(page), 'leer no cambia ningún costo').toBe(costosAntes)
 
-    await expect(page.getByTestId('guardar-vigencia')).toHaveValue(hoy)
+    await expect(page.getByTestId('guardar-vigencia')).toHaveValue(hoy.split('-').reverse().join('/'))
     await expect(page.getByTestId('guardar-frase')).toContainText('no cambia tus costos ni tus precios')
     await expect(page.getByTestId('guardar-lista')).toHaveText('Guardar 2 cotizaciones')
     await page.getByTestId('guardar-lista').click()
@@ -272,7 +272,7 @@ test('RF-17: sin conexión la comparación avisa en rojo y «Reintentar» la vue
 const ERRORES_LEER = [
   { estado: 429, codigo: 'tope_lecturas', mensaje: 'Llegaste al tope de lecturas de hoy.', tono: 'aviso', habilitado: false },
   { estado: 409, codigo: 'ia_desactivada', mensaje: 'La IA está desactivada.', tono: 'aviso', habilitado: false },
-  { estado: 409, codigo: 'ia_sin_clave', mensaje: 'Falta cargar la clave de la IA.', tono: 'aviso', habilitado: false },
+  { estado: 409, codigo: 'ia_sin_clave', mensaje: 'Falta activar la IA.', tono: 'aviso', habilitado: false },
   { estado: 503, codigo: 'ia_no_disponible', mensaje: 'No se pudo conectar con la IA. Probá más tarde.', tono: 'error', habilitado: true },
   { estado: 502, codigo: 'ia_respuesta_invalida', mensaje: 'La IA no pudo leer esta lista. Probá de nuevo.', tono: 'error', habilitado: true },
   { estado: 413, codigo: 'lista_muy_grande', mensaje: 'El archivo es muy pesado (hasta 10 MB).', tono: 'error', habilitado: false },

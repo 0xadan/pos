@@ -8,6 +8,7 @@
   import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
   import { sugeridoSube, textoPrecioVigente } from '../../lib/costoVista'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { entradaCanonica, importeVisible } from '../../lib/formProducto'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
@@ -42,7 +43,7 @@
 
   function inicial(r: RevisionCosto): string {
     const p = r.precioSugeridoCentavos
-    return p === null ? '' : centavosAEntrada(p)
+    return p === null ? '' : importeVisible(centavosAEntrada(p))
   }
 
   // svelte-ignore state_referenced_locally
@@ -58,7 +59,9 @@
   const elegidas = $derived(alertas.filter((r) => tildados[r.productoId] === true && aplicados[r.productoId] !== true))
 
   function precioDe(r: RevisionCosto): number | null {
-    return parsearCentavos((textos[r.productoId] ?? '').replace(/^\$\s*/, ''))
+    // Acepta los miles con punto, como se muestra («1.495»).
+    const entrada = entradaCanonica((textos[r.productoId] ?? '').replace(/^\$\s*/, ''))
+    return entrada === null ? null : parsearCentavos(entrada)
   }
 
   /** «21 %» en el par de → ; solo (sin sugerido), con un decimal: «31,6 %». */
@@ -130,16 +133,19 @@
       {:else if col.id === 'hoy'}
         {textoPrecioVigente(r, pesable)}
       {:else if col.id === 'sugerido'}
-        <input
-          inputmode="decimal"
-          class="h-7 w-full rounded-control border border-borde-control bg-superficie px-1.5 text-right font-bold disabled:bg-fondo"
-          aria-label="Precio nuevo de {nombreDe(r.productoId)}"
-          data-testid="alerta-precio"
-          placeholder="—"
-          oninput={() => (tildados[r.productoId] = true)}
-          bind:value={textos[r.productoId]}
-          disabled={aplicados[r.productoId] === true}
-        />
+        <label class="flex h-7 items-center gap-0.5 rounded-control border border-borde-control px-1.5 font-bold {aplicados[r.productoId] === true ? 'bg-fondo' : 'bg-superficie'}">
+          <span aria-hidden="true">$</span>
+          <input
+            inputmode="decimal"
+            class="w-full min-w-0 border-0 bg-transparent p-0 text-right font-bold"
+            aria-label="Precio nuevo de {nombreDe(r.productoId)}"
+            data-testid="alerta-precio"
+            placeholder="—"
+            oninput={() => (tildados[r.productoId] = true)}
+            bind:value={textos[r.productoId]}
+            disabled={aplicados[r.productoId] === true}
+          />
+        </label>
       {:else}
         {#if r.precioSugeridoCentavos === null}
           {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb, true)}

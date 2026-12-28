@@ -39,7 +39,8 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-3" data-testid="cc-espera">
-  <BandaEspera banda="A cobrar por transferencia" detalle={destino === '' ? [] : [destino]} {monto} idMonto="cc-espera-monto" />
+  <!-- El alias va una sola vez: en el recuadro de abajo si se muestra ahí; si no, en la franja. -->
+  <BandaEspera banda="A cobrar por transferencia" detalle={destino === '' || visual.destacado !== '' ? [] : [destino]} {monto} idMonto="cc-espera-monto" />
   {#if espera.aviso === 'sin_conexion'}
     <Aviso tipo="sin-internet" titulo="Sin internet: no podemos buscar la transferencia." />
   {:else if espera.aviso === 'limite'}

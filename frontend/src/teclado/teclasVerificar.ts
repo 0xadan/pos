@@ -75,16 +75,16 @@ const SECCION5_SIN_MOD: Def[] = [
   ['Z', 'z', 'Cierre Z'],
   ['F6', 'F6', 'Reimpresión de cierres / billete de $2.000 en el cobro'],
   ['F11', 'F11', 'Cancelar el ticket en curso'],
-  ['Esc', 'Escape', 'Volver a ventas / cancelar modal'],
+  ['Esc', 'Escape', 'Volver a la venta o cerrar la ventana'],
   ['P', 'p', 'Confirmar e imprimir en el cobro'],
   ['V', 'v', 'Consultar precio sin sumar'],
   ['U', 'u', 'Cambiar usuario'],
   ['H', 'h', 'Ayuda con el mapa de teclas'],
-  ['Supr', 'Delete', 'Borrar el ítem seleccionado'],
-  ['+', '+', 'Sumar uno al ítem seleccionado'],
-  ['-', '-', 'Restar uno al ítem seleccionado'],
-  ['↑', 'ArrowUp', 'Seleccionar línea anterior'],
-  ['↓', 'ArrowDown', 'Seleccionar línea siguiente'],
+  ['Supr', 'Delete', 'Borrar el renglón elegido'],
+  ['+', '+', 'Sumar uno al renglón elegido'],
+  ['-', '-', 'Restar uno al renglón elegido'],
+  ['↑', 'ArrowUp', 'Renglón de arriba'],
+  ['↓', 'ArrowDown', 'Renglón de abajo'],
 ]
 
 const SECCION5_ALT: Def[] = [
@@ -93,7 +93,7 @@ const SECCION5_ALT: Def[] = [
   ['Alt+E', 'e', 'Etiquetas'],
   ['Alt+T', 't', 'Consultar ventas'],
   ['Alt+Z', 'z', 'Reportes y exportaciones'],
-  ['Alt+V', 'v', 'Volver a ventas'],
+  ['Alt+V', 'v', 'Volver a la venta'],
   ['Alt+I', 'i', 'Ingreso de valores'],
   ['Alt+P', 'p', 'Reimprimir último ticket'],
 ]

@@ -7,10 +7,9 @@
   import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
   import BandaEspera from './BandaEspera.svelte'
+  import { TECLAS_SIN_MOVER } from '../../lib/cobroTeclas'
 
   interface Props {
-    /** «QR», «Tarjeta con el Point», «Transferencia». */
-    subtitulo: string
     idTitulo: string
     testid: string
     enviando: boolean
@@ -37,17 +36,17 @@
     children: Snippet
   }
   let {
-    subtitulo, idTitulo, testid, enviando, final, onCerrar, banda, detalleBanda = [], monto, idMonto, resto = '', anotado = '', pagado = '', falta,
+    idTitulo, testid, enviando, final, onCerrar, banda, detalleBanda = [], monto, idMonto, resto = '', anotado = '', pagado = '', falta,
     botonesPie, onBoton, principal, children,
   }: Props = $props()
 </script>
 
 <Ventana
   titulo="Cobrar el ticket"
-  tituloSufijo={subtitulo}
   {idTitulo}
   {testid}
   tamano="max-w-195"
+  claseDialogo={TECLAS_SIN_MOVER}
   cabeceraGrande
   arribaFijo
   alinearPie="libre"
@@ -83,7 +82,7 @@
       {/each}
     {:else}
       {#each botonesPie as b (b.id)}
-        <Boton variante="peligro" class="h-10!" sinFoco disabled={enviando} onclick={() => onBoton(b.id)}>{b.texto}</Boton>
+        <Boton variante="peligro" class="h-12!" sinFoco disabled={enviando} onclick={() => onBoton(b.id)}>{b.texto}</Boton>
       {/each}
       {#if principal}
         <span class="flex-1"></span>

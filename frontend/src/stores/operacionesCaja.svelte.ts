@@ -10,7 +10,6 @@ import type { ResultadoCierreZ } from '../lib/cajaApi'
 import { buscaDirecto } from '../lib/cobroQR'
 import type { CobroRecibido } from '../lib/cobrosRecibidos'
 import { textoTicketsEnEspera } from '../lib/cierre'
-import { avisoCobroCCAnotado } from '../lib/cobro'
 import { AVISO_DEVOLUCION_REPETIDA, type ResultadoDevolucion } from '../lib/devolucionesApi'
 import {
   avisoFacturaSinTicket,
@@ -336,12 +335,10 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     modales.cobroCCAbierto = false
   }
 
-  /** Alt+W cobró una cuenta: refresca el ticket si es de ese cliente y avisa si quedó anotado. */
+  /** Alt+W cobró una cuenta: refresca el ticket si es de ese cliente. Lo dice la ventana «Cobro registrado». */
   async function alCobrarCC(res: { cliente: { id: number }; pago: { medio: string } }): Promise<void> {
     cobrosRecibidos.releerTrasCobro()
     await ticket.refrescarSiCliente(res.cliente.id)
-    const aviso = avisoCobroCCAnotado(res.pago.medio)
-    if (aviso !== null) modales.avisarBien({ titulo: aviso, texto: '', hecho: true })
   }
 
   // RF-10: tecla C y botón «Ticket / Factura». El backend es quien decide (CUIT listo, ticket abierto).
@@ -419,6 +416,18 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     void espera.cargar() // el cierre cancela tickets: el contador tiene que bajar
     cobrosRecibidos.releerTrasCierre(r.facturasDeCobros?.pedidas ?? 0)
     modales.avisoCaja = textoTicketsEnEspera(r.ticketsEnEspera)
+  }
+
+  /** Al cerrar resultó que el turno ya estaba cerrado (se había cortado la respuesta): la caja se pone al día. */
+  function alEncontrarTurnoCerrado(): void {
+    modales.modalCaja = null
+    modales.operandoCaja = false
+    entrada.entradaCodigo = ''
+    deps.vaciarCampoCodigo()
+    modales.ultimaVentaAviso = null
+    void turno.cargar()
+    void espera.cargar()
+    cobrosRecibidos.releerTrasCierre(0)
   }
 
   function avisarTicketEnCurso(): void {
@@ -520,6 +529,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     cerrarModalCancelar,
     confirmarCancelacion,
     alCerrarZ,
+    alEncontrarTurnoCerrado,
     avisarTicketEnCurso,
     abrirModalAjuste,
     cerrarModalAjuste,

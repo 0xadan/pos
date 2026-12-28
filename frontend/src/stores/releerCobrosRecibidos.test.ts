@@ -34,7 +34,7 @@ describe('releer los cobros recibidos', () => {
   it('al registrar un cobro de cuenta', async () => {
     await ops().alCobrarCC({ cliente: { id: 7 }, pago: { medio: 'TRANSFERENCIA' } })
     expect(m.releerTrasCobro).toHaveBeenCalledTimes(1)
-    expect(m.avisarBien).toHaveBeenCalledWith({ titulo: 'Cobro anotado.', texto: '', hecho: true }) // no es una advertencia
+    expect(m.avisarBien).not.toHaveBeenCalled() // lo dice la ventana «Cobro registrado», una sola vez
   })
 
   it('al cerrar el Z, con las facturas que pidió', () => {

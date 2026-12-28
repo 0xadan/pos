@@ -29,7 +29,7 @@ func DatosInvalidos(mensaje string) *Error {
 var (
 	ErrFondoInvalido         = &Error{CodigoDatosInvalidos, "El fondo fijo tiene que ser un importe entre $0 y $100.000.000."}
 	ErrTurnoAbierto          = &Error{"turno_abierto", "La caja ya está abierta."}
-	ErrSinTurno              = &Error{"sin_turno", "Abrí la caja con F antes de vender."}
+	ErrSinTurno              = &Error{"sin_turno", "Primero abrí el turno."}
 	ErrFaltaDueno            = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
 	ErrClienteNoExiste       = &Error{CodigoNoExiste, "Ese cliente no existe."}
 	ErrDocRepetido           = &Error{"doc_repetido", "Ya hay un cliente activo con ese DNI o CUIT."}

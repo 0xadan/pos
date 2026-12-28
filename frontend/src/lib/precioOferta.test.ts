@@ -14,8 +14,8 @@ const COCA = { ...TOMATE, producto_id: 1, nombre: 'Coca', tipo: 'NORMAL', plu: n
 
 describe('enOferta', () => {
   it('cambia el precio que corresponde: por kilo o por unidad', () => {
-    expect(piePrecio(enOferta({ tipo: 'PESABLE', precioKgCentavos: 240_000, precioVentaCentavos: null, precioOfertaCentavos: 190_000 })!)).toBe('$1.900/kg')
-    expect(piePrecio(enOferta({ tipo: 'PESABLE', precioKgCentavos: 1_490_000, precioVentaCentavos: null, precioOfertaCentavos: 1_200_000, rubroNombre: 'Fiambrería' })!)).toBe('$1.200/100 g')
+    expect(piePrecio(enOferta({ tipo: 'PESABLE', precioKgCentavos: 240_000, precioVentaCentavos: null, precioOfertaCentavos: 190_000 })!)).toBe('$1.900 el kilo')
+    expect(piePrecio(enOferta({ tipo: 'PESABLE', precioKgCentavos: 1_490_000, precioVentaCentavos: null, precioOfertaCentavos: 1_200_000, rubroNombre: 'Fiambrería' })!)).toBe('$1.200 los 100 g')
     expect(piePrecio(enOferta({ tipo: 'NORMAL', precioKgCentavos: null, precioVentaCentavos: 395_000, precioOfertaCentavos: 350_000 })!)).toBe('$3.500')
   })
   it('sin oferta (o con un dato que no sirve) no hay precio de oferta', () => {

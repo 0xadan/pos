@@ -24,8 +24,8 @@ import { crearClienteTeclado } from './teclado'
 
 const ATAJOS_JSON = [
   { accion: 'retiro', tecla: 'R', modo: 'escaneo', descripcion: 'Retiro de valores (sangría)', etapa: 'PC-1' },
-  { accion: 'stock_articulo', tecla: 'Alt+S', modo: 'busqueda', descripcion: 'Stock del artículo seleccionado', etapa: 'PC-6' },
-  { accion: 'volver', tecla: 'Alt+V', modo: 'global', descripcion: 'Volver a ventas / cancelar modal', etapa: 'PC-1' },
+  { accion: 'stock_articulo', tecla: 'Alt+S', modo: 'busqueda', descripcion: 'Stock del renglón elegido', etapa: 'PC-6' },
+  { accion: 'volver', tecla: 'Alt+V', modo: 'global', descripcion: 'Volver a la venta o cerrar la ventana', etapa: 'PC-1' },
   { accion: 'justo', tecla: 'J', modo: 'cobro', descripcion: 'Agregar este pago y seguir con otro medio', etapa: 'PC-1' },
 ]
 

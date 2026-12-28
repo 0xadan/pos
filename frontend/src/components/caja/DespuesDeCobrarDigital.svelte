@@ -9,6 +9,8 @@
   import { mostrarEnVisor } from '../../lib/visorFactura'
   import { seguirFactura } from '../../lib/seguirFactura'
   import { estadoFacturaDespues, type DatosUltimaVenta } from '../../lib/ultimaVenta'
+  import { hrefGestion } from '../../lib/gestion'
+  import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
   import Estado from '../base/Estado.svelte'
@@ -70,7 +72,7 @@
     <span class="text-panel font-bold">{aviso.digital.automatico ? `Entró ${QUE[aviso.digital.medio]}` : 'Pago anotado a mano'}</span>
     <span class="text-n54 leading-none font-black tracking-[-0.03em] tabular-nums" data-testid="ultima-venta-vuelto">{formatearPantalla(aviso.totalCentavos)}</span>
     <span class="text-control text-tinta-suave tabular-nums" data-testid="ultima-venta-detalle">
-      {[aviso.digital.automatico ? 'Mercado Pago' : null, aviso.digital.cuenta || null, hora, 'no hay vuelto'].filter(Boolean).join(' · ')}
+      {[aviso.digital.cuenta || null, hora].filter(Boolean).join(' · ')}
     </span>
     <dl class="m-0 mt-1 w-full max-w-130 rounded-control border border-linea text-control">
       {#if aviso.digital.automatico}
@@ -80,18 +82,22 @@
         </div>
       {/if}
       <div class="flex h-8.5 items-center gap-2.5 px-3">
-        <dt class="shrink-0 text-left">Factura C</dt>
+        <dt class="shrink-0 text-left">Factura</dt>
         <dd class="m-0 flex min-w-0 flex-1 justify-end" data-testid="despues-factura"><Estado tono={estadoFactura.tono} texto={estadoFactura.texto} /></dd>
       </div>
     </dl>
   </div>
   <div class="mt-1.5 flex flex-wrap justify-center gap-2">
     <Boton sinFoco icono="impresora" atajo={teclaReimprimir} onclick={onReimprimir}>Reimprimir el ticket</Boton>
-    <Boton sinFoco icono="qr" data-testid="btn-qr-despues" disabled={!conQR || mostrando} onclick={() => void mostrarQR()}>Mostrar el QR de la factura</Boton>
+    {#if estadoFactura.tono === 'error' || estadoFactura.tono === 'atencion'}
+      <!-- No hay QR que mostrar: la factura se resuelve en Facturas. -->
+      <Boton sinFoco data-testid="ir-a-facturas" onclick={() => irA(hrefGestion('facturacion-pendiente'))}>Ir a Facturas</Boton>
+    {:else}
+      <Boton sinFoco icono="qr" data-testid="btn-qr-despues" disabled={!conQR || mostrando} onclick={() => void mostrarQR()}>Mostrar el QR de la factura</Boton>
+    {/if}
     <Boton sinFoco onclick={onVerVenta}>Ver la venta</Boton>
   </div>
   {#if avisoQR}
     <p class="m-0 text-detalle font-semibold {avisoQR.ok ? 'text-listo' : 'text-error'}" role="status">{avisoQR.texto}</p>
   {/if}
-  <p class="m-0 mt-1 text-control text-tinta-suave">Escaneá un producto para empezar la próxima venta.</p>
 </div>

@@ -17,7 +17,10 @@ describe('pestañas', () => {
     const h = render(PestanaEtiquetas, { props: { etiquetasApi: {} as ClienteEtiquetas, modelosApi: {} as ClienteModelosEtiqueta, productosApi: { listar: async () => [] } } }).body
     expect(h).toContain('Escaneá o buscá un producto para sumar su etiqueta')
     expect(h).toContain('Sumar por categoría…')
-    expect(h).toContain('Para imprimir · 0')
+    // El número lo dice la pestaña y «cuántas marcadas», el botón de imprimir.
+    expect(h).toContain('En la cola')
+    expect(h).not.toContain('Para imprimir · 0')
+    expect(h).not.toContain('Etiquetas marcadas')
     expect(h).toContain('Cómo salen')
     expect(h).toContain('Elegí qué imprimir')
     expect(h).toMatch(/data-testid="etiquetas-imprimir"[^>]*disabled=""|disabled=""[^>]*data-testid="etiquetas-imprimir"/)

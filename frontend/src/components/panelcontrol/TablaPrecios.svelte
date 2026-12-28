@@ -47,7 +47,7 @@
 
 <Panel titulo="Precios que se quedaron viejos · {total}" class="min-h-0 flex-1" testid="tabla-precios" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
   {#if total === 0}
-    <EstadoVacio icono="listo" titulo="Todos los precios se cambiaron hace poco." texto={textoVacioPrecios(dias)} testid="precios-vacio" />
+    <EstadoVacio icono="listo" titulo={textoVacioPrecios(dias)} testid="precios-vacio" />
   {:else}
     <Aviso tipo="atencion" titulo={aviso.titulo} testid="precios-sobre-tabla">
       <span class="text-tinta-suave">{aviso.resto}</span>
@@ -84,7 +84,7 @@
                 <button type="button" class="block w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left" style:font-weight="inherit" onclick={() => (elegido = p.productoId)}>{p.nombre}</button>
               </td>
               <td class={TD} title={p.rubroNombre}>{p.rubroNombre}</td>
-              <td class="{TD} text-right" data-testid="precio-fila">{textoPrecioFila(p)}</td>
+              <td class="{TD} pr-3! text-right font-bold" data-testid="precio-fila">{textoPrecioFila(p)}</td>
               <td class="{TD} pl-3">
                 <span class="inline-flex items-center gap-1 text-control font-semibold {p.diasSinCambio > MUY_VIEJO_DIAS ? 'text-error' : 'text-atencion'}">
                   <Icono nombre="atencion" tamano={13} /><span data-testid="dias-fila">{textoDias(p.diasSinCambio)}</span>

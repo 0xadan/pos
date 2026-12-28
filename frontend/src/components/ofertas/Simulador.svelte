@@ -67,7 +67,8 @@
     {#if terminada}
       <!-- Ya no hay nada que decidir. -->
     {:else if bajoPiso}
-      <Aviso tipo="error" titulo="No conviene." texto={necesita === null ? 'Queda menos que tu margen mínimo.' : `Tendrías que vender ${corta(necesita)} por día.`} testid="sim-alerta" />
+      <!-- El aviso de la izquierda ya dice lo del margen mínimo: acá, cuánto más habría que vender. -->
+      <Aviso tipo="error" titulo="No conviene." texto={veces !== null ? `Tendrías que vender ${veces} veces más para ganar lo mismo.` : necesita !== null ? `Tendrías que vender ${corta(necesita)} por día.` : 'Queda menos que tu margen mínimo.'} testid="sim-alerta" />
     {:else if sinBaja}
       <Aviso tipo="atencion" titulo="Esta oferta no baja el precio." testid="sim-sin-baja" />
     {:else if necesita !== null && vendePorDia !== null && vendePorDia < necesita}

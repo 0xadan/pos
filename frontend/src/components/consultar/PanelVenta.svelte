@@ -6,7 +6,7 @@
   import { textoEstadoVenta, type DetalleVenta, type VentaResumen } from '../../lib/devolucionesApi'
   import { textoCantidad } from '../../lib/devolucionCantidades'
   import { nombreMedio } from '../../lib/devolucionForm'
-  import { fechaHoraAR } from '../../lib/fecha'
+  import { cuandoVisible } from '../../lib/fechaAR'
   import { cuandoVenta, numeroVentaCorto } from '../../lib/ventasLista'
   import Estado from '../base/Estado.svelte'
   import Cargando from '../base/Cargando.svelte'
@@ -74,9 +74,9 @@
       </div>
       {#if detalle.devoluciones.length > 0}
         <div class="text-detalle text-tinta-suave" data-testid="venta-devoluciones">
-          <p class="m-0 font-bold">Queda por devolver {formatearPantalla(detalle.remanenteCentavos)}</p>
+          <p class="m-0 font-bold">Todavía se pueden devolver {formatearPantalla(detalle.remanenteCentavos)}</p>
           {#each detalle.devoluciones as dev (dev.id)}
-            <p class="m-0">Devuelto el {fechaHoraAR.format(new Date(dev.fechaHora))} · {formatearPantalla(dev.montoCentavos)} — {dev.motivo}</p>
+            <p class="m-0">Devuelto {cuandoVisible(new Date(dev.fechaHora))} · {formatearPantalla(dev.montoCentavos)} — {dev.motivo}</p>
           {/each}
         </div>
       {/if}

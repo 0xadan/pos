@@ -143,7 +143,7 @@ test('carril C: X es arqueo ciego con el marco del Z', async ({ page }) => {
   const modal = page.getByRole('dialog', { name: TITULO_CIERRE_X })
   await expect(modal).toBeVisible()
   await expect(modal.getByText('Ventas por medio y por cuenta', { exact: true })).toBeVisible()
-  await expect(modal.getByRole('heading', { name: 'Movimientos del cajón', exact: true })).toBeVisible()
+  await expect(modal.getByRole('heading', { name: 'Efectivo', exact: true })).toBeVisible()
   await expect(modal.getByText(/Total vendido · \d+ ventas?/)).toBeVisible()
   // La aclaración de abajo se sacó (CHANGELOG, T-NUE-146: aclaraciones repetidas).
   await expect(modal.getByText('eso sale al contar y cerrar.')).toHaveCount(0)
@@ -239,7 +239,7 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
 
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
   await terminarZ(z)
-  await expect(page.getByText('La caja está cerrada')).toBeVisible()
+  await expect(page.getByText('El turno está cerrado')).toBeVisible()
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z').map((p) => (p.cuerpo as { contado_efectivo_centavos: number }).contado_efectivo_centavos)).toEqual([
     contado,
   ])

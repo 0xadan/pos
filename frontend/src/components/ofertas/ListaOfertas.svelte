@@ -1,6 +1,6 @@
 <script lang="ts">
   // Lista de ofertas del Dueño (lámina P-Ofertas; HU-11, RF-14, RN-25, CP-60; T-CERO-05): tres tarjetas que filtran,
-  // buscador, filtros y tabla (vigentes, borradores y terminadas). «Cartel» y «WhatsApp» van en la fila elegida si está vigente. El
+  // buscador, filtros y tabla (vigentes, borradores y terminadas). «Cartel» y «Publicar» van en cada fila vigente. El
   // título abre la ficha; la fila se elige con un clic y se abre con otro (o con Enter). El lector no tiene destino acá
   // (RN-15).
   import { onMount } from 'svelte'
@@ -26,9 +26,10 @@
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { precargarOferta } from '../../stores/ofertaPrecargada'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
-  import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
+  import Cargando from '../base/Cargando.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
@@ -183,8 +184,10 @@
 {/snippet}
 
 {#if error}
-  <Aviso tipo="error" titulo="No se pudieron cargar las ofertas." texto="Probá de nuevo." rol="alert" testid="ofertas-error" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
-{:else if cargado}
+  <ErrorCarga mensaje="No se pudieron leer las ofertas." testid="ofertas-error" onReintentar={() => void cargar()} />
+{:else if !cargado}
+  <Cargando class="p-4 text-center text-control" />
+{:else}
   <div class="grid shrink-0 grid-cols-2 gap-3 min-[64rem]:grid-cols-4">
     {@render tarjeta('activas', 'Vigentes', activas.length, '', 'normal')}
     {@render tarjeta('vencen', 'Vencen pronto', porVencer.length, porVencer.length > 0 ? textoVence(diasParaVencer(porVencer[0], ahora)).replace('vence ', '') : '', 'atencion')}
@@ -215,7 +218,7 @@
         />
       </div>
       <div class="flex min-h-0 flex-1 flex-col" onkeydowncapture={alTeclear}>
-        <Tabla altoFila={42} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
+        <Tabla altoFila={40} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}
             {@const kilo = textoPrecioKilo(o)}
@@ -239,13 +242,14 @@
               >
             {:else if col.id === 'ventas'}
               <span class="num font-normal" data-testid="oferta-vendido">{vendido(o)}</span>
-            {:else if actual === o.id && activas.some((a) => a.id === o.id)}
+            {:else if activas.some((a) => a.id === o.id)}
+              <!-- En todos los renglones vigentes: con mouse no hay que elegir primero. -->
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <span class="flex justify-end gap-1.5" onclick={(ev) => ev.stopPropagation()}>
                 <Boton tamano="renglon" data-testid="oferta-fila-cartel" onclick={() => pedirCartelesDeOfertas([o.id])}>Cartel</Boton>
-                <Boton tamano="renglon" data-testid="oferta-fila-whatsapp" onclick={() => alWhatsApp(o.id)}>WhatsApp</Boton>
+                <Boton tamano="renglon" data-testid="oferta-fila-whatsapp" onclick={() => alWhatsApp(o.id)}>Publicar</Boton>
               </span>
-            {:else if actual === o.id && yaTermino(o, ahora)}
+            {:else if yaTermino(o, ahora)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <span class="flex justify-end" onclick={(ev) => ev.stopPropagation()}>
                 <Boton tamano="renglon" data-testid="oferta-fila-repetir" onclick={() => repetir(o.id)}>Repetir</Boton>
@@ -253,7 +257,7 @@
             {/if}
           {/snippet}
           {#snippet vacio()}
-            <p class="m-0 text-center text-control text-tinta-suave" data-testid="ofertas-filtro-vacio">Ninguna oferta en este filtro.</p>
+            <EstadoVacio titulo="Ninguna oferta en este filtro." testid="ofertas-filtro-vacio" />
           {/snippet}
         </Tabla>
       </div>

@@ -148,13 +148,13 @@
   )
   const ROTULO_ANULAR: Record<string, string> = {
     EFECTIVO: 'Efectivo · sale del cajón',
-    TRANSFERENCIA: 'Transferencia · devolvésela vos',
-    QR: 'QR · devolvésela vos',
+    TRANSFERENCIA: 'Devolvele vos por transferencia',
+    QR: 'Devolvele vos por QR',
     TARJETA: 'Tarjeta · anulala en la terminal',
     FIADO: 'Fiado · se descuenta de la cuenta del cliente',
   }
   const rotuloMedio = (m: string): string =>
-    m === 'EFECTIVO' ? 'Devolvele en efectivo' : m === 'FIADO' ? 'Se descuenta de la cuenta del cliente' : `Devolvele por ${nombreMedio(m)}`
+    m === 'EFECTIVO' ? 'Devolvele en efectivo' : m === 'FIADO' ? 'Se descuenta de la cuenta del cliente' : (ROTULO_ANULAR[m] && m !== 'TARJETA' ? ROTULO_ANULAR[m] : `Devolvele por ${nombreMedio(m)}`)
 
   const guardaRafaga = crearGuardaRafaga<{ pin: string; motivoOtro: string; tramosTexto: Record<string, string>; kilosTexto: Record<number, string> }>({
     capturar: () => ({ pin, motivoOtro, tramosTexto: { ...tramosTexto }, kilosTexto: { ...kilosTexto } }),
@@ -482,7 +482,7 @@
               }}
             />
           </span>
-          <span class="min-w-0 flex-1 truncate">{it.descripcion}</span>
+          <span class="line-clamp-2 min-w-0 flex-1 leading-tight wrap-anywhere">{it.descripcion}</span>
           <span class="flex w-28 justify-end">
             {#if esPesable(it) || it.disponibleMilesimas > 1000}
               {@render cantidad(it)}
@@ -520,7 +520,7 @@
     <p class="m-0 text-detalle text-tinta-suave">El descuento se aplica primero a esta misma compra. Si ya la había pagado, le queda saldo a favor.</p>
   {:else}
     <div class="flex items-start gap-4">
-      <div class="flex min-w-0 flex-[1.4] flex-col gap-2.5">
+      <div class="flex min-w-0 flex-[1.8] flex-col gap-2.5">
         <div class="rounded-control border border-linea">
           {#each items as it (it.itemId)}
             {@const cant = cantidades[it.itemId] ?? 0}
@@ -530,7 +530,7 @@
               data-seleccionado={elegido === it.itemId ? 'true' : undefined}
               class="flex min-h-9.5 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 {cant > 0 ? '' : 'text-tinta-suave'} {elegido === it.itemId ? MARCA_ELEGIDO : ''}"
             >
-              <span class="min-w-0 flex-1 truncate {cant > 0 ? 'font-semibold' : ''}">{it.descripcion}</span>
+              <span class="line-clamp-2 min-w-0 flex-1 leading-tight wrap-anywhere {cant > 0 ? 'font-semibold' : ''}">{it.descripcion}</span>
               <span class="text-detalle whitespace-nowrap text-tinta-suave">{textoCompro(it)}</span>
               {@render cantidad(it)}
               <b class="w-20 shrink-0 text-right" data-testid="devolucion-item-subtotal">{formatearPantalla(montoItem(it, cant))}</b>
@@ -613,7 +613,7 @@
   {#snippet pie()}
     <Boton sinFoco data-testid="devolucion-volver" disabled={enviando} onclick={() => volver()}>Volver</Boton>
     <Boton
-      variante="peligro"
+      variante="peligro-lleno"
       sinFoco
       data-testid="btn-confirmar-devolucion"
       disabled={enviando || bloqueo !== null}

@@ -18,6 +18,13 @@ type itemPublicacionSalida struct {
 	FotoURL           *string `json:"foto_url"`
 }
 
+// cruzadaSalida son los textos de una venta cruzada para la imagen: no lleva un precio total.
+type cruzadaSalida struct {
+	Lleva string `json:"lleva"`
+	Menos string `json:"menos"`
+	En    string `json:"en"`
+}
+
 type publicacionSalida struct {
 	OfertaID             int64  `json:"oferta_id"`
 	Titulo               string `json:"titulo"`
@@ -31,6 +38,7 @@ type publicacionSalida struct {
 	PrecioNormalCentavos int64  `json:"precio_normal_centavos"`
 	PrecioOfertaCentavos int64  `json:"precio_oferta_centavos"`
 	// Solo en una oferta por kilo de fiambrería: los 100 g (propuesta 0130).
+	Cruzada            *cruzadaSalida          `json:"cruzada,omitempty"`
 	Precio100gCentavos int64                   `json:"precio_100g_centavos,omitempty"`
 	Normal100gCentavos int64                   `json:"normal_100g_centavos,omitempty"`
 	VigenciaDesde      string                  `json:"vigencia_desde"`
@@ -82,6 +90,9 @@ func aPublicacion(p servicio.Publicacion) publicacionSalida {
 		Precio100gCentavos: int64(p.Precio100Centavos), Normal100gCentavos: int64(p.Normal100Centavos),
 		VigenciaDesde: db.Fecha(p.VigenciaDesde), VigenciaHasta: db.Fecha(p.VigenciaHasta), VigenciaTexto: p.VigenciaTexto,
 		Items: items, TextoPropuesto: p.TextoPropuesto,
+	}
+	if p.Cruzada != nil {
+		s.Cruzada = &cruzadaSalida{Lleva: p.Cruzada.Lleva, Menos: p.Cruzada.Menos, En: p.Cruzada.En}
 	}
 	if p.PublicadaEn != nil {
 		f := db.Fecha(*p.PublicadaEn)

@@ -91,7 +91,6 @@ test('Etiquetas: el lector suma, se busca por nombre, se quita y se imprime', as
   const fila = etiquetas(page).getByTestId('etiqueta-producto').filter({ hasText: FIDEOS.nombre })
   await expect(fila).toHaveCount(1)
   await fila.click()
-  await expect(etiquetas(page).getByTestId('etiquetas-elegidos')).toHaveText('2')
   await expect(etiquetas(page).getByTestId('etiquetas-imprimir')).toHaveText('Imprimir 2 etiquetas')
 
   // «Vaciar la cola» saca todo lo pendiente.

@@ -30,10 +30,14 @@ describe('seccionesConfiguracionPara', () => {
     expect(seccionesConfiguracionPara(DUENO_VERIFICADO)).toEqual(SECCIONES_CONFIGURACION)
   })
 
-  it('Dueño sin verificar y sin cargar: todas menos Usuarios', () => {
-    const esperadas = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios').map((s) => s.id)
-    expect(ids(DUENO)).toEqual(esperadas)
-    expect(ids(null)).toEqual(esperadas)
+  // Visual completa, punto 88: la puerta se ve; el PIN lo pide la pantalla al entrar.
+  it('Dueño sin verificar: también «Usuarios y PIN»', () => {
+    expect(seccionesConfiguracionPara(DUENO)).toEqual(SECCIONES_CONFIGURACION)
+    expect(seccionConfiguracionPermitida(['usuarios'], DUENO)).toBe('usuarios')
+  })
+
+  it('sin cargar: todas menos Usuarios', () => {
+    expect(ids(null)).toEqual(SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios').map((s) => s.id))
   })
 
   it('Cajero: sin Usuarios ni Facturación', () => {
@@ -47,7 +51,8 @@ describe('seccionesConfiguracionPara', () => {
 describe('seccionConfiguracionPermitida', () => {
   it('una sección vedada o desconocida entra por Comercio', () => {
     expect(seccionConfiguracionPermitida(['facturacion'], CAJERO)).toBe('comercio')
-    expect(seccionConfiguracionPermitida(['usuarios'], DUENO)).toBe('comercio')
+    expect(seccionConfiguracionPermitida(['usuarios'], CAJERO)).toBe('comercio')
+    expect(seccionConfiguracionPermitida(['pin'], CAJERO)).toBe('comercio')
     expect(seccionConfiguracionPermitida(['no-existe'], DUENO_VERIFICADO)).toBe('comercio')
   })
   it('el enlace viejo «opciones» entra por Caja y teclas, también para el Cajero', () => {

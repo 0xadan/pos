@@ -413,8 +413,8 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     for (let i = 0; i < 30; i++) await agregarPesable(page, queso, 100 + i)
     await page.reload()
     await expect(page.getByTestId('ticket-item')).toHaveCount(30)
-    // La lista no entra: el encabezado dice cuántos renglones hay (U-110).
-    await expect(page.getByTestId('ticket-renglones')).toHaveText('· 30 renglones')
+    // El encabezado no cuenta renglones: la única cuenta es la de artículos del total.
+    await expect(page.getByTestId('ticket-renglones')).toHaveCount(0)
     const cobrar = page.getByTestId('boton-cobrar')
     await expect(cobrar).toBeVisible()
     const caja = await cobrar.boundingBox()

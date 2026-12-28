@@ -64,7 +64,6 @@
 </script>
 
 <MarcoEspera
-  subtitulo="QR"
   idTitulo="titulo-espera-qr"
   testid="esperando-qr"
   {enviando}

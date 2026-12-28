@@ -221,7 +221,7 @@
         <AjusteLlave
           titulo="Controlar el stock"
           etiqueta="Control de stock"
-          detalle={b.stock_control_global ? 'Descuenta en cada venta y avisa cuando falta.' : 'Apagado, no se descuenta ni se avisa de faltantes.'}
+          detalle={b.stock_control_global ? 'Descuenta en cada venta y avisa cuando falta.' : 'No descuenta ni avisa de faltantes.'}
           prendida={b.stock_control_global}
           onCambiar={(v) => (b.stock_control_global = v)}
           testid="flag-stock_control_global"
@@ -251,7 +251,7 @@
           <table class="w-full table-fixed border-collapse text-control">
             <thead class="bg-azul text-left text-detalle text-white">
               <tr>
-                <th class="h-6.5 px-3 font-bold">Impuesto de las compras</th>
+                <th class="h-6.5 px-3 font-bold">Impuesto</th>
                 <th class="w-28 px-3 text-right font-bold">Alícuota</th>
                 <th class="w-22 px-2"><span class="sr-only">Quitar</span></th>
               </tr>

@@ -159,14 +159,16 @@ export function seccionDelMenu(pantalla: PantallaConfiguracion): SeccionConfigur
   return pantalla in MADRE_DE_SUBSECCION ? MADRE_DE_SUBSECCION[pantalla as SubSeccionConfiguracion] : (pantalla as SeccionConfiguracion)
 }
 
+// «Usuarios y PIN» va con «facturacion» (solo el Dueño): sin verificar queda en el menú y la pantalla pide el PIN al entrar.
 const VISIBLE_DE: Partial<Record<SeccionConfiguracion, Visible>> = {
-  usuarios: 'usuarios',
+  usuarios: 'facturacion',
   facturacion: 'facturacion',
 }
 
 /**
- * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios y PIN» ni «Facturación y tope»; «Usuarios y PIN» pide
- * además al Dueño verificado. Sin cargar (null) se ve todo menos «Usuarios»; el backend igual valida.
+ * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios y PIN» ni «Facturación y tope». El Dueño las ve
+ * siempre; a «Usuarios y PIN» sin verificar se le pide el PIN al entrar. Sin cargar (null) se ve todo menos
+ * «Usuarios»; el backend igual valida.
  */
 export function seccionesConfiguracionPara(op: Operador | null): readonly ItemSeccionConfiguracion[] {
   return SECCIONES_CONFIGURACION.filter((s) => {

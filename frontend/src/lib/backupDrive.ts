@@ -51,7 +51,7 @@ export function debeSondearLista(backups: readonly Backup[]): boolean {
   return backups.some((b) => b.subida?.estado === 'PENDIENTE' || b.subida?.estado === 'SUBIENDO')
 }
 
-export const TEXTO_NO_CARGA = 'No se pudo cargar el backup.'
+export const TEXTO_NO_CARGA = 'No se pudieron cargar las copias.'
 export const MOTIVO_PIN_CONECTAR = { para: '', que: 'Conectar Google Drive' } as const
 export const MOTIVO_PIN_DESCONECTAR = { para: '', que: 'Desconectar Google Drive' } as const
 /** Sondeos a la API local (127.0.0.1). */

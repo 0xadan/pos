@@ -19,7 +19,7 @@
   import EstadoVacio from './base/EstadoVacio.svelte'
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
-  import ErrorCampo from './base/ErrorCampo.svelte'
+  import ErrorCarga from './base/ErrorCarga.svelte'
   import Cargando from './base/Cargando.svelte'
 
   let {
@@ -50,6 +50,12 @@
   let seleccion = $state(-1)
   let cargando = $state(false)
   let errorLocal = $state<string | null>(null)
+  /** La lista no se pudo leer: va en su lugar, con «Reintentar». */
+  let errorCarga = $state<string | null>(null)
+  /** Falta el nombre del alta: se dice en su campo. */
+  let errorNombre = $state<string | null>(null)
+  /** El nombre del alta lo puso la búsqueda sin coincidencias, no el cajero. */
+  let nombreSugerido = false
   let secuencia = 0
   let promesaVuelo: Promise<void> | null = null
   /** La ventana ya se cerró: un Enter que quedó esperando la búsqueda no asigna (N-11). */
@@ -62,12 +68,13 @@
   let guardandoNuevo = $state(false)
 
   // RN-15: una ráfaga del lector en el alta (nombre o teléfono) se deshace, con el error que había.
-  const guarda = crearGuardaRafaga<{ nombre: string; telefono: string; error: string | null }>({
-    capturar: () => ({ nombre: nuevoNombre, telefono: nuevoTelefono, error: errorLocal }),
+  const guarda = crearGuardaRafaga<{ nombre: string; telefono: string; error: string | null; errorNombre: string | null }>({
+    capturar: () => ({ nombre: nuevoNombre, telefono: nuevoTelefono, error: errorLocal, errorNombre }),
     aplicar: (p) => {
       nuevoNombre = p.nombre
       nuevoTelefono = p.telefono
       errorLocal = p.error
+      errorNombre = p.errorNombre
     },
     esDeRafaga,
   })
@@ -91,6 +98,7 @@
     const mia = ++secuencia
     cargando = true
     errorLocal = null
+    errorCarga = null
     const p = (async () => {
       try {
         const res = vencidosPrimero(ordenarDeudoresPrimero(ordenarPorNombre(await clientesApi.listar({ q: q.trim() || undefined }))))
@@ -99,11 +107,17 @@
         const preferido = elegirId ?? (q.trim() === '' ? clienteActualId : null)
         const idx = preferido === null ? -1 : res.findIndex((c) => c.id === preferido)
         seleccion = filaInicial({ cantidad: res.length, preferida: idx, buscando: q.trim() !== '', sinMarcar })
+        // Sin coincidencias, el nombre buscado ya queda en el alta (no un teléfono ni un DNI).
+        const sugerencia = res.length === 0 && /\p{L}/u.test(q) ? q.trim() : ''
+        if (nombreSugerido || (nuevoNombre === '' && sugerencia !== '')) {
+          nuevoNombre = sugerencia
+          nombreSugerido = sugerencia !== ''
+        }
       } catch (e) {
         if (mia !== secuencia) return
         clientes = []
         seleccion = -1
-        errorLocal = mensajeError(e)
+        errorCarga = mensajeError(e)
       } finally {
         if (mia === secuencia) cargando = false
       }
@@ -174,12 +188,13 @@
     if (guardandoNuevo || enviando) return
     const nombre = nuevoNombre.trim()
     if (nombre === '') {
-      errorLocal = 'Escribí el nombre del cliente.'
+      errorNombre = 'Escribí el nombre del cliente.'
       campoNuevoNombre?.focus()
       return
     }
     guardandoNuevo = true
     errorLocal = null
+    errorNombre = null
     try {
       // Sin límite: el backend pone el de fiado por defecto (ADR 0087).
       const c = await clientesApi.crear({ nombre, telefono: nuevoTelefono.trim() || null })
@@ -225,8 +240,11 @@
   function alEditarNuevo(ev: Event, campo: 'nombre' | 'telefono'): void {
     const v = (ev.currentTarget as HTMLInputElement).value
     if (guarda.restaurarSi(ev, (p) => v === p[campo])) return
-    if (campo === 'nombre') nuevoNombre = v
-    else nuevoTelefono = v
+    if (campo === 'nombre') {
+      nuevoNombre = v
+      nombreSugerido = false
+      errorNombre = null
+    } else nuevoTelefono = v
     errorLocal = null
   }
 </script>
@@ -254,12 +272,14 @@
     />
 
     {#if errorVisible}
-      <ErrorCampo como="p">{errorVisible}</ErrorCampo>
+      <Aviso tipo="error" rol="alert" titulo={errorVisible} />
     {/if}
 
-    {#if cargando && clientes.length === 0}
+    {#if errorCarga !== null}
+      <ErrorCarga sinFoco mensaje={errorCarga} testid="clientes-error-carga" onReintentar={() => void cargar(texto)} />
+    {:else if cargando && clientes.length === 0}
       <Cargando texto="Cargando clientes…" class="py-4 text-center text-control" />
-    {:else if clientes.length === 0 && !errorVisible}
+    {:else if clientes.length === 0}
       <!-- Sin buscar nada, la lista vacía es «todavía no hay»; «no coinciden» solo con algo escrito. -->
       {#if texto.trim() === ''}
         <EstadoVacio titulo="Todavía no hay clientes." texto="Creá el primero con «Crear y asignar»." testid="clientes-vacio" />
@@ -316,6 +336,7 @@
         value={nuevoNombre}
         oninput={(ev) => alEditarNuevo(ev, 'nombre')}
         disabled={guardandoNuevo}
+        error={errorNombre ?? undefined}
         bind:elemento={campoNuevoNombre}
       />
       <Campo

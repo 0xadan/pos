@@ -210,14 +210,15 @@
 
 <Panel
   titulo={id === null ? 'Proveedor nuevo' : campos.nombre || proveedor?.nombre || 'Proveedor'}
+  ficha
   testid="ficha-proveedor"
   class="flex-1"
   claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3"
 >
   {#snippet acciones()}
     {#if id === null}
-      <Boton tamano="chico" class="h-8!" href={hrefGestion('compras', 'proveedores')} data-testid="proveedor-cancelar">Cancelar</Boton>
-      <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" icono="listo" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar proveedor'}</Boton>
+      <Boton tamano="chico" class="h-8!" href={hrefGestion('compras', 'proveedores')} data-testid="proveedor-cancelar">Volver</Boton>
+      <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" {ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
     {:else}
       {#if proveedor?.activo}
         <Boton tamano="chico" class="h-8!" disabled={armando} data-testid="proveedor-armar-pedido" onclick={alArmarPedido}>Armar un pedido</Boton>
@@ -227,7 +228,7 @@
         <span class="flex items-center gap-1.5 text-detalle font-bold whitespace-nowrap text-atencion max-[1365px]:hidden" role="status"
           ><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span
         >
-        <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" icono="listo" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
+        <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" {ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
       {/if}
     {/if}
   {/snippet}
@@ -370,6 +371,7 @@
     texto="Deja de aparecer al cargar compras y al armar pedidos."
     detalle="Sus compras y pagos quedan guardados, y lo podés reactivar cuando quieras."
     verbo={ocupado ? 'Un momento…' : 'Dar de baja'}
+    peligro
     {ocupado}
     testid="proveedor-baja-confirmar"
     alCerrar={() => (confirmandoBaja = false)}

@@ -142,14 +142,13 @@
 <svelte:window onkeydown={alTeclear} />
 
 <MarcoEspera
-  subtitulo="Transferencia"
   idTitulo="titulo-espera-transf"
   testid="esperando-transferencia"
   {enviando}
   {final}
   onCerrar={() => onAccion(final ? 'volver' : 'cancelar')}
   banda={tituloBanda(cobro)}
-  detalleBanda={destino ? [destino] : []}
+  detalleBanda={visual.destacado ? (cuenta?.nombre ? [cuenta.nombre] : []) : destino ? [destino] : []}
   monto={formatearPantalla(cobro.montoCentavos)}
   idMonto="transf-monto"
   {anotado}
@@ -178,9 +177,10 @@
     onBoton={(id) => onAccion(id as BotonQR)}
     linea={cobro.ventanaHasta && !final && !noAparecio ? ventana : undefined}
   />
-  {#if ofreceAtender}
+  <!-- Lo que hace lo dice el botón; acá solo lo que agrega: el aviso. -->
+  {#if ofreceAtender && avisa}
     <p class="m-0 text-detalle text-tinta-suave" data-testid="transf-atender-nota">
-      Si tarda, podés atender a otro: el ticket queda en espera{avisa ? ' y te avisamos cuando llegue la transferencia' : ''}.
+      Si atendés a otro, te avisamos cuando llegue la transferencia.
     </p>
   {/if}
 </MarcoEspera>

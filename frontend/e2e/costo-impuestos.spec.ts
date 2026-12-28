@@ -92,7 +92,7 @@ test('costo con impuestos: «Ya es el precio final» guarda $1.200 sin sumar nad
   await ventana(page).getByTestId('impuestos-costo').fill('1200')
   await ventana(page).getByTestId('impuestos-usar').click()
   await expect(page.getByTestId('impuestos-abrir')).toHaveText('Incluidos')
-  await expect(costoFinal(page)).toContainText('$1.200')
+  await expect(page.locator('#prod-costo')).toHaveValue('1.200')
   await guardar(page).click()
   await expect(page.getByTestId('producto-guardado')).toBeVisible()
   expect(await costoApi(page)).toBe(120_000)
@@ -151,7 +151,6 @@ test('costo con impuestos: guardar tres veces cambiando solo el nombre no toca e
     await expect(page.getByTestId('producto-guardado')).toBeVisible()
   }
   await expect(costoFinal(page)).toContainText('$1.210')
-  await expect(costoFinal(page)).toContainText('(30 %)')
   await expect(page.locator('#prod-margen-calculo')).toHaveValue('30')
 
   // Propuesta 0150: en un producto ya guardado un costo recién escrito no mueve el precio. Se guarda el costo
@@ -274,7 +273,9 @@ test('grupo de precio desde la ficha: conserva el IVA del costo y no pregunta de
     await expect(listo.or(confirmar)).toBeVisible()
     await expect(confirmar).toHaveCount(0)
     expect(await guardado(id)).toEqual([`Grupo A ${azar}`, ...x.queda, 121_000, 165_000])
-    await expect(costoFinal(page)).toContainText('$1.210')
+    // Sin impuestos aparte, el costo del grupo es el del campo; con ellos, además se dice el final.
+    if (x.queda[0] === null) await expect(page.locator('#prod-costo')).toHaveValue('1.210')
+    else await expect(costoFinal(page)).toContainText('$1.210')
   }
 
   // Con un costo recién escrito sí pregunta, y guarda ese costo con su IVA; el precio queda como estaba (propuesta 0150).
@@ -521,7 +522,7 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
     await expect(page.getByTestId('editar-iva-boleta')).toHaveText('La boleta va con 21 %.')
     // Reabrir no compone: el campo muestra el precio del proveedor, no el final.
     await expect(page.getByTestId('editar-costo-unitario')).toHaveValue('1200')
-    await page.getByTestId('editar-iva-1050').click()
+    await page.getByTestId('editar-iva').selectOption('1050')
     await expect(page.getByTestId('editar-adelanto')).toContainText('$1.362')
     await page.getByTestId('editar-listo').click()
     // El renglón sigue en la compra y con el precio de la boleta; cambia el IVA y el total.

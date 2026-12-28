@@ -53,7 +53,7 @@
   testid="ventana-deshacer"
   ariaCerrar="Volver a Ventas"
 >
-  <p class="m-0 text-control">¿Qué pasó? Según lo que elijas, el sistema hace lo que corresponde.</p>
+  <p class="m-0 text-control">¿Qué pasó?</p>
   <fieldset class="m-0 rounded-control border border-linea p-0">
     <legend class="sr-only">Qué pasó</legend>
     {#each opciones as o (o.id)}

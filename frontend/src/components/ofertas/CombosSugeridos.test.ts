@@ -15,7 +15,10 @@ describe('CombosSugeridos con datos', () => {
   const h = dibujar(listo())
   it('título, período del backend y las 7 filas con sus textos', () => {
     const t = texto(h)
-    expect(t).toContain('Ideas: se llevan juntos')
+    // La pestaña ya lo dice: el panel no repite el título, solo lo lleva de rótulo.
+    expect(h).toContain('aria-label="Ideas: se llevan juntos"')
+    expect(t).not.toContain('Ideas: se llevan juntos')
+    expect(t).toContain('deja un borrador: no activa nada.')
     expect(t).toContain('Se llevan juntos Cuántas veces Cuánto podés rebajar Armar la oferta')
     expect(h.match(/data-testid="combo-fila"/g)).toHaveLength(7)
     expect(t).toContain('35 de 120 ventas')

@@ -203,7 +203,7 @@
       </table>
     </div>
     <dl class="m-0 shrink-0 overflow-hidden rounded-control border border-linea text-control">
-      <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Precio del grupo</dt><dd class="m-0 font-bold">{importe(precio)}</dd></div>
+      <div class="flex min-h-10 items-center justify-between bg-amarillo px-3 font-bold text-azul-oscuro"><dt>Precio del grupo</dt><dd class="m-0 text-cifra font-black">{importe(precio)}</dd></div>
       <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Costo del grupo · el más alto</dt><dd class="m-0 font-bold">{importe(costoMax)}</dd></div>
       <div class="flex h-7.5 items-center justify-between px-3 font-bold"><dt>{ganancia === null ? 'Ganás' : gananciaVisible(ganancia).verbo}</dt><dd class="m-0 font-black">{ganancia === null ? '—' : `${gananciaVisible(ganancia).importe}${textoMargen}`}</dd></div>
     </dl>
@@ -214,7 +214,7 @@
   {/if}
   {#if error}<Aviso tipo="error" texto={error} rol="alert" testid="grupo-error" />{/if}
   {#snippet pie()}
-    <Boton tamano="codigo" onclick={onCerrar}>Cancelar</Boton>
+    <Boton tamano="codigo" onclick={onCerrar}>Volver</Boton>
     <Boton variante="principal" tamano="codigo" icono="listo" type="submit" form="form-grupo-nuevo" disabled={trabajando} data-testid="juntar-crear">Crear el grupo</Boton>
   {/snippet}
 </Ventana>

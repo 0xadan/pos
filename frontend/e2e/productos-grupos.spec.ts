@@ -61,7 +61,7 @@ async function sinScrollVertical(page: Page): Promise<void> {
       if (el.tagName === 'NAV') continue // la lista de la izquierda se desplaza por diseño (lienzo 00f4)
       const oy = getComputedStyle(el).overflowY
       if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) {
-        malos.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${el.className.toString().slice(0, 40)}`)
+        malos.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${el.className.toString().slice(0, 40)} (sobran ${el.scrollHeight - el.clientHeight} de ${el.clientHeight})`)
       }
     }
     return malos
@@ -186,7 +186,7 @@ test('pestañas Productos | Grupos de precio e insignia en la lista (10, 10b)', 
   await abrirEmparejada(page)
   await page.goto('/#/productos')
   const pestanias = page.getByTestId('pestanas-productos')
-  await expect(pestanias.getByRole('link', { name: /^Productos/ })).toBeVisible()
+  await expect(pestanias.getByRole('link', { name: /^Lista/ })).toBeVisible()
   await page.getByLabel('Buscar productos').fill(PRODUCTOS.b.nombre)
   const fila = page.getByTestId('producto-fila').filter({ hasText: PRODUCTOS.b.nombre })
   await expect(fila).toContainText(GRUPO)

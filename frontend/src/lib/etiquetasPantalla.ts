@@ -6,7 +6,7 @@ import { pestanaDe, type RolGestion } from './gestion'
 export type PestanaEtiquetas = 'etiquetas' | 'carteles' | 'modelos'
 
 export const PESTANAS_ETIQUETAS: readonly { id: PestanaEtiquetas; nombre: string }[] = [
-  { id: 'etiquetas', nombre: 'Etiquetas' },
+  { id: 'etiquetas', nombre: 'Para imprimir' },
   { id: 'carteles', nombre: 'Carteles' },
   { id: 'modelos', nombre: 'Modelos' },
 ]

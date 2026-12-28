@@ -7,6 +7,7 @@ import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { AVISO_COBRO_SIN_RESPUESTA, cuentasParaMedio, FALLO_EN_DUDA, FALLO_SIN_ANOTAR, FALLO_SIN_COBRAR, mensajeErrorFiscal, type MedioPago, type PagoParcialCobro } from '../lib/cobro'
 import { botonesDe, crearClienteCobroQR, usaPointIntegrado, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
+import { errorAlCancelar } from '../lib/estadoVisualEspera'
 import {
   abreCobroAMano, accionCobro, AVISO_SEGUNDO_ESC, avisoCobroDigital, crearCandidatasVistas, crearDedupeMarca, escEnEspera, guardarUltimoPedido, leerUltimoPedido, montoCobroManual, pedidoConPin, pedidoDeNuevo,
   PLAZO_SEGUNDO_ESC_MS, type EscArmado, type UltimoPedidoCobro,
@@ -265,7 +266,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       fiadoA: res.pagos.some((p) => p.medio === 'FIADO') ? (res.venta.cliente?.nombre ?? clientePrevio) : null,
       imprimir: res.imprimir,
       ...digitalDe(res.venta.id, pedido),
-      ...facturaPedidaDe(res.venta, digitalDe(res.venta.id, pedido).digital !== undefined),
+      ...facturaPedidaDe(res.venta, digitalDe(res.venta.id, pedido).digital !== undefined, mediosDeLaVenta(undefined, res.pagos)),
     })
     cobroAbierto = false
     cobroPaso = 'selector'
@@ -541,7 +542,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     } catch (e) {
       cerradoPorCajero = ''
       audio.error()
-      errorQR = textoDeError(e)
+      errorQR = b === 'cancelar' ? errorAlCancelar(textoDeError(e), c.medio) : textoDeError(e)
       leerCobroQR()
     } finally {
       operandoQR = false

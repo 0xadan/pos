@@ -32,7 +32,7 @@ describe('DespuesDeCobrarDigital: impresión', () => {
     expect(h).toContain('$13.000')
   })
 
-  it('«Pago» queda solo cuando lo aprobó Mercado Pago; «Factura C» siempre', () => {
+  it('«Pago» queda solo cuando lo aprobó Mercado Pago; «Factura» siempre', () => {
     const si = html(true)
     expect(si).toMatch(/<dt[^>]*>Pago</)
     expect(si).toContain('Aprobado por Mercado Pago')
@@ -40,6 +40,7 @@ describe('DespuesDeCobrarDigital: impresión', () => {
     expect(aMano).not.toMatch(/<dt[^>]*>Pago</)
     expect(aMano).toContain('Pago anotado a mano')
     expect(aMano).not.toContain('Anotado a mano')
-    expect(aMano).toMatch(/<dt[^>]*>Factura C</)
+    expect(aMano).toMatch(/<dt[^>]*>Factura</)
+    expect(aMano).not.toContain('no hay vuelto')
   })
 })

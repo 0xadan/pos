@@ -162,13 +162,13 @@ func TestRecuperarCopiaDesdeLaPantalla(t *testing.T) {
 	if s, b := r.confirmar(p.ID, ""); s != 400 || codigoDe(b) != "falta_confirmar" {
 		t.Fatalf("sin confirmar = %d %s", s, b)
 	}
-	if s, b := r.confirmar("otro", "VOLVER"); s != 409 || codigoDe(b) != "preparacion_vencida" {
+	if s, b := r.confirmar("otro", "RECUPERAR"); s != 409 || codigoDe(b) != "preparacion_vencida" {
 		t.Fatalf("otro id = %d %s", s, b)
 	}
 	if !r.estaProducto("7799001000028") {
 		t.Fatal("la base cambió antes de confirmar")
 	}
-	if s, b := r.confirmar(p.ID, "volver"); s != 202 {
+	if s, b := r.confirmar(p.ID, "recuperar"); s != 202 {
 		t.Fatalf("confirmar = %d %s", s, b)
 	}
 	r.esperarApagado()
@@ -219,7 +219,7 @@ func TestRecuperarCopia_SiAlgoCambiaQuedaLaBaseQueEstaba(t *testing.T) {
 			if s != 200 || json.Unmarshal(b, &p) != nil {
 				t.Fatalf("preparar = %d %s", s, b)
 			}
-			if s, b := r.confirmar(p.ID, "VOLVER"); s != 202 {
+			if s, b := r.confirmar(p.ID, "RECUPERAR"); s != 202 {
 				t.Fatalf("confirmar = %d %s", s, b)
 			}
 			r.esperarApagado()
@@ -306,7 +306,7 @@ func TestRecuperarCopia_ElComandoLaAnula(t *testing.T) {
 	if s != 200 || json.Unmarshal(b, &p) != nil {
 		t.Fatalf("preparar = %d %s", s, b)
 	}
-	if s, b := r.confirmar(p.ID, "VOLVER"); s != 202 {
+	if s, b := r.confirmar(p.ID, "RECUPERAR"); s != 202 {
 		t.Fatalf("confirmar = %d %s", s, b)
 	}
 	r.esperarApagado()

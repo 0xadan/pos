@@ -145,7 +145,7 @@ test.describe('gestión, carril C: Configuración', () => {
       const cc = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
       await expect(cc.getByRole('button', { name: 'Cuenta nueva' })).toBeVisible()
       const fila = cc.getByRole('listitem').filter({ hasText: nombre })
-      await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Revisar') // QR sin caja elegida
+      await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Falta la caja del QR')
       await expect(fila.getByTestId('detalle-cuenta')).toHaveText(`CUIT ${CUIT.slice(0, 2)}-${CUIT.slice(2, 10)}-${CUIT.slice(10)}`)
       await expect(fila).not.toContainText('TEST-')
 

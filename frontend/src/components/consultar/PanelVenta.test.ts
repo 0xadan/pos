@@ -11,11 +11,11 @@ const detalle = {
 }
 
 describe('detalle de una venta con devoluciones', () => {
-  it('dice «Queda por devolver» con el importe del backend', () => {
+  it('dice «Todavía se pueden devolver» con el importe del backend', () => {
     const html = render(PanelVenta, {
       props: { detalle: detalle as never, cargando: false, hoy: '2026-12-27', facturas: createRawSnippet(() => ({ render: () => '<span></span>' })) },
     }).body.replace(/<!--[^>]*-->/g, '')
-    expect(html).toContain('Queda por devolver $4.200,50')
+    expect(html).toContain('Todavía se pueden devolver $4.200,50')
     expect(html).not.toContain('Remanente')
   })
 })

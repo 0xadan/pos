@@ -1,4 +1,4 @@
-// U-061, U-152, U-030 (T-PC5-01): la oferta terminada no muestra lo que ya no sirve, una ganancia negativa se dice
+// HU-11, U-061, U-152, U-030 (T-PC5-01): la oferta terminada no muestra lo que ya no sirve, una ganancia negativa se dice
 // «Perdés» y el botón del cartel se llama igual en los dos lugares. Sin DOM (`render` de svelte/server).
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
@@ -55,13 +55,16 @@ describe('oferta terminada (U-061)', () => {
     expect(h(true)).not.toContain('Sacar')
     // Con ventas (no terminada) la lámina sí lo dibuja, apagado.
     expect(h(false)).toContain('oferta-producto-quitar')
+    // Sin poder sumar nada, no queda el buscador a la vista.
+    expect(h(false)).not.toContain('Escaneá o buscá')
   })
 })
 
 describe('el cartel de la oferta tiene un solo nombre (U-030)', () => {
   it('no queda ningún «Imprimir cartel»', () => {
     expect(ficha).not.toContain('>Imprimir cartel<')
-    expect(ficha.match(/>Hacer el cartel</g)).toHaveLength(2)
+    // Uno solo, en «Cómo le fue»: el del encabezado aparecía y desaparecía.
+    expect(ficha.match(/>Hacer el cartel</g)).toHaveLength(1)
   })
 })
 

@@ -376,7 +376,7 @@
     {/if}
     <Boton tamano="grande" class="h-9! text-control! font-semibold!" data-testid="enviar-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
     <Boton variante="principal" tamano="codigo" data-testid="enviar-confirmar" disabled={ocupado} onclick={() => void enviar()}
-      >{p.telefonoValido ? 'Enviar por WhatsApp' : 'Marcar como enviado'}</Boton
+      >{p.telefonoValido ? 'Mandar por WhatsApp' : 'Marcar como enviado'}</Boton
     >
   </Panel>
 </div>

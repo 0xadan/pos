@@ -35,7 +35,7 @@ export interface MotivoSinLectura {
 /** Por qué no se puede leer, antes de intentarlo (así no se gasta una lectura). null = se puede. */
 export function motivoSinLectura(u: UsoIA, que: 'boletas' | 'listas'): MotivoSinLectura | null {
   if (!u.habilitada) return { codigo: 'ia_desactivada', titulo: 'La IA está apagada.', texto: 'Prendela en Configuración › Asistente e IA.' }
-  if (u.clave !== 'configurada') return { codigo: 'ia_sin_clave', titulo: 'Falta cargar la clave de la IA.', texto: 'Cargala en Configuración › Asistente e IA.' }
+  if (u.clave !== 'configurada') return { codigo: 'ia_sin_clave', titulo: 'Falta activar la IA.', texto: 'Cargala en Configuración › Asistente e IA.' }
   const uso = u[que]
   if (uso !== null && uso.usadas >= uso.tope) return { codigo: 'tope_lecturas', titulo: `Llegaste al tope de ${uso.tope} lecturas de hoy.`, texto: 'Mañana se renueva.' }
   return null

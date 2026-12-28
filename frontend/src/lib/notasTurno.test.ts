@@ -8,7 +8,7 @@
 //   export function cuandoNota(iso: string, ahora: Date): string
 //     // hora de America/Argentina/Buenos_Aires: «hoy H:MM», «ayer H:MM», «D/M H:MM», «D/M/AAAA H:MM» (otro año); H sin cero, MM con cero
 //   export function pieNota(n: NotaTurno, ahora: Date): string
-//     // pendiente «Dueño · ayer 21:05»; hecha «✓ Ana · hoy 8:12» (usa hechaPor/hechaEn)
+//     // pendiente «Dueño · 16/12 21:05»; hecha «✓ Ana · Hoy 08:12» (usa hechaPor/hechaEn)
 //   export function largoNota(texto: string): number            // code points (como utf8.RuneCountInString)
 //   export function recortarAlTope(texto: string, tope?: number): string   // corta a `tope` code points (por defecto 200)
 //   export function puedeDejar(texto: string): boolean          // false si vacío o solo espacios
@@ -52,19 +52,19 @@ const AHORA = new Date('2026-12-17T15:00:00Z')
 
 describe('cuandoNota (RF-91): hora de Buenos Aires desde UTC', () => {
   it.each([
-    ['2026-12-17T11:12:00Z', AHORA, 'hoy 8:12'],
-    ['2026-12-17T00:05:00Z', AHORA, 'ayer 21:05'], // 21:05 del 16 en BA
+    ['2026-12-17T11:12:00Z', AHORA, 'Hoy 08:12'],
+    ['2026-12-17T00:05:00Z', AHORA, '16/12 21:05'], // 21:05 del 16 en BA
     ['2026-12-10T13:30:00Z', AHORA, '10/12 10:30'],
-    ['2026-01-03T12:07:00Z', AHORA, '3/1 9:07'],
-    ['2025-03-05T12:07:00Z', AHORA, '5/3/2025 9:07'],
+    ['2026-01-03T12:07:00Z', AHORA, '03/01 09:07'],
+    ['2025-03-05T12:07:00Z', AHORA, '05/03/2025 09:07'],
     // borde de medianoche de BA (03:00Z)
-    ['2026-12-17T02:59:00Z', new Date('2026-12-17T03:00:00Z'), 'ayer 23:59'],
-    ['2026-12-17T03:00:00Z', new Date('2026-12-17T03:00:00Z'), 'hoy 0:00'],
-    ['2026-12-17T02:58:00Z', new Date('2026-12-17T02:59:00Z'), 'hoy 23:58'],
+    ['2026-12-17T02:59:00Z', new Date('2026-12-17T03:00:00Z'), '16/12 23:59'],
+    ['2026-12-17T03:00:00Z', new Date('2026-12-17T03:00:00Z'), 'Hoy 00:00'],
+    ['2026-12-17T02:58:00Z', new Date('2026-12-17T02:59:00Z'), 'Hoy 23:58'],
     // en UTC ya es el 17 pero en BA sigue el 16
-    ['2026-12-16T23:30:00Z', new Date('2026-12-17T01:00:00Z'), 'hoy 20:30'],
+    ['2026-12-16T23:30:00Z', new Date('2026-12-17T01:00:00Z'), 'Hoy 20:30'],
     // fin de año: ayer cruza de año
-    ['2026-12-31T20:00:00Z', new Date('2027-01-01T15:00:00Z'), 'ayer 17:00'],
+    ['2026-12-31T20:00:00Z', new Date('2027-01-01T15:00:00Z'), '31/12/2026 17:00'],
     ['2026-12-30T20:00:00Z', new Date('2027-01-01T15:00:00Z'), '30/12/2026 17:00'],
   ])('%s con ahora %s → %s', (iso, ahora, esperado) => {
     expect(cuandoNota(iso, ahora)).toBe(esperado)
@@ -72,11 +72,11 @@ describe('cuandoNota (RF-91): hora de Buenos Aires desde UTC', () => {
 })
 
 describe('pieNota', () => {
-  it('pendiente: «Dueño · ayer 21:05»', () => {
-    expect(pieNota(nota(), AHORA)).toBe('Dueño · ayer 21:05')
+  it('pendiente: «Dueño · 16/12 21:05»', () => {
+    expect(pieNota(nota(), AHORA)).toBe('Dueño · 16/12 21:05')
   })
-  it('hecha: «✓ Ana · hoy 8:12»', () => {
-    expect(pieNota(nota({ hecha: true, hechaPor: 'Ana', hechaEn: '2026-12-17T11:12:00Z' }), AHORA)).toBe('✓ Ana · hoy 8:12')
+  it('hecha: «✓ Ana · Hoy 08:12»', () => {
+    expect(pieNota(nota({ hecha: true, hechaPor: 'Ana', hechaEn: '2026-12-17T11:12:00Z' }), AHORA)).toBe('✓ Ana · Hoy 08:12')
   })
 })
 
