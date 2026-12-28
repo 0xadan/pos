@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-4 (modo backend)
 
-Fase actual: CIERRE-PC-4 cerrado y aprobado por el Dueño delegado (2026-12-15); R1 y R2 diferidos con condición; tag backend-pc-4 puesto
+Fase actual: cerrada — aprobada (2026-12-15); R1 y R2 diferidos con condición; tag backend-pc-4 puesto
 
 ## Hecho
 - H1–H5, H9, H15 corregidos e integrados; H4 (0040) integrado en 6ff3e01.

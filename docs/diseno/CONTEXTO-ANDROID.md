@@ -1,6 +1,6 @@
 # Diseño del frontend Android (PWA) — Contexto y traspaso entre chats
 
-> **Cómo usar este archivo en cualquier chat nuevo (Claude Code, Antigravity u otra herramienta):**
+> **Cómo usar este archivo en cualquier chat nuevo (Claude Code u otra herramienta):**
 > Leé este archivo completo antes de empezar. Contiene el objetivo, las reglas de diseño, los skills obligatorios, el marco de UX/UI y el **estado vivo del avance** en la sección 9.
 > **Al terminar cada sesión**, actualizá la sección **9. Estado del avance y decisiones tomadas** para que el próximo chat retome desde donde quedó sin empezar de cero.
 
@@ -25,7 +25,7 @@ Antes de diseñar (si no está resumido todavía en la sección 9), consultá:
 
 - `docs/PLAN_IMPLEMENTACION.md` — sección **Fase Android (PWA)** (`T-AND1-01` a `T-AND3-03`).
 - `docs/analisis-funcional.md` — secciones de Fase Android / móvil y requisitos `RF-15`, `RF-23`, `RF-24`, `RF-42`, `RF-56`, `RF-57`, `RF-78`, `RF-79`, `RF-82`, `RNF-04`.
-- `docs/diseno/GUIA-MOSTRADOR.md` y `docs/diseno/GUIA-ALMACEN.md` — referencia de identidad visual, tono y lenguaje del POS (se pueden evolucionar y adaptar a Android sin copiar el layout de escritorio).
+- `../pos-rediseno/desde-cero/SISTEMA.md` — referencia de identidad visual, tono y lenguaje del POS (se puede adaptar a Android sin copiar el layout de escritorio).
 - `docs/diseno/CONTEXTO-CLAUDE-DESIGN.md` — contexto de negocio y restricciones generales del local.
 - `backend/internal/` — rutas HTTP y modelos reales para distinguir qué ya existe hoy vs. qué va marcado como `[Backend futuro]`.
 
@@ -201,7 +201,6 @@ Al finalizar cada ronda de trabajo o antes de cerrar sesión, el agente **debe a
   - **`05-auditoria.md`** — Paso 5: correcciones hechas, reglas web con `archivo:línea`, 10 heurísticas y lo que queda abierto.
 - **Lienzo en Claude Design (2026-12-27):** «POS en el celular», https://claude.ai/artifact/LYwNswK4xCi2xxbmEfDXcy (slug `9e5333da-bde7-47e9-bc59-c584ecea96be`), privado del Dueño. 41 pantallas en 13 secciones, 390×844, con el ajuste «tema» (claro u oscuro) en cada una. Se genera desde las láminas con `docs/diseno/android/lienzo/generar.py` (los archivos quedan en `lienzo/project/`); para actualizarlo: volcar las láminas con `chromium --headless --dump-dom`, correr el generador y volver a subir los archivos. No se pudo ver el lienzo dibujado desde la sesión: falta que el Dueño confirme que se ve bien.
 - **Notas de contexto que cambian lo escrito arriba:**
-  - La sección 2 manda a `GUIA-MOSTRADOR.md` y `GUIA-ALMACEN.md`, reemplazados por el lienzo «POS desde cero» (`../pos-rediseno/desde-cero/SISTEMA.md`).
   - Las pantallas se dibujaron directo en alta fidelidad; la lectura de estructura va debajo de cada una.
   - `PRODUCT.md` dice «Solo tema claro. Android queda fuera por ahora»: falta su sección Android (con aprobación). No hay `DESIGN.md`.
   - `impeccable` está en v4.13.21 (hooks en `.claude/settings.local.json`, agentes en `.claude/agents/`). Inter está anotada como excepción del detector (ADR 0076).

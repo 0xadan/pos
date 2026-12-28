@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: cerrado — Dueño delegado APROBADO, tag `backend-pc-5`; falta el OK del Dueño real
+Fase actual: cerrada — aprobada (2026-12-15); tag `backend-pc-5`
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).

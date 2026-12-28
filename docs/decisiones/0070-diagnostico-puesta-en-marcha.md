@@ -35,7 +35,7 @@ Opción **C**.
 - **Qué significa «solo lee»:** no toca nada existente ni deja restos. Las únicas escrituras son temporales (la escritura de prueba y la carpeta `.diagnostico-*`) y se borran siempre; si un `kill -9` deja restos, la próxima corrida los borra antes de empezar. No se escribe archivo de informe, ni auditoría, ni se cambia la configuración.
 - **Lo que no se mide ni se toca:** no se ejecuta `modprobe`, no se imprime la salida de `lpstat` (puede traer credenciales en la URI), no se imprime la línea `MONITOR` de la UPS, no se lee `clave-datos` (solo `stat`) y no se abre ningún backup.
 - **UPS y modo de ARCA:** una UPS sin configurar es ⚠ y no ❌ (lo mismo que el instalador de T-PC6-17). `POS_ARCA=falso` es ⚠ «simulado: no factura». Un valor de `POS_ARCA` inválido es ❌ y no se repite en el informe.
-- **Sin pantalla y sin API:** no hay ruta HTTP ni entrada en `FRONTEND-PENDIENTE.md`.
+- **Sin pantalla y sin API:** no hay ruta HTTP ni entrada en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.
 
 ## Consecuencias
 - Corre sin internet, sin ARCA, sin Mercado Pago, sin Drive y sin Gemini. Solo hay sockets de loopback del servidor temporal (ADR 0049).

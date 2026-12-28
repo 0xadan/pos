@@ -1,5 +1,7 @@
 # 0076 — Estilo «Almacén» y letra Inter incluida en la app
 
+> **Reemplazado (2026-12-23):** el diseño vigente es el lienzo «POS desde cero» (`../pos-rediseno/desde-cero/`). De este ADR sigue valiendo la letra Inter incluida en la app. Las guías que nombra se borraron el 2026-12-27; están en el historial de git.
+
 - Estado: aceptada (Dueño, 2026-12-16)
 - Requisitos: RF-68, RF-80, RNF de offline primero
 - Cambia: los colores, la letra y el armado de la caja de «Mostrador» (ADR 0028 sigue vigente)

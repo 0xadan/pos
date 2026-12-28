@@ -1,6 +1,6 @@
 # 0054 — Ofertas en la línea de venta, piso de margen y venta cruzada
 
-- Estado: aceptada (2026-12-15; plan aprobado por el Dueño delegado, vuelta 2). Backend en T-PC5-01; pantalla programada (T-PC5-01, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`). AD-2 y AD-4 confirmadas por el Dueño (2026-12-15).
+- Estado: aceptada (2026-12-15; plan aprobado por el Dueño delegado, vuelta 2). Backend en T-PC5-01; pantalla programada (T-PC5-01, 2026-12-17; ver `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`). AD-2 y AD-4 confirmadas por el Dueño (2026-12-15).
 - Tarea: T-PC5-01
 - Requisitos: RF-14, RF-60, RF-84, RF-85 b, RN-18, RN-25, RN-21, RN-08, RN-17, RN-06; CP-26, CP-58 a CP-61; escenario «La oferta se aplica en caja» de HU-11.
 
@@ -41,7 +41,7 @@ RF-14 pide ofertas (precio, combo, cantidad y venta cruzada) con vigencia y marg
 - Un ajuste anulado y re-agregado deja una fila en 0 (solo agregado). Los informes ignoran cantidad 0 (como ya pasa con Supr).
 - El ticket impreso, el cobro y la facturación por pago no cambian de forma: solo aparecen líneas con descuento y ajustes nuevos.
 - Limitaciones aceptadas, todas con su idea en `docs/ideas.md`: pesables fuera de la cruzada; devolución parcial de una oferta; varias cruzadas con el mismo disparador; combos y resultado real de la oferta (T-PC5-12).
-- Pantallas diferidas (ABM, tarjeta de venta cruzada, aviso de alertas): `docs/tareas/FRONTEND-PENDIENTE.md`.
+- Pantallas diferidas (ABM, tarjeta de venta cruzada, aviso de alertas): `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.
 - Cambios en `CLAUDE.md`: ninguno.
 
 ## Cómo se revierte

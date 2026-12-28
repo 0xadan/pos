@@ -146,7 +146,6 @@ El mundo visual ya existe: el lienzo «POS desde cero» aprobado el 2026-12-23 (
 
 ## 7. Notas de contexto para quien siga
 
-- `CONTEXTO-ANDROID.md` (sección 2) manda a mirar `GUIA-MOSTRADOR.md` y `GUIA-ALMACEN.md`. Esos estilos quedaron reemplazados por el lienzo «POS desde cero» (`../pos-rediseno/desde-cero/SISTEMA.md`); la referencia visual es esa.
 - Reglas del Dueño que siguen valiendo en el celular: fichas con todo a la vista, sin «Ver más»; mensajes cortos en rioplatense; ningún estado solo con color.
 - «Diseño para mouse y teclado» es una regla de la PC. En el celular vale lo contrario: 48 px como mínimo y todo con el pulgar.
 - `PRODUCT.md` dice «Solo tema claro. Android queda fuera por ahora». Cuando se apruebe la dirección conviene sumarle una sección Android (claro y oscuro) en vez de contradecirlo.

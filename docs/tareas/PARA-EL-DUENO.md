@@ -1,6 +1,6 @@
 # Para el Dueño — pendientes tuyos
 
-Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes. Los agentes **no leen** este archivo en cada iteración: lo que una corrida necesita preguntarte aparece en `make autonomo-estado`, y al cerrarse se copia acá.
+Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes.
 
 ## Puesta en marcha: lo que falta probar de verdad
 La única lista, en este orden. No pases al paso siguiente si el anterior no salió bien: anotá qué viste y avisá. Todavía no abras el local con el sistema: eso viene después del paso 4.
