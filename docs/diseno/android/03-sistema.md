@@ -5,7 +5,7 @@
 
 ## 1. De dónde sale
 
-Es el sistema de la PC (`../pos-rediseno/desde-cero/SISTEMA.md`) pasado a las piezas de Android (Material 3). Se mantiene: azul `#13315C`, amarillo `#FFC627` solo para el precio que se dice en voz alta, Inter, estados con ícono y palabra, textos en rioplatense. Cambia: hay tema oscuro, todo se toca con el pulgar (48 px como mínimo) y la navegación es la de Android.
+Es el sistema de la PC (`docs/diseno/desde-cero/SISTEMA.md`) pasado a las piezas de Android (Material 3). Se mantiene: azul `#13315C`, amarillo `#FFC627` solo para el precio que se dice en voz alta, Inter, estados con ícono y palabra, textos en rioplatense. Cambia: hay tema oscuro, todo se toca con el pulgar (48 px como mínimo) y la navegación es la de Android.
 
 Escena que decide claro u oscuro: de día, de pie en la góndola o en el mayorista con luz fuerte → **claro por defecto**. De noche, en casa, mirando cómo fue el día → **oscuro**. La app arranca con el tema del sistema y se cambia en Más › Tema y sonidos.
 

@@ -11,7 +11,7 @@ argument-hint: "<pantalla o ID de tarea; o «<pantalla> cambios: …»>"
 Regla (`.agents/ORQUESTADOR.md` §11): **primero el diseño, después el código.** Caja, cobro, ofertas y cierre los aprueba solo el Dueño.
 
 ## A. Dibujar
-1. Buscá si la pantalla ya tiene lámina: `../pos-rediseno/desde-cero/RF-PANTALLA.md` y `project/`. Si la tiene, no se dibuja otra: se programa esa.
+1. Buscá si la pantalla ya tiene lámina: `docs/diseno/desde-cero/RF-PANTALLA.md` y `project/`. Si la tiene, no se dibuja otra: se programa esa.
 2. Delegá en `disenador`: una lámina por **cada estado** que haga falta (con datos, vacío, cargando, error, sin red, PIN, confirmación), con las piezas de `SISTEMA.md` y la skill `diseno-pantallas`. Datos de ejemplo creíbles de un almacén, importes con el formato `$1.250,50`, textos en rioplatense.
 3. Mirá cada PNG al lado de una lámina parecida ya aprobada: si se distingue del estilo del lienzo, vuelve al `disenador`. Máximo 2 vueltas.
 4. Si es de una tarea, escribí `docs/tareas/<ID>/diseno.md` (≤ 40 líneas): láminas con su estado, en cuál se basó cada una, decisiones que tomó el diseñador y preguntas para el Dueño.

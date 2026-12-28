@@ -1,0 +1,1733 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T20:00:00Z"
+  },
+  "title": "POS desde cero",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "A-Caja-1366.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1366,
+      "h": 768,
+      "title": "Caja · 1366×768"
+    },
+    "A-Cobro-1366.dc.html": {
+      "x": 1446,
+      "y": 0,
+      "w": 1366,
+      "h": 768,
+      "title": "Cobro · 1366×768"
+    },
+    "A-Ficha-1366.dc.html": {
+      "x": 2892,
+      "y": 0,
+      "w": 1366,
+      "h": 768,
+      "title": "Ficha · 1366×768"
+    },
+    "A-Caja-1024.dc.html": {
+      "x": 0,
+      "y": 888,
+      "w": 1024,
+      "h": 768,
+      "title": "Caja · 1024×768"
+    },
+    "A-Cobro-1024.dc.html": {
+      "x": 1446,
+      "y": 888,
+      "w": 1024,
+      "h": 768,
+      "title": "Cobro · 1024×768"
+    },
+    "A-Ficha-1024.dc.html": {
+      "x": 2892,
+      "y": 888,
+      "w": 1024,
+      "h": 768,
+      "title": "Ficha · 1024×768"
+    },
+    "S1-Tokens.dc.html": {
+      "x": 0,
+      "y": 2076,
+      "w": 1366,
+      "h": 1080,
+      "title": "Sistema · Tokens"
+    },
+    "S2-Botones-y-campos.dc.html": {
+      "x": 1446,
+      "y": 2076,
+      "w": 1366,
+      "h": 890,
+      "title": "Sistema · Botones y campos"
+    },
+    "S3-Piezas.dc.html": {
+      "x": 2892,
+      "y": 2076,
+      "w": 1366,
+      "h": 1480,
+      "title": "Sistema · Piezas"
+    },
+    "S4-Navegacion.dc.html": {
+      "x": 4338,
+      "y": 2076,
+      "w": 1366,
+      "h": 650,
+      "title": "Sistema · Navegacion"
+    },
+    "C-Venta-1920.dc.html": {
+      "x": 0,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Venta · 1920×1080"
+    },
+    "C-Venta-1366.dc.html": {
+      "x": 2000,
+      "y": 3956,
+      "w": 1366,
+      "h": 768,
+      "title": "Caja · Venta · 1366×768"
+    },
+    "C-Venta-1024.dc.html": {
+      "x": 3446,
+      "y": 3956,
+      "w": 1024,
+      "h": 768,
+      "title": "Caja · Venta · 1024×768"
+    },
+    "C-Quitar-renglon-1920.dc.html": {
+      "x": 4550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Quitar renglon · 1920×1080"
+    },
+    "C-Venta-con-Alt-1920.dc.html": {
+      "x": 6550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Venta con Alt · 1920×1080"
+    },
+    "C-Despues-de-cobrar-1920.dc.html": {
+      "x": 8550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Despues de cobrar · 1920×1080"
+    },
+    "C-Despues-de-cobrar-digital-1920.dc.html": {
+      "x": 10550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Despues de cobrar digital · 1920×1080"
+    },
+    "C-Sin-turno-1920.dc.html": {
+      "x": 12550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Sin turno · 1920×1080"
+    },
+    "C-Errores-1920.dc.html": {
+      "x": 14550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Errores · 1920×1080"
+    },
+    "C-Busqueda-1920.dc.html": {
+      "x": 16550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Busqueda · 1920×1080"
+    },
+    "C-Cobros-recibidos-1920.dc.html": {
+      "x": 18550,
+      "y": 3956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Cobros recibidos · 1920×1080"
+    },
+    "C-Pesable-1920.dc.html": {
+      "x": 0,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Pesable · 1920×1080"
+    },
+    "C-Importe-libre-1920.dc.html": {
+      "x": 2000,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Importe libre · 1920×1080"
+    },
+    "C-Producto-nuevo-1920.dc.html": {
+      "x": 4000,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Producto nuevo · 1920×1080"
+    },
+    "C-Producto-nuevo-Dueno-1920.dc.html": {
+      "x": 6000,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Producto nuevo Dueno · 1920×1080"
+    },
+    "C-Consultor-1920.dc.html": {
+      "x": 8000,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Consultor · 1920×1080"
+    },
+    "C-Descuento-1920.dc.html": {
+      "x": 10000,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Descuento · 1920×1080"
+    },
+    "C-Sena-o-envase-1920.dc.html": {
+      "x": 12000,
+      "y": 5156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Sena o envase · 1920×1080"
+    },
+    "C-En-espera-1920.dc.html": {
+      "x": 0,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · En espera · 1920×1080"
+    },
+    "C-Cliente-1920.dc.html": {
+      "x": 2000,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Cliente · 1920×1080"
+    },
+    "C-Cancelar-1920.dc.html": {
+      "x": 4000,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Cancelar · 1920×1080"
+    },
+    "C-Notas-1920.dc.html": {
+      "x": 6000,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Notas · 1920×1080"
+    },
+    "C-Usuario-1920.dc.html": {
+      "x": 8000,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Usuario · 1920×1080"
+    },
+    "C-Teclas-1920.dc.html": {
+      "x": 10000,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Teclas · 1920×1080"
+    },
+    "C-Menus-1920.dc.html": {
+      "x": 12000,
+      "y": 6356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Menus · 1920×1080"
+    },
+    "C-Ventas-1920.dc.html": {
+      "x": 0,
+      "y": 7556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Ventas · 1920×1080"
+    },
+    "C-Deshacer-venta-1920.dc.html": {
+      "x": 2000,
+      "y": 7556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Deshacer venta · 1920×1080"
+    },
+    "C-Devolucion-1920.dc.html": {
+      "x": 4000,
+      "y": 7556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Devolucion · 1920×1080"
+    },
+    "C-Visor-1920.dc.html": {
+      "x": 6000,
+      "y": 7556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Visor · 1920×1080"
+    },
+    "C-Visor-factura-1920.dc.html": {
+      "x": 8000,
+      "y": 7556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Caja · Visor factura · 1920×1080"
+    },
+    "K-Efectivo-1920.dc.html": {
+      "x": 0,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Efectivo · 1920×1080"
+    },
+    "K-Efectivo-1024.dc.html": {
+      "x": 2000,
+      "y": 9056,
+      "w": 1024,
+      "h": 768,
+      "title": "Cobro · Efectivo · 1024×768"
+    },
+    "K-Efectivo-con-Alt-1920.dc.html": {
+      "x": 3104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Efectivo con Alt · 1920×1080"
+    },
+    "K-Efectivo-falta-1920.dc.html": {
+      "x": 5104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Efectivo falta · 1920×1080"
+    },
+    "K-Transferencia-1920.dc.html": {
+      "x": 7104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Transferencia · 1920×1080"
+    },
+    "K-QR-1920.dc.html": {
+      "x": 9104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · QR · 1920×1080"
+    },
+    "K-Tarjeta-Point-1920.dc.html": {
+      "x": 11104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Tarjeta Point · 1920×1080"
+    },
+    "K-Tarjeta-a-mano-1920.dc.html": {
+      "x": 13104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Tarjeta a mano · 1920×1080"
+    },
+    "K-Fiado-1920.dc.html": {
+      "x": 15104,
+      "y": 9056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Fiado · 1920×1080"
+    },
+    "K-Espera-QR-1920.dc.html": {
+      "x": 0,
+      "y": 10256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Espera QR · 1920×1080"
+    },
+    "K-Espera-transferencia-1920.dc.html": {
+      "x": 2000,
+      "y": 10256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Espera transferencia · 1920×1080"
+    },
+    "K-Espera-Point-1920.dc.html": {
+      "x": 4000,
+      "y": 10256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Espera Point · 1920×1080"
+    },
+    "K-Espera-fallas-1920.dc.html": {
+      "x": 6000,
+      "y": 10256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Espera fallas · 1920×1080"
+    },
+    "K-Sin-internet-1920.dc.html": {
+      "x": 8000,
+      "y": 10256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Sin internet · 1920×1080"
+    },
+    "K-Mixto-1920.dc.html": {
+      "x": 0,
+      "y": 11456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Mixto · 1920×1080"
+    },
+    "K-Mixto-1024.dc.html": {
+      "x": 2000,
+      "y": 11456,
+      "w": 1024,
+      "h": 768,
+      "title": "Cobro · Mixto · 1024×768"
+    },
+    "K-Mixto-falta-1920.dc.html": {
+      "x": 3104,
+      "y": 11456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Mixto falta · 1920×1080"
+    },
+    "K-Negocio-1920.dc.html": {
+      "x": 5104,
+      "y": 11456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Negocio · 1920×1080"
+    },
+    "K-Receptor-1920.dc.html": {
+      "x": 7104,
+      "y": 11456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Receptor · 1920×1080"
+    },
+    "K-Rubro-1920.dc.html": {
+      "x": 9104,
+      "y": 11456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Rubro · 1920×1080"
+    },
+    "K-Registrando-1920.dc.html": {
+      "x": 11104,
+      "y": 11456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Registrando · 1920×1080"
+    },
+    "Z-Abrir-turno-1920.dc.html": {
+      "x": 0,
+      "y": 12956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Abrir turno · 1920×1080"
+    },
+    "Z-Retiro-1920.dc.html": {
+      "x": 2000,
+      "y": 12956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Retiro · 1920×1080"
+    },
+    "Z-Ingreso-1920.dc.html": {
+      "x": 4000,
+      "y": 12956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Ingreso · 1920×1080"
+    },
+    "Z-Pago-a-proveedor-1920.dc.html": {
+      "x": 6000,
+      "y": 12956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Pago a proveedor · 1920×1080"
+    },
+    "Z-Cierre-X-1920.dc.html": {
+      "x": 0,
+      "y": 14156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Cierre X · 1920×1080"
+    },
+    "Z-Contar-1920.dc.html": {
+      "x": 2000,
+      "y": 14156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Contar · 1920×1080"
+    },
+    "Z-Cierre-Z-1920.dc.html": {
+      "x": 4000,
+      "y": 14156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Cierre Z · 1920×1080"
+    },
+    "Z-Cierre-bloqueado-1920.dc.html": {
+      "x": 6000,
+      "y": 14156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Cierre bloqueado · 1920×1080"
+    },
+    "Z-Turno-cerrado-1920.dc.html": {
+      "x": 8000,
+      "y": 14156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Turno cerrado · 1920×1080"
+    },
+    "Z-Cierres-anteriores-1920.dc.html": {
+      "x": 0,
+      "y": 15356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Cierres anteriores · 1920×1080"
+    },
+    "Z-Resumen-del-dia-1920.dc.html": {
+      "x": 2000,
+      "y": 15356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Resumen del dia · 1920×1080"
+    },
+    "Z-Salud-1920.dc.html": {
+      "x": 4000,
+      "y": 15356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cierres · Salud · 1920×1080"
+    },
+    "P-Productos-1920.dc.html": {
+      "x": 0,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Productos · 1920×1080"
+    },
+    "P-Producto-nuevo-1920.dc.html": {
+      "x": 2000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Producto nuevo · 1920×1080"
+    },
+    "P-Codigo-sin-cargar-1920.dc.html": {
+      "x": 4000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Codigo sin cargar · 1920×1080"
+    },
+    "P-Vista-del-cajero-1920.dc.html": {
+      "x": 6000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Vista del cajero · 1920×1080"
+    },
+    "P-Salir-sin-guardar-1920.dc.html": {
+      "x": 8000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Salir sin guardar · 1920×1080"
+    },
+    "P-Guardado-parcial-1920.dc.html": {
+      "x": 10000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Guardado parcial · 1920×1080"
+    },
+    "P-Foto-1920.dc.html": {
+      "x": 12000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Foto · 1920×1080"
+    },
+    "P-Stock-y-baja-1920.dc.html": {
+      "x": 14000,
+      "y": 16856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Stock y baja · 1920×1080"
+    },
+    "P-Grupos-1920.dc.html": {
+      "x": 0,
+      "y": 18056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Grupos · 1920×1080"
+    },
+    "P-Grupo-nuevo-1920.dc.html": {
+      "x": 2000,
+      "y": 18056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Grupo nuevo · 1920×1080"
+    },
+    "P-Grupo-precio-distinto-1920.dc.html": {
+      "x": 4000,
+      "y": 18056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Grupo precio distinto · 1920×1080"
+    },
+    "P-Cambiar-precio-del-grupo-1920.dc.html": {
+      "x": 6000,
+      "y": 18056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Cambiar precio del grupo · 1920×1080"
+    },
+    "P-Aumento-1920.dc.html": {
+      "x": 8000,
+      "y": 18056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Aumento · 1920×1080"
+    },
+    "P-Aumento-confirmar-1920.dc.html": {
+      "x": 10000,
+      "y": 18056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Aumento confirmar · 1920×1080"
+    },
+    "P-Categorias-1920.dc.html": {
+      "x": 0,
+      "y": 19256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Categorias · 1920×1080"
+    },
+    "P-Genericos-1920.dc.html": {
+      "x": 2000,
+      "y": 19256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Genericos · 1920×1080"
+    },
+    "P-Sinonimos-1920.dc.html": {
+      "x": 4000,
+      "y": 19256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Sinonimos · 1920×1080"
+    },
+    "P-Balanza-e-importar-1920.dc.html": {
+      "x": 6000,
+      "y": 19256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Balanza e importar · 1920×1080"
+    },
+    "P-Ofertas-1920.dc.html": {
+      "x": 0,
+      "y": 20456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Ofertas · 1920×1080"
+    },
+    "P-Oferta-1920.dc.html": {
+      "x": 2000,
+      "y": 20456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Oferta · 1920×1080"
+    },
+    "P-Oferta-bajo-margen-1920.dc.html": {
+      "x": 4000,
+      "y": 20456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Oferta bajo margen · 1920×1080"
+    },
+    "P-Oferta-con-ventas-1920.dc.html": {
+      "x": 6000,
+      "y": 20456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Oferta con ventas · 1920×1080"
+    },
+    "P-Ideas-1920.dc.html": {
+      "x": 8000,
+      "y": 20456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Ideas · 1920×1080"
+    },
+    "P-WhatsApp-1920.dc.html": {
+      "x": 10000,
+      "y": 20456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · WhatsApp · 1920×1080"
+    },
+    "P-Etiquetas-1920.dc.html": {
+      "x": 0,
+      "y": 21656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Etiquetas · 1920×1080"
+    },
+    "P-Etiquetas-falla-1920.dc.html": {
+      "x": 2000,
+      "y": 21656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Etiquetas falla · 1920×1080"
+    },
+    "P-Carteles-1920.dc.html": {
+      "x": 4000,
+      "y": 21656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Carteles · 1920×1080"
+    },
+    "P-Modelos-1920.dc.html": {
+      "x": 6000,
+      "y": 21656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Modelos · 1920×1080"
+    },
+    "P-Modelo-subir-1920.dc.html": {
+      "x": 8000,
+      "y": 21656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Productos · Modelo subir · 1920×1080"
+    },
+    "Q-Compras-1920.dc.html": {
+      "x": 0,
+      "y": 23156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Compras · 1920×1080"
+    },
+    "Q-Cargar-compra-1920.dc.html": {
+      "x": 2000,
+      "y": 23156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Cargar compra · 1920×1080"
+    },
+    "Q-Factura-repetida-1920.dc.html": {
+      "x": 4000,
+      "y": 23156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Factura repetida · 1920×1080"
+    },
+    "Q-Detalle-1920.dc.html": {
+      "x": 6000,
+      "y": 23156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Detalle · 1920×1080"
+    },
+    "Q-Boleta-subir-1920.dc.html": {
+      "x": 0,
+      "y": 24356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Boleta subir · 1920×1080"
+    },
+    "Q-Boleta-leyendo-1920.dc.html": {
+      "x": 2000,
+      "y": 24356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Boleta leyendo · 1920×1080"
+    },
+    "Q-Boleta-revisar-1920.dc.html": {
+      "x": 4000,
+      "y": 24356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Boleta revisar · 1920×1080"
+    },
+    "Q-Listas-de-precios-1920.dc.html": {
+      "x": 6000,
+      "y": 24356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Listas de precios · 1920×1080"
+    },
+    "Q-Lista-revisar-1920.dc.html": {
+      "x": 8000,
+      "y": 24356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Lista revisar · 1920×1080"
+    },
+    "Q-Proveedores-1920.dc.html": {
+      "x": 0,
+      "y": 25556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Proveedores · 1920×1080"
+    },
+    "Q-Reposicion-1920.dc.html": {
+      "x": 2000,
+      "y": 25556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Reposicion · 1920×1080"
+    },
+    "Q-Pedido-borrador-1920.dc.html": {
+      "x": 4000,
+      "y": 25556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Pedido borrador · 1920×1080"
+    },
+    "Q-Pedido-enviado-1920.dc.html": {
+      "x": 6000,
+      "y": 25556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Pedido enviado · 1920×1080"
+    },
+    "Q-Pagos-1920.dc.html": {
+      "x": 8000,
+      "y": 25556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Pagos · 1920×1080"
+    },
+    "Q-Pago-marcar-y-anotar-1920.dc.html": {
+      "x": 10000,
+      "y": 25556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Compras · Pago marcar y anotar · 1920×1080"
+    },
+    "L-Clientes-1920.dc.html": {
+      "x": 0,
+      "y": 27056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Clientes · 1920×1080"
+    },
+    "L-Alta-edicion-y-baja-1920.dc.html": {
+      "x": 2000,
+      "y": 27056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Alta edicion y baja · 1920×1080"
+    },
+    "L-Cliente-de-baja-1920.dc.html": {
+      "x": 4000,
+      "y": 27056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Cliente de baja · 1920×1080"
+    },
+    "L-Vacio-y-fiado-apagado-1920.dc.html": {
+      "x": 6000,
+      "y": 27056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Vacio y fiado apagado · 1920×1080"
+    },
+    "L-Sin-turno-1920.dc.html": {
+      "x": 0,
+      "y": 28256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Sin turno · 1920×1080"
+    },
+    "L-Cobrar-efectivo-1920.dc.html": {
+      "x": 2000,
+      "y": 28256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Cobrar efectivo · 1920×1080"
+    },
+    "L-Cobrar-transferencia-1920.dc.html": {
+      "x": 4000,
+      "y": 28256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Cobrar transferencia · 1920×1080"
+    },
+    "L-Cobro-registrado-1920.dc.html": {
+      "x": 6000,
+      "y": 28256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Cobro registrado · 1920×1080"
+    },
+    "L-Deudores-1920.dc.html": {
+      "x": 0,
+      "y": 29456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Deudores · 1920×1080"
+    },
+    "L-Enviar-saldo-1920.dc.html": {
+      "x": 2000,
+      "y": 29456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Clientes · Enviar saldo · 1920×1080"
+    },
+    "I-Hoy-1920.dc.html": {
+      "x": 0,
+      "y": 30956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Hoy · 1920×1080"
+    },
+    "I-Hoy-bloque-sin-cargar-1920.dc.html": {
+      "x": 2000,
+      "y": 30956,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Hoy bloque sin cargar · 1920×1080"
+    },
+    "I-Facturas-pendientes-1920.dc.html": {
+      "x": 0,
+      "y": 32156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Facturas pendientes · 1920×1080"
+    },
+    "I-Corregir-y-reenviar-1920.dc.html": {
+      "x": 2000,
+      "y": 32156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Corregir y reenviar · 1920×1080"
+    },
+    "I-Conflicto-de-numero-1920.dc.html": {
+      "x": 4000,
+      "y": 32156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Conflicto de numero · 1920×1080"
+    },
+    "I-Facturas-todo-en-orden-1920.dc.html": {
+      "x": 6000,
+      "y": 32156,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Facturas todo en orden · 1920×1080"
+    },
+    "I-Cobros-recibidos-1920.dc.html": {
+      "x": 0,
+      "y": 33356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Cobros recibidos · 1920×1080"
+    },
+    "I-Facturar-o-no-es-venta-1920.dc.html": {
+      "x": 2000,
+      "y": 33356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Facturar o no es venta · 1920×1080"
+    },
+    "I-Nota-de-credito-y-pausa-1920.dc.html": {
+      "x": 4000,
+      "y": 33356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Nota de credito y pausa · 1920×1080"
+    },
+    "I-Sin-conexion-MP-1920.dc.html": {
+      "x": 6000,
+      "y": 33356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Sin conexion MP · 1920×1080"
+    },
+    "I-Conciliacion-1920.dc.html": {
+      "x": 8000,
+      "y": 33356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Conciliacion · 1920×1080"
+    },
+    "I-Ventas-1920.dc.html": {
+      "x": 0,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Ventas · 1920×1080"
+    },
+    "I-Ventas-sin-datos-1920.dc.html": {
+      "x": 2000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Ventas sin datos · 1920×1080"
+    },
+    "I-Ganancia-1920.dc.html": {
+      "x": 4000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Ganancia · 1920×1080"
+    },
+    "I-Mapa-de-productos-1920.dc.html": {
+      "x": 6000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Mapa de productos · 1920×1080"
+    },
+    "I-Mermas-1920.dc.html": {
+      "x": 8000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Mermas · 1920×1080"
+    },
+    "I-Movimientos-de-caja-1920.dc.html": {
+      "x": 10000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Movimientos de caja · 1920×1080"
+    },
+    "I-Auditoria-1920.dc.html": {
+      "x": 12000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Auditoria · 1920×1080"
+    },
+    "I-Precios-sin-cambiar-1920.dc.html": {
+      "x": 14000,
+      "y": 34556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Informes · Precios sin cambiar · 1920×1080"
+    },
+    "H-Asistente-1920.dc.html": {
+      "x": 0,
+      "y": 36056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Asistente · 1920×1080"
+    },
+    "H-Boleta-y-respondiendo-1920.dc.html": {
+      "x": 2000,
+      "y": 36056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Boleta y respondiendo · 1920×1080"
+    },
+    "H-Asistente-estados-1920.dc.html": {
+      "x": 4000,
+      "y": 36056,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Asistente estados · 1920×1080"
+    },
+    "H-Local-y-equipos-1920.dc.html": {
+      "x": 0,
+      "y": 37256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Local y equipos · 1920×1080"
+    },
+    "H-Caja-y-teclas-1920.dc.html": {
+      "x": 2000,
+      "y": 37256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Caja y teclas · 1920×1080"
+    },
+    "H-Fiado-precios-y-stock-1920.dc.html": {
+      "x": 4000,
+      "y": 37256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Fiado precios y stock · 1920×1080"
+    },
+    "H-Cuentas-de-cobro-1920.dc.html": {
+      "x": 0,
+      "y": 38456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Cuentas de cobro · 1920×1080"
+    },
+    "H-Cuenta-para-revisar-1920.dc.html": {
+      "x": 2000,
+      "y": 38456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Cuenta para revisar · 1920×1080"
+    },
+    "H-Conectar-Mercado-Pago-1920.dc.html": {
+      "x": 4000,
+      "y": 38456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Conectar Mercado Pago · 1920×1080"
+    },
+    "H-Facturacion-y-tope-1920.dc.html": {
+      "x": 6000,
+      "y": 38456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Facturacion y tope · 1920×1080"
+    },
+    "H-Certificado-estados-1920.dc.html": {
+      "x": 8000,
+      "y": 38456,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Certificado estados · 1920×1080"
+    },
+    "H-Usuarios-y-PIN-1920.dc.html": {
+      "x": 0,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Usuarios y PIN · 1920×1080"
+    },
+    "H-Usuario-nuevo-y-PIN-1920.dc.html": {
+      "x": 2000,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Usuario nuevo y PIN · 1920×1080"
+    },
+    "H-Copias-de-seguridad-1920.dc.html": {
+      "x": 4000,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Copias de seguridad · 1920×1080"
+    },
+    "H-Recuperar-copia-1920.dc.html": {
+      "x": 6000,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Recuperar copia · 1920×1080"
+    },
+    "H-Conectar-Drive-1920.dc.html": {
+      "x": 8000,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Conectar Drive · 1920×1080"
+    },
+    "H-Asistente-e-IA-1920.dc.html": {
+      "x": 10000,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Asistente e IA · 1920×1080"
+    },
+    "H-Diagnostico-1920.dc.html": {
+      "x": 12000,
+      "y": 39656,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Diagnostico · 1920×1080"
+    },
+    "H-Primer-PIN-1920.dc.html": {
+      "x": 0,
+      "y": 40856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Primer PIN · 1920×1080"
+    },
+    "H-Primeros-pasos-1920.dc.html": {
+      "x": 2000,
+      "y": 40856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Primeros pasos · 1920×1080"
+    },
+    "H-Primeros-pasos-productos-1920.dc.html": {
+      "x": 4000,
+      "y": 40856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Primeros pasos productos · 1920×1080"
+    },
+    "H-Emparejar-1920.dc.html": {
+      "x": 6000,
+      "y": 40856,
+      "w": 1920,
+      "h": 1080,
+      "title": "Sistema · Emparejar · 1920×1080"
+    },
+    "F-Nota-de-credito-de-una-venta-1920.dc.html": {
+      "x": 0,
+      "y": 42356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Faltantes · Nota de credito de una venta · 1920×1080"
+    },
+    "F-Devolver-fiado-y-anular-1920.dc.html": {
+      "x": 2000,
+      "y": 42356,
+      "w": 1920,
+      "h": 1080,
+      "title": "Faltantes · Devolver fiado y anular · 1920×1080"
+    },
+    "F-Importar-archivo-1920.dc.html": {
+      "x": 0,
+      "y": 43556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Faltantes · Importar archivo · 1920×1080"
+    },
+    "F-Importar-columnas-1920.dc.html": {
+      "x": 2000,
+      "y": 43556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Faltantes · Importar columnas · 1920×1080"
+    },
+    "F-Importar-resumen-1920.dc.html": {
+      "x": 4000,
+      "y": 43556,
+      "w": 1920,
+      "h": 1080,
+      "title": "Faltantes · Importar resumen · 1920×1080"
+    },
+    "F-Impuestos-historial-y-stock-1920.dc.html": {
+      "x": 0,
+      "y": 44756,
+      "w": 1920,
+      "h": 1080,
+      "title": "Faltantes · Impuestos historial y stock · 1920×1080"
+    }
+  },
+  "order": [
+    "A-Caja-1366.dc.html",
+    "A-Cobro-1366.dc.html",
+    "A-Ficha-1366.dc.html",
+    "A-Caja-1024.dc.html",
+    "A-Cobro-1024.dc.html",
+    "A-Ficha-1024.dc.html",
+    "S1-Tokens.dc.html",
+    "S2-Botones-y-campos.dc.html",
+    "S3-Piezas.dc.html",
+    "S4-Navegacion.dc.html",
+    "C-Venta-1920.dc.html",
+    "C-Venta-1366.dc.html",
+    "C-Venta-1024.dc.html",
+    "C-Quitar-renglon-1920.dc.html",
+    "C-Venta-con-Alt-1920.dc.html",
+    "C-Despues-de-cobrar-1920.dc.html",
+    "C-Despues-de-cobrar-digital-1920.dc.html",
+    "C-Sin-turno-1920.dc.html",
+    "C-Errores-1920.dc.html",
+    "C-Busqueda-1920.dc.html",
+    "C-Cobros-recibidos-1920.dc.html",
+    "C-Pesable-1920.dc.html",
+    "C-Importe-libre-1920.dc.html",
+    "C-Producto-nuevo-1920.dc.html",
+    "C-Producto-nuevo-Dueno-1920.dc.html",
+    "C-Consultor-1920.dc.html",
+    "C-Descuento-1920.dc.html",
+    "C-Sena-o-envase-1920.dc.html",
+    "C-En-espera-1920.dc.html",
+    "C-Cliente-1920.dc.html",
+    "C-Cancelar-1920.dc.html",
+    "C-Notas-1920.dc.html",
+    "C-Usuario-1920.dc.html",
+    "C-Teclas-1920.dc.html",
+    "C-Menus-1920.dc.html",
+    "C-Ventas-1920.dc.html",
+    "C-Deshacer-venta-1920.dc.html",
+    "C-Devolucion-1920.dc.html",
+    "C-Visor-1920.dc.html",
+    "C-Visor-factura-1920.dc.html",
+    "K-Efectivo-1920.dc.html",
+    "K-Efectivo-1024.dc.html",
+    "K-Efectivo-con-Alt-1920.dc.html",
+    "K-Efectivo-falta-1920.dc.html",
+    "K-Transferencia-1920.dc.html",
+    "K-QR-1920.dc.html",
+    "K-Tarjeta-Point-1920.dc.html",
+    "K-Tarjeta-a-mano-1920.dc.html",
+    "K-Fiado-1920.dc.html",
+    "K-Espera-QR-1920.dc.html",
+    "K-Espera-transferencia-1920.dc.html",
+    "K-Espera-Point-1920.dc.html",
+    "K-Espera-fallas-1920.dc.html",
+    "K-Sin-internet-1920.dc.html",
+    "K-Mixto-1920.dc.html",
+    "K-Mixto-1024.dc.html",
+    "K-Mixto-falta-1920.dc.html",
+    "K-Negocio-1920.dc.html",
+    "K-Receptor-1920.dc.html",
+    "K-Rubro-1920.dc.html",
+    "K-Registrando-1920.dc.html",
+    "Z-Abrir-turno-1920.dc.html",
+    "Z-Retiro-1920.dc.html",
+    "Z-Ingreso-1920.dc.html",
+    "Z-Pago-a-proveedor-1920.dc.html",
+    "Z-Cierre-X-1920.dc.html",
+    "Z-Contar-1920.dc.html",
+    "Z-Cierre-Z-1920.dc.html",
+    "Z-Cierre-bloqueado-1920.dc.html",
+    "Z-Turno-cerrado-1920.dc.html",
+    "Z-Cierres-anteriores-1920.dc.html",
+    "Z-Resumen-del-dia-1920.dc.html",
+    "Z-Salud-1920.dc.html",
+    "P-Productos-1920.dc.html",
+    "P-Producto-nuevo-1920.dc.html",
+    "P-Codigo-sin-cargar-1920.dc.html",
+    "P-Vista-del-cajero-1920.dc.html",
+    "P-Salir-sin-guardar-1920.dc.html",
+    "P-Guardado-parcial-1920.dc.html",
+    "P-Foto-1920.dc.html",
+    "P-Stock-y-baja-1920.dc.html",
+    "P-Grupos-1920.dc.html",
+    "P-Grupo-nuevo-1920.dc.html",
+    "P-Grupo-precio-distinto-1920.dc.html",
+    "P-Cambiar-precio-del-grupo-1920.dc.html",
+    "P-Aumento-1920.dc.html",
+    "P-Aumento-confirmar-1920.dc.html",
+    "P-Categorias-1920.dc.html",
+    "P-Genericos-1920.dc.html",
+    "P-Sinonimos-1920.dc.html",
+    "P-Balanza-e-importar-1920.dc.html",
+    "P-Ofertas-1920.dc.html",
+    "P-Oferta-1920.dc.html",
+    "P-Oferta-bajo-margen-1920.dc.html",
+    "P-Oferta-con-ventas-1920.dc.html",
+    "P-Ideas-1920.dc.html",
+    "P-WhatsApp-1920.dc.html",
+    "P-Etiquetas-1920.dc.html",
+    "P-Etiquetas-falla-1920.dc.html",
+    "P-Carteles-1920.dc.html",
+    "P-Modelos-1920.dc.html",
+    "P-Modelo-subir-1920.dc.html",
+    "Q-Compras-1920.dc.html",
+    "Q-Cargar-compra-1920.dc.html",
+    "Q-Factura-repetida-1920.dc.html",
+    "Q-Detalle-1920.dc.html",
+    "Q-Boleta-subir-1920.dc.html",
+    "Q-Boleta-leyendo-1920.dc.html",
+    "Q-Boleta-revisar-1920.dc.html",
+    "Q-Listas-de-precios-1920.dc.html",
+    "Q-Lista-revisar-1920.dc.html",
+    "Q-Proveedores-1920.dc.html",
+    "Q-Reposicion-1920.dc.html",
+    "Q-Pedido-borrador-1920.dc.html",
+    "Q-Pedido-enviado-1920.dc.html",
+    "Q-Pagos-1920.dc.html",
+    "Q-Pago-marcar-y-anotar-1920.dc.html",
+    "L-Clientes-1920.dc.html",
+    "L-Alta-edicion-y-baja-1920.dc.html",
+    "L-Cliente-de-baja-1920.dc.html",
+    "L-Vacio-y-fiado-apagado-1920.dc.html",
+    "L-Sin-turno-1920.dc.html",
+    "L-Cobrar-efectivo-1920.dc.html",
+    "L-Cobrar-transferencia-1920.dc.html",
+    "L-Cobro-registrado-1920.dc.html",
+    "L-Deudores-1920.dc.html",
+    "L-Enviar-saldo-1920.dc.html",
+    "I-Hoy-1920.dc.html",
+    "I-Hoy-bloque-sin-cargar-1920.dc.html",
+    "I-Facturas-pendientes-1920.dc.html",
+    "I-Corregir-y-reenviar-1920.dc.html",
+    "I-Conflicto-de-numero-1920.dc.html",
+    "I-Facturas-todo-en-orden-1920.dc.html",
+    "I-Cobros-recibidos-1920.dc.html",
+    "I-Facturar-o-no-es-venta-1920.dc.html",
+    "I-Nota-de-credito-y-pausa-1920.dc.html",
+    "I-Sin-conexion-MP-1920.dc.html",
+    "I-Conciliacion-1920.dc.html",
+    "I-Ventas-1920.dc.html",
+    "I-Ventas-sin-datos-1920.dc.html",
+    "I-Ganancia-1920.dc.html",
+    "I-Mapa-de-productos-1920.dc.html",
+    "I-Mermas-1920.dc.html",
+    "I-Movimientos-de-caja-1920.dc.html",
+    "I-Auditoria-1920.dc.html",
+    "I-Precios-sin-cambiar-1920.dc.html",
+    "H-Asistente-1920.dc.html",
+    "H-Boleta-y-respondiendo-1920.dc.html",
+    "H-Asistente-estados-1920.dc.html",
+    "H-Local-y-equipos-1920.dc.html",
+    "H-Caja-y-teclas-1920.dc.html",
+    "H-Fiado-precios-y-stock-1920.dc.html",
+    "H-Cuentas-de-cobro-1920.dc.html",
+    "H-Cuenta-para-revisar-1920.dc.html",
+    "H-Conectar-Mercado-Pago-1920.dc.html",
+    "H-Facturacion-y-tope-1920.dc.html",
+    "H-Certificado-estados-1920.dc.html",
+    "H-Usuarios-y-PIN-1920.dc.html",
+    "H-Usuario-nuevo-y-PIN-1920.dc.html",
+    "H-Copias-de-seguridad-1920.dc.html",
+    "H-Recuperar-copia-1920.dc.html",
+    "H-Conectar-Drive-1920.dc.html",
+    "H-Asistente-e-IA-1920.dc.html",
+    "H-Diagnostico-1920.dc.html",
+    "H-Primer-PIN-1920.dc.html",
+    "H-Primeros-pasos-1920.dc.html",
+    "H-Primeros-pasos-productos-1920.dc.html",
+    "H-Emparejar-1920.dc.html",
+    "F-Nota-de-credito-de-una-venta-1920.dc.html",
+    "F-Devolver-fiado-y-anular-1920.dc.html",
+    "F-Importar-archivo-1920.dc.html",
+    "F-Importar-columnas-1920.dc.html",
+    "F-Importar-resumen-1920.dc.html",
+    "F-Impuestos-historial-y-stock-1920.dc.html"
+  ],
+  "notes": {
+    "t_dir": {
+      "x": 0,
+      "y": -260,
+      "text": "1 · Dirección elegida: azul y amarillo",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "t_sis": {
+      "x": 0,
+      "y": 1816,
+      "text": "2 · Sistema",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "t_caja": {
+      "x": 0,
+      "y": 3696,
+      "text": "3a · Caja",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_caja_0": {
+      "x": -480,
+      "y": 3956,
+      "w": 400,
+      "text": "Venta y sus estados"
+    },
+    "g_caja_1": {
+      "x": -480,
+      "y": 5156,
+      "w": 400,
+      "text": "Agregar al ticket"
+    },
+    "g_caja_2": {
+      "x": -480,
+      "y": 6356,
+      "w": 400,
+      "text": "Ticket, cliente y turno"
+    },
+    "g_caja_3": {
+      "x": -480,
+      "y": 7556,
+      "w": 400,
+      "text": "Ventas hechas y visor"
+    },
+    "t_cobro": {
+      "x": 0,
+      "y": 8796,
+      "text": "3b · Cobro · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_cobro_0": {
+      "x": -480,
+      "y": 9056,
+      "w": 400,
+      "text": "Un solo medio"
+    },
+    "g_cobro_1": {
+      "x": -480,
+      "y": 10256,
+      "w": 400,
+      "text": "Esperando el pago, errores y sin internet"
+    },
+    "g_cobro_2": {
+      "x": -480,
+      "y": 11456,
+      "w": 400,
+      "text": "Pago en partes y pasos de la factura"
+    },
+    "t_cierres": {
+      "x": 0,
+      "y": 12696,
+      "text": "3c · Cierres y movimientos · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_cierres_0": {
+      "x": -480,
+      "y": 12956,
+      "w": 400,
+      "text": "Abrir y mover plata"
+    },
+    "g_cierres_1": {
+      "x": -480,
+      "y": 14156,
+      "w": 400,
+      "text": "Contar y cerrar"
+    },
+    "g_cierres_2": {
+      "x": -480,
+      "y": 15356,
+      "w": 400,
+      "text": "Después del cierre"
+    },
+    "t_prod": {
+      "x": 0,
+      "y": 16596,
+      "text": "3d · Productos, grupos, ofertas, etiquetas y carteles · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_prod_0": {
+      "x": -480,
+      "y": 16856,
+      "w": 400,
+      "text": "Productos"
+    },
+    "g_prod_1": {
+      "x": -480,
+      "y": 18056,
+      "w": 400,
+      "text": "Grupos de precio y aumentos"
+    },
+    "g_prod_2": {
+      "x": -480,
+      "y": 19256,
+      "w": 400,
+      "text": "Catálogo"
+    },
+    "g_prod_3": {
+      "x": -480,
+      "y": 20456,
+      "w": 400,
+      "text": "Ofertas"
+    },
+    "g_prod_4": {
+      "x": -480,
+      "y": 21656,
+      "w": 400,
+      "text": "Etiquetas y carteles"
+    },
+    "t_comp": {
+      "x": 0,
+      "y": 22896,
+      "text": "3e · Compras, proveedores, boletas y listas con IA, reposición · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_comp_0": {
+      "x": -480,
+      "y": 23156,
+      "w": 400,
+      "text": "Compras"
+    },
+    "g_comp_1": {
+      "x": -480,
+      "y": 24356,
+      "w": 400,
+      "text": "Boletas y listas con IA"
+    },
+    "g_comp_2": {
+      "x": -480,
+      "y": 25556,
+      "w": 400,
+      "text": "Proveedores, reposición, pedidos y pagos"
+    },
+    "t_cli": {
+      "x": 0,
+      "y": 26796,
+      "text": "3f · Clientes y cuenta corriente · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_cli_0": {
+      "x": -480,
+      "y": 27056,
+      "w": 400,
+      "text": "Clientes y su cuenta"
+    },
+    "g_cli_1": {
+      "x": -480,
+      "y": 28256,
+      "w": 400,
+      "text": "Cobrar una deuda"
+    },
+    "g_cli_2": {
+      "x": -480,
+      "y": 29456,
+      "w": 400,
+      "text": "Deudores"
+    },
+    "t_inf": {
+      "x": 0,
+      "y": 30696,
+      "text": "3g · Hoy, facturas, cobros recibidos, conciliación e informes · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_inf_0": {
+      "x": -480,
+      "y": 30956,
+      "w": 400,
+      "text": "Hoy"
+    },
+    "g_inf_1": {
+      "x": -480,
+      "y": 32156,
+      "w": 400,
+      "text": "Facturas"
+    },
+    "g_inf_2": {
+      "x": -480,
+      "y": 33356,
+      "w": 400,
+      "text": "Cobros recibidos y conciliación"
+    },
+    "g_inf_3": {
+      "x": -480,
+      "y": 34556,
+      "w": 400,
+      "text": "Informes"
+    },
+    "t_cfg": {
+      "x": 0,
+      "y": 35796,
+      "text": "3h · Asistente, configuración y primer arranque · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_cfg_0": {
+      "x": -480,
+      "y": 36056,
+      "w": 400,
+      "text": "Asistente"
+    },
+    "g_cfg_1": {
+      "x": -480,
+      "y": 37256,
+      "w": 400,
+      "text": "Configuración · local, caja y reglas"
+    },
+    "g_cfg_2": {
+      "x": -480,
+      "y": 38456,
+      "w": 400,
+      "text": "Configuración · cobros y facturación"
+    },
+    "g_cfg_3": {
+      "x": -480,
+      "y": 39656,
+      "w": 400,
+      "text": "Configuración · usuarios, copias, IA y diagnóstico"
+    },
+    "g_cfg_4": {
+      "x": -480,
+      "y": 40856,
+      "w": 400,
+      "text": "Primer arranque"
+    },
+    "t_fal": {
+      "x": 0,
+      "y": 42096,
+      "text": "4 · Lo que faltaba para cubrir todos los requisitos · 1920×1080",
+      "kind": "title1",
+      "maxW": 4258
+    },
+    "g_fal_0": {
+      "x": -480,
+      "y": 42356,
+      "w": 400,
+      "text": "Devoluciones y notas de crédito"
+    },
+    "g_fal_1": {
+      "x": -480,
+      "y": 43556,
+      "w": 400,
+      "text": "Traer productos de StarPOS"
+    },
+    "g_fal_2": {
+      "x": -480,
+      "y": 44756,
+      "w": 400,
+      "text": "Costo del producto"
+    }
+  },
+  "designSystems": [],
+  "attachments": {},
+  "noteOrder": [
+    "t_dir",
+    "t_sis",
+    "t_caja",
+    "g_caja_0",
+    "g_caja_1",
+    "g_caja_2",
+    "g_caja_3",
+    "t_cobro",
+    "g_cobro_0",
+    "g_cobro_1",
+    "g_cobro_2",
+    "t_cierres",
+    "g_cierres_0",
+    "g_cierres_1",
+    "g_cierres_2",
+    "t_prod",
+    "g_prod_0",
+    "g_prod_1",
+    "g_prod_2",
+    "g_prod_3",
+    "g_prod_4",
+    "t_comp",
+    "g_comp_0",
+    "g_comp_1",
+    "g_comp_2",
+    "t_cli",
+    "g_cli_0",
+    "g_cli_1",
+    "g_cli_2",
+    "t_inf",
+    "g_inf_0",
+    "g_inf_1",
+    "g_inf_2",
+    "g_inf_3",
+    "t_cfg",
+    "g_cfg_0",
+    "g_cfg_1",
+    "g_cfg_2",
+    "g_cfg_3",
+    "g_cfg_4",
+    "t_fal",
+    "g_fal_0",
+    "g_fal_1",
+    "g_fal_2"
+  ]
+}

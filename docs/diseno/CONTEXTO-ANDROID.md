@@ -25,7 +25,7 @@ Antes de diseñar (si no está resumido todavía en la sección 9), consultá:
 
 - `docs/PLAN_IMPLEMENTACION.md` — sección **Fase Android (PWA)** (`T-AND1-01` a `T-AND3-03`).
 - `docs/analisis-funcional.md` — secciones de Fase Android / móvil y requisitos `RF-15`, `RF-23`, `RF-24`, `RF-42`, `RF-56`, `RF-57`, `RF-78`, `RF-79`, `RF-82`, `RNF-04`.
-- `../pos-rediseno/desde-cero/SISTEMA.md` — referencia de identidad visual, tono y lenguaje del POS (se puede adaptar a Android sin copiar el layout de escritorio).
+- `docs/diseno/desde-cero/SISTEMA.md` — referencia de identidad visual, tono y lenguaje del POS (se puede adaptar a Android sin copiar el layout de escritorio).
 - `docs/diseno/CONTEXTO-CLAUDE-DESIGN.md` — contexto de negocio y restricciones generales del local.
 - `backend/internal/` — rutas HTTP y modelos reales para distinguir qué ya existe hoy vs. qué va marcado como `[Backend futuro]`.
 

@@ -1,11 +1,11 @@
 ---
 name: diseno-pantallas
-description: Diseño vigente del POS, el lienzo «POS desde cero» (../pos-rediseno/desde-cero). Qué documento leer, prefijos de las láminas, tokens de frontend/src/app.css, piezas de components/base que hay que reutilizar, cómo pasar medidas al código, reglas que no se rompen, comparación lado a lado y qué hacer sin lámina. Usala en toda tarea que cree o cambie algo visible en frontend/.
+description: Diseño vigente del POS, el lienzo «POS desde cero» (docs/diseno/desde-cero). Qué documento leer, prefijos de las láminas, tokens de frontend/src/app.css, piezas de components/base que hay que reutilizar, cómo pasar medidas al código, reglas que no se rompen, comparación lado a lado y qué hacer sin lámina. Usala en toda tarea que cree o cambie algo visible en frontend/.
 ---
 
 # Diseño de pantallas: «POS desde cero»
 
-Aprobado por el Dueño el 2026-12-23 y ya programado en `frontend/src`. Vive fuera del repositorio, en `../pos-rediseno/desde-cero/`. Se piensa para **mouse y teclado**, no para táctil.
+Aprobado por el Dueño el 2026-12-23 y ya programado en `frontend/src`. Vive en `docs/diseno/desde-cero/`. Las láminas son HTML largos: abrí solo la que necesitás; `.ignore` las saca de las búsquedas generales (para buscar adentro, `grep -rl` en `project/`). Se piensa para **mouse y teclado**, no para táctil.
 
 ## Qué leer
 | Para | Documento |
@@ -56,7 +56,7 @@ Si una pieza no alcanza, se amplía esa pieza; no se copia. Se ven todas en `mak
 - Lo violeta en cursiva («Nota de diseño · no va en la pantalla») no se muestra, pero los estados que describe se programan.
 
 ## Comparar la app con una lámina
-1. **Lámina:** `preview/<Lámina>.png` (las `S`, `S1-Tokens-1366.png`…). Para renderizarla de nuevo, desde la raíz del repo: `make lienzo PANTALLAS="C-Venta-1920" SALIDA=<carpeta temporal>`. Sin `PANTALLAS`, lista los nombres.
+1. **Lámina:** `preview/<Lámina>.png` (no va a git; si falta, se regenera) (las `S`, `S1-Tokens-1366.png`…). Para renderizarla de nuevo, desde la raíz del repo: `make lienzo PANTALLAS="C-Venta-1920" SALIDA=<carpeta temporal>`. Sin `PANTALLAS`, lista los nombres.
 2. **App:** `make dev` y una captura con Playwright a 1920×1080, en el mismo estado y con datos parecidos. `make capturas-diseno CAPTURAS=<carpeta>` recorre muchas pantallas a 1366×768 y 1920×1080.
 3. El rol `disenador` recibe los dos PNG, sin el razonamiento de quien programó, y lista cada diferencia.
 4. Cada diferencia se corrige o se anota con su motivo en el registro de la tarea.

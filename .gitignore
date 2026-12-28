@@ -48,3 +48,10 @@ testdata/starpos/VENTAS_*.csv
 
 # Estado local de la skill impeccable
 .impeccable/hook.cache.json
+
+# Diseño «POS desde cero»: imágenes que se regeneran con «make lienzo» y direcciones descartadas
+docs/diseno/desde-cero/preview/
+docs/diseno/desde-cero/comparativa/
+docs/diseno/desde-cero/render/
+docs/diseno/desde-cero/fase1/
+docs/diseno/desde-cero/**/__pycache__/

@@ -13,5 +13,8 @@
       "Bash(sudo:*)",
       "Edit(//var/lib/pos/**)"
     ]
+  },
+  "enabledPlugins": {
+    "figma@claude-plugins-official": false
   }
 }

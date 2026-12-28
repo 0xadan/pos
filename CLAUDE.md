@@ -54,7 +54,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
 - **Auditoría de dependencias**: `.github/workflows/auditoria-dependencias.yml` corre cada lunes (govulncheck, `pnpm audit`, `cargo audit`). Avisa; no entra en `make test` ni frena cambios.
 - `make build`: binario + frontend compilado en `dist/`.
-- **Pantallas: primero el diseño, después el código.** El diseño vigente es el lienzo «POS desde cero» (`../pos-rediseno/desde-cero/`). Lo que no tiene lámina se dibuja y se aprueba antes de programarlo (`/pos:disenar`; caja, cobro, ofertas y cierre, solo el Dueño; `.agents/ORQUESTADOR.md` §11).
+- **Pantallas: primero el diseño, después el código.** El diseño vigente es el lienzo «POS desde cero» (`docs/diseno/desde-cero/`). Lo que no tiene lámina se dibuja y se aprueba antes de programarlo (`/pos:disenar`; caja, cobro, ofertas y cierre, solo el Dueño; `.agents/ORQUESTADOR.md` §11).
 
 Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm exec playwright install chromium` en `frontend/`). `make dev` corre el backend en `127.0.0.1:7070` y Vite en `http://127.0.0.1:5173/`; `make test` suma Vitest y `scripts/interfaz/medir-ram_test.sh`; `make lint` suma eslint y svelte-check. Para medir la interfaz en la PC del local: `make paquete-medicion` (y `make build-tauri` en Mint).
 

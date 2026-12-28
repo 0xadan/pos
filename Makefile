@@ -110,8 +110,8 @@ endif
 capturas-diseno: verificar-deps ## Capturas de todas las pantallas para el rediseño (1366×768 y 1920×1080, datos de ejemplo, adaptadores falsos); CAPTURAS=carpeta (por defecto ../pos-rediseno/capturas)
 	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) $(CANDADO) e2e pnpm exec playwright test --config diseno/playwright.config.ts
 
-lienzo: verificar-deps ## Renderiza láminas del lienzo «POS desde cero» a PNG para comparar lado a lado: PANTALLAS="C-Venta-1920 K-Efectivo-1920" (vacío = lista los disponibles); LIENZO=carpeta (por defecto ../pos-rediseno/desde-cero), SALIDA=carpeta (por defecto LIENZO/render)
-	cd $(FRONTEND) && node diseno/lienzo.ts $(abspath $(or $(LIENZO),../pos-rediseno/desde-cero)) $(abspath $(or $(SALIDA),$(or $(LIENZO),../pos-rediseno/desde-cero)/render)) $(PANTALLAS)
+lienzo: verificar-deps ## Renderiza láminas del lienzo «POS desde cero» a PNG para comparar lado a lado: PANTALLAS="C-Venta-1920 K-Efectivo-1920" (vacío = lista los disponibles); LIENZO=carpeta (por defecto docs/diseno/desde-cero), SALIDA=carpeta (por defecto LIENZO/render)
+	cd $(FRONTEND) && node diseno/lienzo.ts $(abspath $(or $(LIENZO),docs/diseno/desde-cero)) $(abspath $(or $(SALIDA),$(or $(LIENZO),docs/diseno/desde-cero)/render)) $(PANTALLAS)
 
 comparar-capturas: verificar-deps ## Compara capturas pixel a pixel con máscara de ruido: ANTES1=… ANTES2=… DESPUES=… (exit ≠ 0 si hay diferencias)
 	@test -n "$(ANTES1)" -a -n "$(ANTES2)" -a -n "$(DESPUES)" || { echo "Uso: make comparar-capturas ANTES1=… ANTES2=… DESPUES=…"; exit 2; }

@@ -30,7 +30,7 @@ Hecho para un solo local y sus reglas reales: varias cuentas de cobro con CUIT d
 ## Capabilities and Constraints
 
 - Requisitos y reglas: `docs/analisis-funcional.md` (v3.19) y `CLAUDE.md`. El diseño es libre; las reglas del negocio no.
-- Inventario funcional de pantallas: `../pos-rediseno/desde-cero/INVENTARIO.md`.
+- Inventario funcional de pantallas: `docs/diseno/desde-cero/INVENTARIO.md`.
 - Liviano: sin desenfoques, sombras pesadas, animaciones largas ni librerías nuevas.
 - Fichas con todo a la vista: sin plegables ni «Más datos».
 - Importes como `$1.250,50`. Textos en español rioplatense, cortos y sin jerga.

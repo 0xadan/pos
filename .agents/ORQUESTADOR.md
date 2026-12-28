@@ -247,7 +247,7 @@ Al parar: actualizar `ESTADO.md` (fase, motivo, pregunta exacta) y hacer **una**
 
 ## 11. Pantallas: primero el diseño, después el código
 
-El diseño vigente es el lienzo **«POS desde cero»** (aprobado por el Dueño el 2026-12-23): `../pos-rediseno/desde-cero/`. Reemplaza a «Mostrador» y «Almacén». Cómo se usa: skill `diseno-pantallas`.
+El diseño vigente es el lienzo **«POS desde cero»** (aprobado por el Dueño el 2026-12-23): `docs/diseno/desde-cero/`. Reemplaza a «Mostrador» y «Almacén». Cómo se usa: skill `diseno-pantallas`.
 
 - Una pantalla con lámina se programa igual a la lámina. «Parecido» no alcanza: cada diferencia se corrige o se lista para el Dueño.
 - Una pantalla o un estado **sin lámina** se dibuja primero (rol `disenador`, flujo `disenar`) y se aprueba antes de programar.
