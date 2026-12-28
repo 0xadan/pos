@@ -15,8 +15,8 @@ facturar en ARCA y cobrar con Mercado Pago necesitan conexión.
 ## Cómo se levanta
 
 1. `make frontend-deps`, una sola vez.
-2. `make dev` y abrir `http://127.0.0.1:5173/`. Usa impresora, Mercado Pago, ARCA e IA falsos y
-   datos en `.dev-data/`.
+2. `make dev` y abrir `http://127.0.0.1:5173/`. Los sistemas externos y la impresora son
+   falsos, y los datos van en `.dev-data/`.
 3. `make dev-pin` carga el PIN del Dueño en esos datos de desarrollo.
 
 Los demás comandos están en `CLAUDE.md`.
@@ -37,7 +37,7 @@ Los demás comandos están en `CLAUDE.md`.
 | Copias, restauración, actualización | falta (tanda 10) | `backend/internal/backups/`, `scripts/` | `instalacion.md` |
 | Una pantalla, un atajo, el lector | falta (tanda 11) | `frontend/src/` | `pantalla.md` |
 | La base de datos | falta (tanda 3) | `backend/migrations/` | `base-de-datos.md` |
-| El arranque, los workers, cómo se conecta todo | falta (tanda 2) | `backend/cmd/server/main.go` | `base-de-datos.md` |
+| El arranque, los workers, cómo se conecta todo | [arquitectura.md](arquitectura.md) | `backend/cmd/server/main.go` | `base-de-datos.md` |
 | Un paso a paso para un cambio común | falta (tanda 12) | | |
 
 ## Dónde está cada tipo de información
@@ -49,13 +49,22 @@ Los demás comandos están en `CLAUDE.md`.
   herramienta hay que leerla a mano.
 - **Cómo se escribe el código acá:** `.agents/skills/`.
 - **Cómo se ve:** el lienzo «POS desde cero», `docs/diseno/desde-cero/`.
-- **Todas las rutas con su permiso:** `backend/internal/shared/permisos/rutas.go`.
-- **Qué módulo es dueño de cada tabla:** `backend/internal/cruces_tablas_test.go`.
+- **Listas completas, un dato por línea:** `docs/sistema/generado/`. Se consultan con grep, no se leen
+  enteras. Por ejemplo, `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+  - [rutas.md](generado/rutas.md): cada ruta con su permiso y quién la atiende.
+  - [tablas.md](generado/tablas.md): cada tabla con su módulo dueño, si se puede borrar, y sus triggers.
+  - [columnas.md](generado/columnas.md): cada columna con su tipo y a qué tabla apunta.
+  - [eventos.md](generado/eventos.md): eventos del outbox y avisos por WebSocket.
+  - [configuracion.md](generado/configuracion.md): variables `POS_*` y archivos de `config/`.
 
 ## Cómo se mantiene
 
 - El documento se corrige en el mismo commit que el cambio, también al eliminar algo.
 - Cada dato vive en un solo lugar; en los demás va un enlace.
 - Se cita archivo y función, nunca número de línea.
+- `generado/` no se edita. Si cambió una ruta, una tabla, un evento o la configuración, se regenera con
+  `python3 scripts/documentacion/generar.py`. Con `--check` no escribe: avisa si una lista quedó vieja,
+  si un documento nombra una ruta que no existe o si se pasó de tamaño. No controla nombres sin carpeta
+  ni funciones. Todavía no está en `make lint`.
 - Tamaño máximo: este archivo, 100 líneas; los demás, 200.
 - Lo raro o dudoso que aparece al documentar va a `HALLAZGOS.md`, no se arregla de paso.

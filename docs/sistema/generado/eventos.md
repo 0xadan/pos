@@ -1,0 +1,79 @@
+# Eventos del outbox y avisos por WebSocket
+
+GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
+9 eventos. Ejemplo: `grep VentaConfirmada docs/sistema/generado/eventos.md`.
+El outbox es la cola de efectos que se guarda en la misma transacción que el dato; los carriles y los reintentos se
+explican en `docs/sistema/arquitectura/segundo-plano.md`. «Intentos» es el nombre de la constante del tope.
+Los avisos son mensajes a la pantalla: no se guardan y, si nadie escucha, se pierden. Falta en la lista `hola`, el
+saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
+
+## Eventos
+
+| Evento | Lo maneja (archivo y función o tipo) | Carril | Intentos |
+| :--- | :--- | :--- | :--- |
+| CajaImpresionPedida | backend/internal/hardware/servicio/manejadores.go Caja | caja | MaxIntentosImpresora |
+| CajonAperturaPedida | backend/internal/hardware/servicio/manejadores.go Cajon | caja | MaxIntentosImpresora |
+| CobroCCFacturacionPedida | backend/internal/fiscal/servicio/facturacion.go ManejadorFacturacion | caja | SinTope |
+| CobroRecibidoFacturacionPedida | backend/internal/fiscal/servicio/facturacion.go ManejadorFacturacion | fiscal | SinTope |
+| ComprobanteEmisionPedida | backend/internal/fiscal/servicio/manejador.go ManejadorEmision | fiscal | SinTope |
+| PLUBalanzaExportacionPedida | backend/internal/catalogo/servicio/balanza.go ManejadorPLU | caja | SinTope |
+| TicketImpresionPedida | backend/internal/hardware/servicio/manejadores.go Ticket | caja | MaxIntentosImpresora |
+| VentaConfirmada | backend/internal/pos/servicio/repartidor.go NuevoRepartidor | caja | MaxIntentosPorDefecto |
+| VentaFacturacionPedida | backend/internal/fiscal/servicio/facturacion.go ManejadorFacturacion | caja | SinTope |
+
+## Quién publica cada evento
+
+| Evento | Módulo | Archivo y función |
+| :--- | :--- | :--- |
+| CajaImpresionPedida | contabilidad | backend/internal/contabilidad/servicio/cierres.go CerrarZViendo |
+| CajaImpresionPedida | contabilidad | backend/internal/contabilidad/servicio/cierres.go CierreX |
+| CajaImpresionPedida | contabilidad | backend/internal/contabilidad/servicio/cierres.go ReimprimirCierre |
+| CajaImpresionPedida | contabilidad | backend/internal/contabilidad/servicio/cobro_detalle.go pedirImpresionCobro |
+| CajaImpresionPedida | contabilidad | backend/internal/contabilidad/servicio/movimientos.go RegistrarMovimiento |
+| CajonAperturaPedida | contabilidad | backend/internal/contabilidad/servicio/clientes.go cobrarEnTx |
+| CajonAperturaPedida | contabilidad | backend/internal/contabilidad/servicio/movimientos.go RegistrarMovimiento |
+| CajonAperturaPedida | pos | backend/internal/pos/servicio/cajon.go AbrirCajonSinVenta |
+| CajonAperturaPedida | pos | backend/internal/pos/servicio/devolucion.go DevolverSenaEnvaseSinTicket |
+| CajonAperturaPedida | pos | backend/internal/pos/servicio/devolucion.go RegistrarDevolucion |
+| CajonAperturaPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
+| CobroCCFacturacionPedida | contabilidad | backend/internal/contabilidad/servicio/clientes.go cobrarEnTx |
+| CobroRecibidoFacturacionPedida | pagos | backend/internal/pagos/servicio/facturacion_cobros.go FacturarCobroAMano |
+| CobroRecibidoFacturacionPedida | pagos | backend/internal/pagos/servicio/facturas_cierre.go PedirFacturasDelCierre |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/contingencia.go Reenviar |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/contingencia.go destrabarBajoCandado |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/facturacion.go Manejar |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/facturacion_cobro.go manejarCobroRecibido |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito.go ReservarNCEnTx |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_cobro.go NotaCreditoCobro |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_cuenta.go FacturarDeNuevoVenta |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_cuenta.go NotaCreditoCuenta |
+| ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_venta.go NotaCreditoVenta |
+| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/balanza.go PedirExportacionPLU |
+| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go BajaProducto |
+| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go ReactivarProducto |
+| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go crearProducto |
+| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go guardar |
+| TicketImpresionPedida | pos | backend/internal/pos/servicio/reimpresion.go reimprimir |
+| TicketImpresionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
+| VentaConfirmada | pos | backend/internal/pos/servicio/cobro.go CobrarTicket |
+| VentaConfirmada | pos | backend/internal/pos/servicio/cobro_parcial.go confirmarIntegrado |
+| VentaFacturacionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
+
+## Avisos por WebSocket
+
+| Tipo | Módulo | Archivo y función que lo manda |
+| :--- | :--- | :--- |
+| cobro_cc_cambio | contabilidad | backend/internal/contabilidad/servicio/cobro_integrado.go avisarCambioCC |
+| cobro_point_cuotas | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
+| cobro_qr | pos | backend/internal/pos/servicio/seguidor_qr.go publicarQR |
+| cobro_qr_pagado | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
+| cobro_qr_sin_venta | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
+| cobro_qr_sin_venta | pos | backend/internal/pos/servicio/seguidor_qr.go sinConfirmar |
+| cobro_visor | pos | backend/internal/pos/servicio/visor.go publicarCobroVisor |
+| cobros_recibidos_estado | pagos | backend/internal/pagos/servicio/cobros_recibidos.go publicarEstadoCobros |
+| cobros_recibidos_nuevos | pagos | backend/internal/pagos/servicio/cobros_recibidos.go publicarNuevosCobros |
+| configuracion_cambiada | cmd | backend/cmd/server/configuracion.go avisarConfiguracion |
+| esperas_cuenta_cambio | contabilidad | backend/internal/contabilidad/servicio/espera_transferencia.go buscarEspera |
+| impresora | hardware | backend/internal/hardware/adaptadores/tiemporeal/avisador.go Avisar |
+| ticket_visor | pos | backend/internal/pos/servicio/visor.go AvisarVisor |
+| ticket_visor | pos | backend/internal/pos/servicio/visor.go avisarVisorVacio |

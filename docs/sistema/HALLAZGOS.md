@@ -21,3 +21,7 @@ Nada todavía.
   (`dinero-centavos`, `mercadopago-orders`, `arca-wsfev1`, `sqlite-migraciones`, `outbox-idempotente`,
   `maquinas-estados`, `seguridad-secretos`, `escpos-tm-t20`, `teclado-lector`, `hexagonal-puertos`, `backend-go`). No se borró
   ninguna: hay que decidir cuál manda y dejar un enlace en la otra. Mientras tanto, vale la de `.claude/rules/`. Tanda 1.
+- **Baja.** En `backend/cmd/server/actualizacion.go`, el comentario que describe `runActualizarGuardia` quedó pegado sobre
+  la variable `errFraseDistinta`, y la función quedó sin comentario. Tanda 2.
+- **Baja.** El comentario de paquete de `backend/internal/shared/tiemporeal/difusor.go` dice que por el WebSocket solo
+  va el saludo; hoy van 12 tipos de aviso más (`docs/sistema/generado/eventos.md`). Tanda 2.
