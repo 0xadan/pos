@@ -21,12 +21,12 @@ QUÉ HAY HOY
 - Los informes de docs/auditoria/ son fotos viejas: muchos problemas que nombran ya se
   corrigieron. Sirven como pista, no como prueba.
 - El diseño vigente es el lienzo «POS desde cero» (skill diseno-pantallas).
-- Tamaño aproximado: 136.000 líneas de Go sin pruebas en 10 módulos, 430 rutas, 132
+- Tamaño aproximado: 143.000 líneas de Go sin pruebas en 10 módulos, más de 400 rutas, 132
   migraciones y 400 componentes Svelte. No entra en un solo chat.
 
 ANTES DE EMPEZAR
-Mirá git status y docs/auditoria/AVANCE.md. Si hay cambios sin commitear u otra sesión
-trabajando, avisame y no sigas. Trabajá sobre la rama que tenga el código más nuevo (al
+Mirá git status. Si hay cambios sin commitear, avisame y no sigas. Los pendientes que nombra
+docs/auditoria/AVANCE.md (-race, ADR 0139, láminas) no frenan este trabajo ni son parte de él. Trabajá sobre la rama que tenga el código más nuevo (al
 escribir esto era frontend/desde-cero) y anotá en la documentación de qué commit salió.
 No busques en node_modules ni dist: es código compilado o de otros.
 
@@ -130,16 +130,21 @@ La tanda 1 es achicar CLAUDE.md, porque se carga entero en cada sesión y en cad
 - El detalle pasa a .claude/rules/<tema>.md con `paths:` en el encabezado: Claude Code carga
   cada regla sola al leer o editar un archivo que coincide (dinero, cobros, ARCA, base de
   datos, impresión, pantalla, instalación, consultas externas).
+- Esas reglas se cargan al usar Read, Edit o Write sobre un archivo. Con `sed -i` o un guion
+  no se cargan: dejá en CLAUDE.md que el código se edita con Edit. Por eso las reglas de plata,
+  idempotencia, PIN y secretos quedan siempre también en CLAUDE.md, en una línea.
 - No uses `@archivo` para esto: se carga igual al empezar y no ahorra nada.
 - Ninguna regla se pierde ni cambia de sentido. Antes de aplicar, mostrame una tabla con
   cada regla y adónde fue, y hacé que un agente aparte compare lo viejo con lo nuevo.
 - Si una regla ya está completa en una skill o en un ADR, dejá una sola versión y enlazala.
-- docs/sistema/README.md nombra .claude/rules/, para quien use otra herramienta.
+- docs/sistema/README.md se crea en esta tanda y nombra .claude/rules/. CLAUDE.md suma dos
+  líneas: leer ese README antes de tocar código y actualizar docs/sistema/ en el mismo commit,
+  también al eliminar algo.
+Cada tanda deja el README al día, con lo que todavía no está documentado marcado como «falta»:
+así la documentación ya sirve aunque no esté completa.
 
 PARA QUE NO QUEDE VIEJA
 En la última tanda, mostrame estos cambios antes de aplicarlos:
-- En CLAUDE.md, dos líneas: leer docs/sistema/README.md antes de tocar código y actualizar lo
-  que corresponda en el mismo commit, también al eliminar algo.
 - El control del script también falla si CLAUDE.md o un documento pasa su tamaño máximo.
 - La misma exigencia en la definición de terminado de .agents/, y el control del script
   dentro de make lint.
