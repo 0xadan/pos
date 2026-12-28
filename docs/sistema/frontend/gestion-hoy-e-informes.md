@@ -15,10 +15,8 @@ tarjetas. Si uno falla, los demás se ven igual, pero el error se muestra solo s
 tiene que mostrar el suyo. Relee todo, menos el efectivo del cajón, al volver la conexión y con «Actualizar». Los textos
 están en `lib/hoyVista.ts`, `hoyVencen.ts` y `hoyTerminan.ts`. Láminas: I-Hoy, I-Hoy-bloque-sin-cargar.
 
-- **Para sumar un aviso del servidor:** sale con los de salud (`/api/salud/avisos`): copias, certificados, facturas
-  trabadas. **Un código nuevo se ve también en la caja y en el Cierre Z**, salvo que lo sumes a las listas de
-  `lib/salud.ts` (`SOLO_EN_HOY`, `FUERA_DE_CAJA`, `FUERA_DEL_CIERRE`). El botón y el detalle en Hoy se definen en
-  `lib/hoyVista.ts` (`accionDeAviso`, `PARA_TENER_EN_CUENTA`, `DETALLE_HOY`). Si no viene del servidor, es un bloque.
+- **Para sumar un aviso del servidor**, la lista de los que hay y los pasos están en
+  [los avisos de salud](../modulos/contabilidad-avisos.md). Si no viene del servidor, es un bloque.
 - **El efectivo del cajón no se pide solo.** Cada consulta queda en la auditoría, así que hay que tocar «Ver cuánto hay».
 - **La fecha se fija al abrir la pantalla.** Si queda abierta de un día al otro, «Actualizar» sigue pidiendo el anterior
   ([HALLAZGOS.md](../HALLAZGOS.md)).

@@ -1,9 +1,9 @@
 # contabilidad: la caja
 
-El turno, los movimientos de efectivo, los cierres, los lotes de tarjeta, los avisos y las mermas, del lado del
-servidor. Leelo si vas a tocar cualquiera de esas cosas. El recorrido del cierre con su pantalla, y qué pasa si se corta
-la luz, está en [Cierre Z](../flujos/cierre-z.md). Qué guarda cada tabla y cómo se calcula el efectivo esperado, en
-[Datos: caja y turnos](../datos/caja.md). El índice está en [contabilidad](contabilidad.md).
+El turno, los movimientos de efectivo, los cierres, los lotes de tarjeta y las mermas, del lado del servidor. Leelo si
+vas a tocar cualquiera de esas cosas. El recorrido del cierre con su pantalla, y qué pasa si se corta la luz, está en
+[Cierre Z](../flujos/cierre-z.md). Qué guarda cada tabla y cómo se calcula el efectivo esperado, en [Datos: caja y
+turnos](../datos/caja.md). El índice está en [contabilidad](contabilidad.md).
 
 ## Para qué está
 
@@ -63,15 +63,6 @@ El mismo lote puede cruzar varios turnos seguidos: `JuntarLotes` (`contabilidad/
 eso el control manda la lista de cierres que se estaba viendo; si en el medio hubo otro, responde `lote_cambio`. Una
 diferencia se puede dar por cerrada solo con una nota.
 
-## Los avisos de salud
-
-`Avisos` (`contabilidad/servicio/salud.go`) junta lo que el Dueño tiene que mirar: copia fallida, disco casi lleno,
-certificado por vencer, facturas trabadas, impresora sin respuesta, tope del Monotributo. `AvisosPantalla` agrega lo que
-depende del momento: turno de más de 18 horas, reloj dudoso, PIN bloqueado, lotes sin controlar y deuda vencida.
-
-**Una fuente que falla se saltea y las demás siguen.** Nada de esto frena un cierre ni una venta. Los umbrales de disco
-y de días para controlar un lote están en `config/salud.json`.
-
 ## Notas y mermas
 
 - **Notas para el turno que sigue** (`contabilidad/servicio/notas_turno.go`): sin PIN, con o sin turno abierto. Se
@@ -98,10 +89,9 @@ y de días para controlar un lote están en `config/salud.json`.
 - `backend/internal/contabilidad/servicio/cierre_esperado_visto_test.go` y `efectivo_en_cajon_test.go`: que ver el
   esperado deje rastro. `auditoria_caja_test.go`: el rastro de las demás acciones. `aviso_retiro_test.go`: el aviso.
 - `backend/internal/contabilidad/servicio/control_lote_test.go` y `backend/cmd/server/lotes_tarjeta_test.go`.
-- `backend/internal/contabilidad/servicio/salud_test.go` y `backend/cmd/server/salud_test.go`.
 - `backend/internal/contabilidad/adaptadores/http/mermas_test.go` y `notas_turno_test.go`.
 - `frontend/e2e/caja-apertura.spec.ts`, `caja-cierre.spec.ts`, `aviso-retiro.spec.ts`, `lotes-tarjeta.spec.ts`,
-  `mermas.spec.ts`, `notas-turno.spec.ts` y `salud.spec.ts`.
+  `mermas.spec.ts` y `notas-turno.spec.ts`.
 
 ## Dónde tocar
 
@@ -110,5 +100,5 @@ y de días para controlar un lote están en `config/salud.json`.
 | Un tipo nuevo de movimiento de caja | `contabilidad/dominio/movimiento.go`, `accionMovimiento` (`contabilidad/servicio/movimientos.go`), `componentes`, el papel en `hardware` y una migración |
 | Qué frena el Cierre Z | `CerrarZViendo`, y su texto en `contabilidad/dominio/errores.go` |
 | Un dato más en el resumen del cierre | `ResumenTurno` (`contabilidad/adaptadores/sqlite/cierres.go`), la pantalla y el papel |
-| Un aviso nuevo de salud | Código y texto en `contabilidad/dominio/salud.go`, la fuente en `backend/cmd/server/salud.go` y la pantalla, en `frontend/src/lib/salud.ts` |
+| Un aviso de salud (copias, disco, ARCA, reloj, deuda vencida) | [Los avisos](contabilidad-avisos.md) |
 | La pantalla de mermas, notas o lotes | `frontend/src/components/mermas/`, `frontend/src/stores/notasTurno.svelte.ts` y `frontend/src/views/LotesTarjeta.svelte` |

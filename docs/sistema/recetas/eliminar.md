@@ -41,8 +41,9 @@ Al revés que para agregar: de la pantalla hacia la base.
 ## Una llave, una variable o una tecla: la trampa grande
 
 `features.json`, `atajos.json` y otros archivos de configuración se leen de forma estricta: **un nombre desconocido no
-deja arrancar el programa**. Si sacás una llave del código, la PC instalada la sigue teniendo en su archivo, y
-actualizar no toca esos archivos. Con una copia vieja recuperada pasa lo mismo.
+deja arrancar el programa**, también adentro de un grupo como `fuentes_codigos`. Si sacás una llave del código, la PC
+instalada la sigue teniendo en su archivo, y actualizar no toca esos archivos. Con una copia vieja recuperada pasa lo
+mismo.
 
 Por eso, en orden:
 

@@ -26,7 +26,7 @@ Los demás comandos están en `CLAUDE.md`.
 | :--- | :--- | :--- | :--- |
 | El ticket, la venta, una devolución | [pos](modulos/pos.md); flujos [venta en efectivo](flujos/venta-efectivo.md), [cobro mixto](flujos/cobro-mixto.md) y [devolución](flujos/devolucion.md) | `backend/internal/pos/` | `cobros.md`, `dinero.md` |
 | Un medio de cobro, QR, Point, transferencia | [pagos](modulos/pagos.md); flujos [QR](flujos/cobro-qr.md), [Point](flujos/cobro-point.md), [transferencia](flujos/cobro-transferencia.md) y [tarjeta a mano](flujos/cobro-tarjeta-manual.md) | `backend/internal/pagos/`, `pos/servicio/cobro*.go` | `cobros.md` |
-| Fiado, clientes, turnos, Cierre Z | [contabilidad](modulos/contabilidad.md); flujos [fiado](flujos/fiado.md), [cobro de cuenta](flujos/cobro-de-cuenta.md), [el mismo con Mercado Pago](flujos/cobro-de-cuenta-integrado.md) y [Cierre Z](flujos/cierre-z.md) | `backend/internal/contabilidad/` | `cobros.md` |
+| Fiado, clientes, turnos, Cierre Z, avisos de Hoy | [contabilidad](modulos/contabilidad.md); flujos [fiado](flujos/fiado.md), [cobro de cuenta](flujos/cobro-de-cuenta.md), [el mismo con Mercado Pago](flujos/cobro-de-cuenta-integrado.md) y [Cierre Z](flujos/cierre-z.md) | `backend/internal/contabilidad/` | `cobros.md` |
 | Facturas y notas de crédito | [fiscal](modulos/fiscal.md); flujos [factura](flujos/factura.md), [nota de crédito](flujos/nota-de-credito.md) y [cobros recibidos](flujos/cobros-recibidos.md) | `backend/internal/fiscal/` | `arca.md` |
 | Productos, precios, stock, compras | [catalogo](modulos/catalogo.md); flujo [cambio de precio](flujos/cambio-de-precio.md) | `backend/internal/catalogo/` | `dinero.md` |
 | Ofertas y combos | [ofertas](modulos/ofertas.md); flujo [ofertas](flujos/ofertas.md) | `backend/internal/ofertas/` | `dinero.md` |
@@ -63,7 +63,7 @@ Los demás comandos están en `CLAUDE.md`.
 - El documento se corrige en el mismo commit que el cambio, también al eliminar algo.
 - Cada dato vive en un solo lugar; en los demás va un enlace.
 - Se cita archivo y función, nunca número de línea.
-- `generado/` no se edita. Si cambió una ruta, una tabla, un evento o la configuración, se regenera con
+- `generado/` no se edita. Si cambió una ruta, una tabla, una columna, un evento o la configuración, se regenera con
   `python3 scripts/documentacion/generar.py`. Con `--check` no escribe: avisa si una lista quedó vieja,
   si un documento nombra una ruta que no existe o si se pasó de tamaño. No controla nombres sin carpeta
   ni funciones. Todavía no está en `make lint`.

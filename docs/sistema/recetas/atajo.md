@@ -1,13 +1,12 @@
 # Receta: agregar un atajo de teclado en la caja
 
 Para que una tecla haga algo nuevo en la caja. No sirve para cambiar qué tecla dispara una acción que ya existe: eso
-lo hace el Dueño en Configuración. Los pasos del código están en
-[Teclado y lector](../frontend/teclado-y-lector.md#sumar-una-acción-con-tecla); acá está ese recorrido completo, con
-lo que hay que tocar además para que pasen las pruebas.
+lo hace el Dueño en Configuración. Esta es la única lista de pasos, y alcanza sola para una acción que no abre una
+ventana.
 
 ## Antes de empezar
 
-- [Teclado y lector](../frontend/teclado-y-lector.md): los modos y por qué una letra no siempre es un comando.
+- Los tres modos, en [Teclado y lector](../frontend/teclado-y-lector.md): por qué una letra no siempre es un comando.
 - La sección 5 de `docs/analisis-funcional.md` es la lista oficial de teclas. Una tecla nueva es un requisito: la
   aprueba el Dueño.
 - **La acción tiene que tener un botón.** Ninguna puede quedar solo en el teclado (ADR 0028). El botón va primero.
@@ -15,7 +14,8 @@ lo que hay que tocar además para que pasen las pruebas.
   reservadas ni las del navegador: son las listas `fijas`, `eliminadas`, `reservadas` y `bloqueadas` de
   `backend/internal/shared/atajos/catalogo.go`. Las ocupadas se ven en `config/atajos.json`. Se aceptan una letra,
   `F1` a `F11`, `Alt` con letra o número del 1 al 9, `Espacio`, `Supr`, las flechas arriba y abajo, `+` y `-`; si la
-  acción vale en Búsqueda o en toda la caja, solo las `F` y las `Alt`.
+  acción vale en Búsqueda o en toda la caja, solo las `F` y las `Alt`. En diciembre de 2026 no las usaba
+  nadie `O`, `S`, `T`, `F1` y `F10`.
 
 ## Pasos
 
@@ -26,17 +26,33 @@ lo que hay que tocar además para que pasen las pruebas.
 3. **La tecla de fábrica**, en `config/atajos.json`.
 4. En `frontend/src/teclado/`:
    - `teclasVerificar.ts`, si esa tecla no la usaba nadie.
-   - `acciones.ts`: en `ACCIONES_IMPLEMENTADAS`.
-   - `caja.ts`: en el tipo `AccionCaja` y en `accionCaja`, que dice en qué modo vale.
+   - `acciones.ts`: en `ACCIONES_IMPLEMENTADAS`. Si falta, la ayuda `H` la muestra apagada.
+   - `caja.ts`: en el tipo `AccionCaja` y en `accionCaja`, que dice en qué modo vale. Ahí el nombre puede ser otro:
+     `retiro` es `abrir_retiro`.
    - `despachoCaja.ts`: en `ACCIONES_DESPACHABLES`.
    - `ayudaColumnas.ts`: en `LUGARES`, su columna y su texto en la ayuda `H`.
-5. **Qué hace**, en `frontend/src/views/CajaPC.svelte`.
-6. **El nombre y el orden en Configuración**, en `frontend/src/lib/atajosConfiguracion.ts`.
+5. **Qué hace**, en `frontend/src/views/CajaPC.svelte`: llamar a lo mismo que llama el botón. Si falta, no compila.
+6. **El nombre y el orden en Configuración**, en `frontend/src/lib/atajosConfiguracion.ts`. Si falta, va al final con la
+   descripción del catálogo.
 7. **Las listas de las pruebas**, que están abajo.
 8. **La tecla en el botón**: la propiedad `atajo` de `Boton`, con `teclaDe`. Nunca escrita a mano: el Dueño la puede
    cambiar.
 
 Si abre una ventana, sigue [Sumar una ventana a la caja](../frontend/teclado-y-lector.md#sumar-una-ventana-a-la-caja).
+
+### Si abre o cierra algo que ya existe
+
+Casi todo lo de la caja se abre y se cierra con una función de `frontend/src/stores/modalesCaja.svelte.ts`: buscá ahí
+la que usa el botón. Por ejemplo, la columna de Cobros recibidos:
+
+- **Se abre** con `modales.abrirCobrosRecibidos`, que no hace nada si ya hay una ventana abierta. **Se cierra** con
+  `modales.cerrarCobrosRecibidos`. El estado es `modales.cobrosRecibidosAbierto`. Una tecla que la abra y la cierre mira
+  ese estado.
+- Hoy la cierran su botón «Productos» y `Esc`, que primero atiende lo que esté encima. **Al cerrarse, da por vistos
+  todos los cobros que mostraba.**
+- **El botón** (`BotonCobrosRecibidos.svelte`, al pie de la columna de productos) aparece solo si alguna cuenta tiene
+  «ver cobros» (`tieneCobrosMonitoreados`): la tecla tiene que respetar lo mismo.
+- No es una ventana: la bandera `cobrosRecibidos` de `BANDERAS_MODAL` es la pregunta «¿Facturar?», que va encima.
 
 ## Ejemplo para imitar
 

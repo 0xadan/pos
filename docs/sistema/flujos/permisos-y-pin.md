@@ -149,7 +149,7 @@ dueno-pin`. Después se empareja.
 | :--- | :--- |
 | Una acción nueva que pide PIN | El servicio (`RequierePIN` antes de la transacción), la auditoría con quien autorizó, y la pantalla con `ventanaPin` o `ModalPIN`. Antes, confirmar que esté en RN-21 |
 | Que una ruta sea solo del Dueño | `Vedadas`, en `backend/internal/shared/permisos/rutas.go` |
-| Un permiso por cajero | La lista completa está en [shared: seguridad](../modulos/shared-seguridad.md#dónde-tocar) |
+| Un permiso por cajero | La receta [Permiso por cajero](../recetas/permiso-por-cajero.md) |
 | Los intentos o los tiempos del bloqueo | `backend/internal/shared/usuarios/bloqueo.go` |
 | El aspecto de la ventana | `frontend/src/components/base/VentanaPin.svelte` y `CampoPin.svelte` |
 | Cambiar de usuario | `frontend/src/components/caja/ModalOperador.svelte` |

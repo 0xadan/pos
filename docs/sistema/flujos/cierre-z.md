@@ -85,6 +85,13 @@ lo contado.
 | El esperado no es el que vio el cajero | `esperado_cambio` | Volver a mirar: entró o salió plata |
 | Un lote de tarjeta mal declarado | `datos_invalidos` | Corregirlo. Un lote pendiente o con diferencia no frena |
 
+**La nota del cierre ya existe.** Es «Nota del cierre (opcional)», en el último paso de la ventana, abajo de la
+diferencia. La controla `NotaCierre` (`backend/internal/contabilidad/dominio/cierre.go`), antes de abrir la transacción;
+se guarda en `caja_turno.nota_cierre` y sale en el papel del Z como «Nota: …». La lista de cierres de la API la trae,
+pero la pantalla no la muestra. Para pedirla según la diferencia, el control no puede ir ahí: la diferencia se conoce
+recién adentro de la transacción, después de `esperado_cambio`. Lleva un código propio en `errores.go`, que [sale como
+409](../recetas/ruta.md#pasos), y la misma regla en `ModalDeclaracion.svelte`.
+
 **Después, lo que guarda:**
 
 1. Los lotes de tarjeta. Van antes de cerrar porque la base no admite sumar un lote a un turno cerrado.

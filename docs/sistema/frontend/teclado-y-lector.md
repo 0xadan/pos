@@ -88,22 +88,9 @@ La ayuda `H` y las teclas que aparecen al mantener `Alt` salen del mismo mapa. S
 (`Enter`, `Esc`, `N*`, elegir medio en el cobro, números en Tickets en espera) están escritas a mano, en `mapa.ts`.
 Para mostrar la tecla de una acción se usa `teclaDe` (`mapa.ts`) y la propiedad `atajo` de `Boton`.
 
-### Sumar una acción con tecla
-
-1. `backend/internal/shared/atajos/catalogo.go`: nombre, modo, etapa y textos.
-2. `testdata/teclado/catalogo.json`: el mismo catálogo, que comparan las pruebas de Go y de la pantalla.
-3. `config/atajos.json`: la tecla de fábrica. Si esa tecla no la usaba nadie, va también en
-   `teclado/teclasVerificar.ts`; si no, falla su prueba.
-4. `teclado/acciones.ts`: sumarla a `ACCIONES_IMPLEMENTADAS`. Si falta, la ayuda la muestra apagada.
-5. `teclado/caja.ts`: su nombre en el tipo `AccionCaja` (a veces es otro que el del mapa: `retiro` es `abrir_retiro`) y
-   en qué modo vale, en `accionCaja`.
-6. `teclado/despachoCaja.ts`: en `ACCIONES_DESPACHABLES`.
-7. `views/CajaPC.svelte`: qué hace. Si falta, no compila.
-8. Un botón o una opción de menú que haga lo mismo: ninguna acción puede quedar solo en el teclado (ADR 0028).
-
-Una PC ya instalada recibe la acción nueva sola: el servidor le pone la tecla de fábrica, u otra si estaba ocupada
-(`completar`, en `backend/internal/shared/atajos/atajos.go`). El nombre corto y el orden en Configuración están en
-`lib/atajosConfiguracion.ts`; sin eso, va al final con su descripción.
+Para sumar una acción con su tecla, la receta es [Atajo](../recetas/atajo.md). Una PC ya instalada la recibe sola: el
+servidor le pone la tecla de fábrica, u otra si estaba ocupada (`completar`, en
+`backend/internal/shared/atajos/atajos.go`).
 
 ### Sumar una ventana a la caja
 

@@ -74,6 +74,9 @@ segundos, y deja lo que encuentra para revisar. No guarda ninguna foto en un pro
   como «sin foto» (`ErrSinFoto`), no como un error.
 - **`openfoodfacts.NuevoDescargador` baja también las fotos de los supermercados.** Para una fuente nueva con foto hay
   que sumar su dirección a la lista en `fuentesEANDe`, o se rechaza.
+- **Lo guardado de una fuente que ya no existe no molesta.** `cache_ean` tiene una fila por código, con lo que contestó
+  cada fuente adentro de `respuesta_json`. Al leer se miran solo las fuentes prendidas: lo de una eliminada se ignora, sin
+  error. No hace falta borrar filas ni una migración.
 - **Las fuentes tienen tope de pedidos por minuto** en el propio cliente. La búsqueda de fondo lo comparte con el
   alta.
 - **El plazo de la pantalla es más corto que el del servidor.** Que la pantalla diga que no hubo respuesta no quiere
@@ -96,5 +99,7 @@ segundos, y deja lo que encuentra para revisar. No guarda ninguna foto en un pro
 | Qué dato gana cuando dos difieren | `CombinarEAN` (`catalogo/dominio/ean.go`) |
 | Los plazos y vencimientos | `catalogo/dominio/ean.go`; el de cada fuente, en su `cliente.go` |
 | Tamaño o formato de las fotos | `ValidarFoto` (`catalogo/dominio/foto.go`) |
+| Sacar una fuente | [Eliminar](../recetas/eliminar.md) por la llave, y todo lo de «Una fuente nueva». Precios Claros está además por nombre en `CombinarEAN` y en `fuentesAltaConFoto` (`catalogo/servicio/fotos_internet.go`) |
+| Dónde se prenden | «Dónde se buscan los códigos nuevos», en Configuración › Fiado, precios y stock: `PreciosStock.svelte` y `flagsComun.ts` (`frontend/src/components/configuracion/`); los nombres, en `frontend/src/lib/ean.ts` |
 | La pantalla | `EstadoEAN.svelte`, `FotoProducto.svelte` y `FotosInternet.svelte`, en `frontend/src/components/productos/` |
 | Por qué se decidió así | `docs/decisiones/0080-fuentes-de-codigos.md`, `0095-foto-sugerida-de-un-producto-guardado.md` y `0135-fotos-de-internet.md` |

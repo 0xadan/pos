@@ -9,7 +9,8 @@ deudas. Este archivo es el índice: de acá se pasa a una de las partes. No cubr
 
 | Quiero cambiar | Documento |
 | :--- | :--- |
-| Abrir la caja, un retiro, el conteo, el Cierre X o Z, los lotes de tarjeta, los avisos, las mermas | [La caja](contabilidad-caja.md) |
+| Abrir la caja, un retiro, el conteo, el Cierre X o Z, los lotes de tarjeta, las mermas | [La caja](contabilidad-caja.md) |
+| Los avisos de Hoy, de la caja y del Cierre Z: copias, disco, ARCA, reloj, deuda vencida | [Los avisos](contabilidad-avisos.md) |
 | Un cliente, el límite, qué pago cubre qué deuda, anular un cobro, la deuda inicial | [Cuenta corriente](contabilidad-cuenta-corriente.md) |
 
 De punta a punta, con la pantalla: [fiado](../flujos/fiado.md), [cobro de cuenta](../flujos/cobro-de-cuenta.md),

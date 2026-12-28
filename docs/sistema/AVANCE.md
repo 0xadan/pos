@@ -1,6 +1,7 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 13.
+**Próximo paso:** repetir el examen de la tanda 13 con agentes nuevos que lean solo `docs/sistema/` (meta: un cambio común
+con menos de 600 líneas leídas). Después, mostrarle al Dueño los cambios de `make lint` y de la definición de terminado.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -22,7 +23,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | hecha |
 | 11 | `frontend.md` (índice) y `frontend/<zona>.md` | hecha |
 | 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | hecha |
-| 13 | Prueba de los 10 cambios; control en `make lint` y definición de terminado, **preparados sin aplicar** hasta que el Dueño los vea | falta |
+| 13 | Prueba de los 10 cambios: primer examen hecho y documentación corregida; falta repetirlo. Control en `make lint` y definición de terminado, **sin aplicar** hasta que el Dueño los vea | en curso |
 
 ## Forma de trabajo
 
@@ -64,3 +65,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   salen de leer el código y sus commits. No se corrió Playwright ni se abrió la pantalla.
 - Tanda 12. Sacar una llave o una acción de teclado con el sistema ya instalado: que el programa no arranca sale de leer
   la lectura estricta de los archivos. No hay un caso anterior.
+- Tanda 13. Rehacer la tabla `pago` se probó en una copia del repositorio, con la migración y sus pruebas en Go. No se probó
+  con `cuenta_cobro` ni con una base grande. El resto del recorrido de un medio de cobro nuevo sale de leer el código.
+- Tanda 13. Nada de la pantalla se corrió: ni Vitest, ni Playwright, ni la caja abierta. Los tres hallazgos nuevos salen de
+  leer el código.

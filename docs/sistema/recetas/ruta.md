@@ -23,6 +23,11 @@ Los archivos cuelgan de `backend/internal/<módulo>/`.
    del módulo, y el manejador, que lee con `servidor.LeerJSON`, llama al servicio y contesta con
    `servidor.ResponderJSON`. Los fallos, con la función del módulo que ya los traduce: `responderFallo` en la mayoría;
    `fallo` en ofertas, hardware y backups; `responderError` en compras_ia.
+   **En pos, catalogo, contabilidad, pagos, fiscal y ofertas, el código HTTP sale solo** del `Codigo` del error: 400 si
+   el pedido está mal, 403 con un PIN incorrecto, 404 si no existe y **409 para casi todos los demás**, también uno
+   nuevo. En compras_ia, backups y hardware el caso se suma a mano: si no, sale 500 (400 en las compras). Un error que
+   no es del dominio da 500, con un texto genérico. La pantalla muestra el texto y, si tiene que hacer otra cosa, mira
+   el código (`ErrorApi`).
 4. **El permiso, en `backend/internal/shared/permisos/rutas.go`**: `Vedadas` si es solo del Dueño, `Permitidas` si la
    usa un Cajero. En una de las dos, nunca en ninguna.
 5. **Si la función `Rutas…` es nueva**, sumarla a `servidor.NuevoMux`, en `run` (`backend/cmd/server/main.go`).

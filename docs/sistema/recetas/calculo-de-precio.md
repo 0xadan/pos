@@ -26,7 +26,8 @@ Los precios escritos a mano y los cobros no se redondean al múltiplo.
    más bajo al subir) y `RespetarCosto` (que el redondeo no lo baje del costo; si la cuenta ya daba menos que el
    costo, se respeta).
 3. **Los que la llaman**, que combinan esas funciones:
-   - `backend/internal/catalogo/dominio/aumento.go`: el aumento masivo y el precio sugerido.
+   - `backend/internal/catalogo/dominio/aumento.go`: `CalcularAumento` es el aumento masivo y `PrecioDesdeCosto`, el
+     precio sugerido.
    - `backend/internal/catalogo/dominio/costo_nuevo.go`: el precio cuando cambia un costo.
    - `backend/internal/ofertas/servicio/borrador_productos.go`: «Armar oferta con estos». No usa `RespetarCosto`: a
      las ofertas las cuida el margen mínimo (RN-25).
@@ -40,6 +41,25 @@ Los precios escritos a mano y los cobros no se redondean al múltiplo.
    leen los mismos casos de `testdata/dinero/`. Algunas pantallas repiten la cuenta para mostrar un porcentaje o un
    precio por kilo: buscá «lejos de cero» en `frontend/src/`.
 6. **La decisión y la regla**: el ADR nuevo o la enmienda, y `.claude/rules/dinero.md`.
+
+## Solo el aumento masivo
+
+Para que el aumento redondee distinto sin mover el precio sugerido, las ofertas ni el resto:
+
+1. **Una función nueva** en `shared/dinero/precio.go`, con sus casos. No cambies `RedondearPrecio` ni
+   `RedondearPrecioDeSuba`: las usan también el costo nuevo y las ofertas.
+2. **`CalcularAumento`**, y solo la rama que corresponda. Hoy, si el precio **sube** usa `RedondearPrecioDeSuba` y si
+   **baja**, `RedondearPrecio`. Después va `RespetarCosto` y, al final, si era una baja y quedó más alto que el precio
+   anterior, deja el anterior: ese orden importa. La llama `calcularLote` (`catalogo/servicio/aumento.go`), para la vista
+   previa y para aplicar: no pueden dar distinto.
+3. **El texto** de `AumentoMasivo.svelte` que dice que «va al más cercano». El de `BloquePrecioProducto.svelte` habla de
+   los demás: no se toca. Revisá el de `PreciosStock.svelte`, porque ese múltiplo es también el que trae puesto el aumento.
+4. **Las pruebas**: `TestCalcularAumento…` (`catalogo/dominio/aumento_test.go`), y `TestAumento_Bebidas10_HU06`
+   y `TestCalcularAumento_Opciones_RF13` (`catalogo/servicio/aumento_test.go`).
+
+**«Siempre para arriba» ya se usó y el Dueño lo cambió** (ADR 0110): con múltiplo de $50, algo que tenía que quedar en
+$110 pasaba a $150. Si lo vuelve a pedir, mostrale ese caso. Y preguntale por las bajas: para arriba, una baja chica
+puede no bajar nada.
 
 ## Ejemplo para imitar
 

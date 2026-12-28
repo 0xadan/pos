@@ -48,6 +48,17 @@ y `plazoDias` en la pantalla: el recorrido de hoy es el mismo. Lo más útil par
 
 Lo resuelven `plazoDeJSON` y la marca `CambiarPlazo`, que llega hasta el `UPDATE`.
 
+### Si es una fecha
+
+El modelo es la fecha de vencimiento del producto. No hay ninguno para un día sin año.
+
+- **La base**: texto con su control, como en `0127_producto_vence_el.sql`.
+- **El servidor**: `ValidarVenceEl` (`backend/internal/catalogo/dominio/producto.go`) rechaza un día que no existe y
+  toma vacía como «sin fecha». Solo acepta años de 2000 a 2100: para un nacimiento, cambiá ese rango.
+- **La pantalla**: `Campo` con `type="date"`. **A medio escribir llega vacía**, y guardarla borraría la que había:
+  `components/productos/Vencimiento.svelte` lo evita mirando `validity.badInput`. Copiá eso, no el componente, que
+  guarda por su cuenta.
+
 ## Qué se olvida siempre
 
 - **`PUT /api/clientes/{id}` reemplaza la ficha entera, salvo el plazo.** Si el pedido no trae el teléfono, lo borra;

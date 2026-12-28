@@ -119,6 +119,12 @@ tiene que poder leer las ofertas **sin internet y sin IA**.
 ## Trampas
 
 - **`ACTIVA` no quiere decir que rige.** Hay que mirar fechas y días. No repetir la cuenta: usar `VigentesParaCaja`.
+- **Los días de la semana ya se eligen**, en «Días» de la ficha: todos, lunes a viernes, sábados y domingos, viernes a
+  domingo, o un día suelto (`OPCIONES_DIAS`, `frontend/src/lib/ofertasVista.ts`). Otra combinación entra solo por la API
+  (`dias_semana`, con 1 = lunes), y ahí un `PUT` sin ese campo la deja en todos los días. La cuenta es `RigeEn`
+  (`ofertas/dominio/dias.go`), y la miran la caja, la lista, la balanza y «Cómo le fue»; el cartel y WhatsApp escriben
+  los días. **No los mira `Solapadas`**: avisa que dos ofertas se pisan aunque sean de días distintos
+  ([HALLAZGOS.md](../HALLAZGOS.md)).
 - **Con ventas casi no se edita:** solo el título y acortar el final. Lo controla `modificarConVentas`; si hace falta otro
   precio, se termina y se hace una nueva.
 - **Dos ofertas del mismo producto se pueden guardar.** La respuesta avisa con cuáles se pisa y la caja elige la que más

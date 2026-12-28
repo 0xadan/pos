@@ -49,6 +49,12 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   aviso; nunca por debajo del costo por culpa del redondeo. Muy poco probable. Sale de leer el código; no se
   reprodujo. Tanda 8.
 
+- **Baja.** Un aumento masivo en pesos se redondea aunque nadie lo pida. RF-40 dice que en pesos se redondea solo si en
+  la pantalla se elige un redondeo, y el servidor lo cumple, pero `cargarRedondeo`
+  (`frontend/src/components/productos/AumentoMasivo.svelte`) deja elegido el múltiplo de Configuración y `previsualizar`
+  lo manda (salvo que no haya podido leer la configuración). Con múltiplo de $50, sumar $30 a algo de $500 da $550. Se
+  evita eligiendo «Sin redondeo», y la vista previa muestra el precio final. No hay una decisión escrita. Sale de leer
+  el código; no se reprodujo. Tanda 13.
 - **Baja.** Un cobro recibido, devuelto en parte, cuyo monto original llega al tope de RN-09 pero lo que quedó no, no
   muestra «Facturar»: `accionesCobro` (`frontend/src/lib/cobrosFacturacion.ts`) compara el monto entero, y el servidor
   resta lo devuelto. El servidor lo aceptaría. Tanda 7, revisión extra.
@@ -175,7 +181,7 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   eran una ventana. Tanda 11.
 - **Baja.** `.agents/skills/teclado-lector/SKILL.md` dice que una acción nueva se suma en cuatro lugares. Faltan
   `caja.ts` y `despachoCaja.ts` (en `frontend/src/teclado/`) y `CajaPC.svelte`. La lista completa está en
-  [frontend/teclado-y-lector.md](frontend/teclado-y-lector.md#sumar-una-acción-con-tecla). Tanda 11.
+  la receta [Atajo](recetas/atajo.md). Tanda 11.
 - **Baja.** Comentarios viejos en `frontend/src/`: `ModalRentabilidad.svelte` y `ModalInformeControl.svelte` dicen que
   no se imprimen, y `components/control/BotonesInforme.svelte`, que el servidor no atiende la planilla ni la impresión (las rutas
   existen); `lib/gestion.ts` dice que el Cajero ve solo Ventas (ve también Mermas); `teclado/modos.ts` da por futuras
@@ -201,3 +207,12 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   sumar por código una etiqueta destildada no la vuelve a tildar (`agregarCodigo`, `PestanaEtiquetas.svelte`);
   importar de StarPOS no relee rubros y categorías (`views/Productos.svelte`); el aviso «Borrador guardado solo» de Compras
   promete más de lo que hace: el borrador vive en memoria (`FormCompra.svelte`).
+- **Baja.** El «Operador» del ticket es quien lo empezó, no quien lo cobró. Sale de `venta.usuario_id`
+  (`VentaParaTicket`, `backend/internal/pos/adaptadores/sqlite/ticket_impreso.go`), que se fija al crear el ticket. Si se
+  lo deja en espera y lo cobra otro, el papel nombra al primero, y en una venta en efectivo no queda guardado quién cobró.
+  No se encontró una decisión. Además, la vista previa de Configuración dice «Atendió: Ana» y el papel, «Operador: Ana».
+  Sale de leer el código. Tanda 13.
+- **Baja.** Dos ofertas del mismo producto en días distintos figuran como que se pisan: `Solapadas`
+  (`backend/internal/ofertas/adaptadores/sqlite/repositorio.go`) compara fechas y no los días de la semana. Al guardar a
+  mano es solo un aviso de más; un borrador automático (idea o asistente) se rechaza. El ADR 0098 no habla de días. Sale
+  de leer el código; no se reprodujo. Tanda 13.

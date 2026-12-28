@@ -159,7 +159,7 @@ cinco módulos con adaptador digan lo mismo ante un PIN vacío o mal formado.
 | :--- | :--- |
 | Pedir el PIN en una acción nueva | `RequierePIN`, como lo haga ya ese módulo; la acción en el catálogo de auditoría y la pantalla: [Permisos y PIN](../flujos/permisos-y-pin.md) |
 | Una acción auditada nueva | La constante en el módulo y en su función `Acciones()`, que junta `accionesAuditoria` (`backend/cmd/server/inicio.go`); si el módulo no tiene esa función, como `backups`, va directo ahí; su nombre para la pantalla, en `frontend/src/lib/auditoriaVista.ts`, y su frase, en `shared/auditoria/resumen.go` |
-| Un permiso por cajero nuevo | Columna en `usuario`; `permisos.go`, `http.go` (`fijarPermisos`) y `cajeros.go` (`ReactivarCajero`, que los apaga uno por uno: si falta, el permiso sobrevive a una baja), en `backend/internal/shared/usuarios/`; `pos/servicio/pin.go` y `pos/adaptadores/usuarios/adaptador.go`; `frontend/src/lib/configuracionPanelesApi.ts`, `Usuarios.svelte` y la ventana que pide el PIN |
+| Un permiso por cajero nuevo | La receta [Permiso por cajero](../recetas/permiso-por-cajero.md) |
 | Guardar una credencial nueva | `Cifrador` con un propósito propio; que la API diga solo si está cargada |
 | Un nombre más que el registro tiene que tachar | `segmentosSensibles`, en `shared/registro/registro.go` |
 | Un costo con nombre nuevo | `ClavesCosto`, en `shared/permisos/filtro.go` |

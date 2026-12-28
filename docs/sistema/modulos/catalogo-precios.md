@@ -83,8 +83,9 @@ Eso también lo protege de repetirse: después de aplicado los precios son otros
 ## Redondeo y precio sugerido
 
 El múltiplo (`redondeo_precio_multiplo_centavos`, en `config/features.json`) se lee en cada cálculo. En un aumento se
-puede elegir otro para esa vez. **Un aumento en pesos no se redondea**, salvo que se elija un múltiplo a mano. Las
-reglas de para dónde se redondea están en `.claude/rules/dinero.md`; el código, en `shared/dinero/precio.go`.
+puede elegir otro para esa vez. **En un aumento en pesos, el servidor no redondea si el pedido no trae un múltiplo**,
+pero la pantalla manda uno ya elegido ([HALLAZGOS.md](../HALLAZGOS.md)). Las reglas de para dónde se redondea están en
+`.claude/rules/dinero.md`; el código, en `shared/dinero/precio.go`.
 
 `PrecioSugerido` y las alertas solo proponen. **Ningún precio de venta cambia porque cambió un costo o un margen.**
 
@@ -143,7 +144,7 @@ El redondeo se prueba en `backend/internal/shared/dinero/`. En la pantalla: `Aum
 | :--- | :--- |
 | Otra operación que cambie precios | Una función nueva que llame a `cambiarPreciosTx` y, afuera de la transacción, a `despertarPLU` |
 | Un origen nuevo | `catalogo/dominio/historial.go`, `motivoPorOrigen` (`etiquetas.go`) y una migración: la base controla los valores |
-| Para dónde redondea | `backend/internal/shared/dinero/precio.go`, solo con una decisión del Dueño |
+| Para dónde redondea, en todos lados o solo en el aumento | La receta [Cálculo de un precio](../recetas/calculo-de-precio.md) |
 | Un filtro más en el aumento | `FiltroAumento` (`catalogo/dominio/aumento.go`), `catalogo/adaptadores/sqlite/aumento.go` y `frontend/src/lib/aumento.ts` |
 | El cálculo de la ficha | El servidor; `frontend/src/lib/precioProducto.ts` solo pide y muestra |
 | Por qué se decidió así | `docs/decisiones/0081-grupos-de-precio.md`, `0086-pendientes-de-productos.md`, `0110-redondeo-precio-al-mas-cercano.md` |

@@ -116,7 +116,8 @@ La lista completa de rutas y quién las atiende está en [rutas.md](../generado/
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Una acción o una ventana nueva | Los pasos de [teclado y lector](teclado-y-lector.md#sumar-una-acción-con-tecla) |
+| Una acción con tecla | La receta [Atajo](../recetas/atajo.md) |
+| Una ventana nueva | [Teclado y lector](teclado-y-lector.md#sumar-una-ventana-a-la-caja) |
 | Una opción de los menús | `MenuCaja` y la acción que ya exista |
 | Qué aviso gana | `lib/avisosCaja.ts`; cómo se ve, `CajaAvisos` |
 | Un renglón del ticket | `CajaTicket`; los textos, `lib/lineaTicket.ts` |

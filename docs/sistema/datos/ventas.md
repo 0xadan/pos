@@ -74,6 +74,8 @@ erDiagram
 - **`fecha_hora` no es la de apertura.** Se reescribe al poner en espera, retomar, cancelar y confirmar. En una
   venta cobrada es la hora del cobro, y una devolución no la cambia. La apertura es `created_at`; en un ticket
   recuperado, es la hora en que se recuperó.
+- **`usuario_id` es quien empezó el ticket**, y no cambia. Quién lo cobró no está en `venta` ni en `pago`: solo se puede
+  deducir del movimiento de un fiado o de la auditoría de un cobro digital a mano. En efectivo no queda.
 - **El turno de la venta no es el de la plata.** Un ticket puede abrirse en un turno y cobrarse en otro. Los
   totales de caja salen de `pago.turno_id`.
 - **La suma de `total_final_centavos` no es lo vendido.** No descuenta las devoluciones, y las señas y envases

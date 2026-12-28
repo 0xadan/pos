@@ -157,7 +157,7 @@ En la pantalla, `frontend/e2e/caja-impresora.spec.ts` y `equipos-prueba-diagnost
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Una línea del ticket | `ImpresoTicket` (`hardware/dominio/ticket.go`); si el dato es nuevo, también `hardware/adaptadores/pos/`; y su archivo de `testdata/escpos/` |
+| Una línea del ticket o de otro papel | La receta [Dato en un impreso](../recetas/dato-en-un-impreso.md) |
 | Una línea de la factura | `ImpresoFactura` (`hardware/dominio/factura.go`) y `hardware/adaptadores/fiscal/` |
 | Un impreso de caja nuevo | El tipo en `contabilidad` y en `manejadores.go`, su armado en `hardware/dominio/` y su texto de aviso |
 | Un informe a pedido | Un método en `ImpresoraEtiquetas` y un adaptador en el módulo que lo pide |

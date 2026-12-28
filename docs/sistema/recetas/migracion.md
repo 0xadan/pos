@@ -2,7 +2,7 @@
 
 Para cambiar la forma de la base con una **migración**: un archivo `.sql` numerado que el programa aplica solo al
 arrancar, una única vez. No sirve para corregir datos cargados: eso se hace desde el programa, con su movimiento o su
-ajuste. Las trampas de fondo están en [Datos](../datos.md#agregar-una-migración) y no se repiten acá.
+ajuste. Las trampas de fondo están en [Datos](../datos.md#agregar-una-migración); acá va qué hacer con cada una.
 
 ## Antes de empezar
 
@@ -33,8 +33,29 @@ ajuste. Las trampas de fondo están en [Datos](../datos.md#agregar-una-migració
 - **Una tabla de solo agregado:** `backend/migrations/0124_control_lote.sql` con `control_lote_test.go`, commit
   `b433f276` (ahí tenía el número 0122). La prueba intenta cambiar, borrar y pisar con `INSERT OR REPLACE`, y exige
   que las tres fallen.
-- **Rehacer una tabla** porque cambió un `CHECK` o un `UNIQUE`: `0119_anulacion_cobro_cc.sql`. El comentario de arriba
-  explica por qué hizo falta.
+- **Rehacer una tabla** porque cambió un `CHECK` o un `UNIQUE`: el apartado que sigue.
+
+## Rehacer una tabla
+
+SQLite no deja cambiar un `CHECK` ni sacar un `UNIQUE`: hay que crear la tabla de nuevo. El orden, dentro del mismo
+archivo:
+
+1. Si otras tablas la apuntan y no las vas a rehacer también, `PRAGMA defer_foreign_keys = ON;` al principio. Sin eso
+   el `DROP` falla; con eso, las referencias se controlan recién al terminar.
+2. Copiar las filas a una tabla auxiliar, borrar la original, **crearla con el mismo nombre**, volver a insertar
+   nombrando las columnas y borrar la auxiliar.
+3. Volver a crear **todos** sus índices y triggers: se fueron con la tabla, y nada avisa si falta uno. Los triggers y
+   los índices únicos salen de `grep '| <tabla> |' docs/sistema/generado/tablas.md`. **Los demás índices no están ahí**:
+   `grep -n 'INDEX .* ON <tabla> ' backend/migrations/*.sql`. De cada uno vale la última versión, y no se repone lo que
+   una migración posterior sacó.
+
+**No la armes con otro nombre para renombrarla después** si la nombra un trigger o una vista de otra tabla: el
+`RENAME` falla. Sirve solo si nadie la nombra, como en `0113_modelo_cartel_estante.sql`. Con las hijas y las vistas
+rehechas en el mismo archivo, el modelo es `0119_anulacion_cobro_cc.sql`.
+
+Se probó en una copia con `pago`, que apuntan ocho tablas: con estos pasos los pagos quedaron, las referencias
+siguieron enteras y los triggers volvieron a cuidar. Su prueba tiene que arrancar de una base **con filas** en la
+versión anterior; el modelo es `TestMigracion0119_AnulacionCobroCC`.
 
 ## Lo que piden las pruebas
 
