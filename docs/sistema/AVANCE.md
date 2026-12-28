@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 3.
+**Próximo paso:** tanda 4.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -12,7 +12,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | :-- | :--- | :--- |
 | 1 | `CLAUDE.md` corto, `.claude/rules/`, `README.md`, este archivo, `HALLAZGOS.md` | hecha |
 | 2 | Script con `generado/` (rutas, tablas y columnas, eventos, variables, configuración) y su modo de control; `arquitectura.md` (índice) y `arquitectura/<tema>.md` | hecha |
-| 3 | `datos.md` (índice) y `datos/<tema>.md` | falta |
+| 3 | `datos.md` (índice) y `datos/<tema>.md` | hecha |
 | 4 | `modulos/pos*.md`; flujos venta en efectivo, cobro mixto, devolución | falta |
 | 5 | `modulos/pagos.md`; flujos QR, Point, transferencia, tarjeta a mano | falta |
 | 6 | `modulos/contabilidad*.md`; flujos fiado y cobro de cuenta, Cierre Z | falta |
@@ -33,4 +33,5 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 
 ## Sin confirmar
 
-Nada todavía.
+- Tanda 3. Los diagramas de `datos/` se revisaron leyendo la sintaxis, y los de seis archivos además con el
+  analizador de Mermaid. Ninguno se vio dibujado.

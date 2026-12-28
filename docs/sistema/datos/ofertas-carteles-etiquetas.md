@@ -1,0 +1,80 @@
+# Datos: ofertas, carteles y etiquetas
+
+Las ofertas, lo que se imprime para el salón y las colas de impresión. Leelo si vas a tocar una oferta de grupo,
+un modelo de cartel o la cola de etiquetas. El descuento aplicado en una venta no está acá: es un renglón
+`AJUSTE` del ticket, ver [Ventas](ventas.md).
+
+```mermaid
+erDiagram
+  oferta ||--|{ oferta_item : "productos"
+  grupo_precio |o--o{ oferta : "toda una familia"
+  oferta ||--o{ oferta_aviso : "se ofreció en caja"
+  oferta ||--o| oferta_cartel : "está colgado"
+  oferta |o--o{ cola_cartel : "por imprimir"
+  modelo_cartel |o--o{ cola_cartel : "con el modelo"
+  producto ||--o{ cola_etiqueta : "por imprimir"
+```
+
+## Ofertas
+
+- **`oferta`** tiene cuatro tipos: `PRECIO` (vale tanto), `CANTIDAD` (llevando N), `COMBO` (juntos valen tanto)
+  y `CRUZADA` (llevando A, descuento en B). Nace `ACTIVA` o, si se guarda así, `BORRADOR`. `FINALIZADA` es
+  final.
+- **`oferta_item`** son sus productos. El `rol` distingue los comunes (`ITEM`) del que dispara la cruzada
+  (`DISPARADOR`) y del que recibe el descuento (`COMPLEMENTO`).
+- **`oferta_aviso`** es cuando la caja sugirió la oferta y si el cliente aceptó. Hay uno por venta y oferta.
+- **`oferta_cartel`** dice si hay un cartel colgado, para avisar que hay que sacarlo: lo está mientras
+  `sacado_en` sea `NULL`. Está aparte porque una oferta finalizada no se puede modificar, y justo ahí hace falta
+  anotar que se sacó.
+
+**`ACTIVA` no quiere decir que hoy rige.** Nada la finaliza sola al vencer. Para saber si rige hay que mirar
+también `vigencia_desde`, `vigencia_hasta` y `dias_semana`. Este último guarda siete días en un número, un bit
+por día con el lunes primero, y 0 es todos los días. `VigentesParaCaja`
+(`backend/internal/ofertas/servicio/caja.go`) ya lo hace.
+
+**Una oferta de grupo escribe sola.** Si `grupo_precio_id` está puesto, los productos de `oferta_item` los
+mantienen triggers sobre `producto` cuando alguien entra o sale del grupo ([detalle](productos-y-precios.md)).
+Finalizada, queda con los productos que tenía.
+
+### Cómo se corrige
+
+Lo que decide es si ya tuvo ventas. **Sin ventas**, en borrador o activa, se edita todo, y sus productos se
+borran y se cargan de nuevo. **Con ventas**, solo el título y la fecha de fin, que se puede acortar pero no
+alargar. Para cambiar el precio se finaliza y se hace otra: así las ventas viejas siguen apuntando a lo que de
+verdad se ofreció. Lo controla el servicio, no la base.
+
+## Carteles
+
+- **`cola_cartel`** es lo que espera imprimirse. Guarda la imagen ya dibujada **solo mientras está pendiente**;
+  al imprimir o descartar se vacía, para que la base no crezca. Hay 20 pendientes como máximo. Sin `oferta_id`
+  es la «Lista de ofertas». `huella` impide encolar dos veces el mismo.
+- **`modelo_cartel`** son los modelos que subió el Dueño. **No se editan**: se sube otro y se da de baja el
+  viejo. La tabla es de catálogo, aunque se use para ofertas.
+- **`modelo_cartel_fijo`** son los que vienen con el programa. Una fila solo dice si está prendido; el dibujo
+  está en la pantalla. La lista de claves está en un `CHECK`: un modelo nuevo pide migración.
+- **`modelo_cartel_predeterminado`** es una sola fila que apunta a uno de los dos anteriores, o a ninguno.
+- **`diseno_publicacion`** son diseños guardados de publicaciones.
+
+## Etiquetas de góndola
+
+- **`cola_etiqueta`** es una etiqueta por imprimir. Nace con un producto cargado a mano, con un cambio de precio
+  a mano o por aumento masivo, o cuando alguien la pide. Una importación no la crea, y un `PRECIO_LIBRE` no
+  lleva. **No guarda el precio**: se lee del producto al imprimir, así que sale el vigente.
+- Hay **una pendiente por producto**. Un segundo cambio de precio no agrega otra: actualiza el motivo.
+- **`modelo_etiqueta`** son los modelos. El clásico es la única fila sin dibujo (`svg` en `NULL`) y no se puede
+  dar de baja. Los de fábrica se pueden sacar y volver a poner; un modelo subido que se da de baja no vuelve.
+
+## Trampas
+
+- Impresa o descartada es final, en las dos colas. Volver a imprimir crea otra fila.
+- `oferta.grupo_precio_id` y `oferta.asistente_paso_id` apuntan a otra tabla sin declararlo. La segunda la
+  controla un trigger; la primera, nada, y en una oferta finalizada puede apuntar a un grupo ya borrado.
+- Los nombres de modelos no se repiten entre activos, y la comparación ignora mayúsculas, pero no acentos.
+- Una oferta con precio menor al margen mínimo no la frena la base: la frena el servicio, y el Dueño puede
+  forzarla. Hay ofertas guardadas por debajo de su `margen_minimo_pb`.
+
+## Dónde se escribe
+
+`backend/internal/ofertas/adaptadores/sqlite/` (`repositorio.go`, `cola_cartel.go`, `cartel_colgado.go`,
+`modelos_fijos.go`, `diseno.go`, `publicacion.go`). Etiquetas y modelos subidos, en
+`backend/internal/catalogo/adaptadores/sqlite/` (`etiquetas.go`, `modelos_etiqueta.go`, `modelos_cartel.go`).

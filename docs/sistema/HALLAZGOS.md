@@ -12,6 +12,11 @@ Nada todavía.
 
 ## Otros
 
+- **Baja.** Columna sin uso: ningún código lee ni escribe `oferta.imagen_path`. Está en el documento maestro (7.2). Tanda 3.
+- **Baja.** `.claude/rules/dinero.md` y `CLAUDE.md` dicen que el precio y el costo cambian solo por
+  `cambiarPreciosTx`. No es exacto: `ModificarProducto`, `modificarAgrupadoTx` y `sumarAGrupoTx`
+  (`backend/internal/catalogo/servicio/`) llaman directo a `guardar` o a `cambiarPreciosGrupoTx`. El resultado es
+  correcto (historial, auditoría y grupo); la que no coincide es la regla escrita. Tanda 3.
 - **Baja.** `PRODUCT.md` cita el documento maestro v3.19; el vigente es v3.42. Tanda 1.
 - **Baja.** `docs/tareas/FIX-20261228-visual/ESTADO.md` dice «F3 (pruebas en rojo)», pero los cinco arreglos
   figuran hechos ahí mismo y están en el commit `9eade3a6`; faltan la revisión y la verificación. Tanda 1.

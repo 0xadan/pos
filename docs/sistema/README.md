@@ -36,7 +36,7 @@ Los demás comandos están en `CLAUDE.md`.
 | PIN, permisos, sesión, auditoría | falta (tanda 10) | `backend/internal/shared/` | `seguridad.md` |
 | Copias, restauración, actualización | falta (tanda 10) | `backend/internal/backups/`, `scripts/` | `instalacion.md` |
 | Una pantalla, un atajo, el lector | falta (tanda 11) | `frontend/src/` | `pantalla.md` |
-| La base de datos | falta (tanda 3) | `backend/migrations/` | `base-de-datos.md` |
+| La base de datos | [datos.md](datos.md) | `backend/migrations/` | `base-de-datos.md` |
 | El arranque, los workers, cómo se conecta todo | [arquitectura.md](arquitectura.md) | `backend/cmd/server/main.go` | `base-de-datos.md` |
 | Un paso a paso para un cambio común | falta (tanda 12) | | |
 
