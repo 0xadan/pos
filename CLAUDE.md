@@ -31,7 +31,7 @@ Los escenarios Gherkin llevan la etiqueta de su etapa (`@PC-1`, `@PC-4`…). Una
 - `make test`: todas las pruebas unitarias y de integración. En verde antes de cerrar una tarea.
 - `make test-frontend`: Vitest, eslint y svelte-check. En las tandas de pantalla reemplaza a `make test`, que junto con `make lint` se corre una vez, al cierre.
 - `make test-e2e`: Playwright. En verde antes de cerrar una tarea que toque la caja; `SPEC="e2e/<archivo>.spec.ts"` corre solo esas. En el cierre de una pantalla, las de `scripts/agentes/specs_afectadas.py <commit-base> <ID>` (la suite entera si dice `TODAS`). Nunca dos a la vez.
-- `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
+- `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check` y documentación al día (si falla: `python3 -B scripts/documentacion/generar.py`).
 - `make build`: binario + frontend compilado en `dist/`.
 
 Detalle (partes en paralelo, topes, candado, CI): `.claude/rules/pruebas.md`.
@@ -66,10 +66,10 @@ Una línea cada una; el detalle y las excepciones están en `.claude/rules/`. Si
 
 **Plata**
 - Dinero en centavos `int64`, cantidades en milésimas, porcentajes en puntos básicos; nada de `float`. El redondeo vive solo en `shared/dinero`; los cobros no se redondean.
-- El precio y el costo de un producto cambian solo por `cambiarPreciosTx`, que propaga al grupo de precio.
+- El precio y el costo de un producto cambian solo dentro de `catalogo`, con historial y propagando al grupo de precio; un camino nuevo usa `cambiarPreciosTx`.
 - Un precio redondeado nunca queda por debajo del costo cargado.
 - Un pago externo se usa una sola vez, en una venta o en un cobro de cuenta (`UNIQUE` sobre su ID; en tarjeta a mano, cuenta + lote + cupón).
-- Toda consulta sobre pagos de la caja mira `intento_cobro` e `intento_cobro_cc`.
+- Toda consulta sobre pagos de la caja mira `intento_cobro` e `intento_cobro_cc`; para saber si un pago externo ya se usó, también `pago.id_externo` (`PagoExternoUsado`).
 
 **Idempotencia**
 - Toda operación externa es idempotente. Nunca reintentar a ciegas un cobro, una factura ni una devolución de plata: primero se consulta (Mercado Pago, terminal, ARCA).

@@ -30,6 +30,8 @@ Cada punto con evidencia (archivo, prueba o salida de comando). "N/A" con motivo
 ## Documentación
 - [ ] Atajos y ayuda `H` actualizados si hay teclas nuevas (las de etapas posteriores, deshabilitadas).
 - [ ] `CHANGELOG.md` con la entrada de la tarea.
+- [ ] `docs/sistema/` al día en el mismo commit, también si se eliminó algo: el módulo, el flujo y la receta que tocó la tarea, y las listas regeneradas (`python3 -B scripts/documentacion/generar.py`). El control (`--check`, dentro de `make lint`) en verde.
+- [ ] Ningún documento pasa su tamaño máximo (`CLAUDE.md` 200 líneas y 12 KB; `docs/sistema/README.md` 100; los demás 200).
 - [ ] ADR si hubo decisión técnica; `CLAUDE.md` actualizado si la decisión lo cambia (y adaptadores regenerados).
 - [ ] Ninguna skill ni rol de `.agents/` contradice el ADR o la propuesta de esta tarea.
 - [ ] Documento maestro sin cambios (o cambio aprobado por el Dueño, en commit aparte).

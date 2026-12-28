@@ -79,6 +79,7 @@ test: verificar-deps ## Pruebas unitarias y de integración (Go con temporales e
 	bash scripts/interfaz/medir-ram_test.sh
 	bash scripts/mint/instalacion_test.sh
 	python3 -B -m unittest discover -s scripts/agentes -p '*_test.py'
+	python3 -B -m unittest discover -s scripts/documentacion -p '*_test.py'
 
 test-frontend: verificar-deps ## Solo el frontend: Vitest, eslint y svelte-check (tandas de pantalla; make test completo va al cierre)
 	cd $(FRONTEND) && pnpm test
@@ -117,7 +118,8 @@ comparar-capturas: verificar-deps ## Compara capturas pixel a pixel con máscara
 	@test -n "$(ANTES1)" -a -n "$(ANTES2)" -a -n "$(DESPUES)" || { echo "Uso: make comparar-capturas ANTES1=… ANTES2=… DESPUES=…"; exit 2; }
 	cd $(FRONTEND) && node diseno/comparar.ts $(abspath $(ANTES1)) $(abspath $(ANTES2)) $(abspath $(DESPUES))
 
-lint: verificar-deps ## go vet, staticcheck, gofmt, compilación sin CGO, eslint y svelte-check
+lint: verificar-deps ## go vet, staticcheck, gofmt, compilación sin CGO, eslint, svelte-check y documentación al día
+	python3 -B scripts/documentacion/generar.py --check
 	cd $(BACKEND) && go vet ./...
 	cd $(BACKEND) && go vet -tags e2e ./cmd/server
 	cd $(BACKEND) && go tool staticcheck ./...

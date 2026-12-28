@@ -66,6 +66,6 @@ Los demás comandos están en `CLAUDE.md`.
 - `generado/` no se edita. Si cambió una ruta, una tabla, una columna, un evento o la configuración, se regenera con
   `python3 scripts/documentacion/generar.py`. Con `--check` no escribe: avisa si una lista quedó vieja,
   si un documento nombra una ruta que no existe o si se pasó de tamaño. No controla nombres sin carpeta
-  ni funciones. Todavía no está en `make lint`.
+  ni funciones. Corre dentro de `make lint`.
 - Tamaño máximo: este archivo, 100 líneas; los demás, 200.
 - Lo raro o dudoso que aparece al documentar va a `HALLAZGOS.md`, no se arregla de paso.

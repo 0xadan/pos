@@ -1,7 +1,7 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** mostrarle al Dueño los dos cambios que esperan su aprobación: el control de la documentación en
-`make lint` y la definición de terminado en `.agents/`. No queda otra tanda.
+**Terminado.** No queda otra tanda. El Dueño aprobó el 2026-12-28 el control de la documentación en `make lint` y la
+definición de terminado en `.agents/`, y se corrigieron cuatro frases inexactas de las reglas.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -24,7 +24,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 11 | `frontend.md` (índice) y `frontend/<zona>.md` | hecha |
 | 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | hecha |
 | 13 | Prueba de los 10 cambios, en dos rondas, y documentación corregida | hecha |
-| 13 | Control en `make lint` y definición de terminado en `.agents/`, sin aplicar | espera al Dueño |
+| 13 | Control en `make lint` y definición de terminado en `.agents/` | hecha |
 
 ### La prueba de los 10 cambios
 

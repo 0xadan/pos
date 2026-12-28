@@ -59,10 +59,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** Un cobro recibido, devuelto en parte, cuyo monto original llega al tope de RN-09 pero lo que quedó no, no
   muestra «Facturar»: `accionesCobro` (`frontend/src/lib/cobrosFacturacion.ts`) compara el monto entero, y el servidor
   resta lo devuelto. El servidor lo aceptaría. Tanda 7, revisión extra.
-- **Baja, de documentación.** `.claude/rules/arca.md` (conflicto de número, ADR 0099) dice que tiene que coincidir la
-  fecha. El ADR y el código (`recuperarConNumero`, `backend/internal/fiscal/servicio/contingencia.go`) piden otra cosa:
-  que la de ARCA no sea anterior al comprobante, y se toma la de ARCA. Vale el código; falta que el Dueño apruebe
-  corregir la frase. Tanda 7, revisión extra.
 - **Baja.** Compra a un proveedor: si se pierde la respuesta de guardar y antes de reintentar se cambia **solo el pago**, la
   pantalla dice que guardó y queda lo del primer intento. Pasa con la boleta leída por la IA y con la compra a mano. El
   servidor devuelve la compra original, como debe, pero el control de la pantalla no mira el pago (`esLaMismaConfirmacion`,
@@ -89,10 +85,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** Al recuperar una copia, la lista de lo que se pierde cuenta solo ventas, facturas y movimientos de cuentas
   (`posterioresAlBackup`, `backend/cmd/server/restaurarbackup_perdidas.go`). Productos, precios, compras, stock y movimientos de caja no figuran. La pantalla dice antes que se pierde todo lo posterior; la terminal no, y si esas tres cuentas dan cero ni pide `VOLVER`. Tanda 10.
 - **Baja.** Columna sin uso: ningún código lee ni escribe `oferta.imagen_path`. Está en el documento maestro (7.2). Tanda 3.
-- **Baja.** `.claude/rules/dinero.md` y `CLAUDE.md` dicen que el precio y el costo cambian solo por
-  `cambiarPreciosTx`. No es exacto: la ficha, los grupos y los genéricos llaman directo a `guardar` o a
-  `cambiarPreciosGrupoTx` (`backend/internal/catalogo/servicio/`). El resultado es correcto (historial, auditoría y
-  grupo); la que no coincide es la regla escrita. La lista completa está en `flujos/cambio-de-precio.md`. Tandas 3 y 8.
 - **Baja.** `PRODUCT.md` cita el documento maestro v3.19; el vigente es v3.42. Tanda 1.
 - **Baja.** `docs/tareas/FIX-20261228-visual/ESTADO.md` dice «F3 (pruebas en rojo)», pero los cinco arreglos
   figuran hechos ahí mismo y están en el commit `9eade3a6`; faltan la revisión y la verificación. Tanda 1.
@@ -146,8 +138,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** Si se pierde la respuesta al activar una oferta en borrador, el reintento dice «Se guardó como borrador; no se
   activó.» con la oferta ya activa: `correr` (`frontend/src/components/ofertas/FichaOferta.svelte`) pone ese texto ante
   cualquier error que no sea del PIN, también cuando el servidor contesta que ya no es un borrador. Tanda 9.
-- **Baja.** `.claude/rules/consultas-externas.md` dice que `ia_module_enabled` viene apagada. En `config/features.json` viene
-  prendida, y el ADR 0009 lo dice así; la apagada es solo `asistente_enabled`. Tanda 9.
 - **Baja.** `scripts/volver-atras.sh` puede dejar la caja apagada. Para el servicio y después pide el PIN y la contraseña; si en
   ese momento se cierra la ventana de la terminal, no hay nada que lo vuelva a prender. `restaurar.sh` y `actualizar.sh` sí lo
   hacen (función `cleanup`). Se arregla prendiendo el servicio o reiniciando la PC. Sale de leer el código; no se reprodujo.
@@ -219,6 +209,3 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   (`backend/internal/ofertas/adaptadores/sqlite/repositorio.go`) compara fechas y no los días de la semana. Al guardar a
   mano es solo un aviso de más; un borrador automático (idea o asistente) se rechaza. El ADR 0098 no habla de días. Sale
   de leer el código; no se reprodujo. Tanda 13.
-- **Baja, de documentación.** `CLAUDE.md` y `.claude/rules/cobros.md` dicen que toda consulta sobre pagos de la caja mira
-  `intento_cobro` e `intento_cobro_cc`. Para saber si un pago externo ya se usó también hay que mirar `pago.id_externo`,
-  como hace `PagoExternoUsado`. Tanda 5.
