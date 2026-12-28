@@ -36,7 +36,7 @@ La caja y el menú se cargan siempre. Las pantallas de Gestión se bajan recién
 `VISTAS_GESTION`), para que la PC del local arranque rápido. Si una no se baja, se ve «No se pudo abrir la pantalla» con
 «Reintentar».
 
-`App.svelte` también pone `data-zona` en `<html>`: `caja` o `gestion`. De eso dependen el tamaño de la letra y cómo
+`App.svelte` también pone `data-zona` en `<html>`: `caja` o `gestion`. De eso dependen el tope de letra de Gestión y cómo
 atiende las teclas cada ventana (`components/base/Ventana.svelte`).
 
 ## Rutas
@@ -76,12 +76,13 @@ negarla también ([el pedido HTTP](arquitectura/pedido-http.md)).
 | `cobrosCuenta`, `esperasCuenta` | Cobros de deudas con QR o transferencia | Caja |
 | `impresora` | Fallas del cajón y los impresos **de este dispositivo** | Caja |
 | `visor` | Ticket y cobro, para la pantalla del cliente | Visor |
-| `avisos.configuracion` (un contador) | Otra pantalla guardó la Configuración | Caja, Cobros y Facturas |
+| `avisos.configuracion` (un contador) | Otra pantalla guardó la Configuración | Caja, Cobros y Facturas; el visor lo atiende en su store |
 
 La lista de tipos está en [eventos.md](generado/eventos.md). Tres cosas para no equivocarse:
 
-- **Un aviso se puede perder.** Por eso, al pasar a `conectado`, se vuelve a leer todo lo que dependía de avisos. Un
-  store nuevo que escuche el WebSocket tiene que hacer lo mismo.
+- **Un aviso se puede perder.** Por eso, al pasar a `conectado`, se vuelve a leer. Salvo el visor, no lo hace el store:
+  lo hacen `App.svelte` y la pantalla abierta (`CajaPC`, Cobros, Facturas, Hoy). Si sumás un store que escucha, sumá su
+  relectura ahí. Los avisos de la impresora no se pueden releer: el que se perdió no aparece.
 - **Muchos avisos no traen el dato**, solo dicen «volvé a leer».
 - **Gestión casi no escucha.** Productos, Compras, Clientes, Ofertas, Informes y Configuración leen al entrar y después
   de guardar. Un cambio hecho en otro lado no aparece solo.
@@ -124,7 +125,8 @@ También existen `#/prueba-ram`, `#/prueba-teclas` y, solo en desarrollo, `#/mue
   clave en el navegador (`lib/movimientoPendiente.ts`, `cobroCuentaPendiente.ts`, `ncPendiente.ts`) y repetir con otra
   clave duplicaría el movimiento.
 - **Abrir una ventana del navegador después de un `await`** la bloquea. El pedido por WhatsApp y el PDF de los carteles
-  la abren antes. Si el enlace ya se conoce, usá un `<a href>`.
+  la abren antes. Si el enlace ya se conoce, usá un `<a href>`. En la ventana de la caja (Tauri) `window.open` no abre
+  nada: un enlace permitido va al navegador de la PC (`lib/enlaceExterno.ts`) y el PDF se descarga.
 
 ## Pruebas
 

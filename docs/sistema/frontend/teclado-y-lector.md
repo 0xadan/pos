@@ -108,11 +108,13 @@ Una PC ya instalada recibe la acción nueva sola: el servidor le pone la tecla d
 ### Sumar una ventana a la caja
 
 1. La bandera en `BANDERAS_MODAL` y su fila en `TABLA` (`teclado/modalesCaja.ts`), en el lugar que le toca para `Esc`.
-2. El estado y cómo se abre y se cierra, en `stores/modalesCaja.svelte.ts`.
+2. El estado y cómo se abre y se cierra, en `stores/modalesCaja.svelte.ts`: la bandera va en su `estado`, o en
+   `externas` si la maneja otro store.
 3. En `views/CajaPC.svelte`: el montaje y su caso en `cancelarModalActivo` y `confirmarModalActivo`.
 
 Si falta la fila de `TABLA`, `Esc` y `Enter` no hacen nada y una lectura suma productos detrás de la ventana. Si la
-ventana tiene un campo de código que llenar con el lector, va también en `tipoModalCaja` y en `decidirLectura`.
+ventana tiene un campo de código que llenar con el lector, va también en `tipoModalCaja`, en `decidirLectura` y en
+`alLeer` de `views/CajaPC.svelte`, que es quien lo llena.
 
 ## Enter, Esc y las flechas
 
@@ -131,14 +133,15 @@ ventana tiene un campo de código que llenar con el lector, va también en `tipo
 - En la caja sin ventanas, el foco vive en «Código» o en el buscador. Los botones de la caja no lo toman, para que el
   lector siga andando después de un toque con el mouse.
 - `Ventana` pone el foco inicial (en `data-foco-inicial` si existe), no deja que `Tab` salga y al cerrar lo devuelve si
-  quedó suelto. Con `cuidaFoco="gestion"` no hace nada de eso en la caja.
+  quedó suelto. Con `cuidaFoco="gestion"`, en la caja solo respeta `data-foco-inicial`.
 - Un botón que se apaga mientras guarda pierde el foco. Las pantallas que lo cuidan lo devuelven a mano después de
   `tick()`.
 
 ## Trampas
 
-- **Teclas apretadas al arrancar.** Mientras no se sabe si hay turno, `F`, `Alt+T`, `Alt+E`, `Alt+Z` y `U` se guardan
-  hasta 3 segundos y después se ejecutan (`teclaEnEspera.ts`). Las demás se pierden.
+- **Teclas apretadas al arrancar.** Mientras no se sabe si hay turno, se guarda la última de `F`, `Alt+T`, `Alt+E`,
+  `Alt+Z` y `U`, hasta 3 segundos, y después se ejecuta (`teclaEnEspera.ts`). Otra tecla, una lectura o un clic la
+  descartan. Las demás teclas se pierden.
 - **Números en Tickets en espera.** Elegir con un número espera 150 ms (o más, si el umbral del lector es alto), porque
   podría ser el comienzo de una lectura (`teclasListaEspera.ts`).
 - **El punto del teclado numérico es la coma decimal** (`comaNumerica.ts`). Un punto común separa miles, salvo en un

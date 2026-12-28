@@ -43,12 +43,13 @@ La vista es `views/Etiquetas.svelte`. El Cajero ve solo la primera pestaña (`li
 Rutas: `/api/etiquetas…`, `/api/carteles…` y `/api/ofertas/…`.
 
 **La pantalla dibuja el cartel; el servidor lo imprime.** Los moldes son SVG (`components/carteles/moldes/`) con letras
-propias. `lib/cartelesRaster.ts` lo pasa a una imagen de blanco y negro puro y eso es lo que viaja. Los precios vienen
-escritos por el servidor: la pantalla no los calcula. Con las etiquetas hechas con un modelo del Dueño pasa lo mismo;
-la etiqueta clásica la arma el servidor.
+propias. `lib/cartelesRaster.ts` lo pasa a una imagen de blanco y negro puro y eso es lo que viaja. Los importes los
+manda el servidor en centavos; la pantalla no calcula, solo los escribe (`lib/cartelesTextos.ts`). Las etiquetas con
+modelo también las dibuja la pantalla; solo la clásica la arma el servidor.
 
 Las pestañas Etiquetas y Carteles quedan montadas y escondidas, para no perder lo tildado al pasar de una a otra. Por
-eso la vista les avisa al volver (`cargarModelos`, `refrescar`): no se arman de nuevo.
+eso no se arman de nuevo al volver: la vista llama a `cargarModelos` al entrar a Etiquetas y a `refrescar` solo si se
+pasa directo de Modelos a Carteles.
 
 ## Lo que se comparte
 
@@ -66,11 +67,11 @@ eso la vista les avisa al volver (`cargarModelos`, `refrescar`): no se arman de 
 - **En un borrador ya guardado, «Guardar y activar» son dos pedidos.** Si falla el segundo, queda en borrador. Una
   oferta nueva va en uno solo. Si se pierde la respuesta del alta, `altaIncierta` busca si ya se creó antes de
   repetirla.
-- **Una oferta activa se abre bloqueada** hasta saber si tuvo ventas: con ventas solo se cambian el título y la fecha
-  de fin.
+- **Una oferta activa se abre bloqueada** hasta saber si tuvo ventas: con ventas solo se cambia el título o se acorta la
+  fecha de fin.
 - **El PIN aparece en la ficha solo por el margen bajo**, y con el Dueño verificado ni eso.
 - **`BuscarProductoOferta` se queda con `Esc`** mientras haya texto escrito.
-- **Leer un código mientras Etiquetas trabaja** no se pierde: espera en `enEspera`.
+- **Leer un código mientras Etiquetas trabaja** no se pierde: espera en `enEspera`. Con una ventana abierta, sí.
 - **Las etiquetas con modelo salen en tandas de 20.** Si una tanda falla, las anteriores ya salieron.
 - **El PDF abre la ventana antes de esperar al servidor.** Después, el navegador la bloquea. «Abrir WhatsApp Web» es un
   enlace común.
@@ -81,7 +82,7 @@ eso la vista les avisa al volver (`cargarModelos`, `refrescar`): no se arman de 
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Un molde o tamaño de cartel | `components/carteles/moldes/` y `lib/cartelesModelos.ts` |
+| Un molde o tamaño de cartel | `components/carteles/moldes/` y `lib/cartelesModelos.ts`. Uno nuevo, además, `EN` en `lib/modelosFijosApi.ts` y, en el servidor, `ModelosFijos` y `modelosPartes` (`backend/internal/ofertas/dominio/`), que deciden a qué oferta se le ofrece |
 | Qué oferta figura como pendiente | `estadoCartel`, en `lib/colaCarteles.ts` |
 | Las cuentas de margen de la ficha | `lib/margenOferta.ts` (el servidor vuelve a controlarlas) |
 | La imagen para WhatsApp | `lib/publicar/lienzo.ts` |

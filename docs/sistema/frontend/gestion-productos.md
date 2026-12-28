@@ -11,8 +11,9 @@ No hay un store de productos. `views/Productos.svelte` traduce la dirección a u
 categorías y los proveedores, y se los pasa a los componentes. Cada componente pide y guarda lo suyo. Si algo cambia
 una de esas tres listas, hay que llamar a `cargarListas()`; si cambia un producto, la lista se relee con `recargar()`.
 
-Dos stores compartidos con otras zonas: `stockGlobal` (si se lleva stock) e `impuestosCompra` (los impuestos que se
-pueden sumar al costo, que se arman en Configuración).
+Dos stores compartidos con otras zonas: `stockGlobal` (si se lleva stock) e `impuestosCompra` (la lista de
+impuestos que se arma en Configuración). Se elige de esa lista en la ficha del grupo; la del producto ofrece siempre IVA
+21, 10,5 o sin IVA, y un porcentaje libre.
 
 ## Las pantallas
 
@@ -56,11 +57,12 @@ En un alta el orden es otro (`crearProductoCompleto`, en `lib/altaProducto.ts`):
 existe; el código; el grupo, si es nuevo; la foto, y al final el stock, el vencimiento, los otros códigos y la
 etiqueta, si se pidió.
 
-En un alta puede quedar el producto creado y algo más sin guardar. La ficha lo dice (P-Guardado-parcial) y no lo crea de
-nuevo: `altaPendiente` recuerda un alta cuya respuesta se perdió.
+En un alta puede quedar el producto creado y algo más sin guardar. No se crea de nuevo porque la ficha ya pasa a ser la de
+ese producto; el aviso P-Guardado-parcial sale solo si falló la foto. `altaPendiente` cubre otro caso, el alta cuya
+respuesta se perdió, y se olvida al salir. Si la dirección es de un genérico, se abre `FichaGenerico`.
 
 La ficha tiene dos presentaciones: `CamposPanelProducto` (en Productos) y `CamposModalProducto` (la ventana que se abre
-desde Compras). Un campo nuevo suele ir en las dos.
+desde Compras, solo para el alta). Un campo que se carga al crear va en las dos.
 
 ## Lo que se comparte
 
@@ -69,8 +71,8 @@ desde Compras). Un campo nuevo suele ir en las dos.
 - `components/productos/importador/memoria.ts` recuerda el resultado de la última importación (no el archivo) hasta
   recargar. Lo usan también los primeros pasos.
 - `lib/vencimiento.ts` sirve a la caja, a Compras y a Hoy.
-- **Hay dos cálculos de impuestos en pantalla:** la ficha usa `ModalImpuestosCosto`; Compras,
-  `components/costo/FranjaImpuestos.svelte`. La cuenta la hace el servidor en los dos.
+- **Los impuestos se eligen con piezas distintas:** la ficha usa `ModalImpuestosCosto`; el grupo, un selector propio en
+  `FichaGrupoPrecio`; Compras, `components/costo/FranjaImpuestos.svelte`. La cuenta la hace el servidor.
 
 ## Trampas
 
@@ -81,8 +83,9 @@ desde Compras). Un campo nuevo suele ir en las dos.
   datos en variables comunes, que no disparan nada al cambiar, y lee otros con `untrack` (leer sin quedar pendiente de
   ese dato).
 - **Lo escrito y lo leído no buscan igual.** Lo leído con el lector va como código exacto e incluye los dados de baja.
-- **El aumento se aplica con la huella de la vista previa:** un código que identifica lo que se mostró. Si los datos
-  cambiaron, el servidor lo rechaza. Cambiar cualquier filtro obliga a pedirla otra vez.
+- **El aumento se aplica con la huella de la vista previa:** un código que identifica lo que se mostró. Si cambió un
+  precio, el servidor lo rechaza; un costo cambiado lo nota solo si se pidió aumentar costos. Cambiar cualquier filtro
+  obliga a pedirla otra vez.
 - **Una fecha a medio escribir llega vacía.** `Vencimiento` no la guarda como «sin fecha».
 - **El ajuste de stock lleva una clave de solicitud** (`stores/ajusteStock.svelte.ts`), que evita anotarlo dos veces si
   se repite el envío. Cambia si cambian los datos.
@@ -94,9 +97,9 @@ desde Compras). Un campo nuevo suele ir en las dos.
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Un campo de la ficha | `lib/formProducto.ts`, las dos presentaciones y `lib/productosApi.ts` |
-| Qué cuenta como cambio sin guardar | `FormProducto.svelte`, donde arma los cambios para la pregunta |
-| Un filtro de la lista | `ListaProductos.svelte` y `lib/productosVista.ts` |
+| Un campo de la ficha | `lib/formProducto.ts`, las dos presentaciones, `lib/productosApi.ts` y la lista `CAMPOS` de `lib/fichaProductoVista.ts`. Sin esto último, cambiar solo ese campo no prende «Guardar» y al salir se pierde sin preguntar |
+| Qué cuenta como cambio sin guardar | `cambiosDeFicha`, en `lib/fichaProductoVista.ts`; el stock, el vencimiento, los códigos y el grupo, en `FormProducto.svelte` |
+| Un filtro de la lista | `ListaProductos.svelte`, `lib/productosVista.ts` y `FiltroProductos`, en `lib/productosApi.ts` |
 | Un paso del importador | `components/productos/importador/` |
 
 ## Pruebas que lo cuidan

@@ -10,13 +10,15 @@ clientes y lo cobrado sin efectivo.
 
 ## Hoy (`#/hoy`, solo el Dueño)
 
-Todo está en `views/Hoy.svelte`. Cada tarjeta es un **bloque** con su propio pedido (`PEDIDOS`): si uno falla, los
-demás se ven igual. Relee todo al volver la conexión y con «Actualizar». Los textos están en `lib/hoyVista.ts`,
-`hoyVencen.ts` y `hoyTerminan.ts`. Láminas: I-Hoy, I-Hoy-bloque-sin-cargar.
+Todo está en `views/Hoy.svelte`. Los datos se piden por **bloques** (`PEDIDOS`), y un bloque puede alimentar varias
+tarjetas. Si uno falla, los demás se ven igual, pero el error se muestra solo si la pantalla lo dibuja: un bloque nuevo
+tiene que mostrar el suyo. Relee todo, menos el efectivo del cajón, al volver la conexión y con «Actualizar». Los textos
+están en `lib/hoyVista.ts`, `hoyVencen.ts` y `hoyTerminan.ts`. Láminas: I-Hoy, I-Hoy-bloque-sin-cargar.
 
-- **Para sumar un aviso:** si lo calcula el servidor, sale con los de salud, que son los del sistema: copias,
-  certificados, facturas trabadas (`/api/salud/avisos`, `lib/salud.ts` y `saludVista.ts`), que también se ven en la
-  caja y en el Cierre Z. Si es solo de Hoy, un bloque nuevo.
+- **Para sumar un aviso del servidor:** sale con los de salud (`/api/salud/avisos`): copias, certificados, facturas
+  trabadas. **Un código nuevo se ve también en la caja y en el Cierre Z**, salvo que lo sumes a las listas de
+  `lib/salud.ts` (`SOLO_EN_HOY`, `FUERA_DE_CAJA`, `FUERA_DEL_CIERRE`). El botón y el detalle en Hoy se definen en
+  `lib/hoyVista.ts` (`accionDeAviso`, `PARA_TENER_EN_CUENTA`, `DETALLE_HOY`). Si no viene del servidor, es un bloque.
 - **El efectivo del cajón no se pide solo.** Cada consulta queda en la auditoría, así que hay que tocar «Ver cuánto hay».
 - **La fecha se fija al abrir la pantalla.** Si queda abierta de un día al otro, «Actualizar» sigue pidiendo el anterior
   ([HALLAZGOS.md](../HALLAZGOS.md)).
@@ -37,24 +39,26 @@ Cajero ve Ventas y Mermas. Las direcciones viejas `#/control…` llevan a `#/inf
 | `control/precios` | `views/PanelControl.svelte`, `components/panelcontrol/TablaPrecios.svelte` | `/api/productos/desactualizados` | I-Precios-sin-cambiar |
 
 El período elegido se comparte entre Ventas, Ganancia, Mermas y Movimientos de caja
-(`stores/periodoInformes.svelte.ts`) y se pierde al recargar. Las otras llevan el suyo. Hasta que alguien elige, cada
-una arranca con el suyo. Nada se relee solo.
+(`stores/periodoInformes.svelte.ts`) y se pierde al recargar. Las otras llevan el suyo. Si no hay uno guardado,
+arranca en «Este mes». La ventana `Alt+Z` ni lo usa ni lo cambia. Nada se relee solo.
 
 Trampas:
 
 - **Varios se llaman `Modal…` y no son ventanas.** Nacieron en la caja y pasaron a ser páginas. `ModalInformeVentas` es
   las dos cosas: con `enPagina` es la pestaña, sin eso es la ventana `Alt+Z`.
 - **En Mermas el lector elige el producto**; en las demás pestañas suena error.
-- **Una merma no lleva clave contra repetidos.** Si se perdió la respuesta, `crearBajaSinRepetir` (`lib/mermasVista.ts`)
-  busca si ya quedó anotada antes de mandar otra.
-- **En Auditoría, el texto y «Solo con PIN» filtran lo que ya se cargó.** Período, acción y usuario vuelven a pedir.
+- **Una merma no lleva clave contra repetidos.** Si se perdió la respuesta y se reintenta lo mismo sin salir,
+  `crearBajaSinRepetir` (`lib/mermasVista.ts`) busca si ya quedó anotada antes de mandar otra.
+- **En Auditoría, el texto y «Solo con PIN» filtran lo que ya se cargó.** Período, acción y usuario vuelven a pedir. La
+  planilla lleva solo el período.
 - **`PanelControl` trae todas las páginas** de precios sin cambiar, de a una, con `lib/preciosCarga.svelte.ts`.
 - **El servidor no le manda costos al Cajero en Mermas.** `sinCostos` y `sinPlanilla` solo esconden lo que no le toca.
 
 Para sumar un informe: su dirección en `lib/gestion.ts`, su pestaña en `components/gestion/InformesTabs.svelte`, el
 caso en `views/Informes.svelte`, y dentro `SelectorPeriodo`, `Tarjeta` y `BotonesInforme` (`components/control/`). Si
 lo ve el Cajero, va en dos lugares: `InformesTabs` muestra la pestaña y `pestanasInformesPara` (`lib/gestion.ts`) lo
-deja entrar.
+deja entrar. La ruta nueva del servidor se clasifica en `backend/internal/shared/permisos/rutas.go`; si no va como
+vedada, el Cajero puede pedirla.
 
 ## Asistente (`#/asistente`, solo el Dueño)
 
@@ -62,20 +66,21 @@ El estado lo lleva `crearAsistente` (`lib/asistenteVista.ts`), una función sin 
 lo que le avisa y dibuja con `components/asistente/`. Mientras responde, pregunta cada 2 s en qué paso va. Rutas:
 `/api/asistente/…`. Láminas: H-Asistente, H-Asistente-estados, H-Boleta-y-respondiendo.
 
-- **Salir de la pantalla no cancela la consulta**, que ya gastó del cupo. La cortan «Cancelar» o el servidor, a los 90
-  segundos.
+- **Ir a otra pantalla no cancela la consulta**, que ya gastó del cupo. La cortan «Cancelar», recargar la página o el
+  servidor (a los 90 segundos o a los 6 pasos).
 - **Las respuestas tardías se descartan** con dos contadores: uno para el envío y otro para la conversación elegida.
 - **Si falla, lo escrito vuelve al campo**, salvo que haya llegado a dejar algún borrador.
 - **Un borrador queda armado pero no se aplica solo:** la oferta sin activar, el pedido sin enviar, las etiquetas en la
   cola sin imprimir y la compra sin cargar. Cada uno tiene su tarjeta, que lleva a revisarlo.
 - **Si el Dueño no está verificado, el PIN se pide acá mismo** y se verifica volviendo a elegir su usuario.
-- `lib/usoIA.ts` dice si la IA está prendida y cuánto cupo queda. Lo usan también Compras y Configuración.
+- **Hay dos cupos.** `lib/usoIA.ts` dice si la IA está prendida y cuántas lecturas de boletas, listas y fondos quedan
+  (lo usan también Compras y Configuración). El de consultas sale de `/api/asistente/estado`.
 
 ## Lo que se comparte
 
-- `components/salud/ModalAvisos.svelte` es la misma lista en Hoy, la caja y el Cierre Z.
-- `components/control/` (período, tarjeta, tabla y botones) es de todos los informes.
-- `lib/hoyVista.ts` toma textos de Ofertas y de Clientes: un cambio allá se ve en Hoy.
+- `components/salud/ModalAvisos.svelte` es la misma ventana en Hoy, la caja y el Cierre Z, con avisos distintos.
+- `components/control/` (período, tarjeta, tabla y botones) lo usan casi todos los informes, y Hoy la tarjeta y la tabla.
+- `lib/hoyVista.ts` toma textos y cuentas de Ofertas, Clientes, Facturas y Reposición: un cambio allá se ve en Hoy.
 
 ## Pruebas que lo cuidan
 

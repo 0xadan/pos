@@ -8,8 +8,9 @@ Las rutas cortas cuelgan de `frontend/src/`; `cfg/` es `components/configuracion
 ## Quién manda
 
 `views/Configuracion.svelte` lee al entrar `config`, `cuits`, `cuentas` y `fiscal`, y los reparte (al Cajero no se le
-piden los CUIT ni lo fiscal). Los usuarios se piden al abrir su sección. Cada panel trabaja con una copia de lo que se
-escribe, casi siempre `b`, y la compara con lo guardado.
+piden los CUIT ni lo fiscal). Vuelve a leer `config` si cambia quién opera o su verificación, y las cuentas si cambia
+quién opera. Los usuarios y la contraseña de las copias se piden al abrir su sección. Cada panel trabaja con una
+copia de lo que se escribe, casi siempre `b`, y la compara con lo guardado.
 
 El menú del Cajero no la muestra, pero la dirección le abre. No ve Usuarios ni Facturación, y cae en Comercio
 (`seccionConfiguracionPermitida`, en `lib/gestion.ts`). Usuarios pide, además, el Dueño verificado.
@@ -41,18 +42,22 @@ si cambió algo y cómo guardarlo. `SeccionConfig` dibuja un solo «Guardar», r
 había leído. Si otra pantalla guardó en el medio, el servidor contesta `configuracion_cambiada`: se relee, la sección
 se arma de nuevo y **se pierde lo que estaba escrito**.
 
-Por fuera de ese botón van lo que no se deshace o tiene su propio PIN: permisos de cada cajero, bajas, conectar Mercado
-Pago, la tabla de topes por categoría, lo facturado afuera, comisiones, la clave de la IA, abrir el cajón y hacer una
-copia ahora.
+Por fuera de ese botón va lo que tiene su propia ventana o su propio PIN. Por ejemplo: altas, bajas y cambios de PIN,
+permisos de cada cajero, conectar Mercado Pago o Drive, el certificado, los topes por categoría, lo facturado afuera, la
+ventana de comisiones, la clave de la IA, abrir el cajón y las copias. La comisión de tarjeta a mano, la caja del QR y la
+terminal de una cuenta ya conectada están en la ficha y sí van con «Guardar».
 
 ### Sumar una llave
 
-1. En el servidor: `config/features.json` y el catálogo de llaves ([shared: lo base](../modulos/shared-base.md)).
-2. El panel que corresponda (`FlagsCaja`, `FlagsCobros`, `PreciosStock`…), con `AjusteLlave`. Sale solo si el servidor la
-   declara editable.
-3. Si la caja la usa, el servidor la tiene que mandar en `/api/caja/features`.
-4. Si otra pantalla la tiene leída, tiene que enterarse. Al guardar llega un aviso que sube `avisos.configuracion`
-   (`stores/conexion.svelte.ts`); la caja, Cobros y Facturas ya lo miran con un efecto. Copiá ese.
+1. En el servidor: `config/features.json`, el campo en `Features` y el catálogo de llaves. **Tiene que quedar como
+   opcional**: si no, una PC ya instalada no arranca. Los pasos están en [shared: lo base](../modulos/shared-base.md).
+2. El panel que corresponda (`FlagsCaja`, `FlagsCobros`, `PreciosStock`…): el control, el valor en su copia inicial y en
+   lo que manda `guardar('flags', …)`. Sin esto último se ve, pero no se guarda. Que se muestre solo si el servidor la
+   declara editable lo pregunta cada panel, no sale solo.
+3. Si la caja la usa, el servidor la manda en `/api/caja/features` y la pantalla la lee en `lib/cobroQR.ts` o
+   `lib/clientesApi.ts`.
+4. Si otra pantalla la tiene leída, tiene que enterarse. Si el guardado cambió algo, llega un aviso que sube
+   `avisos.configuracion` (`stores/conexion.svelte.ts`); la caja, Cobros y Facturas ya lo miran con un efecto. Copiá ese.
 
 ## Trampas
 
@@ -84,7 +89,9 @@ Una segunda ventana, sin menú, que muestra el ticket al cliente. `views/VisorCl
 `stores/visor.svelte.ts` manda y `lib/visor.ts` arma los textos y los renglones. No cambia nada en el servidor. Láminas
 C-Visor y C-Visor-factura.
 
-- Recibe el ticket por WebSocket. Si llega un aviso mientras lee, gana el aviso.
+- Viene apagado: `visor_cliente_enabled` está en `false` en `config/features.json` y ninguna pantalla lo prende.
+- Lee el ticket del servidor al abrirse, al volver la conexión y al cambiar la configuración. Los cambios le llegan por
+  WebSocket. Si llega un aviso mientras lee, gana el aviso.
 - «¡Gracias!» sale cuando un cobro por Mercado Pago cubre todo el ticket, no con una parte. Dura hasta 5 segundos y
   sobrevive a que el ticket quede vacío.
 - El QR de una factura le llega desde la caja por el navegador, y contesta que lo mostró. Sin esa respuesta la caja no

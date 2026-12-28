@@ -28,13 +28,15 @@ le pasan funciones que leen a los otros.
 El multiplicador `N*` es escribir `6*` antes de un código para sumar seis. Un genérico es un botón de precio libre, como
 «Verdulería». Un pesable se vende por kilo. El Cierre X muestra cómo va el turno; el Z lo cierra.
 
-En la vista quedan los efectos, el foco, los oyentes de teclas y las referencias a cada ventana.
+En la vista quedan los efectos, el foco, los oyentes de teclas y las referencias a cada ventana. También dos acciones
+sin store propio: la oferta sugerida (`agregarCruzada`) y qué hacer con un pago de deuda que llegó tarde
+(`resolverPagoTardio`).
 
 Hay además stores que viven fuera de la caja, para no perder nada al ir a Gestión y volver:
 
 | Store | Qué tiene |
 | :--- | :--- |
-| `turno` | Si hay turno abierto. Sin turno solo se consulta |
+| `turno` | Si hay turno abierto. Sin turno no hay ticket ni se escanea; se puede buscar, ver ventas y reimprimir |
 | `espera`, `descarteEspera` | Tickets en espera, y el que se está por descartar |
 | `panel`, `busqueda` | Productos rápidos y resultados de la búsqueda |
 | `impresora`, `saludCaja`, `avisoRetiro`, `notasTurno`, `pagosAvisos`, `facturacionPendiente` | Lo que alimenta la banda de avisos |
@@ -95,7 +97,7 @@ La lista completa de rutas y quién las atiende está en [rutas.md](../generado/
 - **Antes de abrir una ventana se mira `modales.abierto`, y otra vez después de cada `await`.** En el medio pudo abrirse
   otra.
 - **`avisoCaja` lo escriben muchos.** Lo que salió bien va con `avisarBien`, así se va solo con el próximo producto. Un
-  error queda. Los de «sin conexión» los saca la reconexión.
+  error queda, pero abrir otra ventana suele borrarlo. El de «sin conexión» lo saca la reconexión.
 - **La banda muestra un aviso por vez**, el más urgente, además del error del ticket y del código que no existe, que no
   quedan tapados. Los demás quedan detrás de «Ver N avisos más». Si el tuyo no aparece, mirá el orden en
   `lib/avisosCaja.ts`.
@@ -108,7 +110,7 @@ La lista completa de rutas y quién las atiende está en [rutas.md](../generado/
   rato, el pedido se descarta.
 - **En Ventas, un entero busca por número y por importe a la vez.** Son dos pedidos que se unen.
 - **El visor del cliente es otra ventana.** El QR de una factura le llega por el navegador (`lib/visorFactura.ts`), no
-  por el servidor: tienen que estar en la misma PC.
+  por el servidor: las dos ventanas tienen que ser del mismo navegador, en la misma PC.
 
 ## Dónde tocar
 

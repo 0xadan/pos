@@ -14,13 +14,14 @@ salir de la pantalla**:
 | Store | Qué guarda | Hasta cuándo |
 | :--- | :--- | :--- |
 | `compraEnCurso` (`stores/compra.svelte.ts`) | El borrador de la compra a mano y su clave | Se guarda o se descarta |
-| `boletaEnCurso` (`stores/boleta.svelte.ts`) | La foto, la lectura y lo corregido | Se confirma la compra o se lee otra boleta |
-| `listaEnCurso` (`stores/lista.svelte.ts`) | Lo mismo, para una lista de precios | Se guarda la lista o se lee otra |
+| `boletaEnCurso` (`stores/boleta.svelte.ts`) | La foto, la lectura y lo corregido | Se confirma, se descarta, o se lee o abre otra boleta |
+| `listaEnCurso` (`stores/lista.svelte.ts`) | Lo mismo, para una lista de precios | Se guarda, se descarta o se lee otra |
 | `compraGuardada` (`stores/compra.svelte.ts`) | Los avisos de la compra recién guardada, como los costos que subieron | Se pasa por otra subpantalla de Compras |
-| `compraPrecargada` (`stores/compra.svelte.ts`) | Una compra que otra pantalla deja armada | La toma el formulario, una vez |
+| `compraPrecargada` (`stores/compra.svelte.ts`) | Una compra que otra pantalla deja armada | La toma el formulario, una vez. Si ya había renglones cargados, pregunta |
 
-Nada de esto está en el navegador: al recargar se pierde lo escrito o corregido. Una boleta ya leída se puede volver a
-abrir sin gastar otra lectura.
+Nada de esto está en el navegador: al recargar se pierde lo escrito o corregido. Al salir se pierde además el producto
+que se estaba agregando en `FormCompra`, porque es estado del componente. Una boleta ya leída se puede volver a abrir
+durante 24 horas sin gastar otra lectura; una lista, no.
 
 ## Las pantallas
 
@@ -35,8 +36,8 @@ pone `PedidosPantalla`.
 | `/listas`, `/listas/subir` | `ListasCorredores`, `SubirLista`, `RevisionLista` | `/api/compras/listas/…`: `listasApi`, `lista` | Q-Listas-de-precios, Q-Lista-revisar |
 | `/proveedores…` | `Proveedores`, `FichaProveedorPanel` | `/api/proveedores…`: `proveedores`, `proveedorFicha` | Q-Proveedores |
 | `/reposicion` | `reposicion/ReposicionLista` | `/api/reposicion…`: `reposicionApi`, `reposicionVista` | Q-Reposicion |
-| `/reposicion/pedidos…` | `reposicion/PedidoBorrador`, `PedidoEnviado`, `PedidoNuevo` | `/api/pedidos…`: `guardadoBorrador` | Q-Pedido-borrador, Q-Pedido-enviado |
-| `/reposicion/agenda…` | `agenda/Agenda`, `PagosCerrados`, `ModalPagoNuevo` | `/api/pagos-pendientes…`: `agendaApi` | Q-Pagos |
+| `/reposicion/pedidos…` | `reposicion/PedidoBorrador`, `PedidoEnviado`, `PedidoNuevo` | `/api/pedidos…`: `reposicionApi`, `agendaApi`, `guardadoBorrador` | Q-Pedido-borrador, Q-Pedido-enviado |
+| `/reposicion/agenda…` | `agenda/Agenda`, `PagosCerrados`, `ModalPagoNuevo` | `/api/pagos-pendientes…`: `agendaApi` | Q-Pagos, Q-Pago-marcar-y-anotar |
 
 `/boleta/lectura/<id>` abre una boleta ya leída. Llevan ahí el Asistente y «Abrir esa lectura», cuando la foto se repite.
 
@@ -48,12 +49,14 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
 
 ## Lo que se comparte
 
-- La compra a mano y la de boleta usan los mismos `PagoDeCompra`, `VenceDeCompra`, `SelectorPedido` y `FranjaImpuestos`.
+- La compra a mano y la de boleta usan los mismos `PagoDeCompra`, `VenceDeCompra`, `SelectorPedido` y
+  `FranjaImpuestos` (en `components/costo/`).
 - `BuscarProducto` (en `reposicion/`), `ModalElegirProducto`, `PanelArchivo` y `EsperaLectura` ya resuelven elegir un
   producto, subir un archivo y esperar a la IA.
 - Para abrir una compra con datos desde otro lado: `precargarCompra` y navegar. Así lo hacen «Llegó» en un pedido,
   «Corregir» una compra y la ficha del proveedor.
-- `stores/pagosAvisos.svelte.ts` alimenta el menú, Hoy y la caja. Todo lo que cambia un pago lo tiene que recargar.
+- `stores/pagosAvisos.svelte.ts` alimenta el menú, la pestaña «Pagos», Hoy y la caja. Lo que cambia un pago lo
+  tiene que recargar; guardar una compra que queda a pagar todavía no lo hace.
 
 ## Trampas
 
@@ -74,15 +77,15 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
 - **El borrador del pedido se guarda solo**, 400 ms después del último cambio y de a un envío
   (`lib/guardadoBorrador.ts`).
 - **La ficha del proveedor se arma de nuevo cuando cambia alguno de sus datos.** La lista de esos datos está en el
-  `{#key}` de `Proveedores.svelte`: un campo nuevo va también ahí. Es la única de la zona que pregunta por cambios sin
-  guardar.
+  `{#key}` de `Proveedores.svelte`: un campo nuevo va también ahí. Pregunta por cambios sin guardar, igual que el
+  producto nuevo que se crea desde una compra; la compra, no.
 
 ## Dónde tocar
 
 | Cambio | Dónde |
 | :--- | :--- |
 | Un dato de la compra | `lib/compra.ts` (borrador y pedido) y `FormCompra`; si también vale para la boleta, `lib/boleta.ts` |
-| Qué se marca para revisar en una boleta | `lib/boletaVista.ts`; los motivos los manda el servidor |
+| Qué se marca para revisar en una boleta | `lib/boleta.ts` (`motivosVigentes`, `bloqueada`), a partir de los motivos que manda el servidor; los textos, `lib/boletaVista.ts` |
 | Cuánto conviene pedir | El servidor; la pantalla solo lo muestra (`lib/reposicionVista.ts`) |
 
 ## Pruebas que lo cuidan

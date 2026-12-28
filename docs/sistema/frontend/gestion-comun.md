@@ -33,10 +33,13 @@ vas a tocar:
 
 | Caso | Pieza | Dónde se usa |
 | :--- | :--- | :--- |
-| Una ventanita aparte, en la caja | `stores/ventanaPin.svelte.ts`, con `ventanaPin.pedir(…)`. Una sola por vez | El cobro, el cobro de una deuda, la seña, el cajón y los avisos del sistema (también en Hoy) |
+| Una ventanita aparte, en la caja | `stores/ventanaPin.svelte.ts`, con `ventanaPin.pedir(…)`. Una sola por vez | El cobro, el cobro de una deuda (también en Clientes), la seña, el cajón y los avisos del sistema |
 | Gestión, una acción que abre su propia ventana de PIN | `components/configuracion/ModalPIN.svelte` y `lib/pinGestion.ts` | Configuración, Asistente, Facturas, sugerencias de categoría, publicar, primeros pasos |
 | Gestión, confirmar con texto y PIN | `components/cobros/VentanaConPin.svelte` | Cobros (y su columna en la caja), Hoy, facturado afuera |
 | El PIN dentro de una ventana con otros datos | `crearPinInline` (`components/pendientes/pinInline.svelte.ts`) con `components/base/PinEnVentana.svelte` | Facturas, Clientes |
+
+`ventanaPin.pedir` solo guarda el pedido: la ventanita la dibujan `CajaPC` y `ModalCobroCuenta`. En otra pantalla no se
+vería nada. Por eso los avisos del sistema, abiertos desde Hoy, llevan a Copias en vez de pedir el PIN.
 
 En la caja, Ajuste, Devolución, Cambiar usuario y las ventanas de Ventas tienen el campo del PIN adentro, cada una con
 su propio manejo.
@@ -46,15 +49,16 @@ no cierre la ventana. Usalo en vez de un `$state` propio con `PinEnVentana`.
 
 ## Cambios sin guardar
 
-Una ficha que se puede perder se anota con `anotarSinGuardar` (`stores/sinGuardar.svelte.ts`): le dice qué cambió y, si
-quiere, cómo guardarlo. Con eso último la pregunta ofrece «Guardar y salir»; sin eso, solo descartar o seguir. Al irse,
-`stores/ruta.svelte.ts` repone la dirección anterior y aparece `ModalSinGuardar`.
+Una ficha que se puede perder se anota con `anotarSinGuardar` (`stores/sinGuardar.svelte.ts`). Le pasa una función que
+dice si hay cambios y, si quiere, otra con la lista de cambios y cómo guardarlos. Con la segunda, la pregunta los muestra
+y ofrece «Guardar y salir»; sin ella, solo descartar o seguir. Al irse, `stores/ruta.svelte.ts` repone la dirección
+anterior y aparece `ModalSinGuardar`.
 
 Hoy lo usan el producto, el grupo de precio, la oferta, el proveedor y las secciones de Configuración. **La compra, el
 cliente y los demás formularios no preguntan**; la compra porque su borrador queda guardado en un store.
 
-- Para saber si algo cambió sin comparar campo por campo está `lib/vigiaCambios.ts`. Un campo que no cuenta lleva
-  `data-sin-vigia`.
+- Para saber si algo cambió sin comparar campo por campo está `lib/vigiaCambios.ts` (hoy, solo el producto). No ve los
+  campos `type="search"`, ni lo que está dentro de `data-sin-vigia`, ni lo que el código escribe solo.
 - Después de guardar, si el código navega solo, primero `permitirSalida(destino)`. Sin eso, pregunta por cambios que ya
   se guardaron.
 - La pregunta sale solo si cambia la **dirección**. Elegir otra cuenta o cajero sin cambiarla necesita su propio control,

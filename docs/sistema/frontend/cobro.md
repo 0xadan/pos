@@ -16,7 +16,7 @@ lee qué pasó y se le dice al cajero.** Las rutas cortas cuelgan de `frontend/s
 | Abrir, confirmar, respuestas perdidas, pasar a una espera y volver | `stores/cobroCaja.svelte.ts` |
 | El cobro que Mercado Pago todavía no resolvió | `stores/cobroQR.svelte.ts` (también Point y transferencia) |
 | Los pagos que el cajero va cargando | `components/ModalCobro.svelte`, en `tramos` |
-| Esos mismos pagos mientras la ventana está cerrada | `lib/planCobro.ts` |
+| Esos mismos pagos mientras la ventana está cerrada (una espera, o ir a elegir el cliente del fiado) | `lib/planCobro.ts` |
 
 `cobroQR` está fuera de la caja para no perder los avisos si el cajero se va a Gestión. Un «tramo» es un pago dentro del
 cobro: una venta mixta tiene hasta cinco.
@@ -70,7 +70,7 @@ del PIN de la caja.
   «No se cobró nada». Con tarjeta o transferencia a mano dice otra cosa, porque el cliente pudo haber pagado afuera.
 
 El pedido lleva el número de la venta, para no cobrar otro ticket que haya quedado abierto. Está contado en [venta en
- efectivo](../flujos/venta-efectivo.md) y probado en `stores/cobroSinRespuesta.test.ts` y `cobroFallo.test.ts`.
+efectivo](../flujos/venta-efectivo.md) y probado en `stores/cobroSinRespuesta.test.ts` y `cobroFallo.test.ts`.
 
 ## Las esperas
 
@@ -106,14 +106,19 @@ Láminas: L-Cobrar-efectivo, L-Cobrar-transferencia y L-Cobro-registrado.
 ## Trampas
 
 - **Mirá el código del error, no el texto.** Con `falta_receptor` la ventana pide los datos del cliente para la
-  factura; con `recargo_distinto` vuelve a leer los recargos de la tarjeta, porque cambiaron.
+  factura; con `recargo_distinto` vuelve a leer los recargos de la tarjeta, porque cambiaron; con `ticket_modificado`
+  se relee el ticket.
 - **«Cobro abierto» es más que la ventana.** `reabriendo` cubre el rato entre que cierra la espera y vuelve el cobro. Sin
   eso, una lectura en ese instante entraría al ticket.
 - **`planCobro` guarda un plan por venta**, con lo que faltaba cobrar. Se retoma solo si ahora falta lo mismo, o si
   bajó justo por el pago que se pidió. Vive en memoria: al recargar se pierde.
-- **Un campo nuevo del cobro** hay que sumarlo en tres lugares: `guardar` y `retomar` (para que sobreviva a una espera) y
-  la guarda contra ráfagas. En el cobro de cuenta, además, en `lib/cobroCuentaPendiente.ts`, que copia solo los campos
-  que conoce y borra el pendiente si no lo entiende.
+- **Un campo nuevo de un pago** va en `TramoEd` (`lib/tramosCobro.ts`), en `nuevoTramo` y en lo que se manda
+  (`armarTramo` y `aPedidoPago`). El tramo se copia entero, así que sobrevive solo a una espera y a una ráfaga.
+- **Un dato del cobro fuera de los pagos** hay que sumarlo a mano en `DatosPlan` (`lib/planCobro.ts`) y en `guardar` y
+  `retomar` de `ModalCobro`, y en la guarda contra ráfagas si se escribe.
+- **En el cobro de cuenta**, un campo nuevo va en `lib/cobroCuentaPendiente.ts` (`validar`, `guardarPendiente` y
+  `pedidoDelPendiente`), que copia solo los que conoce y borra el pendiente si no lo entiende, y en la guarda de
+  `ModalCobroCC`.
 - **`recordarPedido` no guarda el documento del cliente** en el navegador, a propósito.
 - **Pagar de más en una deuda** pide un segundo toque, con medio segundo de espera para que no valga un doble clic.
 - **Con un cobro abierto, los avisos de cobros recibidos no suenan.** La caja se lo dice a ese store.
