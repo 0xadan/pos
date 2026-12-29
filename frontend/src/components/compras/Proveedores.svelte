@@ -134,9 +134,9 @@
     {:else}
       <Panel etiqueta="Proveedor" class="flex-1" claseCuerpo="flex items-center justify-center p-6">
         {#if typeof abierto === 'number' && !cargando}
-          <EstadoVacio titulo="No encontramos ese proveedor" texto="Tocá uno de la lista para verlo acá." class="border-0" testid="proveedor-no-existe" />
+          <EstadoVacio titulo="No encontramos ese proveedor" texto="Tocá uno de la lista para verlo acá." testid="proveedor-no-existe" />
         {:else}
-          <EstadoVacio titulo="Tocá un proveedor para verlo acá" texto="Ahí ves sus datos, lo que le comprás y sus últimas compras." class="border-0" testid="proveedor-vacio" />
+          <EstadoVacio titulo="Tocá un proveedor para verlo acá" texto="Ahí ves sus datos, lo que le comprás y sus últimas compras." testid="proveedor-vacio" />
         {/if}
       </Panel>
     {/if}

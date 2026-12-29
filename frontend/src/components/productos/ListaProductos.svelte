@@ -455,7 +455,7 @@
       <nav bind:this={tabla} aria-label="Productos" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-productos" onkeydown={alTeclearLista}>
         {#if codigoLeido !== null && !cargando && productos.length === 0 && error === null}
           <div role="status" class="flex h-full items-center justify-center p-2.5" data-testid="codigo-no-cargado">
-            <EstadoVacio icono="codigo" titulo="Ese código no está cargado." texto="{codigoLeido} no está en ningún producto." class="border-0">
+            <EstadoVacio icono="codigo" titulo="Ese código no está cargado." texto="{codigoLeido} no está en ningún producto.">
               {#snippet accion()}
                 {#if !soloLectura}<Boton variante="principal" icono="mas" onclick={crearDesdeCodigo}>Crear el producto</Boton>{/if}
               {/snippet}

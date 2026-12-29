@@ -39,7 +39,7 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 | `Buscador` | búsqueda con lupa | `etiqueta`, `bind:value`, `invalido?`, `bind:elemento`; atributos de `<input>` |
 | `ListaElegir` | select | `rotulo?` o `etiqueta`, `bind:value`, `opciones? {id,nombre,deshabilitado?}[]` o children `<option>`, `error?`, `onchange?(valor)` |
 | `CampoPin` | PIN (un solo campo) | `etiqueta?`, `bind:value`, `bind:elemento`; atributos de `<input>`. Para pedir el PIN usar `VentanaPin` (`stores/ventanaPin`), que ya cuida la ráfaga del lector |
-| `FilaBotones` | una entre pocas; filtros | `opciones {id,nombre,icono?,atajo?,deshabilitado?}[]`, `elegido`, `onElegir`, `etiqueta`, `variante?` unida / pildoras / sueltas, `semantica?` radio / pestanas, `estirar?`, `deshabilitado?`, `testid?` (opciones `{testid}-{id}`), `sinFoco?`, `tabFijo?` |
+| `FilaBotones` | una entre pocas; filtros | `opciones {id,nombre,icono?,atajo?,deshabilitado?}[]`, `elegido`, `onElegir`, `etiqueta`, `variante?` unida / pildoras / sueltas, `semantica?` radio / pestanas, `estirar?`, `altoCampo?` (al lado de un `Campo`: 34 en lugar de 36), `deshabilitado?`, `testid?` (opciones `{testid}-{id}`), `sinFoco?`, `tabFijo?` |
 | `Circulos` | una entre varias, con detalle | `opciones {id,nombre,detalle?,deshabilitado?}[]`, `elegido`, `onElegir`, `rotulo`, `rotuloOculto?`, `horizontal?`, `deshabilitado?`, `testid?` |
 | `Casilla` | sí o no | `bind:checked`, `indeterminate?`, `texto?` o children, `etiqueta?` (si no hay texto), `onchange?(marcada)` |
 | `Llave` | prender o apagar | `prendida`, `onCambiar(prender)`, `texto`, `textoOculto?`, `palabras?` (['prendida','apagada']), `deshabilitado?`, `testid?`, `tamano?` normal 38×22 / media 34×20 / chica 30×16, `tono?` azul / listo. No cambia sola |
@@ -52,7 +52,7 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 | `PinEnVentana` | PIN del Dueño dentro de una ventana que lo manda en su propio pedido (candado, para qué es, campo y error) | `bind:value`, `bind:elemento`, `texto?`, `error?`, `idError?`, `errorChico?`, `onEnter?`, `onRestaurar?(error)`; atributos de `<input>`. Deshace la ráfaga del lector |
 | `Menu` | desplegable | `texto`, `items ItemMenu[]` (`menu.ts`: id, texto, icono?, href?, onElegir?, deshabilitado?, peligro?, detalle?, atajo?, separador?, testid?), `icono?`, `soloIcono?`, `variante?`, `tamano?`, `atajo?`, `alinear?`, `arriba?`, `testid?`, `deshabilitado?` |
 | `Aviso` | qué pasó y a dónde ir | `tipo` info / listo / atencion / error / sin-internet / apagado, `titulo?`, `texto?`, children, `accion? {texto,onclick?,href?,testid?}`, `acciones?`, `onCerrar?`, `icono?`, `rol?`, `testid?` |
-| `EstadoVacio` | sin datos | `titulo`, `texto?`, `icono?`, `accion?`, `testid?` |
+| `EstadoVacio` | sin datos | `titulo`, `texto?`, `icono?`, `accion?`, `testid?`. Sin recuadro. El título solo va en gris; con texto, ícono o botón, en seminegrita |
 | `CampoFecha` | una fecha a mano, «dd/mm/aaaa» | `value` y `alCambiar` en «AAAA-MM-DD» (vacío si está a medias), `mal`, `max?`; el resto, de `Campo` |
 | `ErrorCarga` | no se pudo leer: va en lugar de la lista, nunca un cero ni «No hay…» | `mensaje`, `texto?`, `onReintentar`, `ocupado?`, `sinFoco?` (caja), `testid?` (el botón es `{testid}-reintentar`) |
 | `Estado` | estado con ícono y palabra | `tono` listo / atencion / error / apagado / info / espera, `texto`, `icono?`, `testid?` |

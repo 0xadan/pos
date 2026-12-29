@@ -228,7 +228,7 @@
         {:else if falloLista && !cargando}
           <ErrorCarga class="m-2.5" mensaje="No se pudieron leer los clientes." testid="clientes-error-carga" onReintentar={recargar} />
         {:else}
-          <EstadoVacio titulo={textoVacio} texto={sinClientes ? 'Los clientes sirven para anotar el fiado y para facturar con sus datos.' : undefined} icono={sinClientes ? 'usuario' : undefined} testid="clientes-vacio-lista" class="h-full justify-center border-0! [&>span]:max-w-95">
+          <EstadoVacio titulo={textoVacio} texto={sinClientes ? 'Los clientes sirven para anotar el fiado y para facturar con sus datos.' : undefined} icono={sinClientes ? 'usuario' : undefined} testid="clientes-vacio-lista" class="h-full justify-center [&>span]:max-w-95">
             {#snippet accion()}
               {#if sinClientes}
                 <Boton variante="principal" icono="mas" onclick={() => (modal = true)}>Cliente nuevo</Boton>
@@ -245,7 +245,7 @@
       {/key}
     {:else}
       <Panel etiqueta="Ficha del cliente" class="flex-1" claseCuerpo="flex flex-col" testid="resumen-clientes-panel">
-        <EstadoVacio titulo="Elegí un cliente de la lista" texto="Acá vas a ver cuánto debe, sus movimientos y el botón para cobrarle." icono="usuario" class="h-full justify-center border-0! [&>span]:max-w-95" />
+        <EstadoVacio titulo="Elegí un cliente de la lista" texto="Acá vas a ver cuánto debe, sus movimientos y el botón para cobrarle." icono="usuario" class="h-full justify-center [&>span]:max-w-95" />
       </Panel>
     {/if}
   </div>

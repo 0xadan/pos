@@ -19,6 +19,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **Tres retoques visuales:** al escribir en un campo ya no aparece el borde grueso doble, solo el borde azul del campo; los «No hay…» van sin recuadro punteado, con el texto centrado como en Clientes; y en la ficha de un grupo el precio amarillo tiene el alto de los otros campos.
+- **Los «No hay…» llaman menos la atención:** letra más chica y, si es un renglón solo, en gris. Y tres controles que quedaban 2 px más altos que el campo de al lado ahora están parejos: «IVA del costo» en el alta rápida, «% / $» en Descuento o recargo y «Crear grupo» en la ficha del producto.
 - **Revisión visual completa: cada cosa se ve y se llama igual en todas las secciones** (99 puntos, ADR 0140):
   - **Devolver un pago pregunta antes** («¿Devolver $9.700?») y después avisa que se devolvió. «Cancelar el cobro» de una cuenta pide un segundo clic.
   - **Si se corta la conexión al cerrar el turno**, la ventana dice que no se sabe si cerró, y al reintentar lo averigua antes.

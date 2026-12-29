@@ -399,7 +399,7 @@
         {:else}
           <div class="flex flex-wrap items-end gap-2">
             <Campo rotulo="Nombre del grupo" bind:value={nombre} maxlength={60} class="min-w-52 flex-2" />
-            <RecuadroPrecio rotulo="Precio" bind:value={precio} inputmode="decimal" class="min-w-36 flex-1" />
+            <RecuadroPrecio compacto rotulo="Precio" bind:value={precio} inputmode="decimal" class="min-w-36 flex-1" />
             <Campo rotulo="Costo" bind:value={costo} unidad="$" inputmode="decimal" class="min-w-24 flex-1" />
             <ListaElegir rotulo="Impuestos" bind:value={impuestoId} opciones={opcionesImpuesto} class="min-w-36 flex-[1.3]" />
           </div>

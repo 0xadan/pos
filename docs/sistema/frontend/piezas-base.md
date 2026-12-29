@@ -17,7 +17,7 @@ antes de dibujar algo. Las propiedades de cada pieza, los colores y las medidas 
 | «¿Seguro?» antes de algo que no se deshace | `components/ModalConfirmarSimple.svelte` | Una `Ventana` nueva |
 | Decir qué pasó | `Aviso` | `Estado`, una palabra con ícono dentro de una fila |
 | Error de un campo | La propiedad `error` de `Campo`, o `ErrorCampo` | `Aviso`, que es para toda la pantalla |
-| Todavía no hay datos | `EstadoVacio`, con recuadro y el botón para empezar adentro | `Cargando`, que es solo mientras se lee |
+| Todavía no hay datos | `EstadoVacio`: el texto centrado, sin recuadro, con el botón para empezar abajo | `Cargando`, que es solo mientras se lee |
 | No se pudo leer | `components/base/ErrorCarga.svelte`, en lugar de la lista o la tabla. Nunca un cero ni un «No hay…» | `Aviso` pelado |
 | Una fecha a mano | `CampoFecha`: se escribe «dd/mm/aaaa» | El calendario del navegador |
 | Una ficha (cliente, proveedor) | `Panel` con `ficha`: título del tamaño del de un producto | |

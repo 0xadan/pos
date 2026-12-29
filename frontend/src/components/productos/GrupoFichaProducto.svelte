@@ -118,7 +118,7 @@
         {#if valor === 'nuevo'}<option value="nuevo">{enAlta ? eleccion?.nombre : pendiente?.tipo === 'crear' ? pendiente.nombre : ''} (nuevo)</option>{/if}
         {#each grupos as g (g.id)}<option value={String(g.id)}>{g.nombre}</option>{/each}
       </ListaElegir>
-      <Boton icono="mas" data-testid="grupo-nuevo-boton" disabled={ocupado} onclick={() => (eligiendo = true)}>Crear grupo</Boton>
+      <Boton tamano="encabezado" icono="mas" data-testid="grupo-nuevo-boton" disabled={ocupado} onclick={() => (eligiendo = true)}>Crear grupo</Boton>
     </div>
     <p class="m-0 text-detalle text-tinta-suave">En un grupo, el precio y el costo son los del grupo.</p>
     {#if errorLista}<p class="m-0 text-minimo font-semibold text-error" role="alert">✕ {errorLista}</p>{/if}

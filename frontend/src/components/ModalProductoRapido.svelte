@@ -374,9 +374,9 @@
         oninput={alEditarCosto}
         onkeydown={alTeclearCosto}
       />
-      <div class="flex flex-[1.5] flex-col gap-1">
+      <div class="flex flex-[1.5] flex-col gap-0.75">
         <span class="text-minimo font-semibold text-tinta-suave">IVA del costo</span>
-        <FilaBotones opciones={OPCIONES_IVA} elegido={String(extras.ivaPb)} onElegir={(v) => ((extras.ivaPb = Number(v)), onEditar())} etiqueta="IVA del costo" testid="rapido-iva" estirar sinFoco />
+        <FilaBotones opciones={OPCIONES_IVA} elegido={String(extras.ivaPb)} onElegir={(v) => ((extras.ivaPb = Number(v)), onEditar())} etiqueta="IVA del costo" testid="rapido-iva" estirar altoCampo sinFoco />
       </div>
       <Campo
         id="rapido-margen"

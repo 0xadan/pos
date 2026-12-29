@@ -771,7 +771,7 @@
           />
         {/if}
       {/snippet}
-      {#snippet vacio()}<EstadoVacio titulo="Todavía no hay productos." class="border-0" />{/snippet}
+      {#snippet vacio()}<EstadoVacio titulo="Todavía no hay productos." />{/snippet}
     </Tabla>
 
     {#if avisoCosto !== null}

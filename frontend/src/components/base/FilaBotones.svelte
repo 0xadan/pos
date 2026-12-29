@@ -16,6 +16,8 @@
     semantica?: 'radio' | 'pestanas'
     /** Reparte el ancho entre las opciones. */
     estirar?: boolean
+    /** Al lado de un `Campo`: los botones unidos toman su alto (34) en lugar de 36. */
+    altoCampo?: boolean
     deshabilitado?: boolean
     /** data-testid del grupo; cada opción lleva `{testid}-{id}`. */
     testid?: string
@@ -33,6 +35,7 @@
     variante = 'unida',
     semantica = 'radio',
     estirar = false,
+    altoCampo = false,
     deshabilitado = false,
     testid,
     sinFoco = false,
@@ -80,7 +83,7 @@
       tabindex={tabFijo ?? (sinFoco || o.id !== enfocable ? -1 : 0)}
       disabled={deshabilitado || o.deshabilitado}
       data-testid={testid ? `${testid}-${o.id}` : undefined}
-      class="relative inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-45 {FORMA[variante]} {estirar
+      class="relative inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-45 {FORMA[variante]} {altoCampo ? 'h-8.5!' : ''} {estirar
         ? 'flex-1'
         : ''} {si ? 'kbd-clara z-1 border-azul bg-azul text-white' : 'border-borde-control bg-superficie text-tinta enabled:hover:bg-azul-muy-claro'}"
       onmousedown={(ev) => {

@@ -351,7 +351,7 @@
       <!-- Solo el aviso de arriba. -->
     {:else if sinVentas}
       <div class="flex min-h-0 flex-1 items-center justify-center rounded-bloque border border-linea bg-superficie">
-        <EstadoVacio icono="info" titulo="No hubo ventas en ese período." texto="Probá con otras fechas." testid="informe-sin-datos" class="border-0">
+        <EstadoVacio icono="info" titulo="No hubo ventas en ese período." texto="Probá con otras fechas." testid="informe-sin-datos">
           {#snippet accion()}
             {#if desde !== mes.desde || hasta !== mes.hasta}<Boton tamano="encabezado" onclick={verEsteMes}>Ver este mes</Boton>{/if}
           {/snippet}

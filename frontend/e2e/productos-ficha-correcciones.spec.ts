@@ -15,7 +15,9 @@ async function irAProductos(page: Page): Promise<void> {
 test('«+ Nuevo producto» después de crear deja la ficha en blanco y lo creado no se pisa', async ({ page }) => {
   await abrirEmparejada(page)
   await irAProductos(page)
-  await page.getByRole('link', { name: 'Producto nuevo' }).click()
+  // Con la lista vacía, «Producto nuevo» está también en el cartel «Todavía no cargaste productos.»: va el de la cabecera.
+  const nuevo = page.getByTestId('cabecera-gestion').getByRole('link', { name: 'Producto nuevo' })
+  await nuevo.click()
   await expect(page.getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
   await page.getByLabel('Nombre', { exact: true }).fill(NOMBRE)
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
@@ -24,7 +26,7 @@ test('«+ Nuevo producto» después de crear deja la ficha en blanco y lo creado
   await expect(page.getByTestId('producto-guardado')).toBeVisible()
   await expect(page.getByTestId('ficha-panel').getByRole('heading', { name: NOMBRE, level: 2 })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Producto nuevo' }).click()
+  await nuevo.click()
   await expect(page).toHaveURL(/#\/productos\/nuevo$/)
   await expect(page.getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('')

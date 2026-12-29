@@ -71,7 +71,8 @@ desde Compras, solo para el alta). Un campo que se carga al crear va en las dos.
 - `components/productos/importador/memoria.ts` recuerda el resultado de la última importación (no el archivo) hasta
   recargar. Lo usan también los primeros pasos.
 - **El precio de venta se dibuja igual en todos lados** con `components/productos/RecuadroPrecio.svelte` (recuadro
-  amarillo, sin otro borde adentro; al escribir se marca su contorno). Lo usan `BloquePrecioProducto`, `CampoConUnidad`, `FichaGrupoPrecio` y la
+  amarillo, sin otro borde adentro; al escribir se marca su contorno; con `compacto`, en un renglón de campos, tiene el alto de un campo y el rótulo arriba:
+  así va en la ficha del grupo). Lo usan `BloquePrecioProducto`, `CampoConUnidad`, `FichaGrupoPrecio` y la
   alta rápida de la caja (`ModalProductoRapido`).
 - `lib/vencimiento.ts` sirve a la caja, a Compras y a Hoy.
 - **Los impuestos se eligen con piezas distintas:** la ficha usa `ModalImpuestosCosto`; el grupo, un selector propio en

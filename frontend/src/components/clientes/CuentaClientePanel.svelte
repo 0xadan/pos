@@ -240,7 +240,7 @@
 
 {#if noExiste}
   <Panel etiqueta="Cliente" class="flex-1" testid="cliente-no-existe">
-    <EstadoVacio titulo="No encontramos ese cliente" texto="Puede que lo hayan borrado o que el enlace esté mal." class="border-0!">
+    <EstadoVacio titulo="No encontramos ese cliente" texto="Puede que lo hayan borrado o que el enlace esté mal.">
       {#snippet accion()}
         <Boton href={hrefGestion('clientes')} data-testid="cliente-volver-lista">Volver a la lista</Boton>
       {/snippet}

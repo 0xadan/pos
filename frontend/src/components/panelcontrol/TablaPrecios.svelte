@@ -101,7 +101,7 @@
         </tbody>
       </table>
       {#if visibles.length === 0}
-        <EstadoVacio titulo="Ningún producto coincide." texto="Probá con otros filtros." class="border-0" testid="precios-sin-coincidencias" />
+        <EstadoVacio titulo="Ningún producto coincide." texto="Probá con otros filtros." testid="precios-sin-coincidencias" />
       {/if}
     </div>
   {/if}

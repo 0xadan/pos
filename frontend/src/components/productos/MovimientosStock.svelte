@@ -78,7 +78,7 @@
           {:else}<span title={m.usuario}>{m.usuario}</span>{/if}
         {/snippet}
         {#snippet vacio()}
-          <EstadoVacio titulo={v.filtro === 'todo' ? 'Todavía no hay movimientos.' : 'Sin contar las ventas, todavía no hay movimientos.'} class="border-0" testid="movimientos-vacio" />
+          <EstadoVacio titulo={v.filtro === 'todo' ? 'Todavía no hay movimientos.' : 'Sin contar las ventas, todavía no hay movimientos.'} testid="movimientos-vacio" />
         {/snippet}
       </Tabla>
       {#if v.siguiente !== null}
