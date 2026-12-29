@@ -75,25 +75,15 @@ describe('PanelNoDisponible', () => {
     expect(texto(h)).toContain('Cambiar de usuario')
     expect(h).not.toContain('asistente-ir-config')
   })
-  // RF-82, RN-21, ADR 0133, FIX-20261228 R-5
-  it('opera el Dueño sin verificar: «Falta tu PIN» y «Poner el PIN», sin «Cambiar de usuario»', () => {
-    const h = render(PanelNoDisponible, { props: { motivo: 'sin_verificar', esDueno: true, onPonerPin: noop } }).body
-    const t = texto(h)
-    expect(t).toContain('Falta tu PIN Poné tu PIN de Dueño para usar el asistente. Poner el PIN')
+  // RF-82, RN-21, FIX-20261228-visual: el Dueño prefirió el texto de siempre, sin pedir el PIN acá.
+  it('sin verificar: «El asistente es solo para el Dueño.» una sola vez y sin pedir el PIN', () => {
+    const t = texto(render(PanelNoDisponible, { props: { motivo: 'sin_verificar' } }).body)
     // RF-82, punto 64: el panel se llama «Conversación» y el motivo va una sola vez.
     expect(t).toContain('Conversación')
-    expect(t.match(/Falta tu PIN/g)).toHaveLength(1)
-    expect(h).toMatch(/<button[^>]*data-testid="asistente-poner-pin"/)
-    expect(t).not.toContain('No es el Dueño')
-    expect(t).not.toContain('Cambiar de usuario')
-    expect(h).not.toContain('asistente-cambiar-usuario')
-  })
-  // RF-82, RN-21 (queda como hoy)
-  it('opera un Cajero: «El asistente es solo para el Dueño.» con «Cambiar de usuario», sin pedir PIN', () => {
-    const h = render(PanelNoDisponible, { props: { motivo: 'sin_verificar', esDueno: false } }).body
-    expect(texto(h)).toContain('El asistente es solo para el Dueño.')
-    expect(texto(h)).toContain('Cambiar de usuario')
-    expect(h).not.toContain('asistente-poner-pin')
+    expect(t.match(/El asistente es solo para el Dueño\./g)).toHaveLength(1)
+    expect(t).toContain('Entrá con tu usuario y tu PIN para usarlo.')
+    expect(t).not.toContain('Falta tu PIN')
+    expect(t).not.toContain('Poner el PIN')
   })
 })
 

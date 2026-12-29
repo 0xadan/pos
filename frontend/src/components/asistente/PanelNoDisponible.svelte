@@ -13,14 +13,11 @@
     motivo: MotivoPanel
     /** El cupo diario, para «Ya usaste las N consultas de hoy.». */
     cupo?: number | null
-    /** Quien opera es el Dueño y le falta el PIN (`sin_verificar`; ADR 0133). */
-    esDueno?: boolean
-    onPonerPin?: () => void
     onIrAConfiguracion?: () => void
     onCambiarUsuario?: () => void
     onReintentar?: () => void
   }
-  let { motivo, cupo = null, esDueno = false, onPonerPin = () => {}, onIrAConfiguracion = () => {}, onCambiarUsuario = () => {}, onReintentar = () => {} }: Props = $props()
+  let { motivo, cupo = null, onIrAConfiguracion = () => {}, onCambiarUsuario = () => {}, onReintentar = () => {} }: Props = $props()
 
   interface Forma {
     icono: NombreIcono
@@ -44,7 +41,6 @@
       case 'sin_internet':
         return { icono: 'sin-internet', titulo: 'Sin internet.', texto: 'El asistente necesita conexión. La caja sigue funcionando.', boton: { texto: 'Probar de nuevo', testid: 'asistente-reintentar', onclick: () => onReintentar() } }
       default:
-        if (esDueno) return { icono: 'candado', titulo: 'Falta tu PIN', texto: 'Poné tu PIN de Dueño para usar el asistente.', boton: { texto: 'Poner el PIN', testid: 'asistente-poner-pin', onclick: () => onPonerPin() } }
         return { icono: 'candado', titulo: 'El asistente es solo para el Dueño.', texto: 'Entrá con tu usuario y tu PIN para usarlo.', boton: { texto: 'Cambiar de usuario', testid: 'asistente-cambiar-usuario', onclick: () => onCambiarUsuario() } }
     }
   })

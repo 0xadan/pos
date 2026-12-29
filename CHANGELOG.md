@@ -135,7 +135,6 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Conciliación, «Para revisar»:** el negocio se corta con «…» en un renglón; si pasás el mouse, aparece el nombre entero.
 - **«Cómo va el turno» y Cierre Z:** «1 venta · lote 10» va en un renglón. Con varios lotes, baja de renglón.
 - **Ficha de producto, a 1920:** «Subir», «Cámara» y «Buscar en internet» quedan en un renglón (a 1366 siguen en dos).
-- **Asistente, sin tu PIN de Dueño:** dice «Falta tu PIN» y el botón «Poner el PIN» te lo pide ahí mismo. Un Cajero sigue viendo «El asistente es solo para el Dueño.».
 - **El botón de cobrar con tarjeta dice el total con el recargo de las cuotas,** como lo que se anota. Antes mostraba el importe sin recargo (N-22).
 - **El alta rápida redondea el precio como la ficha.** Con costo $900 y margen 12,5 %, el precio da $1.000 (antes $1.013). Si cambiás el costo o el margen mientras calcula, espera el precio nuevo, y `Esc` en ese momento ya no crea el producto igual.
 - **Facturas de una venta con más de un CUIT:** cada factura lleva su razón social.

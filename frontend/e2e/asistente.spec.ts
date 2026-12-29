@@ -14,11 +14,9 @@ import {
   ORIGEN,
   PIN_E2E,
   TITULO_COBRO,
-  LABEL_PIN,
   abrirEmparejada,
   asegurarCocaCola,
   duenoSinVerificar,
-  ventanaPin,
   asegurarTurnoAbierto,
   contarTonosError,
   elegirMedio,
@@ -281,21 +279,21 @@ test('RN-21 RF-82: el Cajero no ve «Asistente» en «Caja y cierres»', async (
 })
 
 // Al final del archivo (va en serie): así su falla no saltea a las demás.
-test('RF-82 RN-21 ADR 0133: con el Dueño sin verificar, «Poner el PIN» lo pide ahí y deja usar el asistente', async ({ page }) => {
+test('RF-82 RN-21: el Dueño sin verificar entra con «Cambiar de usuario» y su PIN', async ({ page }) => {
   await abrirEmparejada(page)
   await duenoSinVerificar(page)
   const m = await abrirAsistente(page)
   await page.reload()
   const panel = m.getByTestId('asistente-nodisponible')
   await expect(panel).toHaveAttribute('data-motivo', 'sin_verificar')
-  await expect(panel).toContainText('Falta tu PIN')
-  await expect(panel).toContainText('Poné tu PIN de Dueño para usar el asistente.')
-  await expect(panel.getByRole('button', { name: 'Cambiar de usuario' })).toHaveCount(0)
-  await panel.getByTestId('asistente-poner-pin').click()
-  await expect(ventanaPin(page)).toBeVisible()
-  await ventanaPin(page).getByLabel(LABEL_PIN).fill(PIN_E2E)
-  await page.keyboard.press('Enter')
-  await expect(ventanaPin(page)).toHaveCount(0)
+  await expect(panel).toContainText('El asistente es solo para el Dueño.')
+  await expect(panel).not.toContainText('Falta tu PIN')
+  await panel.getByRole('button', { name: 'Cambiar de usuario' }).click()
+  const modal = page.getByRole('dialog', { name: 'Cambiar de usuario' })
+  await modal.getByTestId('operador-fila').filter({ hasText: 'Dueño' }).click()
+  await modal.getByLabel(/^PIN de /).fill(PIN_E2E)
+  await modal.getByRole('button', { name: /^Entrar como / }).click()
+  await expect(modal).toHaveCount(0)
   await expect(panel).toHaveCount(0)
   await expect(m.getByTestId('asistente-campo')).toBeEnabled()
 })
