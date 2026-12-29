@@ -13,6 +13,9 @@ var Vedadas = map[string]bool{
 	"POST /api/catalogo/categorizacion/aplicar":              true, // RF-62: cambia categoría y marca; lo confirma el Dueño
 	"POST /api/categorias/{id}/baja":                         true, // como crearlas y modificarlas, solo el Dueño
 	"POST /api/categorias/{id}/reactivar":                    true,
+	"POST /api/rubros/{id}/baja":                             true, // crear y renombrar sí puede el Cajero
+	"POST /api/rubros/{id}/reactivar":                        true,
+	"POST /api/productos/{id}/reactivar":                     true, // darlo de baja sí puede el Cajero
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
 	"POST /api/etiquetas/modelos":                            true,
 	"POST /api/etiquetas/modelos/{id}/predeterminado":        true,
@@ -411,7 +414,6 @@ var Permitidas = map[string]bool{
 	"POST /api/productos/{id}/baja":                         true,
 	"GET /api/productos/{id}/codigos":                       true,
 	"POST /api/productos/{id}/codigos":                      true,
-	"POST /api/productos/{id}/reactivar":                    true,
 	"GET /api/proveedores":                                  true,
 	"GET /api/rubros":                                       true,
 	"GET /api/rubros/resumen":                               true, // T-PC6-22: color, botón y cantidad, sin costos
@@ -419,8 +421,6 @@ var Permitidas = map[string]bool{
 	"POST /api/rubros":                                      true,
 	"GET /api/rubros/{id}":                                  true,
 	"PUT /api/rubros/{id}":                                  true,
-	"POST /api/rubros/{id}/baja":                            true,
-	"POST /api/rubros/{id}/reactivar":                       true,
 	"GET /api/sesion":                                       true,
 	"POST /api/sesion/emparejar":                            true,
 	"GET /api/usuarios":                                     true,

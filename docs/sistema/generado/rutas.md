@@ -375,7 +375,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/productos/{id}/foto/volver | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go volverFoto |
 | /api/productos/{id}/historial | GET | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/productos.go historial |
 | /api/productos/{id}/historial-precios | GET | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go historialPrecios |
-| /api/productos/{id}/reactivar | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/productos.go reactivarProducto |
+| /api/productos/{id}/reactivar | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/productos.go reactivarProducto |
 | /api/productos/{id}/resumen-ventas | GET | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go resumenVentas |
 | /api/productos/{id}/stock-minimo | PUT | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go stockMinimo |
 | /api/productos/{id}/stock/ajuste | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/stock.go ajustarStock |
@@ -401,8 +401,8 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/rubros/{id} | GET | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go verRubro |
 | /api/rubros/{id} | PUT | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go modificarRubro |
 | /api/rubros/{id}/ajustes | PUT | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go ajustesRubro |
-| /api/rubros/{id}/baja | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaRubro |
-| /api/rubros/{id}/reactivar | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarRubro |
+| /api/rubros/{id}/baja | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaRubro |
+| /api/rubros/{id}/reactivar | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarRubro |
 | /api/salud/avisos | GET | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/salud.go avisosSalud |
 | /api/sesion | GET | sin sesión | shared | backend/internal/shared/sesion/http.go estado |
 | /api/sesion/emparejar | POST | sin sesión | shared | backend/internal/shared/sesion/http.go emparejar |

@@ -299,6 +299,7 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		"POST /api/productos/{id}/foto/quitar-fondo", "POST /api/productos/{id}/foto/volver",
 		// SIM-20261229 G1 (RN-21, RF-62): cambiar la categoría de los productos y dar de baja o reactivar categorías.
 		"POST /api/catalogo/categorizacion/aplicar", "POST /api/categorias/{id}/baja", "POST /api/categorias/{id}/reactivar",
+		"POST /api/rubros/{id}/baja", "POST /api/rubros/{id}/reactivar", "POST /api/productos/{id}/reactivar",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)

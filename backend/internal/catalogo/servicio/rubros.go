@@ -98,6 +98,9 @@ func (s *Servicio) ModificarRubro(ctx context.Context, id int64, nombre string) 
 // BajaRubro da de baja un rubro sin categorías activas (criterio 20).
 // Dar de baja uno ya dado de baja no hace nada.
 func (s *Servicio) BajaRubro(ctx context.Context, id int64) error {
+	if err := soloDueno(ctx, dominio.ErrRubrosSoloDueno); err != nil {
+		return err
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		r, err := s.repo.LeerRubro(ctx, tx, id)
 		if err != nil || !r.Activo {
@@ -121,6 +124,9 @@ func (s *Servicio) BajaRubro(ctx context.Context, id int64) error {
 
 // ReactivarRubro reactiva un rubro si su nombre no choca con otro activo.
 func (s *Servicio) ReactivarRubro(ctx context.Context, id int64) error {
+	if err := soloDueno(ctx, dominio.ErrRubrosSoloDueno); err != nil {
+		return err
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		r, err := s.repo.LeerRubro(ctx, tx, id)
 		if err != nil || r.Activo {
@@ -272,13 +278,17 @@ func (s *Servicio) ModificarCategoria(ctx context.Context, id int64, d dominio.D
 	return c, nil
 }
 
-// categoriasSoloDueno rechaza al Cajero, aunque la ruta lo dejara pasar. Sin operador en el contexto (importador,
+// soloDueno le devuelve ese rechazo al Cajero, aunque la ruta lo dejara pasar. Sin operador en el contexto (importador,
 // workers) no se mira el rol: solo los pedidos HTTP lo llevan.
-func categoriasSoloDueno(ctx context.Context) error {
+func soloDueno(ctx context.Context, rechazo *dominio.Error) error {
 	if op, ok := operador.De(ctx); ok && op.Rol != operador.RolDueno {
-		return dominio.ErrCategoriasSoloDueno
+		return rechazo
 	}
 	return nil
+}
+
+func categoriasSoloDueno(ctx context.Context) error {
+	return soloDueno(ctx, dominio.ErrCategoriasSoloDueno)
 }
 
 // BajaCategoria da de baja una categoría sin productos activos (criterio 20).

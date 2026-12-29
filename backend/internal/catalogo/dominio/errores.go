@@ -96,6 +96,8 @@ var (
 	ErrPackSoloDueno     = &Error{"sin_permiso", "El precio del pack lo cambia solo el Dueño."}
 	// SIM-20261229 G1: categorizar productos y dar de baja o reactivar una categoría (RN-21, RF-62).
 	ErrCategoriasSoloDueno = &Error{"sin_permiso", "Las categorías las cambia solo el Dueño."}
+	ErrRubrosSoloDueno     = &Error{"sin_permiso", "Los rubros los da de baja y los reactiva solo el Dueño."}
+	ErrReactivarSoloDueno  = &Error{"sin_permiso", "Un producto de baja lo reactiva solo el Dueño."}
 )
 
 // ConfirmarGrupo es ErrConfirmarGrupo con el nombre del grupo y la cantidad de productos que cambian.

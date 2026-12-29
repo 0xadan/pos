@@ -56,7 +56,6 @@ Origen: `docs/tareas/SIM-20261229/ERRORES.md`. Plan aprobado por el Dueño el 20
   `shared/usuarios/bloqueo.go`; no se probó).
 - Si la primera factura de una serie quedó en trámite y al reenviarla el reloj está atrasado, puede salir con esa fecha.
   Con facturas anteriores en la serie no pasa.
-- El Cajero, por pedido directo (sin botón), puede dar de baja o reactivar un rubro y reactivar un producto.
 - `REVERTIR` de una actualización sigue sin la marca «aplicando», a propósito (ADR 0083, enmienda).
 
 ## Pruebas que se cambiaron porque exigían el error
@@ -68,3 +67,7 @@ Origen: `docs/tareas/SIM-20261229/ERRORES.md`. Plan aprobado por el Dueño el 20
 ## Verificación (2026-12-29)
 - e2e entera: 1.114 pruebas, 1 falla por el texto de L5; corregida, su archivo pasó entero.
 - `make test` y `make lint`: verdes.
+
+## Arreglo aparte, aprobado por el Dueño después del cierre (2026-12-29)
+- El Cajero ya no puede, por pedido directo, dar de baja o reactivar un rubro ni reactivar un producto. Lo cuidan
+  `catalogo/adaptadores/http/categorias_cajero_test.go` y `shared/permisos/permisos_test.go`.

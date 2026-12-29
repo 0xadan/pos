@@ -531,6 +531,9 @@ func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
 // ReactivarProducto reactiva un producto con la categoría activa y sin
 // choques de referencia, genérico o PLU.
 func (s *Servicio) ReactivarProducto(ctx context.Context, id int64) error {
+	if err := soloDueno(ctx, dominio.ErrReactivarSoloDueno); err != nil {
+		return err
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		p, err := s.repo.LeerProducto(ctx, tx, id)
 		if err != nil || p.Activo {
