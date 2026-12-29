@@ -107,7 +107,9 @@ cambia una de esas tablas, hay que mirarlo.
 
 ## Rutas
 
-Son tres, solo del Dueño: estado, página de prueba y prueba del cajón. `grep '| hardware |'
+Son cuatro. Tres son solo del Dueño: estado, página de prueba y prueba del cajón. `GET /api/impresora/avisos` la usa
+también el Cajero: devuelve los avisos vigentes de su propio dispositivo, para la pantalla que estuvo sin conexión. Viven
+en memoria: al reiniciar el servidor se pierden. `grep '| hardware |'
 docs/sistema/generado/rutas.md`. Hay dos subcomandos de terminal: `pos-server prueba-impresora [cajon]` y `pos-server
 diagnostico`.
 

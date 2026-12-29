@@ -125,6 +125,11 @@ export function importeVisible(entrada: string): string {
   return formatearEntrada(entrada).replace(/^\$/, '')
 }
 
+/** Tamaño del precio grande: desde nueve cifras ($1.000.000,00) baja un escalón, porque no entra en el recuadro a 1366. */
+export function tamanoPrecio(texto: string): 'text-precio' | 'text-cifra' {
+  return texto.replace(/\D/g, '').length >= 9 ? 'text-cifra' : 'text-precio'
+}
+
 /** «Sumar impuestos» y los costos son del Dueño (RN-21): el Cajero y la sesión sin cargar no lo ven (RF-92). */
 export function puedeSumarImpuestos(rol: RolOperador | null): boolean {
   return rol === 'DUENO'

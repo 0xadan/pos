@@ -31,6 +31,10 @@ func TestRun_ImpresoraDesdeLaPantalla_RF39(t *testing.T) {
 	if s, b := c.pedir("GET", "/api/impresora/estado", nil, nil); s != http.StatusOK || !strings.Contains(string(b), `"encontrada":true`) {
 		t.Fatalf("estado = %d %s", s, b)
 	}
+	// L9: cómo quedó la impresora para esta caja; sin fallas, una lista vacía (nunca null).
+	if s, b := c.pedir("GET", "/api/impresora/avisos", nil, nil); s != http.StatusOK || strings.TrimSpace(string(b)) != `{"avisos":[]}` {
+		t.Fatalf("avisos = %d %s", s, b)
+	}
 	if len(leer()) != 0 {
 		t.Fatal("mirar el estado no tiene que escribir en la impresora")
 	}

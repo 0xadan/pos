@@ -251,6 +251,7 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/espera/{id}/retomar":                    true,
 	"GET /api/caja/features":                                true,
 	"POST /api/caja/movimientos":                            true,
+	"GET /api/impresora/avisos":                             true, // RF-39, RF-47: lo mismo que ya le llega por /ws, solo de su caja
 	"GET /api/caja/panel":                                   true,
 	"GET /api/caja/recargos-cuotas":                         true, // RF-53: la caja ve el recargo que fijó el Dueño
 	"POST /api/caja/senas-envases/devolucion":               true,

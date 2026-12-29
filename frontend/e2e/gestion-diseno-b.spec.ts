@@ -58,11 +58,13 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('pestana-clientes')).toContainText(String(r.total))
 
     const filaMaria = page.getByTestId('cliente-fila').filter({ hasText: maria })
-    await expect(filaMaria).toContainText('Debe $12.500 · al día')
+    await expect(filaMaria).toContainText('Debe $12.500')
+    await expect(filaMaria.getByTestId('cliente-chip-detalle')).toHaveText('al día')
     // La fila dice el teléfono y el estado con palabras.
     await expect(filaMaria).toContainText('11 5555-1234')
     const filaRosa = page.getByTestId('cliente-fila').filter({ hasText: rosa })
-    await expect(filaRosa.getByTestId('cliente-chip')).toContainText('Debe $15.000 · pasó su límite')
+    await expect(filaRosa.getByTestId('cliente-chip')).toContainText('Debe $15.000')
+    await expect(filaRosa.getByTestId('cliente-chip-detalle')).toHaveText('pasó su límite')
     const filaJuan = page.getByTestId('cliente-fila').filter({ hasText: juan })
     await expect(filaJuan).toContainText('Al día')
 

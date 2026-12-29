@@ -528,7 +528,7 @@
       {#if errores.deudas}
         {@render chico('No se pudo cargar lo que te deben.', 'hoy-te-deben-error', 'deudas')}
       {:else if teDeben}
-        <a class="mt-1 block truncate text-detalle font-semibold text-azul underline" href={hrefGestion('clientes', 'deudores')} title={teDeben} data-testid="hoy-te-deben">{teDeben}</a>
+        <a class="mt-1 block text-detalle font-semibold text-azul underline" href={hrefGestion('clientes', 'deudores')} title={teDeben} data-testid="hoy-te-deben">{teDeben}</a>
       {/if}
     {/snippet}
     {#snippet accion()}
@@ -648,7 +648,7 @@
           <span class="h-2.5 min-w-0 flex-1 overflow-hidden rounded-[0.1875rem] bg-fondo">
             <span class="block h-full bg-azul {ANCHOS_BARRA[pasoBarra(v.montoCentavos, mayorVendido)]}"></span>
           </span>
-          <b class="w-22.5 shrink-0 text-right">{formatearPantalla(v.montoCentavos)}</b>
+          <b class="min-w-22.5 shrink-0 text-right">{formatearPantalla(v.montoCentavos)}</b>
         </div>
       {/each}
     </Panel>
@@ -667,7 +667,8 @@
               <tr>
                 <th scope="col" class="{TH} w-33">Vence</th>
                 <th scope="col" class={TH}>A quién</th>
-                <th scope="col" class="{TH} w-28 text-right">Importe</th>
+                <!-- Con millones, la columna se ensancha para no cortar el importe. -->
+                <th scope="col" class="{TH} {pagos.some((p) => p.montoCentavos >= 100_000_000) ? 'w-34' : 'w-28'} text-right">Importe</th>
               </tr>
             </thead>
             <tbody>

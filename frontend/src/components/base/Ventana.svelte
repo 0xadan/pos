@@ -93,6 +93,13 @@
     return [...dialogo.querySelectorAll<HTMLElement>(ENFOCABLES)].filter((e) => !(e as HTMLButtonElement).disabled && e.tabIndex !== -1 && e.offsetParent !== null)
   }
 
+  /** Los redondos de un grupo son una sola parada de Tab: el elegido o, sin ninguno elegido, cualquiera de ellos. */
+  function mismaParada(a: Element | null, b: HTMLElement): boolean {
+    if (a === b) return true
+    return a instanceof HTMLInputElement && b instanceof HTMLInputElement && a.type === 'radio' && b.type === 'radio' && a.name !== '' && a.name === b.name && a.form === b.form
+  }
+  const elegidoDe = (e: HTMLElement, foco: readonly HTMLElement[]): HTMLElement => foco.find((o) => mismaParada(o, e) && (o as HTMLInputElement).checked) ?? e
+
   onMount(() => {
     sobreContenido = hayMenu()
     const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -128,12 +135,12 @@
     const primero = foco[0]
     const ultimo = foco[foco.length - 1]
     const actual = document.activeElement
-    if (ev.shiftKey && (actual === primero || actual === dialogo)) {
+    if (ev.shiftKey && (mismaParada(actual, primero) || actual === dialogo)) {
       ev.preventDefault()
-      ultimo.focus()
-    } else if (!ev.shiftKey && (actual === ultimo || !dialogo.contains(actual))) {
+      elegidoDe(ultimo, foco).focus()
+    } else if (!ev.shiftKey && (mismaParada(actual, ultimo) || !dialogo.contains(actual))) {
       ev.preventDefault()
-      primero.focus()
+      elegidoDe(primero, foco).focus()
     }
   }
 </script>

@@ -2,9 +2,7 @@ package http
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -27,15 +25,7 @@ const (
 
 // leerJSONHasta decodifica el cuerpo con un tope propio; si se pasa, responde 413 con el código dado.
 func leerJSONHasta(w http.ResponseWriter, r *http.Request, destino any, tope int64, errGrande *dominio.Error) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, tope))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(destino)
-	if err == nil {
-		if e2 := dec.Decode(&struct{}{}); !errors.Is(e2, io.EOF) {
-			err = errors.New("varios valores")
-		}
-	}
-	if err != nil {
+	if err := servidor.LeerJSONHasta(w, r, destino, tope); err != nil {
 		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
 			servidor.ResponderError(w, http.StatusRequestEntityTooLarge, errGrande.Codigo, errGrande.Mensaje)
 			return false

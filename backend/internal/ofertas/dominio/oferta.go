@@ -131,6 +131,9 @@ func (o Oferta) Validar() error {
 	if o.Tipo != TipoCruzada && (o.DescuentoCentavos != 0 || o.DescuentoPB != 0) {
 		return datosInvalidos(msgDescuento)
 	}
+	if o.Tipo != TipoCantidad && o.CantidadMinima != 0 {
+		return datosInvalidos("La cantidad mínima solo va en una oferta por cantidad.")
+	}
 	switch o.Tipo {
 	case TipoPrecio:
 		if unidos != 1 {

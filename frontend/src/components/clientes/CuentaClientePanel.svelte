@@ -322,17 +322,18 @@
                 <span class="text-detalle font-bold text-azul">los últimos de {movimientos.length}</span>
               {/if}
             {/snippet}
-            <div role="table" aria-label="Movimientos" class="shrink-0 overflow-hidden rounded-control border border-linea text-control" data-testid="tabla-movimientos">
-              <div role="row" class="sobre-azul flex h-6.5 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white">
-                <span role="columnheader" class="w-25 shrink-0">Fecha</span>
-                <span role="columnheader" class="min-w-0 flex-1">Movimiento</span>
-                <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Importe</span>
-                <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Saldo</span>
+            <!-- Una sola grilla para todos los renglones: con millones, importe y saldo se ensanchan parejos y cede el movimiento. -->
+            <div role="table" aria-label="Movimientos" class="grid shrink-0 grid-cols-[6.25rem_minmax(0,1fr)_minmax(5.625rem,max-content)_minmax(5.625rem,max-content)] overflow-hidden rounded-control border border-linea text-control max-[1535px]:grid-cols-[6.25rem_minmax(0,1fr)_minmax(4.25rem,max-content)_minmax(4.25rem,max-content)] [&>[role=row]]:col-span-full [&>[role=row]]:grid [&>[role=row]]:grid-cols-subgrid [&>[role=row]]:gap-x-2.5" data-testid="tabla-movimientos">
+              <div role="row" class="sobre-azul h-6.5 items-center bg-azul px-3 text-minimo font-bold text-white">
+                <span role="columnheader">Fecha</span>
+                <span role="columnheader" class="min-w-0">Movimiento</span>
+                <span role="columnheader" class="text-right">Importe</span>
+                <span role="columnheader" class="text-right">Saldo</span>
               </div>
               {#each movimientos.slice(0, visibles) as m (m.id)}
-                <div role="row" class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
-                  <span role="cell" class="w-25 shrink-0 whitespace-nowrap" data-testid="movimiento-fecha">{fechaHoraCorta(m.fechaHora)}</span>
-                  <span role="cell" class="min-w-0 flex-1 {m.tipo === 'PAGO' ? '' : m.correccionDeudaInicial || m.anulacion ? 'py-1 wrap-anywhere' : 'truncate'}">
+                <div role="row" class="min-h-9 items-center border-b border-linea-renglon px-3" data-testid="movimiento-fila">
+                  <span role="cell" class="whitespace-nowrap" data-testid="movimiento-fecha">{fechaHoraCorta(m.fechaHora)}</span>
+                  <span role="cell" class="min-w-0 {m.tipo === 'PAGO' ? '' : m.correccionDeudaInicial || m.anulacion ? 'py-1 wrap-anywhere' : 'truncate'}">
                     {#if m.tipo === 'PAGO' && m.anulacion}
                       <span class="flex min-w-0 items-center gap-2">
                         <Estado tono="apagado" texto="Anulado" class="shrink-0" />
@@ -355,11 +356,11 @@
                       {textoMovimiento(m)}
                     {/if}
                   </span>
-                  <b role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17 {m.tipo === 'PAGO' && m.anulacion ? 'text-tinta-suave line-through' : m.montoCentavos < 0 ? 'text-listo' : ''}">{m.montoCentavos < 0 ? '−' : '+'}{formatearPantalla(Math.abs(m.montoCentavos))}</b>
-                  <span role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">{m.saldoDespuesCentavos === undefined ? '' : formatearPantalla(m.saldoDespuesCentavos)}</span>
+                  <b role="cell" class="text-right whitespace-nowrap {m.tipo === 'PAGO' && m.anulacion ? 'text-tinta-suave line-through' : m.montoCentavos < 0 ? 'text-listo' : ''}">{m.montoCentavos < 0 ? '−' : '+'}{formatearPantalla(Math.abs(m.montoCentavos))}</b>
+                  <span role="cell" class="text-right whitespace-nowrap">{m.saldoDespuesCentavos === undefined ? '' : formatearPantalla(m.saldoDespuesCentavos)}</span>
                 </div>
               {:else}
-                <p class="m-0 px-3 py-3 text-tinta-suave" data-testid="movimientos-vacio">{cargando ? 'Cargando…' : 'Todavía no hay movimientos.'}</p>
+                <p class="col-span-full m-0 px-3 py-3 text-tinta-suave" data-testid="movimientos-vacio">{cargando ? 'Cargando…' : 'Todavía no hay movimientos.'}</p>
               {/each}
             </div>
             {#if movimientos.length > visibles}

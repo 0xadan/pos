@@ -541,7 +541,7 @@
             <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>
           {/if}
           {#if !soloLectura && productos.length > 0}<Boton tamano="renglon" onclick={() => ((marcando = true), (aviso = null))}>Marcar varios</Boton>{/if}
-          {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}>Ver más<span class="max-[1279px]:sr-only">&nbsp;productos</span></Boton>{/if}
+          {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}><span>Ver más<span class="max-[1279px]:sr-only">&nbsp;productos</span></span></Boton>{/if}
         </footer>
       {/if}
     </section>

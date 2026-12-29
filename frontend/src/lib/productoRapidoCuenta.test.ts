@@ -11,6 +11,10 @@ describe('productoRapidoCuenta', () => {
     expect(margenPb(195_000, 130_000)).toBe(5_000)
     expect(margenPb(195_000, 0)).toBeNull()
   })
+  it('RF-40, L6: sin precio no hay margen (mostraba «-100»)', () => {
+    expect(margenPb(0, 130_000)).toBeNull()
+    expect(margenPb(0, 130_000, 10)).toBeNull()
+  })
   it('margen real con un decimal', () => {
     expect(margenPb(112_500, 100_000, 10)).toBe(1_250)
     expect(margenPb(112_500, 100_000)).toBe(1_300) // sin decimales, al % entero

@@ -226,7 +226,7 @@
                   <Icono nombre="precio" tamano={14} />
                   <span data-testid="item-nombre" class="truncate">{it.descripcion}</span>
                 </span>
-                <span class="w-23 shrink-0 text-right font-bold tabular-nums">{formatearConMenos(it.importeCentavos)}</span>
+                <span class="min-w-23 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{formatearConMenos(it.importeCentavos)}</span>
                 <span class="ml-0.5 w-6.5 shrink-0" aria-hidden="true"></span>
               </li>
             {:else}
@@ -265,8 +265,9 @@
                     {@render paso('item-sumar', `Sumar uno a ${it.descripcion}`, 'Sumar uno (+)', 'mas', () => onSumarItem(it.id))}
                   </span>
                 {/if}
-                <span class="w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-[90rem]:w-22">{precio(it)}</span>
-                <span class="w-23 shrink-0 text-right font-bold tabular-nums">{formatearPantalla(it.importeCentavos)}</span>
+                <!-- Mínimos y no anchos fijos: con millones se ensancha el renglón y se corta el nombre, no la plata. -->
+                <span data-testid="item-precio" class="min-w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-[90rem]:min-w-22">{precio(it)}</span>
+                <span data-testid="item-importe" class="min-w-23 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{formatearPantalla(it.importeCentavos)}</span>
                 <span class="ml-0.5 w-6.5 shrink-0">
                   {#if destacado}
                     <button

@@ -1,5 +1,6 @@
 // Package http expone las pruebas de la impresora y del cajón desde la pantalla (RF-39):
-// GET /api/impresora/estado, POST /api/impresora/prueba y POST /api/impresora/cajon.
+// GET /api/impresora/estado, POST /api/impresora/prueba y POST /api/impresora/cajon. GET /api/impresora/avisos es de la
+// caja: cómo quedaron sus impresos al volver la conexión (RF-47).
 package http
 
 import (
@@ -8,10 +9,12 @@ import (
 	"log/slog"
 	"net/http"
 	"syscall"
+	"time"
 
 	"pos/backend/internal/hardware/servicio"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -25,6 +28,7 @@ func Rutas(panel *servicio.Panel, logger *slog.Logger) func(*http.ServeMux) {
 	m := &manejador{panel: panel, logger: logger}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/impresora/estado", m.estado)
+		mux.HandleFunc("GET /api/impresora/avisos", m.avisos)
 		mux.HandleFunc("POST /api/impresora/prueba", m.prueba)
 		mux.HandleFunc("POST /api/impresora/cajon", m.cajon)
 	}
@@ -32,6 +36,30 @@ func Rutas(panel *servicio.Panel, logger *slog.Logger) func(*http.ServeMux) {
 
 func (m *manejador) estado(w http.ResponseWriter, _ *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, map[string]bool{"encontrada": m.panel.Encontrada()})
+}
+
+type avisoJSON struct {
+	Estado        string `json:"estado"`
+	Objeto        string `json:"objeto"`
+	NumeroTicket  int64  `json:"numero_ticket"`
+	DispositivoID int64  `json:"dispositivo_id"`
+	Mensaje       string `json:"mensaje"`
+	HaceSegundos  int64  `json:"hace_segundos"`
+}
+
+// avisos responde con los mismos datos que el mensaje "impresora" del WebSocket, solo los de la caja que pregunta.
+func (m *manejador) avisos(w http.ResponseWriter, r *http.Request) {
+	disp, ok := sesion.DispositivoDe(r.Context())
+	if !ok {
+		servidor.ResponderError(w, http.StatusUnauthorized, "sin_sesion", "Esta pantalla no está emparejada. Pedile al Dueño que la empareje.")
+		return
+	}
+	salida := []avisoJSON{}
+	for _, a := range m.panel.Avisos(disp.ID) {
+		salida = append(salida, avisoJSON{Estado: a.Estado, Objeto: a.Objeto, NumeroTicket: a.NumeroTicket,
+			DispositivoID: a.DispositivoID, Mensaje: a.Mensaje, HaceSegundos: int64(a.Hace / time.Second)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string][]avisoJSON{"avisos": salida})
 }
 
 func (m *manejador) prueba(w http.ResponseWriter, r *http.Request) {

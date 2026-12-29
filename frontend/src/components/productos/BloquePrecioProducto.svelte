@@ -16,7 +16,7 @@
   import { pbDeElegidos } from '../../lib/impuestosCompra'
   import { pbAEntrada } from '../../lib/formProducto'
   import { impuestosCompra } from '../../stores/impuestosCompra.svelte'
-  import { centavosDeCampo, margenInicialDeCategoria, type CamposProducto } from '../../lib/formProducto'
+  import { centavosDeCampo, margenInicialDeCategoria, tamanoPrecio, type CamposProducto } from '../../lib/formProducto'
   import {
     crearCalculoPrecio,
     gananciaCentavos,
@@ -416,7 +416,8 @@
   <!-- La nota va en el renglón del título: al lado del importe lo cortaba («$1.282,50»). -->
   <RecuadroPrecio id={pesable ? 'prod-preciokg' : 'prod-precio'} rotulo={pesable ? 'Precio por kg' : 'Precio de venta'} nota={calculado ? 'Calculado: costo + margen' : notaPrecio}>
     {#if soloLectura || fijo}
-      <p class="m-0 text-precio leading-none font-black tracking-[-0.02em]" data-testid="precio-solo-lectura">{precioCentavos === null ? '—' : formatearPantalla(precioCentavos)}</p>
+      {@const texto = precioCentavos === null ? '—' : formatearPantalla(precioCentavos)}
+      <p class="m-0 {tamanoPrecio(texto)} leading-none font-black tracking-[-0.02em]" data-testid="precio-solo-lectura">{texto}</p>
     {:else if pesable}
       <CampoConUnidad diseno="precio" id="prod-preciokg" bind:valor={campos.precioKg} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
     {:else}
@@ -433,7 +434,8 @@
       <!-- En una columna angosta, de a dos: así el margen con decimales no se corta. -->
       <div class="@container">
       <div class="grid grid-cols-[minmax(0,.95fr)_minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-2.5 @max-[300px]:grid-cols-2">
-        <div class="flex min-w-0 flex-col gap-0.75">
+        <!-- Un costo de millones ocupa el renglón entero: al lado de los impuestos se le cortaban los centavos. -->
+        <div class="flex min-w-0 flex-col gap-0.75 {campos.costo.replace(/\D/g, '').length >= 9 ? 'col-span-full' : ''}">
           <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
           <CampoConUnidad diseno="base" id="prod-costo" bind:valor={campos.costo} sufijo="$" importe placeholder="0" alEditar={() => void alCambiarCosto()} />
         </div>

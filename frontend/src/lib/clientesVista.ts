@@ -295,6 +295,8 @@ export function diasVencido(c: Pick<Cliente, 'antiguedad' | 'plazoEfectivoDias'>
 export interface EstadoFila {
   tono: 'listo' | 'error' | 'info' | 'apagado'
   texto: string
+  /** Segundo renglón: en uno solo, con importes largos se cortaban los días de vencido. */
+  detalle?: string
   sinIcono?: boolean
 }
 
@@ -304,11 +306,11 @@ export function estadoFilaCliente(c: Cliente): EstadoFila {
   if (c.saldoCentavos < 0) return { tono: 'listo', texto: `A favor ${formatearPantalla(-c.saldoCentavos)}` }
   if (c.saldoCentavos === 0) return { tono: 'listo', texto: 'Al día' }
   const debe = `Debe ${formatearPantalla(c.saldoCentavos)}`
-  if (c.estadoDeuda === 'limite_superado') return { tono: 'error', texto: `${debe} · pasó su límite` }
+  if (c.estadoDeuda === 'limite_superado') return { tono: 'error', texto: debe, detalle: 'pasó su límite' }
   const d = diasVencido(c)
-  if (d > 0) return { tono: 'error', texto: `${debe} · vencido hace ${d} ${d === 1 ? 'día' : 'días'}` }
+  if (d > 0) return { tono: 'error', texto: debe, detalle: `vencido hace ${d} ${d === 1 ? 'día' : 'días'}` }
   // Deber sin nada vencido no pide nada: en gris y sin ícono (propuesta 0161, punto 27).
-  return { tono: 'apagado', texto: `${debe} · al día`, sinIcono: true }
+  return { tono: 'apagado', texto: debe, detalle: 'al día', sinIcono: true }
 }
 
 /** La columna de estado de Deudores: «Pasó su límite · vencido», «Vencido hace 12 días», «Dentro del plazo» o «Al día». */

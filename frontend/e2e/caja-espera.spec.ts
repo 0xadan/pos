@@ -198,8 +198,8 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
   await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
   await expect(filas.first()).toContainText('$12.500')
-  // T-DIS-04 (lienzo Espera): «4 artículos · …, … y 2 más», sin panel de vista previa.
-  await expect(filas.first()).toContainText('4 artículos · Coca-Cola, Cerveza y 2 más')
+  // T-DIS-04 (lienzo Espera): «N artículos · …, … y 2 más», sin panel de vista previa. Son las 10 unidades de la caja.
+  await expect(filas.first()).toContainText('10 artículos · Coca-Cola, Cerveza y 2 más')
 
   // Un importe largo no toca los botones de la fila.
   const importe = modal.getByTestId('espera-importe')

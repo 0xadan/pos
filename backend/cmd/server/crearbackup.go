@@ -72,16 +72,23 @@ func runCrearBackup(ctx context.Context, getenv func(string) string, lector Lect
 		PIN:           pin,
 	})
 	if err != nil {
+		// Sin esto terminaba callado y parecía que la copia estaba hecha.
+		logger.Warn("crear-backup: no pasó el PIN", "error", err)
+		fmt.Fprintln(stderr, textoFallaPINCopia(err), "No se hizo la copia.")
 		return err
 	}
 
 	cf, err := claveFraseParaBackup(ctx, ini, lector, servicio.Autoria{
 		UsuarioID: ini.dueno.ID, AutorizadoPor: aut.AutorizadoPor, DispositivoID: dispID}, stdout, stderr)
 	if err != nil {
+		logger.Error("crear-backup: no se pudo usar la frase", "error", err)
+		fmt.Fprintln(stderr, "No se hizo la copia.")
 		return err
 	}
 	ruta, err := backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, 0)
 	if err != nil {
+		logger.Error("crear-backup: no se pudo crear la copia", "error", err)
+		fmt.Fprintln(stderr, "No se hizo la copia. Revisá el lugar en el disco y la carpeta de copias.")
 		return err
 	}
 
@@ -93,6 +100,8 @@ func runCrearBackup(ctx context.Context, getenv func(string) string, lector Lect
 		Entidad:       "backup",
 		Detalle:       map[string]any{"origen": origenConsola, "archivo": filepath.Base(ruta)},
 	}); err != nil {
+		logger.Error("crear-backup: no se pudo anotar la copia", "error", err)
+		fmt.Fprintf(stderr, "La copia quedó en %s, pero no se pudo anotar en el registro.\n", ruta)
 		return err
 	}
 
@@ -103,6 +112,19 @@ func runCrearBackup(ctx context.Context, getenv func(string) string, lector Lect
 
 	fmt.Fprintf(stdout, "Backup creado en %s\n", ruta)
 	return nil
+}
+
+// textoFallaPINCopia dice por qué no pasó el PIN; un error de otra clase va al registro y acá se dice sin detalle.
+func textoFallaPINCopia(err error) string {
+	switch {
+	case usuarios.EsBloqueo(err):
+		return usuarios.ErrPINBloqueado{}.Error()
+	case errors.Is(err, usuarios.ErrPINIncorrecto):
+		return usuarios.ErrPINIncorrecto.Error()
+	case errors.Is(err, usuarios.ErrFormatoPIN), errors.Is(err, usuarios.ErrPINRequerido):
+		return usuarios.ErrFormatoPIN.Error()
+	}
+	return "No se pudo revisar el PIN."
 }
 
 // claveFraseParaBackup devuelve la clave de la frase cargada. Si no hay (o la guardada no se puede leer), pide

@@ -108,6 +108,7 @@ Trampas:
 
 - `FacturarCobro` y `NoEsVentaConPin` sirven también a la columna de la caja; `TablaCobros` no.
 - `lib/clientesVista.ts` lo usan también la caja (elegir cliente y cobrar una deuda), Configuración, Hoy y Mermas.
+  `estadoFilaCliente` devuelve dos renglones: cuánto debe y, aparte, el vencimiento.
   `lib/conciliacionVista.ts`, además de Conciliación, lo usan Configuración, Compras, Lotes, Cobros y Hoy.
 - `crearPinInline` nació en Facturas y ya la usa Clientes.
 

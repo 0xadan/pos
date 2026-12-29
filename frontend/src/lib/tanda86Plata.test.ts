@@ -84,7 +84,16 @@ describe('0161 punto 33: «Te deben» en Hoy', () => {
 describe('0161 punto 27: «al día» en gris y sin ícono', () => {
   it('quien debe sin vencido queda apagado y sin ícono', () => {
     const c = { activo: true, saldoCentavos: 1_840_000, estadoDeuda: 'ok', antiguedad: null, plazoEfectivoDias: null } as unknown as Cliente
-    expect(estadoFilaCliente(c)).toEqual({ tono: 'apagado', texto: 'Debe $18.400 · al día', sinIcono: true })
+    expect(estadoFilaCliente(c)).toEqual({ tono: 'apagado', texto: 'Debe $18.400', detalle: 'al día', sinIcono: true })
+  })
+  it('RF-43, L4: la deuda y el vencimiento van en dos renglones, para que no se corten los días', () => {
+    const c = {
+      activo: true, saldoCentavos: 17_079_000, estadoDeuda: 'vencida', plazoEfectivoDias: 30,
+      antiguedad: { tramo0a30Centavos: 0, tramo31a60Centavos: 17_079_000, tramoMas60Centavos: 0, diasDeudaMasVieja: 55, vencidoCentavos: 17_079_000 },
+    } as unknown as Cliente
+    expect(estadoFilaCliente(c)).toEqual({ tono: 'error', texto: 'Debe $170.790', detalle: 'vencido hace 25 días' })
+    expect(estadoFilaCliente({ ...c, estadoDeuda: 'limite_superado' })).toEqual({ tono: 'error', texto: 'Debe $170.790', detalle: 'pasó su límite' })
+    expect(estadoFilaCliente({ ...c, saldoCentavos: 0 })).toEqual({ tono: 'listo', texto: 'Al día' })
   })
 })
 

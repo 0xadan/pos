@@ -5,7 +5,7 @@
   // entiende (lib/formProducto, centavosDeCampo: «3.300», «12.50», «3.300,50»), queda la entrada canónica; si no, se
   // marca en rojo con el aviso debajo y no se corrige en silencio. El «.» del teclado numérico es la coma decimal
   // (comaEnCursor: con todo elegido, como al entrar con Tab, queda «0,»).
-  import { digitosAntes, entradaCanonica, importeCampoValido, importeVisible, posicionTrasDigitos } from '../../lib/formProducto'
+  import { digitosAntes, entradaCanonica, importeCampoValido, importeVisible, posicionTrasDigitos, tamanoPrecio } from '../../lib/formProducto'
   import { comaEnCursor } from '../../lib/montoEntrada'
 
   interface Props {
@@ -89,7 +89,7 @@
 <div
   class={diseno === 'base'
     ? `flex h-8.5 items-center gap-1 rounded-control border bg-superficie px-2 text-texto font-medium focus-within:border-azul focus-within:shadow-[inset_0_0_0_1px_var(--color-azul)] ${invalido ? 'border-error' : 'border-borde-control'}`
-    : 'flex min-w-0 items-baseline text-precio leading-none font-black tracking-[-0.02em]'}
+    : `flex min-w-0 items-baseline ${tamanoPrecio(visible)} leading-none font-black tracking-[-0.02em]`}
 >
   {#if prefijo}<span aria-hidden="true" class="num">{prefijo}</span>{/if}
   {#if importe}

@@ -17,7 +17,7 @@ Los que piden un PIN, una frase o una clave los leen sin mostrarlos y exigen una
 | `version` | Muestra la versión | | `main.go` |
 | `dueno-pin` | Carga el primer PIN del Dueño; si ya hay uno, no lo cambia | El PIN nuevo, dos veces | `duenopin.go` |
 | `dueno-pin restablecer` | Pone un PIN nuevo si se olvidó | La frase y el PIN nuevo, dos veces | `restablecerpin.go` |
-| `crear-backup` | Hace una copia ahora | PIN, y la frase si no está cargada | `crearbackup.go` |
+| `crear-backup` | Hace una copia ahora; si no pudo, dice por qué y «No se hizo la copia.» | PIN, y la frase si no está cargada | `crearbackup.go` |
 | `restaurar-backup` | Reemplaza todo por lo que hay en una copia; con `--volver-atras`, después de una actualización | Frase, PIN si ya había una instalación, y confirmaciones si se pierde algo | `restaurarbackup.go` |
 | `actualizar-guardia` | Acompaña una actualización: copia previa y vuelta atrás | PIN y frase | `actualizacion.go` |
 | `revisar-modo-arca` | Dice si la base acepta el modo de `POS_ARCA`; no escribe nada | | `arca.go` |

@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-431 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+432 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 
@@ -282,6 +282,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ia/clave | PUT | Cajero y Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go guardarClave |
 | /api/ia/clave/borrar | POST | Cajero y Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go borrarClave |
 | /api/ia/estado | GET | Cajero y Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go estado |
+| /api/impresora/avisos | GET | Cajero y Dueño | hardware | backend/internal/hardware/adaptadores/http/rutas.go avisos |
 | /api/impresora/cajon | POST | solo Dueño | hardware | backend/internal/hardware/adaptadores/http/rutas.go cajon |
 | /api/impresora/estado | GET | solo Dueño | hardware | backend/internal/hardware/adaptadores/http/rutas.go estado |
 | /api/impresora/prueba | POST | solo Dueño | hardware | backend/internal/hardware/adaptadores/http/rutas.go prueba |

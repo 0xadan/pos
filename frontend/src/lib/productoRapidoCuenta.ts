@@ -16,9 +16,9 @@ export function costoFinalCentavos(costoCentavos: number, ivaPb: IvaPb): number 
   return Math.floor((costoCentavos * (10_000 + ivaPb) + 5_000) / 10_000)
 }
 
-/** Margen sobre el costo final en puntos básicos, al `pasoPb` más cercano (100 = % entero, 10 = un decimal; mitad hacia arriba); null sin costo. */
+/** Margen sobre el costo final en puntos básicos, al `pasoPb` más cercano (100 = % entero, 10 = un decimal; mitad hacia arriba); null sin costo o sin precio. */
 export function margenPb(precioCentavos: number, costoFinal: number, pasoPb: 100 | 10 = 100): number | null {
-  if (costoFinal <= 0) return null
+  if (costoFinal <= 0 || precioCentavos <= 0) return null
   return Math.floor(((precioCentavos - costoFinal) * (10_000 / pasoPb) + Math.floor(costoFinal / 2)) / costoFinal) * pasoPb
 }
 

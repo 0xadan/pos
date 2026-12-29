@@ -100,12 +100,12 @@ export function quienEspera(t: Pick<VentaTicket, 'cliente' | 'sena'>): string {
 
 /**
  * Detalle de una fila de Tickets en espera (T-DIS-04, lienzo Espera): «4 artículos · Rexona, Coca-Cola y 2 más»,
- * «1 artículo · Jamón cocido 0,300 kg». Cuenta filas del ticket (como la cabecera de la caja); hasta 3 se nombran
- * todas y con más, las 2 primeras y «y N más». Pesables con sus kilos, sin floats.
+ * «1 artículo · Jamón cocido 0,300 kg». Cuenta las unidades que dice el backend, como la cabecera de la caja (RF-68);
+ * hasta 3 productos se nombran todos y con más, los 2 primeros y «y N más». Pesables con sus kilos, sin floats.
  */
-export function detalleEspera(items: readonly ItemTicket[]): string {
+export function detalleEspera({ unidades, items }: Pick<VentaTicket, 'unidades' | 'items'>): string {
   const n = items.length
-  const cuantos = `${n} ${n === 1 ? 'artículo' : 'artículos'}`
+  const cuantos = `${unidades} ${unidades === 1 ? 'artículo' : 'artículos'}`
   if (n === 0) return cuantos
   const nombre = (it: ItemTicket): string =>
     it.tipo === 'PESABLE' ? `${it.descripcion} ${formatearKg(it.cantidadMilesimas)}` : it.descripcion

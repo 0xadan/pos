@@ -97,6 +97,27 @@ func TestResponderError_Formato(t *testing.T) {
 	}
 }
 
+// L1 (simulación 2026-12-29): el carácter nulo se rechaza al leer. Go lo cuenta como letra y SQLite no, así que un nombre
+// que era solo eso pasaba la validación y la base lo frenaba con «Algo falló».
+func TestLeerJSON_CaracterNulo_L1(t *testing.T) {
+	for cuerpo, vale := range map[string]bool{
+		`{"nombre":"\u0000"}`:       false,
+		`{"nombre":"a\u0000b"}`:     false,
+		`{"nombre":"\\\u0000"}`:     false, // barra escapada y después el nulo
+		`{"nombre":"\\u0000"}`:      true,  // el texto \u0000 escrito tal cual, no el carácter
+		`{"nombre":"\\\\u0000"}`:    true,
+		`{"nombre":"\u00001"}`:      false,
+		`{"nombre":"\u0001"}`:       true,
+		`{"nombre":"Jamón cocido"}`: true,
+	} {
+		w, r := pedido(cuerpo)
+		var c cuerpoPrueba
+		if err := servidor.LeerJSON(w, r, &c); (err == nil) != vale {
+			t.Errorf("LeerJSON(%s) = %v; quiero válido = %v", cuerpo, err, vale)
+		}
+	}
+}
+
 func TestResponderJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	servidor.ResponderJSON(w, http.StatusCreated, map[string]int64{"precio_kg_centavos": 1_200_000})

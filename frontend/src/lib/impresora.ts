@@ -11,8 +11,16 @@ export interface ResultadoReimpresion {
   numeroTicket: number
 }
 
+/** Un aviso de falla que sigue vigente y hace cuánto se dio. */
+export interface AvisoVigente {
+  aviso: AvisoImpresora
+  haceSegundos: number
+}
+
 export interface ClienteImpresora {
   reimprimirUltimo(): Promise<ResultadoReimpresion>
+  /** Los avisos de falla de esta caja que siguen vigentes, para releerlos al volver la conexión. */
+  avisos(): Promise<AvisoVigente[]>
 }
 
 export function crearClienteImpresora(api: Api): ClienteImpresora {
@@ -24,6 +32,15 @@ export function crearClienteImpresora(api: Api): ClienteImpresora {
         throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       }
       return { numeroTicket: n }
+    },
+    async avisos() {
+      const r = await api.pedir<{ avisos?: unknown } | null>('GET', '/api/impresora/avisos')
+      if (!Array.isArray(r?.avisos)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return (r.avisos as unknown[]).flatMap((datos) => {
+        const aviso = leerAvisoImpresora({ tipo: 'impresora', datos })
+        const hace = (datos as { hace_segundos?: unknown } | null)?.hace_segundos
+        return aviso !== null && esEntero(hace, 0) ? [{ aviso, haceSegundos: hace }] : []
+      })
     },
   }
 }

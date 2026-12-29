@@ -216,11 +216,15 @@
                 class="min-h-12.5! px-3! max-[1279px]:flex-col! max-[1279px]:items-stretch! max-[1279px]:gap-0!"
               >
                 {#snippet fin()}
-                  {#if e.sinIcono}
-                    <span class="max-w-[60%] shrink-0 truncate text-detalle font-semibold text-apagado max-[1279px]:max-w-full" data-testid="cliente-chip">{e.texto}</span>
-                  {:else}
-                    <Estado tono={e.tono} texto={e.texto} testid="cliente-chip" class="max-w-[60%] shrink-0 max-[1279px]:max-w-full" />
-                  {/if}
+                  <!-- Dos renglones, como el nombre y el teléfono; en angosto va debajo del nombre, a la izquierda. -->
+                  <span class="flex max-w-[60%] shrink-0 flex-col items-end max-[1279px]:max-w-full max-[1279px]:items-start" data-testid="cliente-chip">
+                    {#if e.sinIcono}
+                      <span class="max-w-full truncate text-detalle font-semibold text-apagado">{e.texto}</span>
+                    {:else}
+                      <Estado tono={e.tono} texto={e.texto} class="max-w-full" />
+                    {/if}
+                    {#if e.detalle}<span class="text-minimo whitespace-nowrap {e.tono === 'error' ? 'text-error' : 'text-tinta-suave'}" data-testid="cliente-chip-detalle">{e.detalle}</span>{/if}
+                  </span>
                 {/snippet}
               </ItemLista>
             {/each}

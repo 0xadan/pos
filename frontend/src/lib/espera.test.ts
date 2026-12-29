@@ -246,15 +246,18 @@ describe('espera helpers: detalleEspera', () => {
   })
 
   it('cuenta artículos y nombra hasta tres', () => {
-    expect(detalleEspera([])).toBe('0 artículos')
-    expect(detalleEspera([item(1, { tipo: 'PESABLE', descripcion: 'Jamón cocido', cantidadMilesimas: 300 })])).toBe(
+    expect(detalleEspera({ unidades: 0, items: [] })).toBe('0 artículos')
+    expect(detalleEspera({ unidades: 1, items: [item(1, { tipo: 'PESABLE', descripcion: 'Jamón cocido', cantidadMilesimas: 300 })] })).toBe(
       '1 artículo · Jamón cocido 0,300 kg',
     )
-    expect(detalleEspera([item(1, { descripcion: 'Rexona' }), item(2, { descripcion: 'Coca-Cola', cantidadMilesimas: 3000 })])).toBe(
-      '2 artículos · Rexona y Coca-Cola',
-    )
-    expect(detalleEspera([item(1, { descripcion: 'A' }), item(2, { descripcion: 'B' }), item(3, { descripcion: 'C' })])).toBe(
+    expect(detalleEspera({ unidades: 3, items: [item(1, { descripcion: 'A' }), item(2, { descripcion: 'B' }), item(3, { descripcion: 'C' })] })).toBe(
       '3 artículos · A, B y C',
+    )
+  })
+
+  it('RF-68, L5: cuenta las unidades que dice el backend, como la caja, no los renglones', () => {
+    expect(detalleEspera({ unidades: 4, items: [item(1, { descripcion: 'Rexona' }), item(2, { descripcion: 'Coca-Cola', cantidadMilesimas: 3000 })] })).toBe(
+      '4 artículos · Rexona y Coca-Cola',
     )
   })
 
@@ -265,8 +268,8 @@ describe('espera helpers: detalleEspera', () => {
       item(3, { descripcion: 'Pan' }),
       item(4, { descripcion: 'Jamón cocido', tipo: 'PESABLE', cantidadMilesimas: 250 }),
     ]
-    expect(detalleEspera(items)).toBe('4 artículos · Rexona, Coca-Cola y 2 más')
-    expect(detalleEspera(items)).not.toContain('0.25')
+    expect(detalleEspera({ unidades: 4, items })).toBe('4 artículos · Rexona, Coca-Cola y 2 más')
+    expect(detalleEspera({ unidades: 4, items })).not.toContain('0.25')
   })
 })
 

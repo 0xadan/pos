@@ -178,7 +178,7 @@ describe('impresora store: reimprimirUltimo (RF-47, CP-04, HU-04)', () => {
 
   it('error que no es ErrorApi → mensaje genérico, sin tirar', async () => {
     const audio = crearAudioFalso()
-    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => Promise.reject(new Error('raro'))) }
+    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => Promise.reject(new Error('raro'))), avisos: async () => [] }
     const s = crearEstadoImpresora(cliente, audio)
     await expect(s.reimprimirUltimo()).resolves.toBe(false)
     expect(audio.llamadas).toEqual(['error'])
@@ -189,6 +189,7 @@ describe('impresora store: reimprimirUltimo (RF-47, CP-04, HU-04)', () => {
     let soltar: (v: { numeroTicket: number }) => void = () => {}
     const cliente: ClienteImpresora = {
       reimprimirUltimo: vi.fn(() => new Promise<{ numeroTicket: number }>((res) => (soltar = res))),
+      avisos: async () => [],
     }
     const audio = crearAudioFalso()
     const s = crearEstadoImpresora(cliente, audio)
@@ -261,7 +262,7 @@ describe('impresora: leerAvisoImpresora (mensaje WS)', () => {
 describe('impresora store: avisos por WS (RF-47, RF-39)', () => {
   function store() {
     const audio = crearAudioFalso()
-    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => ({ numeroTicket: 1 })) }
+    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => ({ numeroTicket: 1 })), avisos: async () => [] }
     return { s: crearEstadoImpresora(cliente, audio), audio, cliente }
   }
 
@@ -408,10 +409,126 @@ describe('impresora: leerAvisoImpresora con objeto caja (T-PC1-18)', () => {
   })
 })
 
+// L9 (FIX-20261229-simulacion-3): un aviso que se perdió con la conexión cortada se pregunta al volver.
+describe('impresora store: al volver la conexión (RF-39, RF-47, RF-31, L9)', () => {
+  type Vigente = { aviso: Record<string, unknown>; hace: number }
+  function store(alPreguntar: () => Vigente[] | Promise<Vigente[]>) {
+    const audio = crearAudioFalso()
+    let ahora = 0
+    const avisos = vi.fn(async () =>
+      (await alPreguntar()).map((v) => ({ aviso: leerAvisoImpresora(msgImpresora(v.aviso))!, haceSegundos: v.hace })),
+    )
+    const s = crearEstadoImpresora({ reimprimirUltimo: vi.fn(async () => ({ numeroTicket: 1 })), avisos }, audio, () => ahora)
+    const corte = async (segundos: number) => {
+      s.alCambiarConexion('sin_conexion', DISPOSITIVO)
+      ahora += segundos * 1000
+      s.alCambiarConexion('conectado', DISPOSITIVO)
+      await vi.waitFor(() => expect(avisos).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r))
+    }
+    return { s, audio, avisos, corte }
+  }
+  const REINTENTANDO = { estado: 'reintentando', mensaje: 'No se pudo imprimir el ticket Nº 123. Reintentando…' }
+
+  it('salió mientras no había conexión: se va el «Reintentando…»', async () => {
+    const { s, audio, corte } = store(() => [])
+    s.alMensajeWS(msgImpresora(REINTENTANDO), DISPOSITIVO)
+    await corte(30)
+    expect(s.estado.avisos.ticket).toBeNull()
+    expect(audio.llamadas).toEqual(['error'])
+  })
+
+  it('no salió: el «Reintentando…» pasa al aviso final y suena una vez', async () => {
+    const { s, audio, corte } = store(() => [{ aviso: {}, hace: 5 }])
+    s.alMensajeWS(msgImpresora(REINTENTANDO), DISPOSITIVO)
+    await corte(30)
+    expect(s.estado.avisos.ticket).toMatchObject({ estado: 'descartado', mensaje: MSG_DESCARTADO_TICKET })
+    expect(audio.llamadas).toEqual(['error', 'error'])
+  })
+
+  it('la falla empezó sin conexión: se avisa al volver', async () => {
+    const { s, audio, corte } = store(() => [{ aviso: { objeto: 'cajon', mensaje: MSG_DESCARTADO_CAJON }, hace: 10 }])
+    await corte(30)
+    expect(s.estado.avisos.cajon).toMatchObject({ mensaje: MSG_DESCARTADO_CAJON })
+    expect(audio.llamadas).toEqual(['error'])
+  })
+
+  it('un aviso de antes del corte que ya se cerró no vuelve, y el que sigue a la vista no vuelve a sonar', async () => {
+    const { s, audio, corte } = store(() => [{ aviso: {}, hace: 600 }, { aviso: { objeto: 'cajon', mensaje: MSG_DESCARTADO_CAJON }, hace: 600 }])
+    s.alMensajeWS(msgImpresora({}), DISPOSITIVO)
+    s.alMensajeWS(msgImpresora({ objeto: 'cajon', mensaje: MSG_DESCARTADO_CAJON }), DISPOSITIVO)
+    s.cerrarAviso('ticket')
+    await corte(30)
+    expect(s.estado.avisos.ticket).toBeNull()
+    expect(s.estado.avisos.cajon).toMatchObject({ mensaje: MSG_DESCARTADO_CAJON })
+    expect(audio.llamadas).toEqual(['error', 'error'])
+  })
+
+  it('uno que se cierra durante el corte no vuelve; uno nuevo de ese mismo objeto, sí', async () => {
+    let hace = 32
+    const { s, audio, corte } = store(() => [{ aviso: {}, hace }])
+    s.alMensajeWS(msgImpresora({}), DISPOSITIVO)
+    s.alCambiarConexion('sin_conexion', DISPOSITIVO)
+    s.cerrarAviso('ticket')
+    await corte(30)
+    expect(s.estado.avisos.ticket).toBeNull()
+    expect(audio.llamadas).toEqual(['error'])
+    hace = 10
+    await corte(30)
+    expect(s.estado.avisos.ticket).toMatchObject({ estado: 'descartado' })
+  })
+
+  it('un aviso final a la vista queda aunque el sistema se haya reiniciado y no lo recuerde', async () => {
+    const { s, corte } = store(() => [])
+    s.alMensajeWS(msgImpresora({}), DISPOSITIVO)
+    await corte(30)
+    expect(s.estado.avisos.ticket).toMatchObject({ estado: 'descartado' })
+  })
+
+  it('lo que llega por /ws mientras se pregunta es más nuevo que la respuesta', async () => {
+    let soltar: (v: Vigente[]) => void = () => {}
+    const { s, corte } = store(() => new Promise((r) => (soltar = r)))
+    s.alMensajeWS(msgImpresora(REINTENTANDO), DISPOSITIVO)
+    await corte(30)
+    s.alMensajeWS(msgImpresora({ estado: 'ok', mensaje: 'Se imprimió el ticket Nº 123.' }), DISPOSITIVO)
+    soltar([{ aviso: REINTENTANDO, hace: 5 }])
+    await new Promise((r) => setTimeout(r))
+    expect(s.estado.avisos.ticket).toBeNull()
+  })
+
+  it('la primera conexión no pregunta; si preguntar falla queda como estaba y se vuelve a preguntar en la próxima', async () => {
+    let falla = true
+    const { s, avisos, corte } = store(() => {
+      if (falla) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 500)
+      return []
+    })
+    s.alCambiarConexion('conectando', DISPOSITIVO)
+    s.alCambiarConexion('conectado', DISPOSITIVO)
+    expect(avisos).not.toHaveBeenCalled()
+    s.alMensajeWS(msgImpresora(REINTENTANDO), DISPOSITIVO)
+    await corte(30)
+    expect(s.estado.avisos.ticket).toMatchObject({ estado: 'reintentando' })
+    falla = false
+    await corte(1)
+    await vi.waitFor(() => expect(s.estado.avisos.ticket).toBeNull())
+  })
+
+  it('el cliente lee la lista y saltea lo que no entiende', async () => {
+    const { cliente, llamadas } = clienteReal({
+      estado: 200,
+      cuerpo: { avisos: [{ estado: 'descartado', objeto: 'ticket', numero_ticket: 123, dispositivo_id: DISPOSITIVO, mensaje: MSG_DESCARTADO_TICKET, hace_segundos: 4 }, { objeto: 'x' }] },
+    })
+    expect(await cliente.avisos()).toEqual([
+      { aviso: { estado: 'descartado', objeto: 'ticket', numeroTicket: 123, dispositivoId: DISPOSITIVO, mensaje: MSG_DESCARTADO_TICKET }, haceSegundos: 4 },
+    ])
+    expect(llamadas[0].ruta).toBe('/api/impresora/avisos')
+  })
+})
+
 describe('impresora store: avisos de caja (RN-13, ADR 0018, T-PC1-18)', () => {
   function store() {
     const audio = crearAudioFalso()
-    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => ({ numeroTicket: 1 })) }
+    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => ({ numeroTicket: 1 })), avisos: async () => [] }
     return { s: crearEstadoImpresora(cliente, audio), audio, cliente }
   }
   const caja = (datos: Record<string, unknown>) => msgImpresora({ objeto: 'caja', numero_ticket: 0, ...datos })

@@ -18,6 +18,9 @@
     class?: string
   }
   let { rotulo, valor, testid, testidValor, amarilla = false, tono, children, debajo, accion, class: clase = '' }: Props = $props()
+  // Con un botón al lado, un importe largo no entra en una pantalla angosta: baja la letra antes que quedar debajo del botón.
+  const cifras = $derived(accion === undefined ? 0 : valor.replace(/\D/g, '').length)
+  const letra = $derived(cifras >= 9 ? 'text-panel' : cifras === 8 ? 'text-pantalla' : 'text-cifra')
 </script>
 
 <div
@@ -29,7 +32,7 @@
   <div class="min-w-0 flex-1 self-start">
     <p class="m-0 truncate text-detalle font-bold {amarilla ? '' : 'text-tinta-suave'}">{rotulo}</p>
     <p class="m-0 flex flex-wrap items-baseline gap-x-2">
-      {#if valor !== ''}<span class="text-cifra font-black tracking-[-0.02em] whitespace-nowrap" data-testid={testidValor}>{valor}</span>{/if}
+      {#if valor !== ''}<span class="{letra} font-black tracking-[-0.02em] whitespace-nowrap" data-testid={testidValor}>{valor}</span>{/if}
       {#if children}{@render children()}{/if}
     </p>
     {#if debajo}{@render debajo()}{/if}

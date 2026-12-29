@@ -37,6 +37,7 @@ export function conectar(): void {
       if (e === 'conectando' && conexion.estado === 'sin_conexion') return
       conexion.estado = e
       visor.alCambiarConexion(e) // visor del cliente (T-PC5-05): corte de 5 s y GET al volver
+      impresora.alCambiarConexion(e, sesion.dispositivo?.id ?? null)
       if (e === 'no_emparejado') {
         desconectar()
         marcarNoEmparejado()

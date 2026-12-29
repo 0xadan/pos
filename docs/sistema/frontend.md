@@ -82,7 +82,8 @@ La lista de tipos está en [eventos.md](generado/eventos.md). Tres cosas para no
 
 - **Un aviso se puede perder.** Por eso, al pasar a `conectado`, se vuelve a leer. Salvo el visor, no lo hace el store:
   lo hacen `App.svelte` y la pantalla abierta (`CajaPC`, Cobros, Facturas, Hoy). Si sumás un store que escucha, sumá su
-  relectura ahí. Los avisos de la impresora no se pueden releer: el que se perdió no aparece.
+  relectura ahí. Los avisos de la
+  impresora los relee `impresora`, desde `conexion`: el servidor recuerda los de este dispositivo.
 - **Muchos avisos no traen el dato**, solo dicen «volvé a leer».
 - **Gestión casi no escucha.** Productos, Compras, Clientes, Ofertas, Informes y Configuración leen al entrar y después
   de guardar. Un cambio hecho en otro lado no aparece solo.

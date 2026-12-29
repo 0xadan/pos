@@ -228,6 +228,10 @@ func TestCrearBackupCLI(t *testing.T) {
 		if n := filasAuditoria(t, b, AccionBackupCreado); n != 0 {
 			t.Errorf("BACKUP_CREADO = %d; quiero 0", n)
 		}
+		// L2: terminaba sin decir nada y parecía que la copia estaba hecha.
+		if s := errOut.String(); !strings.Contains(s, "PIN incorrecto. No se hizo la copia.") || strings.Contains(s+out.String(), pinMalo) {
+			t.Errorf("salida = %q; quiero que diga que el PIN está mal y que no se hizo la copia", s)
+		}
 	})
 
 	t.Run("rechaza frases distintas o vacía", func(t *testing.T) {
@@ -241,6 +245,26 @@ func TestCrearBackupCLI(t *testing.T) {
 			if got := archivosBackup(t, dirBackups); len(got) != 0 {
 				t.Errorf("se creó backup con frases inválidas: %v", got)
 			}
+		}
+	})
+
+	// L2: con el PIN y la frase bien, una carpeta donde no se puede escribir también terminaba callada.
+	t.Run("sin permiso en la carpeta de copias, lo dice", func(t *testing.T) {
+		otro, dirOtro := envBase(t)
+		fijarPINPrevio(t, otro)
+		carpeta := crearDirBackups(t, dirOtro)
+		if err := os.Chmod(carpeta, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(carpeta, 0o700) })
+		var out, errOut bufferSeguro
+		err := runCrearBackup(t.Context(), entorno(otro),
+			nuevoLectorFalso(pinBueno, frasePruebaAct, frasePruebaAct), &out, &errOut)
+		if err == nil {
+			t.Fatal("runCrearBackup = nil; quiero error")
+		}
+		if s := errOut.String(); !strings.Contains(s, "No se hizo la copia.") {
+			t.Errorf("salida = %q; quiero que diga que no se hizo la copia", s)
 		}
 	})
 

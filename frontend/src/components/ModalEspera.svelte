@@ -157,7 +157,7 @@
             <span class="w-5.5 shrink-0"></span>
             <div class="min-w-0 flex-1">
               <p class="m-0 truncate text-texto font-bold">Este ticket{actual.cliente ? ` · ${actual.cliente.nombre}` : ''}</p>
-              <p class="m-0 truncate text-detalle text-tinta-suave tabular-nums">{detalleEspera(actual.items)}</p>
+              <p class="m-0 truncate text-detalle text-tinta-suave tabular-nums">{detalleEspera(actual)}</p>
             </div>
             <b class="min-w-24 shrink-0 text-right text-panel tabular-nums">{formatearPantalla(actual.totalFinalCentavos)}</b>
             <span class={ACCIONES}>{@render campoSena(senaActual, true)}</span>
@@ -182,7 +182,7 @@
               {:else}
                 <p class="m-0 truncate text-texto font-bold">{formatearHoraEspera(t.fechaHora)} · {quienEspera(t)}</p>
               {/if}
-              <p class="m-0 truncate text-detalle text-tinta-suave tabular-nums">{detalleEspera(t.items)}</p>
+              <p class="m-0 truncate text-detalle text-tinta-suave tabular-nums">{detalleEspera(t)}</p>
             </div>
             <b class="min-w-24 shrink-0 text-right text-panel tabular-nums" data-testid="espera-importe">{formatearPantalla(t.totalFinalCentavos)}</b>
             <span class={ACCIONES}>

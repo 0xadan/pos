@@ -159,6 +159,7 @@ type entornoHW struct {
 	fuente *fuenteFalsa
 	caja   *fuenteCajaFalsa // T-PC1-18: FuenteCaja (manejadores_caja_test.go)
 	avisos *avisadorFalso
+	panel  *servicio.Panel
 	deps   servicio.Dependencias
 	logBuf *bytes.Buffer
 }
@@ -200,6 +201,7 @@ func nuevoEntornoHW(t *testing.T, cfg dominio.ConfigImpresora) *entornoHW {
 		t.Fatalf("hardware.Nuevo: %v", err)
 	}
 	mod.Registrar(e.outbox)
+	e.panel = mod.Panel(func() bool { return true }, nil, nil)
 	return e
 }
 
@@ -690,5 +692,40 @@ func TestAvisos(t *testing.T) {
 				t.Errorf("mensaje = %q; quiero %q", todos[len(todos)-1].Mensaje, c.ultimo)
 			}
 		})
+	}
+}
+
+// RF-39 RF-47 (L9): la caja puede preguntar cómo quedó la impresora: lo que avisó mientras no había conexión no se pierde.
+// Solo lo de ese dispositivo; lo que salió deja de figurar.
+func TestAvisosVigentes_L9(t *testing.T) {
+	e := nuevoEntornoHW(t, dominio.ConfigImpresoraPorDefecto())
+	if av := e.panel.Avisos(1); len(av) != 0 {
+		t.Fatalf("sin fallas: %+v", av)
+	}
+	e.imp.FallarProximos(servicio.ErrNoEnviado)
+	id := e.ticket(vence(120*time.Second), false)
+	if _, err := e.outbox.ProcesarUno(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.reloj.Avanzar(time.Second)
+	av := e.panel.Avisos(1)
+	if len(av) != 1 || av[0].Estado != servicio.AvisoReintentando || av[0].NumeroTicket != 123 || av[0].Hace != time.Second {
+		t.Fatalf("mientras reintenta: %+v", av)
+	}
+	if otro := e.panel.Avisos(2); len(otro) != 0 {
+		t.Errorf("otro dispositivo ve %+v; quiero nada", otro)
+	}
+	e.reloj.Avanzar(10 * time.Second)
+	e.correr(id)
+	if av := e.panel.Avisos(1); len(av) != 0 {
+		t.Errorf("ya salió: %+v; quiero nada", av)
+	}
+
+	e.cajon(vence(0)) // vencido: se descarta sin abrir
+	if _, err := e.outbox.ProcesarUno(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if av := e.panel.Avisos(1); len(av) != 1 || av[0].Estado != servicio.AvisoDescartado || av[0].Objeto != servicio.ObjetoCajon {
+		t.Errorf("descartado: %+v", av)
 	}
 }

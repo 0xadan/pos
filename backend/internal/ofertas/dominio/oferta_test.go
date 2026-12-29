@@ -111,6 +111,12 @@ func TestOferta_ValidarPorTipo(t *testing.T) {
 		{"PRECIO en $0", dominio.TipoPrecio, func(o *dominio.Oferta) { o.PrecioCentavos = 0 }, "El precio de la oferta tiene que ser mayor a $0."},
 		{"PRECIO con descuento cargado", dominio.TipoPrecio, func(o *dominio.Oferta) { o.DescuentoCentavos = 100 }, "Indicá el descuento en pesos o en porcentaje, no los dos."},
 
+		// L1: sin esto frenaba recién la base y daba «Algo falló».
+		{"PRECIO con cantidad mínima cargada", dominio.TipoPrecio, func(o *dominio.Oferta) { o.CantidadMinima = 1 }, "La cantidad mínima solo va en una oferta por cantidad."},
+		{"PRECIO con cantidad mínima negativa", dominio.TipoPrecio, func(o *dominio.Oferta) { o.CantidadMinima = -1 }, "La cantidad mínima solo va en una oferta por cantidad."},
+		{"COMBO con cantidad mínima cargada", dominio.TipoCombo, func(o *dominio.Oferta) { o.CantidadMinima = 2 }, "La cantidad mínima solo va en una oferta por cantidad."},
+		{"CRUZADA con cantidad mínima cargada", dominio.TipoCruzada, func(o *dominio.Oferta) { o.CantidadMinima = 2 }, "La cantidad mínima solo va en una oferta por cantidad."},
+
 		{"CANTIDAD con 1 unidad mínima", dominio.TipoCantidad, func(o *dominio.Oferta) { o.CantidadMinima = 1 }, "Una oferta por cantidad lleva un producto y 2 o más unidades."},
 		{"CANTIDAD con dos productos", dominio.TipoCantidad, func(o *dominio.Oferta) { o.Items = append(o.Items, itemNormal(51, dominio.RolItem, 1000, 100)) }, "Una oferta por cantidad lleva un producto y 2 o más unidades."},
 		{"CANTIDAD con cantidad desmedida", dominio.TipoCantidad, func(o *dominio.Oferta) { o.CantidadMinima = 1 << 62 }, "Esa cantidad es demasiado grande."},
