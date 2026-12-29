@@ -96,6 +96,9 @@ type Manejadores struct {
 	cajon  *manejador
 	ticket *manejador
 	caja   *manejador
+	// muAvisos protege avisos: cada objeto avisa con su propio cerrojo tomado.
+	muAvisos sync.Mutex
+	avisos   map[claveAviso]avisoDado
 }
 
 // NuevosManejadores valida las dependencias y arma los manejadores.
@@ -110,7 +113,7 @@ func NuevosManejadores(d Dependencias) (*Manejadores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hardware: %w", err)
 	}
-	m := &Manejadores{d: d, pulso: pulso}
+	m := &Manejadores{d: d, pulso: pulso, avisos: map[claveAviso]avisoDado{}}
 	m.cajon = &manejador{m: m, objeto: ObjetoCajon, estado: nuevoEstado()}
 	m.ticket = &manejador{m: m, objeto: ObjetoTicket, estado: nuevoEstado()}
 	m.caja = &manejador{m: m, objeto: ObjetoCaja, estado: nuevoEstado()}
@@ -185,6 +188,10 @@ type pedido struct {
 // esperaCAEPaso es cada cuánto se vuelve a mirar si llegó el CAE mientras el ticket espera (RN-13, ADR 0043). Con
 // EsperaFiscal, además, apenas termina una emisión (ADR 0074).
 const esperaCAEPaso = 2 * time.Second
+
+// ventanaMaxima es lo más lejos que puede vencer un pedido: la ventana más larga (120 s) y un minuto de tolerancia por los
+// ajustes chicos del reloj.
+const ventanaMaxima = 3 * time.Minute
 
 // errEsperarCAE: el ticket espera al CAE; no es un error ni gasta intentos.
 var errEsperarCAE = errors.New("hardware: esperando el CAE")
@@ -286,6 +293,13 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 	if !ahora.Before(vence) {
 		log.Warn("pedido de impresora vencido: se descarta sin enviar", "vence_en", vence)
 		h.descartar(ev.ID, vence, p)
+		return outbox.Resultado{}, nil
+	}
+	if vence.Sub(ahora) > ventanaMaxima {
+		// Se pidió con la hora de la PC adelantada y ya se corrigió (RNF-15): no se sabe de cuándo es, y el cajón no se
+		// abre solo.
+		log.Warn("pedido de impresora con una hora que no llegó: se descarta sin enviar", "vence_en", vence)
+		h.descartar(ev.ID, ahora, p)
 		return outbox.Resultado{}, nil
 	}
 
@@ -532,13 +546,59 @@ func (h *manejador) descartar(id int64, vence time.Time, p pedido) {
 }
 
 func (h *manejador) avisar(estado string, p pedido) {
-	h.m.d.Avisador.Avisar(Aviso{
+	a := Aviso{
 		Estado:        estado,
 		Objeto:        h.objeto,
 		NumeroTicket:  p.NumeroTicket,
 		DispositivoID: p.DispositivoID,
 		Mensaje:       mensaje(h.objeto, estado, p),
-	})
+	}
+	h.m.recordar(a)
+	h.m.d.Avisador.Avisar(a)
+}
+
+// claveAviso: la caja muestra un solo aviso por objeto.
+type claveAviso struct {
+	dispositivo int64
+	objeto      string
+}
+
+type avisoDado struct {
+	aviso  Aviso
+	cuando time.Time
+}
+
+// AvisoVigente es el último aviso de falla de un objeto, con el tiempo que pasó desde que se dio.
+type AvisoVigente struct {
+	Aviso
+	Hace time.Duration
+}
+
+// recordar guarda el último aviso de falla y lo saca cuando el impreso sale. Vive en memoria: al reiniciar, lo que
+// siga sin salir vuelve a avisar en su próximo intento.
+func (m *Manejadores) recordar(a Aviso) {
+	m.muAvisos.Lock()
+	defer m.muAvisos.Unlock()
+	k := claveAviso{a.DispositivoID, a.Objeto}
+	if a.Estado == AvisoOK {
+		delete(m.avisos, k)
+		return
+	}
+	m.avisos[k] = avisoDado{aviso: a, cuando: m.d.Reloj.Ahora()}
+}
+
+// avisosVigentes son los avisos de falla de esa caja, para la que no los pudo recibir (RF-39, RF-47).
+func (m *Manejadores) avisosVigentes(dispositivoID int64) []AvisoVigente {
+	m.muAvisos.Lock()
+	defer m.muAvisos.Unlock()
+	ahora := m.d.Reloj.Ahora()
+	vigentes := []AvisoVigente{}
+	for _, objeto := range []string{ObjetoTicket, ObjetoCajon, ObjetoCaja} {
+		if d, ok := m.avisos[claveAviso{dispositivoID, objeto}]; ok {
+			vigentes = append(vigentes, AvisoVigente{Aviso: d.aviso, Hace: max(0, ahora.Sub(d.cuando))})
+		}
+	}
+	return vigentes
 }
 
 // mensaje es el texto para el cajero, corto y sin jerga.

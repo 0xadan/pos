@@ -40,3 +40,10 @@ Complementa el ADR 0033.
 - Se lee por tramos de un día, del más viejo al más nuevo, y `ultima_consulta_en` avanza solo hasta donde se guardó. Un corte o un 429 sigue desde ahí en la vuelta siguiente. El candado de la cuenta se suelta entre tramos: la caja no espera.
 - Si un tramo tiene más de 150 pagos (`FiltroPagos.Completa` → `ErrMPLecturaCortada`), se parte a la mitad hasta que entra. La búsqueda de la caja (ADR 0032) no cambia.
 - Lo que se factura solo no cambia: rige `facturar_desde`, el plazo de 5 días y el tope (RN-23).
+
+## Enmienda del 2026-12-29: un corte al recuperar por terminal se arregla repitiendo
+Origen: FIX-20261229-simulacion-3, G2 (T-PC6-15). Cambia el primer renglón del punto 4: repetir el comando ya no guarda los `.rollback` como `.anterior-<fecha>`.
+
+- `restaurar-backup` deja la marca «aplicando» antes de mover nada, igual que la pantalla. Prender la caja o repetir el comando repone lo anterior y recién entonces pide el PIN y la contraseña. Antes, según dónde se cortara, la base de la copia quedaba puesta: no se podía entrar con el PIN de siempre, o se podía repetir sin PIN.
+- `REVERTIR` (`actualizar-guardia`) sigue sin marca: con marca, un corte al final repondría la base nueva con el programa viejo.
+- Sin marca y con una base ya puesta, lo que se saca al reponer se guarda como `.anterior-<fecha>`: no se puede saber cuál es la buena.

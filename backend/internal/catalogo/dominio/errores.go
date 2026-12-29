@@ -94,6 +94,8 @@ var (
 	ErrExtrasSoloDueno   = &Error{"sin_permiso", "El IVA del costo y el grupo los carga solo el Dueño."}
 	ErrGrupoSoloDueno    = &Error{"sin_permiso", "El precio del grupo lo cambia solo el Dueño."}
 	ErrPackSoloDueno     = &Error{"sin_permiso", "El precio del pack lo cambia solo el Dueño."}
+	// SIM-20261229 G1: categorizar productos y dar de baja o reactivar una categoría (RN-21, RF-62).
+	ErrCategoriasSoloDueno = &Error{"sin_permiso", "Las categorías las cambia solo el Dueño."}
 )
 
 // ConfirmarGrupo es ErrConfirmarGrupo con el nombre del grupo y la cantidad de productos que cambian.

@@ -25,7 +25,7 @@ En `backend/internal/fiscal/servicio/`: `contingencia.go` (la lista, reenviar, d
 | Motivo | Qué quiere decir | Qué se puede hacer |
 | :--- | :--- | :--- |
 | `EN_TRAMITE` | Está en la cola | Reintentar ahora |
-| `MAS_DE_24H` | Lo mismo, pero lleva más de un día | Reintentar ahora, destrabar |
+| `MAS_DE_24H` | Lo mismo, pero lleva más de un día, o su fecha de creación está más de un día en el futuro (hora de la PC mal puesta) | Reintentar ahora, destrabar |
 | `RECHAZADO` | ARCA lo rechazó, o se liberó su número | Reenviar; si es factura, descartar |
 | `SERIE_TRABADA` | Espera a ARCA y ningún evento lo mueve | Destrabar |
 | `VENCIDO` | Pasaron más de 5 días desde su fecha: ARCA ya no lo acepta | Destrabar |
@@ -85,7 +85,8 @@ emisión y **le pregunta a ARCA antes de decidir**. Solo acepta comprobantes tra
 
 `LIBERADO` deja el comprobante en `RechazadaARCA`, sin número. **No está facturado**: falta reenviarlo o, si es una
 factura, descartarlo. Soltar un número con el que se habló con ARCA exige que hayan pasado 10 minutos desde el último
-intento (`EsperaLiberar`), por si el pedido todavía está viajando.
+intento (`EsperaLiberar`), por si el pedido todavía está viajando. Si ese intento quedó con una hora futura (la PC estuvo
+adelantada), el primer pedido de destrabar anota la hora actual y los 10 minutos corren desde ahí.
 
 **Con el número que dio ARCA** (`recuperarConNumero`). Hay dos casos en que la factura ya existe en ARCA con un número
 que el sistema no conoce: una detenida al restaurar y una en conflicto. Se escribe ese número y el sistema lo

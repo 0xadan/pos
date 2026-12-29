@@ -20,6 +20,10 @@ type RepoComprobantes interface {
 	HayNumeroEnVuelo(ctx context.Context, q db.Ejecutor, s dominio.Serie, excluirID int64) (bool, error)
 	// ReservarNumero devuelve dominio.ErrSerieOcupada si la base ya tiene ese número o un número en vuelo.
 	ReservarNumero(ctx context.Context, tx db.Ejecutor, id, numero int64, fecha string, ahora time.Time) error
+	// CorregirFecha cambia la fecha adelantada de un comprobante con número y sin CAE (ver enviarConFechaDeHoy).
+	CorregirFecha(ctx context.Context, tx db.Ejecutor, id, numero int64, fecha string, ahora time.Time) error
+	// FechaAnterior es la mayor fecha (AAAA-MM-DD) con CAE en la serie antes de ese número; "" si no hay.
+	FechaAnterior(ctx context.Context, q db.Ejecutor, s dominio.Serie, numero int64) (string, error)
 	MarcarFacturada(ctx context.Context, tx db.Ejecutor, id int64, cae, caeVto, reqXML, respXML string, ahora time.Time) error
 	// AplicarNC lleva la factura asociada a ConNCParcial o AnuladaConNC según sus NC con CAE; idempotente.
 	AplicarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, ahora time.Time) error
@@ -144,9 +148,63 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 			slog.Warn("fiscal: incidente de emisión", "codigo", dominio.ErrVencido.Codigo, "comprobante", id)
 			return dominio.ErrVencido
 		}
+		if dominio.CbteAdelantado(c.FechaCbte, e.reloj.Ahora()) {
+			return e.enviarConFechaDeHoy(ctx, red, c)
+		}
 		return e.enviar(ctx, red, c, true)
 	}
 	return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
+}
+
+// enviarConFechaDeHoy resuelve un comprobante numerado con la hora de la PC adelantada (RNF-15, ADR 0039). Se llama cuando
+// ARCA acaba de decir que no tiene ese número. Como con otra fecha el pedido es otro, primero se esperan los 10 minutos de
+// EsperaLiberar desde el último intento, por si aquel envío todavía estaba en camino; recién ahí se reenvía el mismo
+// número con la fecha de hoy, o con la del número de atrás si es posterior.
+func (e *Emisor) enviarConFechaDeHoy(ctx, red context.Context, c dominio.Comprobante) error {
+	ahora := e.reloj.Ahora()
+	if c.UltimoIntento.After(ahora) { // también es una hora falsa: los 10 minutos corren desde ahora
+		return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
+	}
+	if ahora.Sub(c.UltimoIntento) < dominio.EsperaLiberar {
+		return dominio.ErrResultadoIncierto
+	}
+	fecha, dia := fechaDeHoy(ahora)
+	var anterior string
+	if err := e.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		anterior, err = e.repo.FechaAnterior(ctx, q, c.Serie(), c.Numero)
+		return err
+	}); err != nil {
+		return err
+	}
+	if anterior > fecha { // ARCA rechaza una fecha anterior a la del número de atrás
+		d, err := time.Parse(time.DateOnly, anterior)
+		if err != nil {
+			return err
+		}
+		fecha, dia = anterior, d.Add(12*time.Hour)
+	}
+	if !dia.Before(c.FechaCbte) { // la guardada era buena: el que está mal es el reloj de ahora
+		return e.enviar(ctx, red, c, true)
+	}
+	if err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+		return e.repo.CorregirFecha(ctx, tx, c.ID, c.Numero, fecha, ahora)
+	}); err != nil {
+		return err
+	}
+	slog.Info("fiscal: fecha adelantada corregida antes de reenviar", "comprobante", c.ID)
+	c.FechaCbte = dia
+	return e.enviar(ctx, red, c, true)
+}
+
+// anotarIntento pone la hora del último intento en ahora.
+func (e *Emisor) anotarIntento(ctx context.Context, id int64) error {
+	return e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error { return e.repo.MarcarEnvio(ctx, tx, id, ahora) })
+}
+
+// fechaDeHoy es la fecha del comprobante (AAAA-MM-DD, Buenos Aires) y la misma como la relee el repositorio: mediodía UTC.
+func fechaDeHoy(ahora time.Time) (string, time.Time) {
+	d, _ := dominio.FechaDeARCA(dominio.FechaCbte(ahora))
+	return d.Format("2006-01-02"), d
 }
 
 // BajoCandado corre fn con el candado de la serie, el mismo que usa Emitir (ADR 0039): el destrabe no se cruza con
@@ -175,18 +233,14 @@ func (e *Emisor) reservar(ctx, red context.Context, c *dominio.Comprobante) erro
 	if err != nil {
 		return err
 	}
-	ahora := e.reloj.Ahora()
-	f := dominio.FechaCbte(ahora) // AAAAMMDD en Buenos Aires
-	fecha := f[:4] + "-" + f[4:6] + "-" + f[6:]
+	fecha, dia := fechaDeHoy(e.reloj.Ahora())
 	err = e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
 		return e.repo.ReservarNumero(ctx, tx, c.ID, ultimo+1, fecha, ahora)
 	})
 	if err != nil {
 		return err
 	}
-	// Misma fecha que releerá el repositorio: mediodía UTC del día de Buenos Aires.
-	d, _ := time.Parse("2006-01-02", fecha)
-	c.Numero, c.FechaCbte = ultimo+1, d.Add(12*time.Hour)
+	c.Numero, c.FechaCbte = ultimo+1, dia
 	return nil
 }
 

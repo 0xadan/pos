@@ -94,7 +94,9 @@ Son cuatro tipos: por precio, por cantidad («2 por $3.500»), combo y venta cru
 2. Las de **cantidad, combo y cruzada** las calcula `AplicarOfertas` (en el mismo archivo) y descuentan con un
    renglón `AJUSTE`. En cantidad y combo cuenta solo los renglones marcados.
 3. Si un producto está en **dos o más**, el renglón va a precio normal y `repartirDisputa`
-   (`pos/dominio/ofertas_competencia.go`) busca la combinación que más le conviene al cliente. Cada unidad entra
+   (`pos/dominio/ofertas_competencia.go`) busca la combinación que más le conviene al cliente. Primero prueba los
+   órdenes con todos los juegos que entran; después, `mejorConMenosJuegos` (`ofertas_menos_juegos.go`) prueba usar
+   menos juegos de una para que entre mejor la otra. Cada unidad entra
    en una sola oferta, y todo el descuento sale en `AJUSTE`. Excepción: un pesable cargado por importe toma la
    oferta por kilo más barata.
 
@@ -155,14 +157,18 @@ lectura del lector). Las ofertas que se pisan: `docs/decisiones/0098-ofertas-que
   `pos/dominio/ofertas_renglones.go` para el impreso y `frontend/src/lib/lineaTicket.ts` para la pantalla.
 - **Un descuento de oferta no se borra a mano.** Se va solo al sacar el producto que lo da.
 - La búsqueda de la mejor combinación compara hasta seis ofertas que se pisan (`maxEnDisputa`). Las que sobran se
-  prueban igual, pero no en todos los órdenes.
+  prueban igual, pero no en todos los órdenes. La de menos juegos se corta a las `maxPruebas` para no demorar la caja:
+  en un ticket enorme puede no llegar a la mejor, pero nunca cobra más que el reparto por órdenes. En una oferta de
+  grupo también prueba de qué producto salen las unidades (`repartos`). Una venta cruzada terminada compite solo con lo
+  que ya tenía puesto (`loQueConservan`).
 
 ## Pruebas que lo cuidan
 
-`pos/dominio/ticket_test.go`, `ofertas_test.go`, `ofertas_competencia_test.go`, `balanza_test.go` y
-`restaurar_test.go`; `pos/servicio/ticket_test.go`, `ofertas_test.go`, `espera_test.go`, `recuperar_test.go`,
-`cierre_espera_test.go` y `visor_test.go`, todas en `backend/internal/pos/`. En el navegador, `caja-ticket`,
-`caja-espera`, `caja-ofertas`, `caja-pesables` y `visor-cliente` (`frontend/e2e/`).
+`pos/dominio/ticket_test.go`, `ofertas_test.go`, `ofertas_competencia_test.go`, `ofertas_todas_las_combinaciones_test.go`
+(compara contra todas las combinaciones), `balanza_test.go` y `restaurar_test.go`; `pos/servicio/ticket_test.go`,
+`ofertas_test.go`, `espera_test.go`, `recuperar_test.go`, `cierre_espera_test.go` y `visor_test.go`, todas en
+`backend/internal/pos/`. En el navegador, `caja-ticket`, `caja-espera`, `caja-ofertas`, `caja-pesables` y
+`visor-cliente` (`frontend/e2e/`).
 
 ## Dónde tocar
 

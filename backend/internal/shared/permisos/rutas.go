@@ -10,6 +10,9 @@ var Vedadas = map[string]bool{
 	"GET /api/caja/turno/aviso-retiro":                       true, // RF-20, T-NUE-130: el Cajero cuenta sin pistas
 	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
 	"POST /api/ia/categorizacion/sugerir-filas":              true,
+	"POST /api/catalogo/categorizacion/aplicar":              true, // RF-62: cambia categoría y marca; lo confirma el Dueño
+	"POST /api/categorias/{id}/baja":                         true, // como crearlas y modificarlas, solo el Dueño
+	"POST /api/categorias/{id}/reactivar":                    true,
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
 	"POST /api/etiquetas/modelos":                            true,
 	"POST /api/etiquetas/modelos/{id}/predeterminado":        true,
@@ -292,14 +295,11 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/turno/cierre-z/previa":                  true,
 	"POST /api/caja/turno/efectivo-en-cajon":                true, // con PIN del Dueño (T-NUE-21)
 	"GET /api/caja/turno/mas-usados":                        true,
-	"POST /api/catalogo/categorizacion/aplicar":             true,
 	"GET /api/catalogo/ean/{codigo}":                        true,
 	"GET /api/categorias":                                   true,
 	"POST /api/categorias":                                  true,
 	"GET /api/categorias/{id}":                              true,
 	"PUT /api/categorias/{id}":                              true,
-	"POST /api/categorias/{id}/baja":                        true,
-	"POST /api/categorias/{id}/reactivar":                   true,
 	"GET /api/clientes":                                     true,
 	"POST /api/clientes":                                    true,
 	"GET /api/clientes/deudores":                            true,

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
 )
@@ -44,6 +45,8 @@ type marcaRestauracion struct {
 	VenceEn       time.Time `json:"vence_en"`
 	// Existian son los destinos que había antes de instalar: con eso se vuelve atrás si se corta a mitad de camino.
 	Existian []string `json:"existian,omitempty"`
+	// Apartar: al volver atrás, lo que se saca se guarda en vez de borrarse (no es seguro que sea de la copia).
+	Apartar bool `json:"apartar,omitempty"`
 }
 
 // resultadoRestauracion es cómo terminó la última, para mostrarlo en la pantalla.
@@ -123,12 +126,21 @@ func destinosRestauracion(cfg config.Config) []string {
 // volverDeRestauracionCortada repone lo que había: lo apartado en «.rollback» vuelve a su lugar y lo que la
 // restauración puso donde no había nada se saca. Se puede repetir.
 func volverDeRestauracionCortada(cfg config.Config, m marcaRestauracion) error {
+	sacar, ahora := os.RemoveAll, time.Now()
+	if m.Apartar {
+		sacar = func(destino string) error {
+			if err := os.Rename(destino, rutaApartado(cfg, destino, ahora)); !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+	}
 	for _, destino := range destinosRestauracion(cfg) {
 		rollback := destino + ".rollback"
 		_, err := os.Lstat(rollback)
 		switch {
 		case err == nil:
-			if err := os.RemoveAll(destino); err != nil {
+			if err := sacar(destino); err != nil {
 				return err
 			}
 			if err := os.Rename(rollback, destino); err != nil {
@@ -137,7 +149,7 @@ func volverDeRestauracionCortada(cfg config.Config, m marcaRestauracion) error {
 		case !errors.Is(err, fs.ErrNotExist):
 			return err
 		case !slices.Contains(m.Existian, destino): // no estaba antes: es de la copia
-			if err := os.RemoveAll(destino); err != nil {
+			if err := sacar(destino); err != nil {
 				return err
 			}
 		}
@@ -169,6 +181,95 @@ func deshacerRestauracionCortada(cfg config.Config) error {
 		return fmt.Errorf("volver de una restauración cortada: %w", err)
 	}
 	return borrarMarca(cfg, *m)
+}
+
+// empezarInstalacion deja en disco la marca «aplicando» con lo que hay antes de tocar nada: desde ahí, arrancar o repetir
+// el comando vuelve solo a lo que había. Un «.rollback» de antes es de otra restauración cortada: puede ser la única copia
+// buena, se aparta sin borrar (lo devuelve). Así, con la marca puesta, todo «.rollback» es de esta.
+func empezarInstalacion(cfg config.Config, m *marcaRestauracion, ahora time.Time) (apartados []string, err error) {
+	for _, destino := range destinosRestauracion(cfg) {
+		apartado := rutaApartado(cfg, destino, ahora)
+		if err := os.Rename(destino+".rollback", apartado); err == nil {
+			apartados = append(apartados, apartado)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return apartados, fmt.Errorf("apartar lo de una restauración anterior: %w", err)
+		}
+		if _, err := os.Lstat(destino); err == nil {
+			m.Existian = append(m.Existian, destino)
+		}
+	}
+	m.Estado = restauracionAplicando
+	pasoRestauracion()
+	return apartados, escribirJSON(filepath.Join(cfg.DirDatos, archivoRestauracionPendiente), m)
+}
+
+// rutaApartado es dónde se guarda un «.rollback» ajeno. El -wal queda con el nombre de su base: así SQLite lo encuentra.
+func rutaApartado(cfg config.Config, destino string, ahora time.Time) string {
+	marca, rutaDB := ".anterior-"+ahora.Format("20060102-150405"), filepath.Join(cfg.DirDatos, archivoBase)
+	if sufijo, ok := strings.CutPrefix(destino, rutaDB); ok {
+		return rutaDB + marca + sufijo
+	}
+	return destino + marca
+}
+
+// quitarMarcaInstalacion da por buena la instalación. Va antes de borrar lo anterior: con la marca puesta y lo anterior
+// borrado, un corte «volvería» a algo que ya no está.
+func quitarMarcaInstalacion(cfg config.Config) error {
+	pasoRestauracion()
+	if err := os.Remove(filepath.Join(cfg.DirDatos, archivoRestauracionPendiente)); err != nil {
+		return err
+	}
+	return sincronizarDir(cfg.DirDatos)
+}
+
+// reponerRestauracionSinMarca vuelve a lo que había si `restaurar-backup` de una versión sin marca se cortó a mitad de
+// camino. Se reconoce porque quedó la base apartada y falta la base, la configuración o la clave, con su «.rollback» al
+// lado. Con todo en su lugar no toca nada. Deja primero la marca, para que un corte acá tampoco quede a medias.
+func reponerRestauracionSinMarca(cfg config.Config) (bool, error) {
+	hay := func(ruta string) bool {
+		_, err := os.Lstat(ruta)
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
+	if !hay(rutaDB + ".rollback") {
+		return false, nil
+	}
+	_, errClave := cifrado.CargarClave(cfg.DirSecretos)
+	faltaBase := !hay(rutaDB)
+	falta := map[string]bool{
+		rutaDB:          faltaBase,
+		cfg.DirConfig:   !hay(cfg.DirConfig),
+		cfg.DirSecretos: errors.Is(errClave, cifrado.ErrClaveInexistente),
+	}
+	if !faltaBase && (!falta[cfg.DirConfig] || !hay(cfg.DirConfig+".rollback")) &&
+		(!falta[cfg.DirSecretos] || !hay(cfg.DirSecretos+".rollback")) {
+		return false, nil
+	}
+	// Con la base puesta no hay forma de saber si es la de la copia o la de siempre: se guarda aparte.
+	m := marcaRestauracion{Estado: restauracionAplicando, Apartar: !faltaBase}
+	ahora := time.Now()
+	for _, destino := range destinosRestauracion(cfg) {
+		esWAL := destino != rutaDB && strings.HasPrefix(destino, rutaDB)
+		if !faltaBase {
+			// La base puesta es la de la copia: todo «.rollback» es de esa restauración, y un -wal sin el suyo es de la copia.
+			if !esWAL || hay(destino+".rollback") {
+				m.Existian = append(m.Existian, destino)
+			}
+			continue
+		}
+		// Sin base puesta no se llegó a poner nada nuevo: lo que está en su lugar es lo de siempre, y su «.rollback», de
+		// otra vez.
+		m.Existian = append(m.Existian, destino)
+		if hay(destino) && !falta[destino] {
+			if err := os.Rename(destino+".rollback", rutaApartado(cfg, destino, ahora)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return false, err
+			}
+		}
+	}
+	if err := escribirJSON(filepath.Join(cfg.DirDatos, archivoRestauracionPendiente), m); err != nil {
+		return false, err
+	}
+	return true, deshacerRestauracionCortada(cfg)
 }
 
 // revisarDespuesDeRestaurar corre en el arranque, después de la marca: borra las copias descifradas que hayan quedado y
@@ -252,7 +353,7 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 	// descartar deja la base que está. Primero borra (libera lugar) y después anota. Solo es un error si queda en disco
 	// una marca que dice «aplicando»: con el servidor andando, el arranque siguiente no puede «volver» desde ella.
 	descartar := func(motivo string) error {
-		logger.Warn("no se restauró la copia pedida desde la pantalla", "motivo", motivo)
+		logger.Warn("no se restauró la copia", "motivo", motivo)
 		if err := borrarMarca(cfg, *m); err != nil {
 			if quedo, errM := leerMarca(cfg); errM != nil || (quedo != nil && quedo.Estado == restauracionAplicando) {
 				return errors.Join(err, errM)
@@ -288,31 +389,14 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 	}
 
 	const noPreparada = "No se pudo preparar la recuperación. Quedó todo como estaba."
-	// Un «.rollback» de antes es de otra restauración cortada: puede ser la única copia buena, se aparta sin borrar. Así,
-	// desde que la marca dice «aplicando», todo «.rollback» es de esta.
-	var avisos []string
-	marcaHora := ahora.Format("20060102-150405")
-	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
-	for _, destino := range destinosRestauracion(cfg) {
-		apartado := destino + ".anterior-" + marcaHora
-		if sufijo, ok := strings.CutPrefix(destino, rutaDB); ok {
-			apartado = rutaDB + ".anterior-" + marcaHora + sufijo
-		}
-		if err := os.Rename(destino+".rollback", apartado); err == nil {
-			avisos = append(avisos, "Lo de una restauración anterior que se había cortado quedó en "+apartado+".")
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			logger.Error("no se pudo apartar lo de una restauración anterior", "error", err)
-			return descartar(noPreparada)
-		}
-		if _, err := os.Lstat(destino); err == nil {
-			m.Existian = append(m.Existian, destino)
-		}
-	}
-	m.Estado = restauracionAplicando
-	ruta := filepath.Join(cfg.DirDatos, archivoRestauracionPendiente)
-	if err := escribirJSON(ruta, m); err != nil {
-		logger.Error("no se pudo anotar el comienzo de la restauración", "error", err)
+	apartados, err := empezarInstalacion(cfg, m, ahora)
+	if err != nil {
+		logger.Error("no se pudo preparar la restauración", "error", err)
 		return descartar(noPreparada)
+	}
+	var avisos []string
+	for _, a := range apartados {
+		avisos = append(avisos, "Lo de una restauración anterior que se había cortado quedó en "+a+".")
 	}
 
 	_, err = instalarRestauracion(ctx, cfg, logger, pedidoRestauracion{
@@ -332,10 +416,7 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 			if err := anotar(resultadoRestaurada, "", avisos); err != nil {
 				return fmt.Errorf("anotar el resultado: %w", err)
 			}
-			if err := os.Remove(ruta); err != nil {
-				return err
-			}
-			return sincronizarDir(cfg.DirDatos)
+			return quitarMarcaInstalacion(cfg)
 		},
 	})
 	if err != nil {

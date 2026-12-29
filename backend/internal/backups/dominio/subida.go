@@ -92,6 +92,10 @@ const (
 	retryAfterTope = time.Hour
 )
 
+// EsperaSubidaMaxima es lo más lejos que puede quedar un reintento. Uno más lejano se programó con la hora de la PC
+// adelantada (RNF-15): le toca ya.
+const EsperaSubidaMaxima = retryAfterTope
+
 // EsperaSubida: 30 s × 2^(intento-1), tope 30 min, jitter ±20 % con azar en [0,1], Retry-After (tope 1 h).
 func EsperaSubida(intento int, retryAfter time.Duration, azar float64) time.Duration { // guardarrailes:permitir fracción de azar para el jitter del backoff, no es un importe
 	if intento < 1 {

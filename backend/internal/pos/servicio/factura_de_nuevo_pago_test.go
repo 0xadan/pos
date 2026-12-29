@@ -3,6 +3,7 @@ package servicio_test
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"pos/backend/internal/fiscal/certprueba"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
@@ -409,8 +410,9 @@ func TestRehacerPago_FacturaDelCobroRecibido(t *testing.T) {
 	e.sql(`UPDATE pago SET id_externo = 'mp:9001' WHERE id = ?`, pago)
 	e.sql(`UPDATE cobro_recibido SET pago_id = ? WHERE id = ?`, pago, cobro)
 	e.noRehace(v.ID, pago, nil, "nc_pendiente", "")
-	// Primero el pedido de la venta y después la nota.
-	e.sql(`UPDATE outbox SET proximo_intento = '2027-01-01T00:00:00.000Z' WHERE evento = ? AND estado <> 'PROCESADO'`, fiscalservicio.EventoComprobanteEmisionPedida)
+	// Primero el pedido de la venta y después la nota, que espera un minuto: una espera de verdad nunca pasa de
+	// outbox.EsperaMaxima (más lejos es una hora mal puesta y sale ya, M1).
+	e.sql(`UPDATE outbox SET proximo_intento = ? WHERE evento = ? AND estado <> 'PROCESADO'`, db.Fecha(e.reloj.Ahora().Add(time.Minute)), fiscalservicio.EventoComprobanteEmisionPedida)
 	e.drenar()
 	if n := len(e.facturas(v.ID)); n != 0 {
 		t.Fatalf("facturas propias = %d; quiero 0", n)

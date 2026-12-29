@@ -17,3 +17,12 @@ Hasta acá una oferta ACTIVA no se podía guardar si un producto suyo estaba en 
 - Devolver a medias algo que entró en un AJUSTE de oferta pide devolver todo lo de esa oferta, también si es de precio.
 - Si una línea se reparte entre dos ofertas, «vendido» cuenta sus unidades en las dos.
 - El piso de margen (RN-25) se sigue controlando oferta por oferta; como no se acumulan, ninguna venta junta dos descuentos sobre la misma unidad.
+
+## Enmienda del 2026-12-29: también se prueba usar menos juegos
+Origen: FIX-20261229-simulacion-3, M2 (T-PC6-15). Probar los órdenes no alcanzaba: cada oferta tomaba todos los juegos que podía. Con «2 por» y «3 por» sobre el mismo producto, 7 unidades salían más caras que combinando las dos.
+
+- Después de los órdenes se prueba, para cada oferta, usar desde todos los juegos posibles hasta ninguno. Reemplaza al reparto anterior **solo si descuenta más**; en un empate queda el de antes.
+- La búsqueda se corta en `maxPruebas` para no demorar la caja. Pasado ese tope puede no llegar a la mejor combinación, pero nunca cobra más que antes de esta enmienda.
+- Una prueba compara miles de carritos al azar contra todas las combinaciones posibles.
+- En una oferta de grupo se prueba además de qué producto salen las unidades: el total no depende del orden de escaneo.
+- Una venta cruzada terminada compite solo con el descuento que ya tenía puesto.

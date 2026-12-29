@@ -71,6 +71,9 @@ grupos, aumento masivo, importador, impuestos y ajustes de stock.
 **Un tercio está abierto también al Cajero, pero una ruta abierta no alcanza para poder.** Todo pedido suyo que traiga
 un costo o un margen se rechaza con `sin_permiso_costos` (`backend/internal/shared/permisos/permisos.go`). Como la
 ficha del producto y la de la categoría llevan esos datos sí o sí, **no puede crear ni modificar ninguna de las dos**.
+Tampoco puede dar de baja ni reactivar una categoría, ni cambiar la categoría de varios productos juntos: esas rutas son
+solo del Dueño y el servicio lo controla de nuevo (`categoriasSoloDueno`, `catalogo/servicio/rubros.go`; lo cuida
+`catalogo/adaptadores/http/categorias_cajero_test.go`).
 Sí puede cambiar códigos de barras (sin precio de pack), crear y renombrar rubros, dar de baja un producto y usar el
 alta rápida de la caja. La pantalla de Productos es para él de solo lectura (`soloLectura`,
 `frontend/src/views/Productos.svelte`).

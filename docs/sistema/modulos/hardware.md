@@ -38,7 +38,8 @@ se cuenta **desde que se confirmó la operación** y no desde el primer intento.
 los papeles (`VentanaCajon` y `VentanaTicket`, `backend/internal/pos/servicio/eventos.go`; contabilidad tiene las
 suyas). Una reimpresión cuenta desde que se pide. Al vencer se descarta y la caja lo avisa; si ya había vencido antes
 de pedir la impresión, por ejemplo tras un corte largo, solo queda en el registro del servidor. La venta no se toca
-nunca.
+nunca. Un pedido que vence a más de 3 minutos (`ventanaMaxima`) se hizo con la hora de la PC adelantada: también se
+descarta y se avisa, para que el cajón no se abra ni salga un ticket horas después.
 
 Mientras no venció, el cajón y los papeles se tratan distinto:
 

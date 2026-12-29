@@ -143,11 +143,19 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 			fmt.Fprintln(stderr, texto)
 		}
 	}()
-	// Una recuperación de la pantalla cortada a mitad de camino se deshace antes de mirar la base.
+	// Una restauración cortada a mitad de camino, de la pantalla o de este comando, se deshace antes de mirar la base: el
+	// PIN que se pide es el de siempre.
 	if err := deshacerRestauracionCortada(cfg); err != nil {
 		return err
 	}
-	// Una restauración cortada justo entre mover los secretos viejos y poner los nuevos deja solo secretos.rollback.
+	repuesto, err := reponerRestauracionSinMarca(cfg)
+	if err != nil {
+		return err
+	}
+	if repuesto {
+		fmt.Fprintln(stdout, "Una restauración anterior se había cortado. Volvió a su lugar lo que había antes de esa.")
+	}
+	// Una PC nueva sin base, cortada entre mover los secretos viejos y poner los nuevos, deja solo secretos.rollback.
 	if _, err := os.Stat(cfg.DirSecretos + ".rollback"); err == nil {
 		if err := os.Mkdir(cfg.DirSecretos, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return err
@@ -220,14 +228,25 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	if err := descartarRestauracionPendiente(cfg); err != nil {
 		return err
 	}
+	// Si no se llega a confirmar, vuelve lo que había; si algo no se pudo reponer, la marca queda para la próxima vez.
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, deshacerRestauracionCortada(cfg))
+		}
+	}()
+	apartados, err := empezarInstalacion(cfg, &marcaRestauracion{Staging: filepath.Base(staging)}, time.Now())
+	if len(apartados) > 0 {
+		fmt.Fprintln(stdout, "Una restauración anterior se había cortado. Lo que había antes de esa quedó guardado en:")
+		for _, a := range apartados {
+			fmt.Fprintln(stdout, "  "+a)
+		}
+	}
+	if err != nil {
+		return err
+	}
 	res, err := instalarRestauracion(ctx, cfg, logger, pedidoRestauracion{
 		staging: staging, accion: accion, autorizadoPor: autorizadoPor, detalle: detalle, danada: danada,
-		apartados: func(rutas []string) {
-			fmt.Fprintln(stdout, "Una restauración anterior se había cortado. Lo que había antes de esa quedó guardado en:")
-			for _, a := range rutas {
-				fmt.Fprintln(stdout, "  "+a)
-			}
-		},
+		antesDeConfirmar: func(restaurado) error { return quitarMarcaInstalacion(cfg) },
 	})
 	if err != nil {
 		return err
@@ -289,8 +308,7 @@ type pedidoRestauracion struct {
 	accion        string
 	autorizadoPor *int64
 	detalle       map[string]any
-	danada        bool           // la base actual no se puede leer: se guarda aparte
-	apartados     func([]string) // avisa lo que había dejado una restauración cortada; nil = no avisar
+	danada        bool // la base actual no se puede leer: se guarda aparte
 	// antesDeConfirmar corre con la base nueva ya auditada y lo anterior todavía guardado; si falla, vuelve lo anterior.
 	antesDeConfirmar func(restaurado) error
 }
@@ -316,9 +334,6 @@ func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.L
 		return out, err
 	}
 	defer func() { err = errors.Join(err, inst.deshacer()) }()
-	if len(inst.apartados) > 0 && p.apartados != nil {
-		p.apartados(inst.apartados)
-	}
 
 	iniNueva, err := inicializar(ctx, cfg, logger)
 	if err != nil {
@@ -490,11 +505,10 @@ func detalleOpcional(d map[string]any) any {
 // instalacion es un backup ya puesto en su lugar con lo anterior todavía guardado en «.rollback»: se cierra con confirmar
 // (borra lo anterior) o con deshacer (lo repone).
 type instalacion struct {
-	puestos   []string
-	viejos    []respaldo
-	apartados []string // lo que había dejado una restauración cortada
-	rutaDB    string
-	resuelta  bool
+	puestos  []string
+	viejos   []respaldo
+	rutaDB   string
+	resuelta bool
 }
 
 type respaldo struct{ destino, rollback string }
@@ -531,6 +545,7 @@ func (i *instalacion) deshacer() error {
 func (i *instalacion) confirmar() {
 	i.resuelta = true
 	for _, v := range i.viejos {
+		pasoRestauracion()
 		_ = os.RemoveAll(v.rollback)
 	}
 }
@@ -551,6 +566,9 @@ func (i *instalacion) apartarBase(ahora time.Time) string {
 	return quedo
 }
 
+// pasoRestauracion corre antes de cada cambio en el disco. No hace nada: lo usan las pruebas para cortar ahí.
+var pasoRestauracion = func() {}
+
 func instalarBackupCompleto(staging string, cfg config.Config) (_ *instalacion, err error) {
 	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
 	if err := os.MkdirAll(filepath.Join(staging, "config"), 0o700); err != nil {
@@ -562,23 +580,18 @@ func instalarBackupCompleto(staging string, cfg config.Config) (_ *instalacion, 
 		{filepath.Join(staging, "secretos"), cfg.DirSecretos},
 	}
 	inst := &instalacion{rutaDB: rutaDB}
-	marca := time.Now().Format("20060102-150405")
+	ahora := time.Now()
 	listo := false
 	defer func() {
 		if !listo {
 			err = errors.Join(err, inst.deshacer())
 		}
 	}()
-	for _, destino := range []string{rutaDB, cfg.DirConfig, cfg.DirSecretos, rutaDB + "-wal", rutaDB + "-shm"} {
+	for _, destino := range destinosRestauracion(cfg) {
 		rollback := destino + ".rollback"
 		// Un .rollback de antes es de una restauración cortada (un apagón): puede ser la única copia buena. No se borra.
-		apartado := destino + ".anterior-" + marca
-		if sufijo, ok := strings.CutPrefix(destino, rutaDB); ok {
-			apartado = rutaDB + ".anterior-" + marca + sufijo // así SQLite encuentra el -wal de la copia
-		}
-		if err := os.Rename(rollback, apartado); err == nil {
-			inst.apartados = append(inst.apartados, apartado)
-		} else if !errors.Is(err, fs.ErrNotExist) {
+		// Con la marca puesta ya lo apartó empezarInstalacion; acá queda para la vuelta atrás de una actualización.
+		if err := os.Rename(rollback, rutaApartado(cfg, destino, ahora)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 		if _, err := os.Lstat(destino); errors.Is(err, fs.ErrNotExist) {
@@ -586,6 +599,7 @@ func instalarBackupCompleto(staging string, cfg config.Config) (_ *instalacion, 
 		} else if err != nil {
 			return nil, err
 		}
+		pasoRestauracion()
 		if err := os.Rename(destino, rollback); err != nil {
 			return nil, err
 		}
@@ -595,6 +609,7 @@ func instalarBackupCompleto(staging string, cfg config.Config) (_ *instalacion, 
 		if err := os.MkdirAll(filepath.Dir(n.destino), 0o700); err != nil {
 			return nil, err
 		}
+		pasoRestauracion()
 		if err := os.Rename(n.origen, n.destino); err != nil {
 			return nil, err
 		}

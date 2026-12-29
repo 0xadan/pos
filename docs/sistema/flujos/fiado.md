@@ -45,7 +45,8 @@ sequenceDiagram
 ## Paso a paso
 
 **1. Se elige el cliente.** `W` abre `frontend/src/components/ModalAsignarCliente.svelte`, con los que tienen deuda
-vencida primero. También se puede crear uno ahí: nace con el límite general. El cliente queda en la venta. Si debe algo
+vencida primero. Al buscar, el nombre que coincide entero va antes que todos (`exactoPrimero`,
+`frontend/src/lib/iniciales.ts`), porque `Enter` elige la primera fila. También se puede crear uno ahí: nace con el límite general. El cliente queda en la venta. Si debe algo
 vencido la caja lo avisa, pero no impide vender.
 
 **2. Se abre el cobro.** En `frontend/src/components/ModalCobro.svelte`, el medio Fiado muestra

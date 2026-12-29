@@ -13,8 +13,9 @@ const (
 	EsperaLiberar = 10 * time.Minute
 )
 
-// MasDe24h dice si pasaron 24 h o más desde que se creó (el reloj atrasado da false).
-func MasDe24h(creado, ahora time.Time) bool { return ahora.Sub(creado) >= AlertaPendienteCAE }
+// MasDe24h dice si pasaron 24 h o más desde que se creó (el reloj atrasado da false). Creado 24 h o más en el futuro es
+// de cuando la hora de la PC estuvo adelantada: no se sabe cuánto lleva, así que también avisa y se puede destrabar.
+func MasDe24h(creado, ahora time.Time) bool { return ahora.Sub(creado).Abs() >= AlertaPendienteCAE }
 
 func diaBA(t time.Time) time.Time {
 	y, m, d := t.In(zonaBuenosAires()).Date()
@@ -28,6 +29,11 @@ func CbteVencido(fechaCbte, ahora time.Time) bool {
 		return false
 	}
 	return diaBA(ahora).After(diaBA(fechaCbte).AddDate(0, 0, DiasLimiteCbte))
+}
+
+// CbteAdelantado dice si la fecha del comprobante todavía no llegó: se numeró con la hora de la PC adelantada (RNF-15).
+func CbteAdelantado(fechaCbte, ahora time.Time) bool {
+	return !fechaCbte.IsZero() && diaBA(fechaCbte).After(diaBA(ahora))
 }
 
 // FechaDeARCA lee un AAAAMMDD como lo guarda el comprobante (mediodía UTC de ese día).

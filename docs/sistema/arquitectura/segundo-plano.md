@@ -52,6 +52,12 @@ facturación y los de la balanza no tienen tope. Los de la impresora tienen el s
 cajón que se abre minutos tarde es peor que uno que no se abre. Qué carril y qué tope tiene cada evento
 está en [`generado/eventos.md`](../generado/eventos.md).
 
+**Si la hora de la PC estuvo adelantada y se corrige**, un próximo intento puede quedar en una fecha falsa. Como ninguna
+espera pasa de 10 minutos (`EsperaMaxima`), lo que esté más lejos se toma como vencido y sale solo (`DeHoraCorregida`,
+`backend/internal/shared/outbox/outbox.go`). La excepción es `Detenido` (año 9999), que nunca sale solo. La subida a
+Drive, la espera de Mercado Pago y los pedidos de la impresora aplican la misma idea con su propio máximo. Una espera
+nueva tiene que respetar ese máximo: si no, se adelantaría.
+
 ### Qué pasa al confirmar una venta
 
 ```mermaid

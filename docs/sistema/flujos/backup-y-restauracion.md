@@ -110,6 +110,10 @@ en pausa: hay que mirar en Configuración si la factura automática está apagad
 4. **Qué se pierde.** La misma cuenta parcial. Si da algo, hay que escribir `RECUPERAR`; si da cero, sigue sin preguntar.
 5. **Instala**, y el guion prende la caja y espera que conteste. Si algo falló antes, vuelve a prenderla como estaba.
 
+**Si se corta en el medio, se repite el mismo comando.** Antes de preguntar nada, el comando busca una instalación a
+medias y repone lo que había; recién entonces pide el PIN y la contraseña, como la primera vez. Prender la caja hace lo
+mismo. Un corte no saltea ninguno de los dos.
+
 **Controla menos que la pantalla.** No mira si hay un turno abierto, un cobro sin terminar o una factura a medio mandar,
 ni si la configuración de la copia se puede leer. El modo de ARCA lo compara porque el guion se lo pasa: con el comando
 suelto, sin `POS_ARCA`, no se compara.
@@ -120,11 +124,17 @@ suelto, sin `POS_ARCA`, no se compara.
 
 1. **Frena la facturación en la copia, antes de ponerla en su lugar** (`frenarFacturacion`,
    `backend/cmd/server/restaurarbackup_fiscal.go`).
-2. **Aparta lo actual** con el nombre terminado en `.rollback` y pone lo de la copia.
+2. **Aparta lo actual** con el nombre terminado en `.rollback` y pone lo de la copia. Antes de mover nada deja la marca
+   «aplicando» en `restauracion-pendiente.json`: con ella, un corte se deshace solo al arrancar o al repetir el comando.
 3. **Abre la base** y la pone al día si la copia era de una versión anterior.
 4. **Deja rastro** en la auditoría.
 5. **Borra lo apartado.** Si algo falló antes, lo repone. Una base dañada no se borra: queda como
    `pos.db.danada-<fecha>`.
+
+La vuelta atrás de una actualización (`actualizar-guardia`, `REVERTIR`) instala igual pero **sin marca**: con marca, un
+corte al final repondría la base nueva con el programa viejo. Si quedan apartados sin marca, los repone
+`reponerRestauracionSinMarca` (`backend/cmd/server/restaurarpendiente.go`). Si en ese caso ya había una base puesta, no
+se sabe cuál es la buena: la guarda como `pos.db.anterior-<fecha>` en vez de borrarla.
 
 De paso anota que hubo una prueba de recuperación, que el sistema pide una vez por mes.
 
@@ -148,7 +158,7 @@ También vuelven a los de aquel día el PIN, la contraseña de las copias, las p
 | **Se corta la luz entre el cierre y la copia** | Al arrancar se anota que ese cierre no tiene copia. No se rehace: hay que tocar «Hacer una copia ahora» | El aviso en «Hoy» |
 | **Contraseña equivocada al recuperar** | No se toca nada | Que esa contraseña no abre la copia |
 | **Se corta la luz antes de instalar** | La marca sigue; al volver se instala si no venció | Nada: la ventana que lo contaba ya no está. Queda en `restauracion-resultado.json` y en el registro |
-| **Se corta la luz mientras se instala** | Al arrancar se repone lo que había | Lo mismo |
+| **Se corta la luz mientras se instala** | Al arrancar se repone lo que había. Por terminal, también al repetir el comando | Lo mismo. Por terminal, que se repuso lo anterior y otra vez el PIN y la contraseña |
 | **No se puede reponer lo que había** | El servidor **no arranca**, a propósito: crearía una base vacía | Que el sistema no arranca. El detalle puede estar solo en el registro |
 | **Se repite «confirmar»** | La primera ya vale; la segunda se rechaza | «Pasó demasiado tiempo. Empezá de nuevo.», aunque la primera sigue en marcha |
 | **La copia tiene otro modo de ARCA** | Se rechaza antes de tocar nada | Que no se puede recuperar acá |
@@ -171,6 +181,7 @@ En `backend/cmd/server/`:
 - `restaurarpantalla_test.go` y `restaurarpendiente_fallas_test.go`: la pantalla, los cortes y las marcas ilegibles.
 - `restaurarbackup_fiscal_test.go`, `restaurarbackup_perdidas_test.go`, `restaurarbackup_danada_test.go`,
   `restaurarbackup_arca_test.go` y `restaurarbackup_prendido_test.go`: cada uno, un caso de los de arriba.
+- `restaurarbackup_cortes_test.go`: corta el comando en cada paso y lo repite.
 - `fallas_backup_z_test.go`: arranca con la base como queda tras un corte entre el cierre y la copia.
 - `fallas_restaurar_test.go`: recupera la copia de un cierre en una carpeta limpia y compara los totales.
 

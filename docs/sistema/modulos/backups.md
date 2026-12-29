@@ -76,7 +76,8 @@ stateDiagram-v2
 - **El identificador en Drive se reserva antes de subir.** Si se corta la luz, el reintento usa el mismo y no queda
   duplicada.
 - **`SUBIDO` quiere decir que Drive informó la misma huella** que tiene el archivo local.
-- La espera entre intentos arranca en 30 segundos y se duplica hasta 30 minutos.
+- La espera entre intentos arranca en 30 segundos y se duplica hasta 30 minutos. Un próximo intento a más de una hora
+  (`EsperaSubidaMaxima`) viene de una hora mal puesta en la PC: se toma como vencido y sale solo.
 - Si Google rechaza el permiso, no se gastan intentos: la cuenta pasa a `REAUTORIZAR`, sale el aviso en «Hoy» y la cola
   espera a que la conecten de nuevo.
 

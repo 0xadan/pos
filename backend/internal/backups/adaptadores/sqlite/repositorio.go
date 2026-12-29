@@ -203,12 +203,13 @@ func (*Repositorio) ObtenerBackup(ctx context.Context, q db.Ejecutor, id int64) 
 	return b, err
 }
 
-// SiguienteVencida devuelve el backup PENDIENTE vencido mas nuevo (la cola sube de a una).
+// SiguienteVencida devuelve el backup PENDIENTE vencido mas nuevo (la cola sube de a una). Uno
+// programado más lejos que la espera máxima quedó de una hora adelantada que se corrigió: también le toca.
 func (*Repositorio) SiguienteVencida(ctx context.Context, q db.Ejecutor, ahora time.Time) (int64, bool, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `SELECT backup_id FROM backup_subida
-		WHERE estado = 'PENDIENTE' AND (proximo_intento IS NULL OR proximo_intento <= ?)
-		ORDER BY backup_id DESC LIMIT 1`, db.Fecha(ahora)).Scan(&id)
+		WHERE estado = 'PENDIENTE' AND (proximo_intento IS NULL OR proximo_intento <= ? OR proximo_intento > ?)
+		ORDER BY backup_id DESC LIMIT 1`, db.Fecha(ahora), db.Fecha(ahora.Add(dominio.EsperaSubidaMaxima))).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -272,11 +273,11 @@ func (*Repositorio) RecuperarSubiendo(ctx context.Context, q db.Ejecutor, ahora 
 }
 
 // RecuperarSubiendoViejas pasa a PENDIENTE, vencida ya, las SUBIENDO cuyo ultimo
-// intento es anterior a `antes` (el cierre fallo y nadie las retomo). Devuelve cuantas.
+// intento es anterior a `antes` (el cierre fallo y nadie las retomo) o quedo en el futuro (se corrigio la hora). Devuelve cuantas.
 func (*Repositorio) RecuperarSubiendoViejas(ctx context.Context, q db.Ejecutor, antes, ahora time.Time) (int, error) {
 	f := db.Fecha(ahora)
 	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'PENDIENTE', proximo_intento = ?, updated_at = ?
-		WHERE estado = 'SUBIENDO' AND (ultimo_intento_en IS NULL OR ultimo_intento_en < ?)`, f, f, db.Fecha(antes))
+		WHERE estado = 'SUBIENDO' AND (ultimo_intento_en IS NULL OR ultimo_intento_en < ? OR ultimo_intento_en > ?)`, f, f, db.Fecha(antes), f)
 	if err != nil {
 		return 0, err
 	}

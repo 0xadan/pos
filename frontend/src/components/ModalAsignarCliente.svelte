@@ -8,7 +8,7 @@
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
   import { filaInicial, textoAvisoVencido } from '../lib/clientesVista'
   import { formatearPantalla } from '../lib/dinero'
-  import { insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre } from '../lib/iniciales'
+  import { exactoPrimero, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre } from '../lib/iniciales'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
@@ -101,7 +101,8 @@
     errorCarga = null
     const p = (async () => {
       try {
-        const res = vencidosPrimero(ordenarDeudoresPrimero(ordenarPorNombre(await clientesApi.listar({ q: q.trim() || undefined }))))
+        const encontrados = await clientesApi.listar({ q: q.trim() || undefined })
+        const res = exactoPrimero(vencidosPrimero(ordenarDeudoresPrimero(ordenarPorNombre(encontrados))), q)
         if (mia !== secuencia) return
         clientes = res
         const preferido = elegirId ?? (q.trim() === '' ? clienteActualId : null)

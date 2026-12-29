@@ -32,6 +32,17 @@ export function ordenarDeudoresPrimero<T extends ClienteFila>(clientes: readonly
   return [...clientes.filter((c) => c.saldoCentavos > 0), ...clientes.filter((c) => !(c.saldoCentavos > 0))]
 }
 
+/**
+ * El nombre que coincide entero con lo buscado va primero, sin mirar mayúsculas, acentos ni espacios de más (la ñ sí
+ * cuenta): Enter elige la primera fila. El resto conserva su orden. Devuelve una copia.
+ */
+export function exactoPrimero<T extends { nombre: string }>(clientes: readonly T[], buscado: string): T[] {
+  const limpio = (t: string): string => t.trim().replace(/\s+/g, ' ')
+  const q = limpio(buscado)
+  const exacto = (c: T): boolean => q !== '' && limpio(c.nombre).localeCompare(q, 'es', { sensitivity: 'base' }) === 0
+  return [...clientes.filter(exacto), ...clientes.filter((c) => !exacto(c))]
+}
+
 export type TonoInsignia = 'deuda' | 'superado' | 'al_dia'
 
 /** Insignia de la derecha: «Debe $12.500» (ámbar), «Debe $X · pasó el límite» o «✓ Al día» (texto, no solo color). */

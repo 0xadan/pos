@@ -24,7 +24,7 @@ T-PC3-03 implementa el emisor y la tabla `comprobante_fiscal` (migración 0019).
    - `UNIQUE(cuit, punto_venta, tipo_cbte, numero)`: un número nunca se repite en una serie.
    - Índice único parcial `comprobante_fiscal_en_vuelo` sobre `(cuit, punto_venta, tipo_cbte)` con `WHERE numero IS NOT NULL AND cae IS NULL AND estado = 'PendienteCAE'`: dos emisores sobre la misma base no pueden tener dos números en vuelo en la misma serie. Lo prueba `DosEmisoresMismaBase`.
    - Instancia única: `cmd/server` escucha en `127.0.0.1` con puerto fijo, así que un segundo proceso no arranca. Esto es operativo; la garantía de datos sigue siendo la base.
-3. **Número y fecha antes de enviar.** Se calcula `UltimoAutorizado + 1` y se guardan `numero` y `fecha_cbte` en una transacción propia, antes de `FECAESolicitar`. La fecha se congela ahí (RN-19): un reenvío usa la misma fecha.
+3. **Número y fecha antes de enviar.** Se calcula `UltimoAutorizado + 1` y se guardan `numero` y `fecha_cbte` en una transacción propia, antes de `FECAESolicitar`. La fecha se congela ahí (RN-19): un reenvío usa la misma fecha (única excepción: enmienda del 2026-12-29).
 4. **Consulta antes de reintentar.** Con número guardado, primero se llama a `FECompConsultar` y se decide con `DecidirTrasConsulta`:
    - ARCA ya lo tiene con el mismo contenido (monto, documento, fecha y tipo): se adopta su CAE.
    - ARCA lo tiene con otro contenido: `CONFLICTO_CAE`, no se adopta.
@@ -56,3 +56,13 @@ T-PC3-03 implementa el emisor y la tabla `comprobante_fiscal` (migración 0019).
 - Antes del merge de 0019: se cambia el archivo de la migración; no hay datos que deshacer.
 - Después del merge: no se edita ni se borra la migración (solo hacia adelante). Si hace falta volver atrás, se restaura el backup previo (RF-74).
 - Para apagar la emisión sin tocar datos: quitar el registro de `NuevoManejadorEmision(...).Registrar(cola)` en `backend/cmd/server/main.go`. Los eventos quedan en el outbox sin procesar; la tabla de comprobantes es de solo agregado y no se borra nada.
+
+## Enmienda del 2026-12-29: número guardado con la hora adelantada
+Origen: FIX-20261229-simulacion-3, M1 (T-PC6-15). Decisión del Dueño.
+
+- Si la hora de la PC estuvo adelantada y se corrige, lo que espera en la cola a más de 10 minutos se toma como vencido y sale solo. Lo detenido por una restauración (año 9999) sigue sin salir solo.
+- Un comprobante con número y fecha futura se consulta primero. Si ARCA no lo tiene, su número sigue siendo el próximo y pasaron 10 minutos del último intento, se reenvía **el mismo número** con la fecha de hoy. La migración 0133 permite solo ese cambio: fecha hacia atrás, en `PendienteCAE`, sin CAE.
+- `MAS_DE_24H` (ADR 0045) avisa también de un comprobante creado más de 24 horas en el futuro.
+- La fecha nueva nunca baja de la del último comprobante con CAE de la serie. Si con eso no es anterior a la guardada, se reenvía con la guardada: el reloj equivocado es el de ahora.
+- Al destrabar, un último intento con hora futura se anota con la hora actual y los 10 minutos corren desde ahí.
+- Límite conocido: en una serie sin comprobantes con CAE, un reloj atrasado al reenviar no se detecta y la factura puede salir con esa fecha.

@@ -74,6 +74,14 @@ guarda.
 «Los mismos datos» son tipo, monto, documento del receptor y fecha, y en una nota de crédito también la factura que
 corrige, si ARCA la informa (`MismoContenido`). La condición frente al IVA no se compara.
 
+**Si el número se guardó con la hora de la PC adelantada**, ARCA rechazaría esa fecha. Cuando ya se consultó, ARCA no lo
+tiene y pasaron 10 minutos del último intento, se reenvía el mismo número con la fecha de hoy (`enviarConFechaDeHoy`,
+`fiscal/servicio/emision.go`). Si el último intento también quedó en el futuro, los 10 minutos se cuentan desde ahora.
+La fecha nueva nunca es anterior a la del último comprobante con CAE de la serie, y si con eso no baja, sale con la que
+tenía. La base deja mover esa fecha solo hacia atrás, sin CAE y con el mismo número (migración 0133).
+
+Límite: si es el primer comprobante de la serie y el reloj está **atrasado** al reenviar, sale con la fecha del reloj.
+
 ### Después de enviar
 
 - **Con CAE**: pasa a `FacturadaCAE`. Si es una nota de crédito, en la misma transacción cambia el estado de su

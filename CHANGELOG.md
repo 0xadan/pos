@@ -132,6 +132,11 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **El Cajero ya no puede cambiar la categoría de varios productos juntos,** ni dar de baja o reactivar una categoría. La pantalla no se lo ofrecía, pero el servidor lo aceptaba.
+- **Si se corta la luz mientras recuperás una copia por terminal, alcanza con repetir el comando** o prender la caja: vuelve lo que tenías y pide de nuevo tu PIN y la contraseña. Antes podía quedar sin entrar con ninguno de los dos.
+- **Si la hora de la PC estuvo adelantada y la corregís, las facturas y las copias a Drive que esperaban salen solas.** Antes quedaban esperando hasta la fecha equivocada. Si una factura ya tenía número, primero se le pregunta a ARCA. Un cajón o un ticket viejo no sale: la caja avisa.
+- **Con dos ofertas sobre el mismo producto, la caja encuentra la combinación más barata** para el cliente, también cuando conviene usar menos veces una de las dos.
+- **En «Cliente de la venta», el nombre que coincide entero sale primero.** Si buscás «Ana» y tocás `Enter`, ya no elige a «Mariana» porque debe. El resto sigue igual, con los que deben arriba.
 - **Los cierres X y Z muestran en pantalla las deudas cobradas** con transferencia, QR o tarjeta, en un bloque aparte, por cuenta. Antes salían solo en el papel. No suman al total vendido.
 - **«Precios para revisar» muestra el margen del precio que escribís.** Antes decía siempre el de la categoría, aunque el precio quedara por debajo del costo.
 - **El precio de un pack lo cambia solo el Dueño**, también si el pedido llega directo al servidor. El Cajero sigue pudiendo cargar códigos sin precio.

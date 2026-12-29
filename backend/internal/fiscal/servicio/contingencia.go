@@ -247,7 +247,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 				return err
 			}
 			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), PagoID: opcionalID(p.PagoID), Creado: ev.Creado,
-				Alerta: !dominio.MasDe24h(ev.Creado, ahora), DatosSinFactura: datos})
+				Alerta: ahora.Sub(ev.Creado) < dominio.AlertaPendienteCAE, DatosSinFactura: datos})
 		}
 		desc, err := s.repo.Descartados(ctx, q, ahora.Add(-VentanaOmitidos))
 		if err != nil {
@@ -901,6 +901,12 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 	}
 	r, err := dominio.DecidirDestrabe(entrada)
 	if err != nil {
+		if c.Numero != 0 && f.Actualizado.After(entrada.Ahora) {
+			// La hora del último intento es de cuando la PC estuvo adelantada (RNF-15): los 10 minutos corren desde ahora.
+			if err := s.emi.anotarIntento(ctx, id); err != nil {
+				return "", err
+			}
+		}
 		if errors.Is(err, dominio.ErrConflictoARCA) && entrada.Consulta != nil {
 			return "", conflictoDe(c, entrada.Consulta.ARCA)
 		}

@@ -1,6 +1,7 @@
 // RNF-15 RNF-08 ADR-0018 CP-04 @PC-1 T-PC6-11 §7 "Reloj corrido": con el reloj atrasado 2 h o
 // adelantado 1 día en medio de las ventas, cada venta se guarda con la hora UTC que dio el
-// reloj, no se duplica nada y el outbox entrega todo cuando el reloj llega al próximo intento.
+// reloj, no se duplica nada y el outbox entrega todo cuando el reloj llega al próximo intento, o ya mismo si
+// ese intento quedó de una hora que se corrigió (FIX-20261229-simulacion-3, M1 y M7).
 // Un ticket que se procesa pasada su ventana (120 s) se descarta sin tocar la venta.
 package servicio_test
 
@@ -11,6 +12,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/outbox"
 )
 
 func (e *entornoCobro) cobrarEfectivoConTicket(cod string) dominio.Venta {
@@ -59,9 +61,13 @@ func TestFallas_RelojCorrido_Ventas(t *testing.T) {
 	casos := []struct {
 		nombre string
 		salto  time.Duration
+		// Cómo queda la venta 1 antes de que el reloj vuelva a su hora.
+		mientras string
 	}{
-		{"atrasado 2 h", -2 * time.Hour},
-		{"adelantado 1 día", 24 * time.Hour},
+		{"atrasado menos que una espera", -outbox.EsperaMaxima / 2, "PENDIENTE"},
+		// Más lejos que cualquier espera: la hora de antes estaba adelantada y se corrigió; sale ya (outbox.DeHoraCorregida).
+		{"atrasado 2 h", -2 * time.Hour, "PROCESADO"},
+		{"adelantado 1 día", 24 * time.Hour, ""},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -91,11 +97,11 @@ func TestFallas_RelojCorrido_Ventas(t *testing.T) {
 				t.Fatalf("pagos = %d, VentaConfirmada = %d; quiero 2 y 2", p, c)
 			}
 
-			// El outbox entrega lo que ya venció para el reloj de ahora y nada más.
+			// El outbox entrega lo que ya venció para el reloj de ahora y lo que quedó de una hora corregida.
 			e.drenar()
 			if c.salto < 0 {
-				if got := e.estadoDeConfirmada(v1.ID); got != "PENDIENTE" {
-					t.Fatalf("con el reloj atrasado la venta 1 está %s; quiero PENDIENTE hasta que el reloj llegue a su próximo intento", got)
+				if got := e.estadoDeConfirmada(v1.ID); got != c.mientras {
+					t.Fatalf("con el reloj atrasado la venta 1 está %s; quiero %s", got, c.mientras)
 				}
 				if got := e.estadoDeConfirmada(v2.ID); got != "PROCESADO" {
 					t.Fatalf("venta 2 = %s; quiero PROCESADO", got)

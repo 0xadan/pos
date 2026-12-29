@@ -65,6 +65,10 @@ func NuevoPanel(m *Manejadores, encontrada func() bool, dueno DuenoPIN, aud Audi
 // Encontrada dice si hay una impresora conectada.
 func (p *Panel) Encontrada() bool { return p.encontrada() }
 
+// Avisos son las fallas de impresión y del cajón de esa caja que siguen vigentes: las pide al volver la conexión, porque
+// un aviso por WebSocket que no llegó no se repite.
+func (p *Panel) Avisos(dispositivoID int64) []AvisoVigente { return p.m.avisosVigentes(dispositivoID) }
+
 func (p *Panel) enviar(ctx context.Context, datos []byte) error {
 	if !p.enviando.TryLock() {
 		return ErrPanelOcupado

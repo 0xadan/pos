@@ -1,6 +1,6 @@
 // T-DIS-04 carril A: presentación de la lista de clientes (lienzo Cliente; decisión 9: deudores primero).
 import { describe, expect, it } from 'vitest'
-import { iniciales, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre, type ClienteFila } from './iniciales'
+import { exactoPrimero, iniciales, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre, type ClienteFila } from './iniciales'
 
 describe('iniciales', () => {
   it.each([
@@ -44,6 +44,26 @@ describe('insigniaCliente', () => {
     })
     expect(insigniaCliente(fila('A', 0))).toEqual({ texto: '✓ Al día', tono: 'al_dia' })
     expect(insigniaCliente(fila('A', -500))).toEqual({ texto: '✓ Al día', tono: 'al_dia' })
+  })
+})
+
+// RF-21 (FIX-20261229-simulacion-3, M3; decisión del Dueño): el nombre exacto gana aunque otro deba.
+describe('exactoPrimero', () => {
+  const lista = [fila('Mariana Deudora', 195_000), fila('Anabel', 100), fila('Ana', 0), fila('Peña', 0), fila('Pena', 0)]
+  const nombres = (q: string): string[] => exactoPrimero(lista, q).map((c) => c.nombre)
+  it('sube el que coincide entero y deja el resto como estaba', () => {
+    expect(nombres('Ana')).toEqual(['Ana', 'Mariana Deudora', 'Anabel', 'Peña', 'Pena'])
+    expect(nombres('  ana ')[0]).toBe('Ana')
+    expect(nombres('ÁNA')[0]).toBe('Ana')
+    expect(nombres('mariana  deudora')[0]).toBe('Mariana Deudora')
+  })
+  it('la ñ no es una n', () => {
+    expect(nombres('pena')[0]).toBe('Pena')
+    expect(nombres('PEÑA')[0]).toBe('Peña')
+  })
+  it('sin coincidencia exacta o sin texto no cambia nada', () => {
+    expect(exactoPrimero(lista, 'An')).toEqual(lista)
+    expect(exactoPrimero(lista, ' ')).toEqual(lista)
   })
 })
 

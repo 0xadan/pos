@@ -111,7 +111,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/carteles/{id}/imprimir | POST | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go reintentarCartel |
 | /api/catalogo/aumento | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/aumento.go aplicarAumento |
 | /api/catalogo/aumento/previsualizar | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/aumento.go previsualizarAumento |
-| /api/catalogo/categorizacion/aplicar | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/categorizacion.go aplicarCategorizacion |
+| /api/catalogo/categorizacion/aplicar | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/categorizacion.go aplicarCategorizacion |
 | /api/catalogo/costo-con-impuestos | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/impuestos.go costoConImpuestos |
 | /api/catalogo/ean/{codigo} | GET | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/ean.go consultarEAN |
 | /api/catalogo/ean/{codigo}/foto-sugerida | GET | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/ean.go verFotoSugerida |
@@ -127,8 +127,8 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/categorias | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go crearCategoria |
 | /api/categorias/{id} | GET | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go verCategoria |
 | /api/categorias/{id} | PUT | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go modificarCategoria |
-| /api/categorias/{id}/baja | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaCategoria |
-| /api/categorias/{id}/reactivar | POST | Cajero y Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarCategoria |
+| /api/categorias/{id}/baja | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaCategoria |
+| /api/categorias/{id}/reactivar | POST | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarCategoria |
 | /api/clientes | GET | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go listarClientes |
 | /api/clientes | POST | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go crearCliente |
 | /api/clientes/cobros-integrados | GET | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go listarCobrosIntegrados |

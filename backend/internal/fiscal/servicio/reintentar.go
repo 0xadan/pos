@@ -42,7 +42,7 @@ const EsperaMinimaReintento = 30 * time.Second
 
 // EmisionDetenida es el próximo intento de una emisión retenida al restaurar un backup (ADR 0083): no sale sola nunca.
 // La suelta el Dueño con «Destrabar» (PIN y auditoría), después de mirar en ARCA.
-var EmisionDetenida = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+var EmisionDetenida = outbox.Detenido
 
 // ultimoIntento estima cuándo terminó el último intento: proximo_intento menos la espera que puso el outbox.
 func (e EventoEmision) ultimoIntento() time.Time {
@@ -114,7 +114,8 @@ func (s *Servicio) ReintentarAhora(ctx context.Context, id int64) (ResultadoRein
 	if ev.Proximo.Equal(EmisionDetenida) {
 		return "", ErrReintentoDetenida
 	}
-	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || ahora.Sub(ev.ultimoIntento()) < EsperaMinimaReintento {
+	reciente := ahora.Sub(ev.ultimoIntento()) < EsperaMinimaReintento && !outbox.DeHoraCorregida(ev.Proximo, ahora)
+	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || reciente {
 		return ReintentoEnCurso, nil
 	}
 	movido, err := s.adel.Adelantar(ctx, ev.ID)

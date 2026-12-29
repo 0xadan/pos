@@ -25,19 +25,23 @@ func (*Repositorio) ObtenerComprobante(ctx context.Context, q db.Ejecutor, id in
 		numero              sql.NullInt64
 		fecha, cae, caeVto  sql.NullString
 		docNro, estado      string
+		actualizado         string
 		condicion, montoCen int64
 		asoc                asociadoFila
 	)
 	err := q.QueryRowContext(ctx, `SELECT c.id, c.cuit, c.punto_venta, c.tipo_cbte, c.numero, c.fecha_cbte, c.doc_tipo, c.doc_nro,
-		c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos,
+		c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos, c.updated_at,
 		c.cbte_asociado_id, a.tipo_cbte, a.punto_venta, a.numero, a.cuit, a.fecha_cbte
 		FROM comprobante_fiscal c LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id WHERE c.id = ?`, id).
 		Scan(&c.ID, &c.CUIT, &c.PuntoVenta, &c.TipoCbte, &numero, &fecha, &c.DocTipo, &docNro,
-			&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &asoc.id, &asoc.tipo, &asoc.pv, &asoc.numero, &asoc.cuit, &asoc.fecha)
+			&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &actualizado, &asoc.id, &asoc.tipo, &asoc.pv, &asoc.numero, &asoc.cuit, &asoc.fecha)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.Comprobante{}, false, nil
 	}
 	if err != nil {
+		return dominio.Comprobante{}, false, fmt.Errorf("fiscal: leer comprobante: %w", err)
+	}
+	if c.UltimoIntento, err = db.LeerFecha(actualizado); err != nil {
 		return dominio.Comprobante{}, false, fmt.Errorf("fiscal: leer comprobante: %w", err)
 	}
 	if c.DocNro, err = strconv.ParseInt(docNro, 10, 64); err != nil {
@@ -103,6 +107,26 @@ func afectar(r sql.Result, err error) error {
 func (*Repositorio) ReservarNumero(ctx context.Context, tx db.Ejecutor, id, numero int64, fecha string, ahora time.Time) error {
 	return afectar(tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = ?, updated_at = ?
 		WHERE id = ? AND estado = 'PendienteCAE' AND numero IS NULL`, numero, fecha, db.Fecha(ahora), id))
+}
+
+// CorregirFecha cambia la fecha adelantada (AAAA-MM-DD) de un PendienteCAE con número y sin CAE, sin tocar el número. El
+// trigger comprobante_fiscal_inmutable solo la deja ir hacia atrás.
+func (*Repositorio) CorregirFecha(ctx context.Context, tx db.Ejecutor, id, numero int64, fecha string, ahora time.Time) error {
+	return afectar(tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET fecha_cbte = ?, updated_at = ?
+		WHERE id = ? AND numero = ? AND estado = 'PendienteCAE' AND cae IS NULL`, fecha, db.Fecha(ahora), id, numero))
+}
+
+// FechaAnterior es la fecha (AAAA-MM-DD) del último comprobante con CAE de la serie antes de ese número; "" si no hay. En
+// una serie las fechas no bajan, así que es también la mayor.
+func (*Repositorio) FechaAnterior(ctx context.Context, q db.Ejecutor, s dominio.Serie, numero int64) (string, error) {
+	var fecha string
+	err := q.QueryRowContext(ctx, `SELECT fecha_cbte FROM comprobante_fiscal
+		WHERE cuit = ? AND punto_venta = ? AND tipo_cbte = ? AND numero < ? AND cae IS NOT NULL
+		ORDER BY numero DESC LIMIT 1`, s.CUIT, s.PuntoVenta, s.Tipo, numero).Scan(&fecha)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("fiscal: fecha del comprobante anterior: %w", err)
+	}
+	return fecha, nil
 }
 
 // MarcarFacturada guarda el CAE (vencimiento AAAA-MM-DD) y los XML, y pasa a FacturadaCAE.

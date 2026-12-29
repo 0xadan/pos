@@ -205,7 +205,7 @@ func TestRestaurarBackup_FallaDespuesDeInstalar(t *testing.T) {
 	apagar(t, arrancar(t, env))
 }
 
-// El corte cayó con la base, la configuración y los secretos ya apartados: repetir el comando anda igual.
+// El corte cayó con la base y los secretos ya apartados: repetir el comando los repone, pide el PIN de siempre y restaura.
 func TestRestaurarBackup_RepetirSinSecretos(t *testing.T) {
 	env, dir, paquete := backupDePrueba(t)
 	cfg, err := config.Cargar(entorno(env))
@@ -218,11 +218,11 @@ func TestRestaurarBackup_RepetirSinSecretos(t *testing.T) {
 		}
 	}
 	var out, errOut bufferSeguro
-	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(frasePruebaAct), []string{paquete}, &out, &errOut); err != nil {
+	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct), []string{paquete}, &out, &errOut); err != nil {
 		t.Fatalf("restaurar = %v\n%s", err, errOut.String())
 	}
-	if !strings.Contains(out.String(), cfg.DirSecretos+".anterior-") {
-		t.Errorf("la salida no dice dónde quedaron los secretos:\n%s", out.String())
+	if !strings.Contains(out.String(), "Volvió a su lugar lo que había") {
+		t.Errorf("la salida no dice que volvió lo anterior:\n%s", out.String())
 	}
 	apagar(t, arrancar(t, env))
 }

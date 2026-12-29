@@ -68,7 +68,24 @@ func (c *ControlLimiteMP) Estado(cuentaID int64, ahora time.Time) (limitado bool
 	if st == nil || st.desde.IsZero() {
 		return false, time.Time{}, false
 	}
+	st.corregir(ahora)
 	return true, st.proxima, ahora.Sub(st.desde) >= limiteHastaManual
+}
+
+// corregir trae a ahora lo que se anotó con la hora de la PC adelantada (RNF-15).
+func (st *estadoLimiteCuenta) corregir(ahora time.Time) {
+	if st.desde.After(ahora) {
+		st.desde = ahora
+	}
+	if st.proxima.Sub(ahora) > esperaMaximaMP {
+		st.proxima = ahora
+	}
+}
+
+// esperando dice si todavía no llegó la próxima hora permitida. Una más lejana que la espera máxima se calculó con la hora
+// de la PC adelantada (RNF-15): no frena.
+func esperando(proxima, ahora time.Time) bool {
+	return ahora.Before(proxima) && proxima.Sub(ahora) <= esperaMaximaMP
 }
 
 // PuedeConsultar indica si la cuenta puede salir a la red ahora o debe esperar por un 429.
@@ -76,7 +93,7 @@ func (c *ControlLimiteMP) PuedeConsultar(cuentaID int64, ahora time.Time) (hasta
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	st := c.cuentas[cuentaID]
-	if st == nil || st.desde.IsZero() || !ahora.Before(st.proxima) {
+	if st == nil || st.desde.IsZero() || !esperando(st.proxima, ahora) {
 		return time.Time{}, true
 	}
 	return st.proxima, false
@@ -91,6 +108,7 @@ func (c *ControlLimiteMP) Registrar429(cuentaID int64, ahora time.Time, retryAft
 	if !eraActiva {
 		st.desde = ahora
 	}
+	st.corregir(ahora)
 	antes := st.proxima
 	st.seguidos++
 	var esp time.Duration
@@ -123,7 +141,7 @@ func (c *ControlLimiteMP) PuedeComprobar(cuentaID int64, ahora time.Time) (hasta
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	st := c.mudas[cuentaID]
-	if st == nil || !ahora.Before(st.proxima) {
+	if st == nil || !esperando(st.proxima, ahora) {
 		return time.Time{}, true
 	}
 	return st.proxima, false

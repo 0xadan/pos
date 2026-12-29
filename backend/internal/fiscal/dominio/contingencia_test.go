@@ -35,6 +35,7 @@ func TestMasDe24h(t *testing.T) {
 		{"24:00:01", creado.Add(24*time.Hour + time.Second), true},
 		{"recién creado", creado, false},
 		{"reloj atrasado", creado.Add(-time.Hour), false},
+		{"creado con la hora adelantada un mes", creado.Add(-30 * 24 * time.Hour), true},
 	}
 	for _, c := range casos {
 		if got := dominio.MasDe24h(creado, c.ahora); got != c.quiero {

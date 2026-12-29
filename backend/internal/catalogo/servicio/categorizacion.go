@@ -47,6 +47,9 @@ type aplicacion struct {
 // que se compara contra categoria_id_actual/marca_actual es lo mismo que se
 // actualiza, sin que otra escritura se meta en el medio.
 func (s *Servicio) AplicarCategorizacion(ctx context.Context, items []dominio.CambioCategorizacion) (dominio.ResultadoCategorizacion, error) {
+	if err := categoriasSoloDueno(ctx); err != nil {
+		return dominio.ResultadoCategorizacion{}, err
+	}
 	if err := dominio.ValidarLoteCategorizacion(items); err != nil {
 		return dominio.ResultadoCategorizacion{}, err
 	}

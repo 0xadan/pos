@@ -58,6 +58,7 @@ type Comprobante struct {
 	VentaID, PagoID      int64     // 0 = no tiene
 	CbteAsociadoID       int64     // NC: id de la factura que anula; 0 = no tiene
 	Asociado             *CbteAsoc // NC: datos de esa factura para ARCA
+	UltimoIntento        time.Time // hora del último envío o consulta sin resolver (updated_at)
 }
 
 // Serie devuelve la serie de numeración del comprobante.

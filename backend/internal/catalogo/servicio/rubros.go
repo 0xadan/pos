@@ -7,6 +7,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 )
 
 // Rubro devuelve un rubro (también de baja).
@@ -271,8 +272,20 @@ func (s *Servicio) ModificarCategoria(ctx context.Context, id int64, d dominio.D
 	return c, nil
 }
 
+// categoriasSoloDueno rechaza al Cajero, aunque la ruta lo dejara pasar. Sin operador en el contexto (importador,
+// workers) no se mira el rol: solo los pedidos HTTP lo llevan.
+func categoriasSoloDueno(ctx context.Context) error {
+	if op, ok := operador.De(ctx); ok && op.Rol != operador.RolDueno {
+		return dominio.ErrCategoriasSoloDueno
+	}
+	return nil
+}
+
 // BajaCategoria da de baja una categoría sin productos activos (criterio 20).
 func (s *Servicio) BajaCategoria(ctx context.Context, id int64) error {
+	if err := categoriasSoloDueno(ctx); err != nil {
+		return err
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		c, err := s.repo.LeerCategoria(ctx, tx, id)
 		if err != nil || !c.Activo {
@@ -296,6 +309,9 @@ func (s *Servicio) BajaCategoria(ctx context.Context, id int64) error {
 
 // ReactivarCategoria reactiva una categoría con el rubro activo y sin choque de nombre.
 func (s *Servicio) ReactivarCategoria(ctx context.Context, id int64) error {
+	if err := categoriasSoloDueno(ctx); err != nil {
+		return err
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		c, err := s.repo.LeerCategoria(ctx, tx, id)
 		if err != nil || c.Activo {

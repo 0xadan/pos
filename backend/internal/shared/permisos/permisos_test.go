@@ -297,6 +297,8 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		"POST /api/compras/boleta/leer", "POST /api/compras/boleta/confirmar", "POST /api/compras/revisar-costos",
 		// T-PC6-13 (RF-56): quitar el fondo con IA es del Dueño; subir la foto sigue permitida.
 		"POST /api/productos/{id}/foto/quitar-fondo", "POST /api/productos/{id}/foto/volver",
+		// SIM-20261229 G1 (RN-21, RF-62): cambiar la categoría de los productos y dar de baja o reactivar categorías.
+		"POST /api/catalogo/categorizacion/aplicar", "POST /api/categorias/{id}/baja", "POST /api/categorias/{id}/reactivar",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)

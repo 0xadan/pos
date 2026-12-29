@@ -46,6 +46,15 @@ const (
 	LargoMaximoError      = 1000
 )
 
+// Detenido es el próximo intento de un evento que no sale solo nunca (ADR 0083).
+var Detenido = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+
+// DeHoraCorregida dice si un próximo intento quedó de cuando la hora de la PC estaba adelantada: ninguna espera pasa de
+// EsperaMaxima, así que uno más lejano no se programó con la hora de ahora (RNF-15). Lo Detenido no cuenta.
+func DeHoraCorregida(proximo, ahora time.Time) bool {
+	return proximo.After(ahora.Add(EsperaMaxima)) && proximo.Before(Detenido)
+}
+
 var (
 	// ErrPayloadSensible: el payload tiene una clave sensible (también anidada).
 	ErrPayloadSensible = errors.New("el evento tiene datos sensibles")
@@ -254,6 +263,26 @@ func (e errAplicar) Unwrap() error { return e.err }
 // estado (ErrEstadoCambiado).
 func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) { return o.procesarUno(ctx) }
 
+const (
+	// El «+» impide que SQLite siga el orden de la tabla: con el OR de consultaToma recorrería todo lo ya procesado.
+	ordenPorID = "+id"
+	ordenCaja  = "(intentos > 0), id"
+)
+
+// consultaToma busca el próximo evento de esos tipos. El segundo tramo de proximo_intento es DeHoraCorregida: le toca ya,
+// con la hora buena.
+func consultaToma(tipos []string, orden string, ahora time.Time) (string, []any) {
+	marcas := strings.TrimSuffix(strings.Repeat("?,", len(tipos)), ",")
+	args := make([]any, 0, len(tipos)+3)
+	args = append(args, db.Fecha(ahora), db.Fecha(ahora.Add(EsperaMaxima)), db.Fecha(Detenido))
+	for _, t := range tipos {
+		args = append(args, t)
+	}
+	return `SELECT id, evento, payload_json, intentos FROM outbox
+		WHERE estado = 'PENDIENTE' AND (proximo_intento <= ? OR (proximo_intento > ? AND proximo_intento < ?)) AND evento IN (` + marcas + `)
+		ORDER BY ` + orden + ` LIMIT 1`, args
+}
+
 // procesarUno es ProcesarUno acotado a esos carriles (sin carriles: todos).
 func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, error) {
 	tipos := o.nombresRegistrados(carriles...)
@@ -271,9 +300,9 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 
 	// En la caja, un reintento (impresora sin papel: 5 s por envío) no pasa adelante de lo que todavía no falló: el cajón y
 	// el pedido de factura de la venta nueva van primero. El carril fiscal sigue por id (ADR 0074).
-	orden := "id"
+	orden := ordenPorID
 	if slices.Equal(carriles, []Carril{CarrilCaja}) {
-		orden = "(intentos > 0), id"
+		orden = ordenCaja
 	}
 
 	var ev Evento
@@ -281,17 +310,10 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 	var errPreparar error
 	hubo := false
 	err := o.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		marcas := strings.TrimSuffix(strings.Repeat("?,", len(tipos)), ",")
-		args := make([]any, 0, len(tipos)+1)
-		args = append(args, db.Fecha(ahora))
-		for _, t := range tipos {
-			args = append(args, t)
-		}
 		var payload string
 		var intentos int
-		err := tx.QueryRowContext(ctx, `SELECT id, evento, payload_json, intentos FROM outbox
-			WHERE estado = 'PENDIENTE' AND proximo_intento <= ? AND evento IN (`+marcas+`)
-			ORDER BY `+orden+` LIMIT 1`, args...).Scan(&ev.ID, &ev.Tipo, &payload, &intentos)
+		consulta, args := consultaToma(tipos, orden, ahora)
+		err := tx.QueryRowContext(ctx, consulta, args...).Scan(&ev.ID, &ev.Tipo, &payload, &intentos)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -338,8 +360,8 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 		ahora := o.reloj.Ahora()
 		if res.SeguirEn > 0 {
 			// Sigue pendiente sin ser error: el intento no cuenta para el tope.
-			// Con piso EsperaBase, para no girar en bucle.
-			proximo := db.Fecha(ahora.Add(max(res.SeguirEn, EsperaBase)))
+			// Con piso EsperaBase, para no girar en bucle, y tope EsperaMaxima (ver DeHoraCorregida).
+			proximo := db.Fecha(ahora.Add(min(max(res.SeguirEn, EsperaBase), EsperaMaxima)))
 			if err := cambiar(ctx, tx, ev.ID, enProceso,
 				"estado = 'PENDIENTE', intentos = intentos - 1, proximo_intento = ?, ultimo_error = NULL",
 				proximo); err != nil {
