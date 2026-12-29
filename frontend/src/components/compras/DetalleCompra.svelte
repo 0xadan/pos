@@ -10,6 +10,8 @@
   import { accionErrorPedido, diaMesDeInstante, insigniaComparacion, textoCambioPedido, textoFaltantes, textoOpcionPedido } from '../../lib/agendaVista'
   import type { ClienteProductos } from '../../lib/productosApi'
   import { compraParaCorregir } from '../../lib/compraPrecargada'
+  import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
+  import { api } from '../../stores/sesion.svelte'
   import { irA } from '../../stores/ruta.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import type { CambioPedidoCompra, ClienteCompras, Compra } from '../../lib/comprasApi'
@@ -222,7 +224,7 @@
     error = null
     try {
       // Los datos de la nueva se arman antes de anular: si eso falla, la compra queda como estaba.
-      const nueva = corregir ? await compraParaCorregir(compra, productosApi, hoyAR()) : null
+      const nueva = corregir ? await compraParaCorregir(compra, productosApi, hoyAR(), crearClienteCostoImpuestos(api)) : null
       const anulada = await comprasApi.anular(compra.id)
       olvidarCompraGuardada()
       avisoCambio = null

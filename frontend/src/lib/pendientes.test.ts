@@ -19,6 +19,7 @@ import {
   puedeEditarReceptor,
   textoResultadoDestrabe,
   validarMotivo,
+  receptorDelReenvio,
   validarReceptorReenvio,
   textoReceptor,
 } from './pendientes'
@@ -108,6 +109,26 @@ describe('receptor del reenvío', () => {
   it('CUIT con dígito verificador', () => {
     expect(validarReceptorReenvio(80, '20123456786', 1)).toMatchObject({ valido: true })
     expect(validarReceptorReenvio(80, '20123456780', 1)).toMatchObject({ valido: false })
+  })
+})
+
+// SIM-20261228 G2 (RF-38, RN-09): el servidor reenvía igual una factura sin documento; el tope lo controla él.
+describe('reenvío de una factura que salió sin documento', () => {
+  const ANONIMO = { docTipo: 99, docNro: '0', condicionIva: 5 }
+  it('con el número vacío va sin corregir', () => {
+    expect(receptorDelReenvio(ANONIMO, 96, '', 5)).toEqual({ valido: true, receptor: null })
+    expect(receptorDelReenvio(ANONIMO, 96, '  ', 5)).toEqual({ valido: true, receptor: null })
+  })
+  it('si se escribe un documento, se valida y se manda', () => {
+    expect(receptorDelReenvio(ANONIMO, 96, '22.222.222', 5)).toEqual({ valido: true, receptor: { docTipo: 96, docNro: '22222222', condicionIva: 5 } })
+    expect(receptorDelReenvio(ANONIMO, 96, '0', 5)).toMatchObject({ valido: false })
+  })
+  it('otra condición de IVA necesita el documento', () => {
+    expect(receptorDelReenvio(ANONIMO, 80, '', 1)).toEqual({ valido: false, mensaje: 'Ingresá el número de documento.' })
+  })
+  it('la que tenía documento no sale sin él', () => {
+    expect(receptorDelReenvio({ docTipo: 96, docNro: '11111111', condicionIva: 5 }, 96, '', 5)).toMatchObject({ valido: false })
+    expect(receptorDelReenvio(null, 96, '', 5)).toMatchObject({ valido: false })
   })
 })
 

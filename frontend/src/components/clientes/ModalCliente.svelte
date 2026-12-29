@@ -6,6 +6,7 @@
   import { ErrorApi, mensajeError } from '../../lib/api'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
   import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
+  import { validarDocumento } from '../../lib/cobro'
   import { centavosAEntrada, parsearCentavos, miles } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { esErrorDePin, pinDesdeTexto } from '../../lib/ventanaPin'
@@ -51,12 +52,13 @@
   let ocupado = $state(false)
   let campoNombre = $state<HTMLInputElement>()
   // El error de un dato va debajo de su campo, con el foco ahí; `error` queda para lo que no es de un dato.
-  let errorCampo = $state<{ campo: 'nombre' | 'limite' | 'saldo'; mensaje: string } | null>(null)
+  let errorCampo = $state<{ campo: 'nombre' | 'doc' | 'limite' | 'saldo'; mensaje: string } | null>(null)
+  let campoDoc = $state<HTMLInputElement>()
   let campoLimite = $state<HTMLInputElement>()
   let campoSaldo = $state<HTMLInputElement>()
-  function marcarCampo(campo: 'nombre' | 'limite' | 'saldo', mensaje: string): void {
+  function marcarCampo(campo: 'nombre' | 'doc' | 'limite' | 'saldo', mensaje: string): void {
     errorCampo = { campo, mensaje }
-    ;({ nombre: campoNombre, limite: campoLimite, saldo: campoSaldo })[campo]?.focus()
+    ;({ nombre: campoNombre, doc: campoDoc, limite: campoLimite, saldo: campoSaldo })[campo]?.focus()
   }
   // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el campo está a la vista en la ventana.
   let pin = $state('')
@@ -110,6 +112,11 @@
       marcarCampo('nombre', 'Ingresá el nombre del cliente.')
       return
     }
+    const doc = docNro.trim() === '' ? null : docNro.trim()
+    if (doc?.length === 11 && !validarDocumento(80, doc).valido) {
+      marcarCampo('doc', 'El CUIT no es válido: revisá los números.')
+      return
+    }
     let limiteCentavos = 0
     if (limite.trim() !== '') {
       const l = parsearCentavos(sinComaFinal(limite))
@@ -134,7 +141,6 @@
       saldoInicialCentavos = s
     }
     const tel = telefono.trim() === '' ? null : telefono.trim()
-    const doc = docNro.trim() === '' ? null : docNro.trim()
     const pedido = (pin?: string) =>
       editando === null
         ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, ...(limiteTocado ? { limiteCentavos } : {}), saldoInicialCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
@@ -192,7 +198,7 @@
         const c = ev.currentTarget as HTMLInputElement
         docNro = c.value.replace(/[.\s]/g, '')
         c.value = conPuntos(docNro)
-      }} inputmode="numeric" placeholder={tipoDoc === 'DNI' ? '7 u 8 dígitos' : '11 dígitos'} class="flex-1" />
+      }} inputmode="numeric" placeholder={tipoDoc === 'DNI' ? '7 u 8 dígitos' : '11 dígitos'} bind:elemento={campoDoc} error={errorCampo?.campo === 'doc' ? errorCampo.mensaje : null} class="flex-1" />
     </div>
     <div class="flex gap-2">
       <Campo

@@ -76,8 +76,8 @@ export function crearEsperaCC(api: ApiEsperaCC, alAprobar: (clienteId: number, r
       elegida = id
     },
     detener,
-    /** Al elegir el cliente: si quedó una espera abierta, se retoma. */
-    async reanudar(id: number): Promise<void> {
+    /** Al elegir el cliente: si quedó una espera abierta, se retoma y se devuelve (null = no hay). */
+    async reanudar(id: number): Promise<EsperaCC | null> {
       detener()
       espera = null
       error = null
@@ -85,9 +85,11 @@ export function crearEsperaCC(api: ApiEsperaCC, alAprobar: (clienteId: number, r
       clienteId = id
       try {
         const e = await api.verEsperaCC(id)
-        if (clienteId === id) poner(e)
+        if (clienteId !== id) return null
+        poner(e)
+        return espera
       } catch {
-        /* sin red: queda el formulario */
+        return null // sin red: queda el formulario
       }
     },
     async iniciar(id: number, p: Omit<PedidoEsperaCC, 'claveSolicitud'>): Promise<void> {

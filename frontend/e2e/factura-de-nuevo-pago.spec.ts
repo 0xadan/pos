@@ -161,6 +161,12 @@ test('HU-08: anular la factura de una transferencia y hacerla de nuevo con el cl
   // Con el PIN bueno de recién, no se vuelve a pedir (ADR 0133).
   await expect(v.getByLabel('PIN del Dueño')).toHaveCount(0)
   await captura(page, '6b-consumidor-final')
+  // SIM-20261228 M4: sin el recuadro del PIN, el motivo de la falla también se ve.
+  const ruta = `**/api/ventas/${venta}/factura-de-nuevo`
+  await page.route(ruta, (r) => r.fulfill({ status: 400, json: { error: { codigo: 'datos_invalidos', mensaje: 'Revisá los datos del cliente: condición IVA inválida.' } } }))
+  await v.getByTestId('factura-de-nuevo-confirmar').click()
+  await expect(v.getByRole('alert')).toHaveText('Revisá los datos del cliente: condición IVA inválida.')
+  await page.unroute(ruta)
   await v.getByTestId('factura-de-nuevo-confirmar').click()
   await expect(m.getByRole('status').filter({ hasText: 'Factura pedida por $20.000.' })).toBeVisible()
   await esperarFacturasConCae(page, venta, 3)

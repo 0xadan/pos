@@ -121,6 +121,12 @@ describe('acciones con PIN', () => {
     expect(llamada().cuerpo).toEqual({ pin: '7391', motivo: 'ARCA tiene otra', confirmar_conflicto: true })
   })
 
+  // SIM-20261228 M3 (RN-21): la respuesta real no trae los datos del cliente (`comprobanteSalida` del backend).
+  it('destrabar con la respuesta real del servidor devuelve el resultado, no un error', async () => {
+    const { cliente } = armar(200, { resultado: 'LIBERADO', comprobante: { id: 7, estado: 'RechazadaARCA', tipo_cbte: 11, monto_centavos: 165_000 } })
+    await expect(cliente.destrabar(7, '7391', 'ARCA no lo tiene')).resolves.toEqual({ resultado: 'LIBERADO' })
+  })
+
   it('un id inválido no sale a la red', async () => {
     const { cliente, f } = armar(200, {})
     await expect(cliente.descartar(0, '1', 'x')).rejects.toMatchObject({ codigo: 'datos_invalidos' })

@@ -422,6 +422,28 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await expect(form).toHaveCount(0)
     })
 
+    // SIM-20261228 G2 (RF-38, RN-09): la que salió sin documento se reenvía igual, sin pedir uno.
+    test('Reenviar una rechazada sin documento', async ({ page }) => {
+      await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, LISTA))
+      await page.route(/\/api\/fiscal\/comprobantes\/2\/receptor$/, (r) => json(r, { doc_tipo: 99, doc_nro: '0', condicion_iva: 5 }))
+      let cuerpo: { receptor?: unknown; motivo?: string } | null = null
+      await page.route(/\/api\/fiscal\/comprobantes\/2\/reenviar$/, (r) => {
+        cuerpo = r.request().postDataJSON() as typeof cuerpo
+        return json(r, { id: 2, estado: 'PendienteCAE' })
+      })
+      await irA(page, '#/facturacion-pendiente', 'Facturas')
+      await page.getByTestId('comprobante-pendiente-2').click()
+      await page.getByTestId('detalle-reenviar-2').click()
+      await confirmarPinGestion(page)
+      const form = page.getByRole('dialog', { name: 'Corregir y reenviar' })
+      await expect(form.getByLabel('Número de documento')).toHaveValue('')
+      await form.getByTestId('campo-motivo').fill('ARCA estaba caída')
+      await form.getByLabel('PIN del Dueño').fill(PIN_E2E)
+      await form.getByRole('button', { name: 'Reenviar a ARCA' }).click()
+      await expect(page.getByText('Se reenvió a ARCA.')).toBeVisible()
+      expect(cuerpo).toMatchObject({ receptor: null, motivo: 'ARCA estaba caída' })
+    })
+
     // Propuesta 0151: sin comprobantes trabados pero con ventas esperando, el panel de arriba lo dice.
     test('vacía con ventas esperando su factura', async ({ page }) => {
       await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, { ...LISTA, alertas: 0, comprobantes: [] }))

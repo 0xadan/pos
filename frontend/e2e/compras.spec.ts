@@ -453,6 +453,38 @@ for (const [via, sufijo, ean] of [
   })
 }
 
+// SIM-20261228 M2 (RF-65, RF-92): «Corregir» conserva el IVA y las percepciones de la boleta.
+test('RF-92: corregir una compra con impuestos y guardarla igual deja los mismos', async ({ page }) => {
+  await abrirEmparejada(page)
+  const aceite = await asegurarProducto(page, ACEITE)
+  const prov = await crearProveedorAPI(page, 'Distribuidora Impuestos E2E')
+  const r = await page.request.post('/api/compras', {
+    headers: { Origin: ORIGEN },
+    data: {
+      clave_solicitud: crypto.randomUUID(),
+      proveedor_id: prov,
+      fecha: '2026-01-05',
+      numero_comprobante: 'I-1',
+      aceptar_numero_repetido: false,
+      iva_centavos: 210_000,
+      percepciones_centavos: 30_000,
+      lineas: [{ producto_id: aceite, modo: 'UNIDAD', cantidad_milesimas: 10_000, costo_unitario_centavos: 124_000, neto_centavos: 100_000 }],
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  const { id } = (await r.json()) as { id: number }
+  await page.goto(`/#/compras/${id}`)
+  await page.getByTestId('compra-corregir').click()
+  await page.getByRole('button', { name: 'Anular y corregir' }).click()
+  await expect(page.getByTestId('compra-total')).toContainText('$12.400')
+  await page.getByRole('button', { name: 'Guardar la compra' }).click()
+  await compraGuardadaVisible(page)
+  const nueva = Math.max(...(await comprasAPI(page, prov)).map((c) => c.id))
+  expect(nueva).toBeGreaterThan(id)
+  const guardada = await (await page.request.get(`/api/compras/${nueva}`)).json()
+  expect(guardada).toMatchObject({ total_centavos: 1_240_000, iva_centavos: 210_000, percepciones_centavos: 30_000 })
+})
+
 // RF-65 RF-41: «Corregir» abre otra compra con los mismos datos, incluido el descuento de la boleta.
 test('RF-65: corregir una compra con descuento la deja con el mismo total', async ({ page }) => {
   await abrirEmparejada(page)

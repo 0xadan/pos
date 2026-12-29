@@ -17,8 +17,7 @@ import (
 // menos los anulados en ese turno).
 const pagosDeLote = `max(0, (SELECT count(*) FROM pago p WHERE p.turno_id = cl.turno_id AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
 		AND p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND p.cuenta_cobro_id = cl.cuenta_cobro_id AND p.lote = cl.lote)
-	- (SELECT count(*) FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id WHERE a.turno_id = cl.turno_id
-		AND p.medio = 'TARJETA' AND p.cuenta_cobro_id = cl.cuenta_cobro_id AND p.lote = cl.lote))`
+	- (SELECT count(*) FROM ` + anuladoDeLote + ` a WHERE a.turno_id = cl.turno_id AND a.cuenta = cl.cuenta_cobro_id AND a.lote = cl.lote))`
 
 // HuboLotes dice si alguna vez se cobró con una terminal cargada a mano.
 func (*Repositorio) HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error) {
@@ -29,25 +28,36 @@ func (*Repositorio) HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error) 
 	return hay, nil
 }
 
-// anulacionDeLote une cada cobro con tarjeta a mano anulado («a») con su pago («p»).
-const anulacionDeLote = `anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id AND p.medio = 'TARJETA' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL`
+// anuladoDeLote son los cobros con tarjeta a mano que ya no están en su lote, con el turno en que se anularon: los de
+// cuenta (ADR 0126) y los de una venta anulada, que devolvió cada medio entero. La devolución se guarda sin lote (ADR 0024):
+// se toma el del cobro. Una venta devuelta en varias veces cuenta en la última; devuelta en parte, no cuenta. El turno sale
+// de la fecha y no del pago: lo devuelto contra el fiado no deja un pago (sin turno abierto, cuenta en el siguiente).
+const anuladoDeLote = `(SELECT a.turno_id, a.created_at, p.turno_id AS turno_cobro, p.cuenta_cobro_id AS cuenta, p.lote, a.monto_centavos AS monto
+		FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
+		WHERE p.medio = 'TARJETA' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
+	UNION ALL
+	SELECT (SELECT t.id FROM caja_turno t WHERE t.cierre IS NULL OR t.cierre >= d.fecha_hora ORDER BY t.id LIMIT 1),
+			d.fecha_hora, p.turno_id, p.cuenta_cobro_id, p.lote, p.monto_centavos
+		FROM devolucion d JOIN venta v ON v.id = d.venta_id AND v.estado = 'Anulada' JOIN pago p ON p.venta_id = v.id
+		WHERE p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
+			AND NOT EXISTS (SELECT 1 FROM devolucion d2 WHERE d2.venta_id = v.id AND d2.id > d.id))`
 
 // CierresDeLotes devuelve lo que guardó cada Cierre Z de cada lote y, con ConciliacionID 0, el neto de los turnos que lo
 // dejaron afuera porque anularon tanto o más de lo que cobraron (RN-22). Sin conPagos no cuenta los pagos conciliados.
 func (*Repositorio) CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos bool) ([]dominio.CierreLote, error) {
 	filas, err := q.QueryContext(ctx, `SELECT x.id, x.turno_id, t.orden, x.cuenta_cobro_id, c.nombre, x.lote, x.pagos, x.esperado_centavos,
 			x.declarado_centavos, t.cierre,
-			(SELECT group_concat(DISTINCT p.turno_id) FROM `+anulacionDeLote+`
-				WHERE a.turno_id = x.turno_id AND p.turno_id <> x.turno_id AND p.cuenta_cobro_id = x.cuenta_cobro_id AND p.lote = x.lote)
+			(SELECT group_concat(DISTINCT a.turno_cobro) FROM `+anuladoDeLote+` a
+				WHERE a.turno_id = x.turno_id AND a.turno_cobro <> x.turno_id AND a.cuenta = x.cuenta_cobro_id AND a.lote = x.lote)
 		FROM (SELECT cl.id, cl.turno_id, cl.cuenta_cobro_id, cl.lote, CASE WHEN ? THEN `+pagosDeLote+` ELSE 0 END AS pagos,
 				cl.esperado_centavos, cl.declarado_centavos FROM conciliacion_lote cl
 			UNION ALL
 			SELECT 0, n.turno_id, n.cuenta_cobro_id, n.lote, SUM(n.pagos), SUM(n.monto), NULL FROM (
-				SELECT a.turno_id, p.cuenta_cobro_id, p.lote, -1 AS pagos, -a.monto_centavos AS monto FROM `+anulacionDeLote+`
+				SELECT a.turno_id, a.cuenta AS cuenta_cobro_id, a.lote, -1 AS pagos, -a.monto AS monto FROM `+anuladoDeLote+` a
 				UNION ALL
 				SELECT p.turno_id, p.cuenta_cobro_id, p.lote, 1, p.monto_centavos FROM pago p
 				WHERE p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
-					AND (p.turno_id, p.cuenta_cobro_id, p.lote) IN (SELECT a.turno_id, p.cuenta_cobro_id, p.lote FROM `+anulacionDeLote+`)) n
+					AND (p.turno_id, p.cuenta_cobro_id, p.lote) IN (SELECT a.turno_id, a.cuenta, a.lote FROM `+anuladoDeLote+` a)) n
 			WHERE NOT EXISTS (SELECT 1 FROM conciliacion_lote cl
 				WHERE cl.turno_id = n.turno_id AND cl.cuenta_cobro_id = n.cuenta_cobro_id AND cl.lote = n.lote)
 			GROUP BY n.turno_id, n.cuenta_cobro_id, n.lote) x

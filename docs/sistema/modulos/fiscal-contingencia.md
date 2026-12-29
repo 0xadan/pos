@@ -60,6 +60,8 @@ punto de venta y el tipo no cambian. Sale con número y fecha nuevos, porque el 
 - No se puede si el punto de venta del CUIT cambió. Primero hay que volver a poner el anterior.
 - Una factura sin datos del cliente no se reenvía si su monto alcanza el tope que rige para ella, ni si ese tope no se
   encuentra.
+- La que salió sin documento abre con el número vacío y se reenvía así (`receptorDelReenvio`,
+  `frontend/src/lib/pendientes.ts`).
 
 ### Descartar
 

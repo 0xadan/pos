@@ -412,6 +412,11 @@ func ValidarCliente(d DatosCliente) (DatosCliente, error) {
 	if doc != nil && !docValido(*doc) {
 		return DatosCliente{}, DatosInvalidos("El DNI o CUIT tiene que tener 7, 8 u 11 números sin guiones.")
 	}
+	if doc != nil && len(*doc) == 11 {
+		if _, err := cuit.Normalizar(*doc); err != nil {
+			return DatosCliente{}, DatosInvalidos("El CUIT no es válido: revisá los números.")
+		}
+	}
 	if d.LimiteCentavos < 0 || d.LimiteCentavos > dinero.MaxImporteCentavos {
 		return DatosCliente{}, DatosInvalidos("El límite tiene que estar entre $0 y $100.000.000.")
 	}

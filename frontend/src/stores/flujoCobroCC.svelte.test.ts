@@ -84,12 +84,14 @@ describe('cobrar: clave y pendiente antes de enviar', () => {
   })
 
   it('el pendiente no lleva PIN', async () => {
-    const t = armar([err('pin_requerido', 409)], { cajero: false })
+    // El corte deja guardado lo que salió con el PIN puesto.
+    const t = armar([err('pin_requerido', 409), err('sin_conexion', 0)], { cajero: false })
     await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
-    const crudo = t.almacen.getItem(PREFIJO_PENDIENTE + '7') ?? ''
-    expect(crudo).not.toContain('pin')
     await t.ventanas[0].enviar('1234')
-    expect(t.almacen.getItem(PREFIJO_PENDIENTE + '7') ?? '').not.toContain('1234')
+    const crudo = t.almacen.getItem(PREFIJO_PENDIENTE + '7') ?? ''
+    expect(crudo).toContain(t.llamadas[1].claveSolicitud)
+    expect(crudo).not.toContain('pin')
+    expect(crudo).not.toContain('1234')
   })
 
   it('si no se puede guardar, no envía y avisa', async () => {
@@ -227,6 +229,45 @@ describe('primer envío con PIN del Dueño (Cajero, medio manual)', () => {
     expect(t.flujo.estado).toBe('formulario')
     expect(t.flujo.mensaje).toBeTruthy()
     expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  // SIM-20261228 G1 (RN-21, RF-77): sin el PIN no se cobró nada; si se corta ahí, nadie lo manda después.
+  it('mientras espera el PIN no queda nada guardado: al recargar no se registra solo', async () => {
+    const t = armar([err('pin_requerido', 409)])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+    const recargada = armar([resultado()], { almacen: t.almacen })
+    expect(recargada.flujo.primerClienteConPendiente()).toBeNull()
+    expect(await recargada.flujo.revisar(7)).toBe(false)
+    expect(recargada.llamadas).toHaveLength(0)
+  })
+
+  it('con un PIN malo tampoco queda guardado; el PIN bueno sale con la misma clave', async () => {
+    const t = armar([err('pin_requerido', 409), err('pin_incorrecto', 403), resultado()])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.ventanas[0].enviar('0000')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+    await t.ventanas[0].enviar('1234')
+    expect(new Set(t.llamadas.map((l) => l.claveSolicitud)).size).toBe(1)
+    expect(t.flujo.estado).toBe('registrado')
+  })
+
+  it('un corte con el PIN puesto se recupera al recargar con la misma clave', async () => {
+    const t = armar([err('pin_requerido', 409), err('sin_conexion', 0)])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.ventanas[0].enviar('1234')
+    const recargada = armar([resultado(true)], { almacen: t.almacen })
+    expect(await recargada.flujo.revisar(7)).toBe(true)
+    expect(recargada.llamadas[0].claveSolicitud).toBe(t.llamadas[1].claveSolicitud)
+    expect(recargada.flujo.estado).toBe('yaRegistrado')
+  })
+
+  it('si con el PIN puesto no se puede guardar, no se manda y lo dice en la ventanita', async () => {
+    const t = armar([err('pin_requerido', 409)])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    t.almacen.setItem = () => { throw new Error('lleno') }
+    expect(await t.ventanas[0].enviar('1234')).toEqual({ errorPin: MENSAJE_NO_GUARDADO })
+    expect(t.llamadas).toHaveLength(1)
   })
 
   it('un corte con el PIN puesto deja «incierto» con el pendiente', async () => {

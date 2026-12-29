@@ -137,9 +137,10 @@ func TestValidarCliente_Tabla(t *testing.T) {
 		},
 		{
 			nombre: "CUIT 11 dígitos válido",
-			in:     dominio.DatosCliente{Nombre: "Comercio SRL", DocNro: ptr("20301112223")},
+			in:     dominio.DatosCliente{Nombre: "Comercio SRL", DocNro: ptr("20301112220")},
 			ok:     true, wantNombre: "Comercio SRL",
 		},
+		{nombre: "CUIT con el dígito verificador mal (SIM-20261228 M5)", in: dominio.DatosCliente{Nombre: "Ana", DocNro: ptr("27123456785")}, ok: false},
 		{nombre: "nombre vacío", in: dominio.DatosCliente{Nombre: "   "}, ok: false},
 		{nombre: "nombre > 100", in: dominio.DatosCliente{Nombre: strings.Repeat("á", 101)}, ok: false},
 		{nombre: "teléfono > 40", in: dominio.DatosCliente{Nombre: "Ana", Telefono: ptr(strings.Repeat("1", 41))}, ok: false},

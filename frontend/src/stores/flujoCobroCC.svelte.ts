@@ -1,7 +1,8 @@
 // Flujo del cobro de cuenta corriente sin pagos dobles (T-PC6-15, RF-21, RN-22, CP-29, CP-47). Lo usan los dos
 // modales (Alt+W en la caja y «Cobrar» en la ficha). Sobre la lógica pura de lib/cobroCuentaPendiente:
 //  - la clave vive en memoria desde el primer «Cobrar» hasta el 200/201 (o el 409 + «Ver cuenta»);
-//  - el pendiente se guarda ANTES de cada envío (pedido exacto, sin PIN);
+//  - el pendiente se guarda ANTES de cada envío (pedido exacto, sin PIN); si al primer envío le falta el PIN, no se cobró
+//    nada y se borra mientras se espera: un corte ahí no lo registra solo más tarde (RN-21, RF-77);
 //  - 200/201 borran el pendiente y pasan a «hecho» ANTES de avisar a la caja (`alCobrar`), y un error de
 //    `alCobrar` nunca se clasifica: el cobro ya está hecho;
 //  - desde incierto/revisando solo salen 200, 201 y 409 `clave_repetida`; ante la duda, incierto.
@@ -119,6 +120,13 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
       que: '',
       linea: reintento ? lineaPinReintentoCC(monto) : lineaPinCobroManual(monto),
       enviar: async (pin) => {
+        if (!reintento && clienteId !== null) {
+          try {
+            guardar(clienteId, p) // mientras se esperaba el PIN no estaba guardado
+          } catch {
+            return { errorPin: MENSAJE_NO_GUARDADO }
+          }
+        }
         esperandoPin = false
         ir('reintentar') // incierto → revisando (en el primer envío no corresponde y se ignora)
         const r = await enviar(pin)
@@ -128,8 +136,7 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
       alCancelar: () => {
         esperandoPin = false
         if (estado === 'cobrando') {
-          // Primer envío: el servidor no guardó nada; no queda nada por resolver.
-          if (clienteId !== null) borrar(clienteId)
+          // Primer envío: el servidor no guardó nada y el pendiente ya se borró; no queda nada por resolver.
           pendiente = null
           ir('pinCancelado')
         } else if (estado === 'revisando') {
@@ -158,6 +165,7 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
       }
       if (clase === 'pin') {
         const codigo = e instanceof ErrorApi ? e.codigo : ''
+        if (primerEnvio) borrar(id) // sin el PIN no se cobró: solo sigue en memoria
         if (pin !== undefined) {
           // Dentro de la ventanita: el error se queda ahí y el cobro vuelve a «incierto» si era un reintento.
           if (estado === 'revisando') ir('incierto')
@@ -168,7 +176,6 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
         if (primerEnvio) {
           // RF-77, RN-21: el Cajero no cobra a mano solo; el mismo pedido sale con el PIN (nunca a ciegas).
           if (!abrirVentanaPin(false)) {
-            if (clienteId !== null) borrar(clienteId)
             pendiente = null
             mensaje = mensajeError(e)
             ultimoError = e

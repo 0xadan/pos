@@ -11,7 +11,7 @@
   import { onMount, tick } from 'svelte'
   import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
+  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type EsperaCC, type PreviaCobroCC, type ResultadoCobroCC, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
   import { recordarTerminalAMano, terminalAMano } from '../lib/terminalTarjeta'
   import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, cuentasTarjetaAMano, type CondicionIvaOpcion } from '../lib/cobro'
@@ -373,7 +373,7 @@
     pedirCuit = false
     cuitFactura = ''
     aMano = false
-    if (d) void transferencia.reanudar(d.cliente.id)
+    if (d) void transferencia.reanudar(d.cliente.id).then((e) => e !== null && clienteIdStr === idStr && ponerDatosDeEspera(e))
     if (d) entradaMonto = entradaDeCentavosCC(montoInicialCentavos ?? d.cliente.saldoCentavos)
     if (d) void integrado.reanudar(d.cliente.id).then((c) => c !== null && clienteIdStr === String(c.clienteId) && ponerDatosDe(c))
     const pre = precargarReceptorCC(d?.cliente.docNro ?? null)
@@ -397,6 +397,13 @@
     cuentaIdStr = String(c.cuentaCobroId)
     entradaMonto = entradaDeCentavosCC(c.montoCentavos)
     imprimirElegido = c.imprimir
+  }
+
+  /** Lo mismo con la transferencia retomada: «cargar a mano» sigue con su importe y su cuenta, nunca con toda la deuda en efectivo. */
+  function ponerDatosDeEspera(e: EsperaCC): void {
+    medio = 'TRANSFERENCIA'
+    cuentaIdStr = String(e.cuentaCobroId)
+    entradaMonto = entradaDeCentavosCC(e.montoCentavos)
   }
 
   async function accionIntegrado(b: BotonQR): Promise<void> {

@@ -13,6 +13,7 @@ import (
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
 
@@ -28,6 +29,25 @@ func (e *ccDigital) cobrarLote(lote string, monto int64) {
 	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
 		SELECT ?, ?, ?, 'TARJETA', ?, 0, 'APROBADO', 1, 'Visa', 1, ?, ?, fecha_hora FROM venta WHERE id = ?`,
 		v, turno, e.cuenta, monto, lote, fmt.Sprintf("c%d", cupones), v)
+}
+
+// devolverVenta devuelve la última venta en esas partes (completa = queda anulada), como pos: los pagos negativos van al turno abierto y sin lote (ADR 0024).
+func (e *ccDigital) devolverVenta(completa bool, partes ...int64) {
+	e.t.Helper()
+	venta := int64(e.contar(`SELECT max(id) FROM venta`))
+	for i, monto := range partes {
+		e.avanzar()
+		f := db.Fecha(e.reloj.Ahora())
+		estado := "DevueltaParcial"
+		if completa && i == len(partes)-1 {
+			estado = "Anulada"
+		}
+		dev := e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+			VALUES (?, 'VENTA', ?, ?, 'Se cobró mal', 0, ?, ?, ?)`, venta, e.dueno, e.dueno, monto, f, f)
+		e.exec(`INSERT INTO pago (devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+			VALUES (?, ?, ?, 'TARJETA', ?, 'APROBADO', 1, ?)`, dev, e.turnoAbierto(), e.cuenta, -monto, f)
+		e.exec(`UPDATE venta SET estado = ? WHERE id = ?`, estado, venta)
+	}
 }
 
 // cerrarDia hace el Cierre Z del turno abierto, anotando (o no) el lote, y abre el del día siguiente.
@@ -209,6 +229,87 @@ func TestLotesTarjeta_DescuentaAnulados(t *testing.T) {
 	if l := e.lotes().PorControlar; len(l) != 1 || l[0].CantidadPagos != 1 || l[0].EsperadoCentavos != 100_000 {
 		t.Errorf("lotes = %+v; quiero un pago por 100000", l)
 	}
+}
+
+// SIM-20261228 M6 (RN-22): una venta anulada entera sale del lote en el turno en que se anula, igual que un cobro de cuenta.
+func TestLotesTarjeta_VentaAnulada(t *testing.T) {
+	lotesDelTurno := func(e *ccDigital) []dominio.LoteTarjetaEsperado {
+		e.t.Helper()
+		var r dominio.ResumenTurno
+		if err := e.base.EnLectura(e.t.Context(), func(q db.Ejecutor) (err error) {
+			r, err = e.repo().ResumenTurno(e.t.Context(), q, e.turnoAbierto(), e.reloj.Ahora())
+			return err
+		}); err != nil {
+			e.t.Fatal(err)
+		}
+		return r.LotesTarjeta
+	}
+	t.Run("el lote queda sin nada: no se concilia", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("0013", 900_000)
+		e.devolverVenta(true, 900_000)
+		if l := lotesDelTurno(e); len(l) != 0 {
+			t.Errorf("lotes del turno = %+v; quiero ninguno", l)
+		}
+		e.cerrarDia()
+		if l := e.lotes(); len(l.PorControlar)+len(l.Controlados) != 0 {
+			t.Errorf("lotes = %+v; quiero ninguno", l)
+		}
+	})
+	t.Run("con otra venta en el lote", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("0012", 250_000)
+		e.cobrarLote("0012", 1_980_000)
+		e.devolverVenta(true, 980_000, 1_000_000) // en dos veces: cuenta al quedar anulada
+		if l := lotesDelTurno(e); len(l) != 1 || l[0].EsperadoCentavos != 250_000 || l[0].CantidadPagos != 1 {
+			t.Errorf("lotes del turno = %+v; quiero un pago por 250000", l)
+		}
+		turno := e.cerrarDia()
+		imp, err := e.svc.ImpresionCierre(t.Context(), turno, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := imp.ConciliacionesLote; len(c) != 1 || c[0].CantidadPagos != 1 || c[0].EsperadoCentavos != 250_000 {
+			t.Errorf("cierre = %+v; quiero un pago por 250000", c)
+		}
+	})
+	t.Run("anulada en otro turno", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("0012", 250_000)
+		e.cobrarLote("0012", 900_000)
+		e.cerrarDia()
+		e.devolverVenta(true, 900_000)
+		e.cerrarDia()
+		l := e.lotes().PorControlar
+		if len(l) != 1 || l[0].EsperadoCentavos != 250_000 || l[0].CantidadPagos != 1 || l[0].AnuladoOtroTurnoCentavos != -900_000 {
+			t.Fatalf("lotes = %+v; quiero 250000 con 900000 anulados en otro turno", l)
+		}
+	})
+	t.Run("con una parte fiada devuelta en otro turno: se resta ahí, no en el ya cerrado", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("0012", 250_000)
+		e.cobrarLote("0012", 900_000)
+		e.devolverVenta(false, 900_000)
+		e.cerrarDia()
+		// Lo que se devuelve contra el fiado no deja un pago, solo la devolución.
+		venta, f := int64(e.contar(`SELECT max(id) FROM venta`)), db.Fecha(e.reloj.Ahora())
+		e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+			VALUES (?, 'VENTA', ?, ?, 'Se cobró mal', 0, 100000, ?, ?)`, venta, e.dueno, e.dueno, f, f)
+		e.exec(`UPDATE venta SET estado = 'Anulada' WHERE id = ?`, venta)
+		e.cerrarDia()
+		l := e.lotes().PorControlar
+		if len(l) != 1 || l[0].EsperadoCentavos != 250_000 || l[0].CantidadPagos != 1 || l[0].AnuladoOtroTurnoCentavos != -900_000 {
+			t.Fatalf("lotes = %+v; quiero 250000 en un pago, con 900000 anulados en otro turno", l)
+		}
+	})
+	t.Run("una devolución de una parte no cambia el lote", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("0012", 900_000)
+		e.devolverVenta(false, 300_000)
+		if l := lotesDelTurno(e); len(l) != 1 || l[0].EsperadoCentavos != 900_000 {
+			t.Errorf("lotes = %+v; quiero 900000", l)
+		}
+	})
 }
 
 // RN-22 ADR 0126 0130 (T-NUE-140): un cobro anulado en un turno posterior, que el Cierre Z no concilia porque el lote queda en

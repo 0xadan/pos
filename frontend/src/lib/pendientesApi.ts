@@ -116,7 +116,6 @@ export interface ConflictoArca {
 
 export interface ResultadoDestrabe {
   resultado: ResultadoDestrabeTipo
-  comprobante: ComprobantePendiente | null
 }
 
 /** 409 conflicto_arca: ARCA tiene otro contenido con ese número; trae los dos lados para compararlos. */
@@ -325,8 +324,9 @@ export function crearClientePendientes(api: Api): ClientePendientes {
       if (confirmarConflicto === true) cuerpo.confirmar_conflicto = true
       if (numeroArca !== undefined) cuerpo.numero_arca = numeroArca
       try {
-        const r = await api.pedir<{ resultado: ResultadoDestrabeTipo; comprobante?: ComprobanteJSON | null }>('POST', `${base(id)}/destrabar`, cuerpo)
-        return { resultado: r.resultado, comprobante: r.comprobante ? comprobante(r.comprobante) : null }
+        const r = await api.pedir<{ resultado: ResultadoDestrabeTipo }>('POST', `${base(id)}/destrabar`, cuerpo)
+        // El comprobante de la respuesta es el resumen de la venta, sin receptor: la pantalla recarga la lista.
+        return { resultado: r.resultado }
       } catch (e) {
         if (e instanceof ErrorApi && e.codigo === 'conflicto_arca') {
           const c = conflictoDe(e)

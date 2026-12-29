@@ -56,7 +56,8 @@ navegador de la PC el pedido exacto con su clave, sin el PIN. **Si no lo puede g
 cierre la ventana o se corte la luz, sabe qué quedó sin respuesta.
 
 **4. El servidor pide el PIN si hace falta.** Con un Cajero, anotar a mano un pago que no es efectivo pide el PIN del
-Dueño: nadie comprobó que esa plata entró.
+Dueño: nadie comprobó que esa plata entró. Si lo pide, no se guardó nada: la pantalla borra el pedido anotado y lo
+vuelve a anotar al mandarlo con el PIN. Así, sin el PIN no se manda solo después.
 
 **5. El servidor cobra**, en `cobrarEnTx` (`backend/internal/contabilidad/servicio/clientes.go`), en una transacción:
 

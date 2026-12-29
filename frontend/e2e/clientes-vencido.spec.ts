@@ -284,6 +284,13 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     const nuevo = page.getByRole('dialog', { name: 'Cliente nuevo' })
     await nuevo.getByLabel('Nombre').fill(alta)
     await nuevo.getByLabel('Plazo para pagar').fill('60')
+    // SIM-20261228 M5: un CUIT con el dígito verificador mal no se guarda y se avisa en el campo.
+    const doc = nuevo.getByLabel('Número')
+    await doc.fill('27123456785')
+    await nuevo.getByRole('button', { name: 'Guardar' }).click()
+    await expect(nuevo.getByText('El CUIT no es válido: revisá los números.')).toBeVisible()
+    await expect(doc).toBeFocused()
+    await doc.fill('27123456780')
     await nuevo.getByRole('button', { name: 'Guardar' }).click()
     await expect(nuevo).toHaveCount(0)
     const lista = (await (await page.request.get(`/api/clientes?q=${encodeURIComponent(alta)}`)).json()) as {

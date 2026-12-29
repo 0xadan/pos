@@ -5,7 +5,7 @@
   import { untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { TIPOS_DOCUMENTO } from '../../lib/cobro'
-  import { MOTIVO_MAX, numeroDeVenta, opcionesCondicion, validarReceptorReenvio } from '../../lib/pendientes'
+  import { DOC_SIN_IDENTIFICAR, MOTIVO_MAX, numeroDeVenta, opcionesCondicion, receptorDelReenvio } from '../../lib/pendientes'
   import type { ReceptorCompleto } from '../../lib/pendientesApi'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -34,7 +34,7 @@
     contexto: string
     /** Lo que dijo ARCA. */
     rechazo?: string
-    /** Receptor corregido, o null si no se edita (nota de crédito). */
+    /** Receptor corregido, o null si va igual (nota de crédito, o factura sin documento). */
     enviar: (pin: string, receptor: ReceptorCompleto | null, motivo: string) => Promise<unknown>
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
     alCancelar: () => void
@@ -44,9 +44,11 @@
   const audio = crearAudioWeb()
   const pin = crearPinInline()
   const ID_FORM = 'form-receptor-reenvio'
-  let docTipo = $state(untrack(() => inicial?.docTipo ?? 96))
-  // El DNI se muestra con puntos; `validarReceptorReenvio` los saca.
-  let docNro = $state(untrack(() => (inicial?.docTipo === 96 ? numeroDeVenta(Number(inicial.docNro)) : (inicial?.docNro ?? ''))))
+  // La que salió sin documento abre con el número vacío: así se reenvía igual, o se le escribe uno.
+  const sinDocumento = untrack(() => inicial?.docTipo === DOC_SIN_IDENTIFICAR)
+  let docTipo = $state(untrack(() => (sinDocumento ? 96 : (inicial?.docTipo ?? 96))))
+  // El DNI se muestra con puntos; la validación los saca.
+  let docNro = $state(untrack(() => (sinDocumento ? '' : inicial?.docTipo === 96 ? numeroDeVenta(Number(inicial.docNro)) : (inicial?.docNro ?? ''))))
   let motivo = $state('')
   let condicion = $state(untrack(() => inicial?.condicionIva ?? 5))
   let error = $state('')
@@ -55,7 +57,7 @@
     ev.preventDefault()
     let receptor: ReceptorCompleto | null = null
     if (editable) {
-      const r = validarReceptorReenvio(docTipo as 80 | 86 | 96, docNro, condicion)
+      const r = receptorDelReenvio(inicial, docTipo as 80 | 86 | 96, docNro, condicion)
       if (!r.valido) {
         audio.error()
         error = r.mensaje

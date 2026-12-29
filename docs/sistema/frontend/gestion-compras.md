@@ -74,6 +74,8 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
 - **Una compra recién guardada cierra sola su pedido** si llegó todo (`cerrarSiLlegoTodo`, en `DetalleCompra`). Abrir
   después una compra vieja no lo cierra.
 - **«Corregir» anula la compra**, después de tener lista la nueva. Si el Dueño no la guarda, queda solo la anulada.
+  Los porcentajes de impuestos no se guardan: `deducirImpuestos` (`lib/compraPrecargada.ts`) los saca de los importes. Si
+  no cierran con todos los renglones, quedan los costos finales y el aviso lo dice.
 - **El borrador del pedido se guarda solo**, 400 ms después del último cambio y de a un envío
   (`lib/guardadoBorrador.ts`).
 - **La ficha del proveedor se arma de nuevo cuando cambia alguno de sus datos.** La lista de esos datos está en el

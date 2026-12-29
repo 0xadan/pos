@@ -116,8 +116,7 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 			  AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
 			  AND p.created_at <= ?2
 			UNION ALL
-			SELECT p.cuenta_cobro_id, p.lote, -1, -a.monto_centavos FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
-			WHERE a.turno_id = ?1 AND p.medio = 'TARJETA' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL AND a.created_at <= ?2) x
+			SELECT a.cuenta, a.lote, -1, -a.monto FROM `+anuladoDeLote+` a WHERE a.turno_id = ?1 AND a.created_at <= ?2) x
 		JOIN cuenta_cobro c ON c.id = x.cuenta
 		GROUP BY x.cuenta, c.nombre, x.lote
 		-- Con anulaciones, un lote en cero o menos no entra en la conciliación por lote (RN-22).

@@ -130,6 +130,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **Un cobro de deuda que quedó esperando tu PIN ya no se registra solo.** Si nadie ponía el PIN y se recargaba la pantalla, al volver a abrir «Cobrar» se anotaba igual. Ahora no se anota nada sin el PIN. Un cobro mandado que se cortó se sigue recuperando sin duplicarse.
+- **Una factura rechazada que salió sin documento se puede reenviar** sin cargarle uno. Antes decía «El CUIT o CUIL no es válido».
+- **Una transferencia de una deuda, retomada después de recargar, conserva su importe y su cuenta** al tocar «Ya pagó: cargar a mano». Antes proponía efectivo por toda la deuda.
+- **Corregir una compra conserva el IVA y las percepciones.** Si no se pueden traer, quedan los costos finales y el aviso lo dice.
+- **«Destrabar» una factura ya no dice «Algo falló»** cuando salió bien.
+- **«Facturar de nuevo» dice por qué falló.** Con el Dueño ya verificado, antes no mostraba nada.
+- **Un CUIT mal escrito en la ficha de un cliente se avisa y no se guarda.** Antes se guardaba callado y la factura salía a Consumidor Final. Un cliente ya cargado así se corrige al editarlo; cobrarle no se frena.
+- **El lote de tarjeta ya no espera una venta anulada entera.**
 - **Un cobro con QR o Point que no se pudo confirmar ya no dice «No se cobró».** El cliente pudo haber pagado: queda solo «No pudimos confirmar el cobro… revisá en Mercado Pago», hasta tocar «Entendido». Antes salían los dos avisos juntos y se podía cobrar dos veces.
 - **Los permisos del cajero ahora sirven en la caja.** Si le diste permiso para descuentos o para abrir el cajón, `D` y `G` ya no le piden tu PIN; antes lo pedían igual. Si se lo sacás con la caja abierta, el PIN vuelve a aparecer. Queda anotado como siempre.
 - **Conciliación, «Para revisar»:** el negocio se corta con «…» en un renglón; si pasás el mouse, aparece el nombre entero.

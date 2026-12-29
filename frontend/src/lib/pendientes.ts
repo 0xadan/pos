@@ -92,6 +92,24 @@ export function validarReceptorReenvio(tipo: 80 | 86 | 96, nro: string, condicio
   return { valido: true, receptor: { docTipo: r.docTipo, docNro: r.docNro, condicionIva } }
 }
 
+/** DocTipo de ARCA para «sin documento». */
+export const DOC_SIN_IDENTIFICAR = 99
+
+/**
+ * Receptor para reenviar una rechazada; null = va sin corregir. La que salió sin documento se reenvía igual si no se
+ * escribe uno (el tope lo controla el servidor, RN-09); la que tenía uno no puede quedar sin él.
+ */
+export function receptorDelReenvio(
+  inicial: ReceptorCompleto | null,
+  tipo: 80 | 86 | 96,
+  nro: string,
+  condicionIva: number,
+): { valido: true; receptor: ReceptorCompleto | null } | Extract<ResultadoReceptor, { valido: false }> {
+  if (inicial?.docTipo === DOC_SIN_IDENTIFICAR && nro.trim() === '' && condicionIva === inicial.condicionIva) return { valido: true, receptor: null }
+  if (nro.trim() === '') return { valido: false, mensaje: 'Ingresá el número de documento.' }
+  return validarReceptorReenvio(tipo, nro, condicionIva)
+}
+
 /** Cantidad para el indicador: lo que marca alerta, o el número del backend si es mayor. */
 export function cuentaAlertas(p: Pendientes | null): number {
   if (p === null) return 0

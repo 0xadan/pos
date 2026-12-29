@@ -113,7 +113,7 @@ Con QR, salvo la última fila:
 | **Se corta la luz justo al entrar el pago** | Si no llegó a guardarse, se consulta otra vez y se guarda | Cobrado |
 | **Se cierra la caja con el QR esperando** | El [Cierre Z](cierre-z.md) no deja | De qué cliente es |
 | **Token de Mercado Pago rechazado** | En el primer envío, el cobro se cierra: no se cobró nada. Con el cobro ya abierto, se deja de consultar hasta reconectar la cuenta; si vence así, se cierra como «Nunca se pudo saber» | El motivo, o que se puede cargar a mano |
-| **Con una transferencia, se corta la luz o se cierra la caja** | La espera está guardada. No frena el Cierre Z, y no se puede confirmar con la caja cerrada | No se reabre sola: avisa cuando la plata llega, o se retoma al elegir el cliente |
+| **Con una transferencia, se corta la luz o se cierra la caja** | La espera está guardada. No frena el Cierre Z, y no se puede confirmar con la caja cerrada | No se reabre sola: avisa cuando la plata llega, o se retoma al elegir el cliente, con su importe y su cuenta también al «cargar a mano» |
 
 El caso «Nunca se pudo saber» tiene un hueco conocido, el mismo que en una venta: si ese pago entra después, nadie lo
 detecta. Lo trata el ADR 0139 ([cobro con QR](cobro-qr.md)).

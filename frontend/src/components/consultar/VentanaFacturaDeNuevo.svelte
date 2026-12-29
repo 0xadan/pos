@@ -19,6 +19,7 @@
   import Campo from '../base/Campo.svelte'
   import Casilla from '../base/Casilla.svelte'
   import Circulos from '../base/Circulos.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import { pinDirecto } from '../../lib/ventanaPin'
@@ -103,6 +104,7 @@
       if (errorCarga !== null) await cargar()
       return
     }
+    error = null
     const armado = armarDeNuevo(opciones, { cliente: quien === 'OTRO' ? { docTipo, docNro, condicionIva: condicion } : quien === 'FINAL' ? 'CONSUMIDOR_FINAL' : null, cuit, rubroConfirmado })
     if (!armado.valido) {
       audio.error()
@@ -117,7 +119,6 @@
       return
     }
     enviando = true
-    error = null
     try {
       const r = await api.pedir<{ monto_centavos: number }>('POST', `/api/ventas/${ventaId}/factura-de-nuevo`, { ...armado.cuerpo, pin })
       onListo(r.monto_centavos)
@@ -134,6 +135,10 @@
       }
       pin = ''
       error = mensajeError(e)
+      if (sinPin && e instanceof ErrorApi && e.codigo === 'pin_requerido') {
+        await operador.alPinRequerido()
+        await tick()
+      }
       campo?.focus()
     } finally {
       enviando = false
@@ -264,6 +269,7 @@
     {/if}
   {/if}
   {#if !noSePuede && !sinPin}<PinEnVentana bind:value={pin} bind:elemento={campo} {error} disabled={enviando} />{/if}
+  {#if sinPin && error}<ErrorCampo como="p">{error}</ErrorCampo>{/if}
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onVolver}>Volver</Boton>
     {#if !notaRechazada}<Boton variante="principal" sinFoco data-testid="factura-de-nuevo-confirmar" disabled={enviando || (opciones === null && errorCarga === null)} onclick={() => void confirmar()}>{enviando ? 'Enviando…' : errorCarga !== null ? 'Reintentar' : 'Facturar de nuevo'}</Boton>{/if}
