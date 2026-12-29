@@ -30,3 +30,25 @@ describe('ventas por medio y por cuenta', () => {
     expect(fila).not.toContain('w-37.5')
   })
 })
+
+// RF-20 (M7, decisión del Dueño 2026-12-28): lo cobrado de deudas sin efectivo va en su bloque y no suma al total vendido.
+describe('deudas cobradas', () => {
+  const dibujar = (extra: object) => render(ResumenCierre, { props: { resumen: { ...resumen, ...extra } as never } }).body.replace(/<!--[^>]*-->/g, '')
+
+  it('un renglón por medio y cuenta, sin tocar el total vendido', () => {
+    const html = dibujar({
+      cobrosCcDigitales: [
+        { medio: 'TRANSFERENCIA', cuentaNombre: 'Banco Beto', montoCentavos: 50_000 },
+        { medio: 'TARJETA', cuentaNombre: 'Posnet Banco', montoCentavos: 300_000 },
+      ],
+    })
+    const bloque = html.slice(html.indexOf('cierre-deudas-cobradas'))
+    expect(bloque).toMatch(/Transferencia · Banco Beto<\/span>\s*<b[^>]*>\$500</)
+    expect(bloque).toMatch(/Tarjeta · Posnet Banco<\/span>\s*<b[^>]*>\$3\.000</)
+    expect(html.slice(html.indexOf('cierre-total-vendido'), html.indexOf('cierre-deudas-cobradas'))).toContain('$148.900')
+  })
+
+  it.each([{}, { cobrosCcDigitales: [] }])('sin ninguna, no aparece (%j)', (extra) => {
+    expect(dibujar(extra)).not.toContain('Deudas cobradas')
+  })
+})

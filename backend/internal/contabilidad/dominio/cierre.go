@@ -69,6 +69,15 @@ type VentasMedioCuenta struct {
 	Lotes          []string // solo tarjeta a mano
 }
 
+// CobrosMedioCuenta son las deudas cobradas en el turno con un medio que no es efectivo, por cuenta. No descuenta lo
+// anulado, que va en CobrosAnulados.
+type CobrosMedioCuenta struct {
+	Medio         string
+	CuentaCobroID *int64 // nil: sin cuenta
+	CuentaNombre  string
+	MontoCentavos dinero.Centavos
+}
+
 // ResumenTurno es lo que muestran e imprimen el Cierre X, F2 y el Cierre Z.
 // Todo se suma por PAGO.turno_id y MOVIMIENTO_CAJA.turno_id hasta Hasta
 // (inclusive): un ticket pausado cuenta en el turno donde se cobró.
@@ -85,6 +94,8 @@ type ResumenTurno struct {
 	Componentes     ComponentesEsperado
 	Movimientos     []DetalleMovimiento
 	CobrosAnulados  []CobrosAnulados // de cualquier medio, anulados en este turno
+	// CobrosDigitales son las deudas cobradas sin efectivo; las de efectivo están en Componentes.
+	CobrosDigitales []CobrosMedioCuenta
 }
 
 // EsperadoCentavos es el efectivo esperado del resumen (RN-22).

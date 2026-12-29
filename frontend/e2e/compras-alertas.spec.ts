@@ -160,6 +160,9 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   // El sugerido no supera el precio de hoy: la fila arranca sin tildar; escribir un precio la tilda.
   await expect(tarjeta.getByRole('checkbox')).not.toBeChecked()
   await expect(page.getByTestId('aplicar-precios')).toBeDisabled()
+  // El margen sigue al precio escrito: $900 con costo $1.150 pierde.
+  await tarjeta.getByTestId('alerta-precio').fill('900')
+  await expect(tarjeta.getByTestId('alerta-margen')).toHaveText(/→ -22 %\s*$/)
   await tarjeta.getByTestId('alerta-precio').fill('2350')
   await page.getByTestId('aplicar-precios').click()
   await expect(page.getByTestId('aplicar-precios-hecho')).toContainText('Se cambió 1 precio.')

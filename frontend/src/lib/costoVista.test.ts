@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { mapearRevision, type RevisionCosto } from './comprasApi'
 import { textoVariacion } from './boletaVista'
 import fixture from './fixtures/boletaLectura.json'
-import { alertaVisible, avisoCostoCompra, hayPrecioParaRevisar, alertasDesdeRevisiones, sugeridoSube, textoPrecioSugerido } from './costoVista'
+import { alertaVisible, avisoCostoCompra, hayPrecioParaRevisar, alertasDesdeRevisiones, margenConPrecio, sugeridoSube, textoPrecioSugerido } from './costoVista'
 
 const rev = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
   productoId: 13, costoAnteriorCentavos: 100000, costoNuevoCentavos: 115000, subaPb: 1500, variacionPb: 1500, variacionGrande: true,
@@ -103,6 +103,27 @@ describe('hayPrecioParaRevisar (U-057)', () => {
     [null, null],
   ])('hoy %s, sugerido %s: se muestra', (hoy, sugerido) => {
     expect(hayPrecioParaRevisar(rev({ precioVigenteCentavos: hoy, precioSugeridoCentavos: sugerido, margenBajo: false }))).toBe(true)
+  })
+})
+
+// RF-72 (M8): la columna «Margen» de «Precios para revisar» muestra el que deja el precio escrito.
+describe('margenConPrecio', () => {
+  const r = rev({ costoNuevoCentavos: 150_000, margenObjetivoPb: 3000, precioSugeridoCentavos: 195_000 })
+  it.each([
+    [195_000, 3000],
+    [90_000, -4000], // $900 con costo $1.500: pierde
+    [150_000, 0],
+    [300_000, 10_000],
+    [null, null], // vacío o mal escrito
+    [0, null],
+  ])('con %s da %s', (precio, margen) => {
+    expect(margenConPrecio(r, precio)).toBe(margen)
+  })
+  it('con el sugerido redondeado a $50, el que deja de verdad y no el objetivo', () => {
+    expect(margenConPrecio(rev({ costoNuevoCentavos: 10_000, margenObjetivoPb: 3000, precioSugeridoCentavos: 15_000 }), 15_000)).toBe(5000)
+  })
+  it('sin sugerido, el del precio escrito', () => {
+    expect(margenConPrecio(rev({ costoNuevoCentavos: 150_000, precioSugeridoCentavos: null }), 180_000)).toBe(2000)
   })
 })
 

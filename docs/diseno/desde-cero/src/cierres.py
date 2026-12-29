@@ -80,8 +80,13 @@ def tabla_medios():
     return f'<div role="table" aria-label="Ventas por medio" style="border: 1px solid {LINE}; border-radius: 6px; font-size: 13.5px">{r}<div style="display: flex; align-items: center; height: 34px; padding: 0 10px; font-weight: 800"><span style="flex: 1">Total vendido · 75 ventas</span><span style="font-size: 16px">$735.050</span></div></div>'
 
 
+def deudas():
+    """Solo si en el turno se cobró una deuda sin efectivo (decisión del Dueño, 2026-12-28). No suma al total vendido."""
+    return sec("Deudas cobradas") + kv([("Transferencia · MP Local", "$8.500")])
+
+
 def cierre_x(_):
-    m = modal("Cómo va el turno", f'<div style="display: flex; gap: 16px"><div style="flex: 1.3; min-width: 0; display: flex; flex-direction: column; gap: 8px">{sec("Ventas por medio y por cuenta")}{tabla_medios()}</div>'
+    m = modal("Cómo va el turno", f'<div style="display: flex; gap: 16px"><div style="flex: 1.3; min-width: 0; display: flex; flex-direction: column; gap: 8px">{sec("Ventas por medio y por cuenta")}{tabla_medios()}{deudas()}</div>'
               f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">{sec("Movimientos del cajón")}{kv(MOVS)}'
               + nota("Acá no se muestra cuánto efectivo debería haber ni la diferencia: eso sale al contar y cerrar.") + '</div></div>',
               btn("Imprimir", "sec", "printer") + SP + btn("Cerrar", "pri"), 900, "Cierre X · Ana · desde las 08:02")
@@ -107,7 +112,7 @@ def contar(_):
 
 
 def cerrar(_):
-    m = modal("Cerrar el turno", f'<div style="display: flex; gap: 16px"><div style="flex: 1.25; min-width: 0; display: flex; flex-direction: column; gap: 8px">{sec("Ventas por medio y por cuenta")}{tabla_medios()}{sec("Para revisar antes de cerrar")}'
+    m = modal("Cerrar el turno", f'<div style="display: flex; gap: 16px"><div style="flex: 1.25; min-width: 0; display: flex; flex-direction: column; gap: 8px">{sec("Ventas por medio y por cuenta")}{tabla_medios()}{deudas()}{sec("Para revisar antes de cerrar")}'
               + aviso("at", "Hay 2 tickets en espera.", "Pasan al turno siguiente.", "Ver los tickets") + aviso("at", "Lote 042 del Point: 6 cupones por $118.750.", "Cerralo en la terminal.") + aviso("at", "La copia del 19/12 no se subió y el certificado de Verdulería vence en 12 días.", "El disco y las facturas están bien.", "Ver los avisos") + '</div>'
               f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">{sec("Efectivo")}{kv(MOVS + [("Debería haber", "$267.500")], True)}'
               f'<div style="display: flex; gap: 8px"><div style="flex: 1; border: 1px solid {LINE}; border-radius: 6px; padding: 8px 12px"><div style="font-size: 12px; font-weight: 700; color: {INK2}">Contaste</div><div style="font-size: 24px; font-weight: 800">$265.500</div></div>'

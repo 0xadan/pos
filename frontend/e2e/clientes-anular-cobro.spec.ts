@@ -243,6 +243,8 @@ test('con factura pide antes la nota de crédito y después se puede anular', as
   await page.keyboard.press('x')
   const x = page.getByRole('dialog', { name: TITULO_CIERRE_X })
   await expect(x.getByTestId('cierre-anulados')).toContainText(/Transferencia · Anular .*−\s?\$2\.500/)
+  // RF-20: la deuda cobrada por transferencia se ve en su bloque, aparte de lo vendido.
+  await expect(x.getByTestId('cierre-deudas-cobradas')).toContainText(/Transferencia · Anular .*\$2\.500/)
   await captura(page, 'cierre-x-transferencia')
 })
 

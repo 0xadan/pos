@@ -453,6 +453,10 @@ func TestAnularCobro_TarjetaYLote(t *testing.T) {
 	if a := r.CobrosAnulados; len(a) != 1 || a[0].Medio != "TARJETA" || a[0].CuentaCobroID == nil || *a[0].CuentaCobroID != e.cuenta || a[0].MontoCentavos != 300_000 {
 		t.Errorf("anulados = %+v", a)
 	}
+	// RF-20: la deuda cobrada se sigue viendo entera; lo anulado va aparte.
+	if d := r.CobrosDigitales; len(d) != 1 || d[0].Medio != "TARJETA" || d[0].MontoCentavos != 300_000 {
+		t.Errorf("deudas cobradas = %+v; quiero 300000 con tarjeta", d)
+	}
 	e.cobrar(e.tarjeta(200_000))
 	if leer(); len(r.LotesTarjeta) != 1 || r.LotesTarjeta[0].EsperadoCentavos != 200_000 || r.LotesTarjeta[0].CantidadPagos != 1 {
 		t.Errorf("lotes = %+v; quiero uno de 200000 con un pago", r.LotesTarjeta)

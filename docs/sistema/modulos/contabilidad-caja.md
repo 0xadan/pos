@@ -51,6 +51,9 @@ pero tampoco se resuelve solo.
 | «Ver el efectivo del cajón» | `VerEfectivoEnCajon` | El esperado y de dónde sale. Pide el PIN, salvo con el Dueño ya verificado |
 | Aviso de retiro | `AvisoRetiro` | Solo sí o no, y solo al Dueño verificado. No se audita, porque no dice cuánto hay |
 
+En pantalla, las deudas cobradas sin efectivo van en su bloque, sin sumar al total vendido (`cobrosDigitales`,
+`contabilidad/adaptadores/sqlite/cierres.go`); lo anulado va aparte. El papel no las separa: las suma a cada cuenta.
+
 El aviso de retiro se prende al llegar a un monto que elige el Dueño (`efectivo_aviso_retiro_centavos`). Con 0 no avisa.
 
 ## El Cierre Z

@@ -1,8 +1,10 @@
 // Alertas de costo de una compra (HU-20, HU-12, RF-72; plan T-PC5-09, tandas 3 y 4). Textos puros, sin DOM. El
-// backend calcula costos, márgenes y el precio sugerido; acá solo se formatean con `formatearPantalla`. La pantalla
-// no calcula porcentajes: «Subió X%» sale de `variacionPb` (`textoVariacion`, lib/boletaVista).
+// backend calcula costos, márgenes y el precio sugerido; acá solo se formatean con `formatearPantalla`. «Subió X%» sale
+// de `variacionPb` (`textoVariacion`, lib/boletaVista). El único porcentaje que se calcula acá es el margen de un precio
+// que se está escribiendo (`margenConPrecio`).
 import type { RevisionCosto } from './comprasApi'
 import { formatearPantalla, precioElKilo } from './dinero'
+import { margenPb } from './productoRapidoCuenta'
 
 /** Hay algo que mostrar: el costo subió más que el umbral o el margen quedó bajo, y el costo nuevo es mayor a 0. */
 export function alertaVisible(r: RevisionCosto): boolean {
@@ -29,6 +31,15 @@ export function textoPrecioVigente(r: RevisionCosto, pesable: boolean): string {
 /** El sugerido (costo nuevo + margen de la categoría) supera el precio de hoy, o no hay precio de hoy. */
 export function sugeridoSube(r: RevisionCosto): boolean {
   return r.precioSugeridoCentavos !== null && (r.precioVigenteCentavos === null || r.precioSugeridoCentavos > r.precioVigenteCentavos)
+}
+
+/**
+ * Margen que deja el precio escrito en «Precios para revisar», en puntos básicos, sobre el costo nuevo (RF-72). El
+ * del sugerido puede no ser el objetivo de la categoría, porque va redondeado (RF-40). Sin un precio válido, null.
+ */
+export function margenConPrecio(r: RevisionCosto, precioCentavos: number | null): number | null {
+  if (precioCentavos === null || precioCentavos <= 0) return null
+  return margenPb(precioCentavos, r.costoNuevoCentavos)
 }
 
 /**

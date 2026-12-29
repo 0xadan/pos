@@ -146,10 +146,41 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	if out.CobrosAnulados, err = cobrosAnulados(ctx, q, turnoID, corte); err != nil {
 		return dominio.ResumenTurno{}, err
 	}
+	if out.CobrosDigitales, err = cobrosDigitales(ctx, q, turnoID, corte); err != nil {
+		return dominio.ResumenTurno{}, err
+	}
 	if out.Movimientos, err = r.ListarMovimientosTurno(ctx, q, turnoID, hasta); err != nil {
 		return dominio.ResumenTurno{}, err
 	}
 	return out, nil
+}
+
+// cobrosDigitales agrupa por medio y cuenta las deudas cobradas en el turno sin efectivo, en el orden en que se muestran (RF-20).
+func cobrosDigitales(ctx context.Context, q db.Ejecutor, turnoID int64, corte string) ([]dominio.CobrosMedioCuenta, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.medio, p.cuenta_cobro_id, COALESCE(c.nombre, ''), SUM(p.monto_centavos)
+		FROM pago p LEFT JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
+		WHERE p.turno_id = ? AND p.movimiento_cc_id IS NOT NULL AND p.medio <> 'EFECTIVO' AND p.estado = 'APROBADO' AND p.created_at <= ?
+		GROUP BY p.medio, p.cuenta_cobro_id, c.nombre
+		ORDER BY CASE p.medio WHEN 'TRANSFERENCIA' THEN 1 WHEN 'QR' THEN 2 WHEN 'TARJETA' THEN 3 ELSE 4 END,
+			c.nombre, p.cuenta_cobro_id`, turnoID, corte)
+	if err != nil {
+		return nil, fmt.Errorf("sumar las deudas cobradas del turno %d: %w", turnoID, err)
+	}
+	defer filas.Close()
+	out := []dominio.CobrosMedioCuenta{}
+	for filas.Next() {
+		var (
+			c      dominio.CobrosMedioCuenta
+			cuenta sql.NullInt64
+			monto  int64
+		)
+		if err := filas.Scan(&c.Medio, &cuenta, &c.CuentaNombre, &monto); err != nil {
+			return nil, fmt.Errorf("leer las deudas cobradas del turno %d: %w", turnoID, err)
+		}
+		c.CuentaCobroID, c.MontoCentavos = int64Nulo(cuenta), dinero.Centavos(monto)
+		out = append(out, c)
+	}
+	return out, filas.Err()
 }
 
 // cobrosAnulados agrupa por medio y cuenta los cobros de cuenta anulados en el turno (RN-22).

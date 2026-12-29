@@ -1,12 +1,13 @@
 <script lang="ts">
   // «Precios para revisar» de una compra recién guardada (lienzo Q-Detalle; HU-20, HU-12, RF-72). Una fila por producto
   // con alerta: casilla (tildada si el sugerido supera el precio de hoy), nombre, costo de antes → de ahora, precio de hoy,
-  // sugerido (editable: arranca en el que calcula el backend) y margen de hoy → objetivo. «Aplicar N precios» cambia
+  // sugerido (editable: arranca en el que calcula el backend) y margen de hoy → el que deja el precio escrito.
+  // «Aplicar N precios» cambia
   // los tildados de una vez. Los que ya se aplicaron quedan marcados y no se vuelven a mandar; si falla, lo dice y no
   // cambia nada (el backend aplica todos o ninguno).
   import { mensajeError } from '../../lib/api'
   import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
-  import { sugeridoSube, textoPrecioVigente } from '../../lib/costoVista'
+  import { margenConPrecio, sugeridoSube, textoPrecioVigente } from '../../lib/costoVista'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { entradaCanonica, importeVisible } from '../../lib/formProducto'
   import Aviso from '../base/Aviso.svelte'
@@ -147,11 +148,14 @@
           />
         </label>
       {:else}
-        {#if r.precioSugeridoCentavos === null}
-          {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb, true)}
-        {:else}
-          {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb)} → {porcentaje(r.margenObjetivoPb)}
-        {/if}
+        {@const nuevo = margenConPrecio(r, precioDe(r))}
+        <span data-testid="alerta-margen">
+          {#if r.precioSugeridoCentavos === null && nuevo === null}
+            {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb, true)}
+          {:else}
+            {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb)} → {nuevo === null ? '—' : porcentaje(nuevo)}
+          {/if}
+        </span>
       {/if}
     {/snippet}
   </Tabla>

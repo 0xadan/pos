@@ -71,12 +71,14 @@ grupos, aumento masivo, importador, impuestos y ajustes de stock.
 **Un tercio está abierto también al Cajero, pero una ruta abierta no alcanza para poder.** Todo pedido suyo que traiga
 un costo o un margen se rechaza con `sin_permiso_costos` (`backend/internal/shared/permisos/permisos.go`). Como la
 ficha del producto y la de la categoría llevan esos datos sí o sí, **no puede crear ni modificar ninguna de las dos**.
-Sí puede cambiar códigos de barras, crear y renombrar rubros, dar de baja un producto y usar el alta rápida de la
-caja. La pantalla de Productos es para él de solo lectura (`soloLectura`, `frontend/src/views/Productos.svelte`).
+Sí puede cambiar códigos de barras (sin precio de pack), crear y renombrar rubros, dar de baja un producto y usar el
+alta rápida de la caja. La pantalla de Productos es para él de solo lectura (`soloLectura`,
+`frontend/src/views/Productos.svelte`).
 
-El servicio tiene además frenos propios: el precio o el costo de un producto con grupo, el IVA y el grupo en el alta
-rápida, y cambiar si algo controla stock, que pide al Dueño verificado. Las respuestas al Cajero salen sin las claves
-de costo; lo cuida `catalogo/adaptadores/http/costos_cajero_test.go`.
+El servicio tiene además frenos propios: el precio o el costo de un producto con grupo, el precio de un pack
+(`auditarPack`: también sacar o mover un código que lo tiene), el IVA y el grupo en el alta rápida, y cambiar si
+algo controla stock, que pide al Dueño verificado. Las respuestas al Cajero salen sin las claves de costo; lo cuida
+`catalogo/adaptadores/http/costos_cajero_test.go`.
 
 ## Eventos
 

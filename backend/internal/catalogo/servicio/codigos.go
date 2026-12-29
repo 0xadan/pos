@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 )
 
 // Códigos de barras (RF-34): varios por producto NORMAL, con pack y precio
@@ -59,9 +60,14 @@ func (s *Servicio) destinoDeCodigo(ctx context.Context, tx db.Ejecutor, id int64
 
 // auditarPack resuelve el actor (sin PIN del Dueño, falta_dueno) y escribe
 // una PRECIO_PACK_CAMBIADO por cambio, en orden. Sin cambios no hace nada.
+// El precio de un pack lo cambia solo el Dueño, como cualquier precio: con
+// un Cajero devuelve ErrPackSoloDueno y la transacción no guarda nada.
 func (s *Servicio) auditarPack(ctx context.Context, tx db.Ejecutor, codigo string, cambios []cambioPack) error {
 	if len(cambios) == 0 {
 		return nil
+	}
+	if op, ok := operador.De(ctx); ok && op.Rol != operador.RolDueno {
+		return dominio.ErrPackSoloDueno
 	}
 	quien, err := s.actor(ctx, tx)
 	if err != nil {

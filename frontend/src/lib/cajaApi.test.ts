@@ -282,6 +282,13 @@ describe('cajaApi: cierreX (X)', () => {
     ])
   })
 
+  it('RF-20: trae las deudas cobradas con medios digitales, por medio y cuenta', async () => {
+    const resumen = { ...RESUMEN, cobros_cc_digitales: [{ medio: 'TRANSFERENCIA', cuenta_cobro_id: 3, cuenta_nombre: 'Banco Beto', monto_centavos: 50_000 }] }
+    const { cliente } = fetchFalso({ estado: 200, cuerpo: { turno_id: 12, hasta: RESUMEN.hasta, resumen } })
+    const visto = await cliente.cierreX({ imprimir: false })
+    expect(visto.resumen.cobrosCcDigitales).toEqual([{ medio: 'TRANSFERENCIA', cuentaNombre: 'Banco Beto', montoCentavos: 50_000 }])
+  })
+
   it('arqueo ciego: aunque el backend mandara un esperado, el X no lo expone', async () => {
     const { cliente } = fetchFalso({
       estado: 200,

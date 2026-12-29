@@ -51,11 +51,13 @@
       }))
     })
   })
-  // Los de efectivo van con el cajón, a la derecha.
+  // Los cobros de cuenta en efectivo, hechos o anulados, van con el cajón, a la derecha.
+  const rotuloCuenta = (c: { medio: string; cuentaNombre: string | null }) => `${MEDIOS.find(([m]) => m === c.medio)?.[1] ?? c.medio} · ${c.cuentaNombre ?? '—'}`
+  const deudas = $derived(resumen.cobrosCcDigitales ?? [])
   const anulados = $derived(
     (resumen.cobrosCcAnulados ?? [])
       .filter((a) => a.medio !== 'EFECTIVO')
-      .map((a) => ({ rotulo: `${MEDIOS.find(([m]) => m === a.medio)?.[1] ?? a.medio} · ${a.cuentaNombre ?? '—'}`, montoCentavos: a.montoCentavos })),
+      .map((a) => ({ rotulo: rotuloCuenta(a), montoCentavos: a.montoCentavos })),
   )
   const totalVendido = $derived(resumen.ventasPorMedio.reduce((s, v) => s + v.montoCentavos, 0))
   const efectivoVentas = $derived(resumen.ventasPorMedio.find((v) => v.medio === 'EFECTIVO')?.montoCentavos ?? 0)
@@ -89,6 +91,14 @@
         <span class="text-panel">{formatearPantalla(totalVendido)}</span>
       </div>
     </div>
+    {#if deudas.length > 0}
+      <h3 class={TITULO}>Deudas cobradas</h3>
+      <div class={TABLA} data-testid="cierre-deudas-cobradas">
+        {#each deudas as d, i (i)}
+          {@render dato(rotuloCuenta(d), formatearPantalla(d.montoCentavos))}
+        {/each}
+      </div>
+    {/if}
     {#if anulados.length > 0}
       <h3 class={TITULO}>Cobros de cuenta anulados</h3>
       <div class={TABLA} data-testid="cierre-anulados">

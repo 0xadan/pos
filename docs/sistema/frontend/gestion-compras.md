@@ -68,6 +68,8 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
   depende solo del número de lectura. Si dependiera del store, al vaciarlo volvería a pedirla.
 - **El servidor calcula las alertas de costo pero no las guarda.** Se ven solo en la compra recién guardada. Si la
   respuesta se perdió y se repitió el envío, se arman con la vista previa.
+- **En «Precios para revisar», el margen sigue al precio escrito** (`margenConPrecio`, `lib/costoVista.ts`), también si da
+  pérdida. No frena: un precio escrito a mano se aplica tal cual.
 - **Elegir otro proveedor borra el pedido elegido.** Por eso la compra precargada pone el pedido después de `tick()`,
   que espera a que la pantalla termine de actualizarse.
 - **`FormCompra` no guarda con un producto a medio agregar.** Leer otro código descarta ese producto.

@@ -130,6 +130,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **Los cierres X y Z muestran en pantalla las deudas cobradas** con transferencia, QR o tarjeta, en un bloque aparte, por cuenta. Antes salían solo en el papel. No suman al total vendido.
+- **«Precios para revisar» muestra el margen del precio que escribís.** Antes decía siempre el de la categoría, aunque el precio quedara por debajo del costo.
+- **El precio de un pack lo cambia solo el Dueño**, también si el pedido llega directo al servidor. El Cajero sigue pudiendo cargar códigos sin precio.
 - **Un cobro de deuda que quedó esperando tu PIN ya no se registra solo.** Si nadie ponía el PIN y se recargaba la pantalla, al volver a abrir «Cobrar» se anotaba igual. Ahora no se anota nada sin el PIN. Un cobro mandado que se cortó se sigue recuperando sin duplicarse.
 - **Una factura rechazada que salió sin documento se puede reenviar** sin cargarle uno. Antes decía «El CUIT o CUIL no es válido».
 - **Una transferencia de una deuda, retomada después de recargar, conserva su importe y su cuenta** al tocar «Ya pagó: cargar a mano». Antes proponía efectivo por toda la deuda.

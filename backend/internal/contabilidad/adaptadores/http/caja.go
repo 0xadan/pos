@@ -82,6 +82,14 @@ type anuladosSalida struct {
 	MontoCentavos int64   `json:"monto_centavos"`
 }
 
+// digitalesSalida son las deudas cobradas en el turno sin efectivo, por medio y cuenta (RF-20).
+type digitalesSalida struct {
+	Medio         string  `json:"medio"`
+	CuentaCobroID *int64  `json:"cuenta_cobro_id"`
+	CuentaNombre  *string `json:"cuenta_nombre"`
+	MontoCentavos int64   `json:"monto_centavos"`
+}
+
 // resumenSalida es el resumen del turno, sin esperado ni diferencia.
 type resumenSalida struct {
 	TurnoID                      int64                 `json:"turno_id"`
@@ -97,6 +105,7 @@ type resumenSalida struct {
 	CobrosCCEfectivoCentavos     int64                 `json:"cobros_cc_efectivo_centavos"`
 	CobrosCCAnuladosCentavos     int64                 `json:"cobros_cc_anulados_efectivo_centavos"` // en positivo: resta
 	CobrosAnulados               []anuladosSalida      `json:"cobros_cc_anulados"`
+	CobrosDigitales              []digitalesSalida     `json:"cobros_cc_digitales"`
 	IngresosCentavos             int64                 `json:"ingresos_centavos"`
 	RetirosCentavos              int64                 `json:"retiros_centavos"`
 	PagosProveedorCentavos       int64                 `json:"pagos_proveedor_centavos"`
@@ -117,6 +126,7 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 		CobrosCCEfectivoCentavos:     int64(c.CobrosCCEfectivoCentavos),
 		CobrosCCAnuladosCentavos:     int64(c.CobrosCCAnuladosCentavos),
 		CobrosAnulados:               make([]anuladosSalida, 0, len(r.CobrosAnulados)),
+		CobrosDigitales:              make([]digitalesSalida, 0, len(r.CobrosDigitales)),
 		IngresosCentavos:             int64(c.IngresosCentavos),
 		RetirosCentavos:              int64(c.RetirosCentavos),
 		PagosProveedorCentavos:       int64(c.PagosProveedorCentavos),
@@ -152,6 +162,13 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 			f.CuentaNombre = &a.CuentaNombre
 		}
 		out.CobrosAnulados = append(out.CobrosAnulados, f)
+	}
+	for _, c := range r.CobrosDigitales {
+		f := digitalesSalida{Medio: c.Medio, CuentaCobroID: c.CuentaCobroID, MontoCentavos: int64(c.MontoCentavos)}
+		if c.CuentaCobroID != nil {
+			f.CuentaNombre = &c.CuentaNombre
+		}
+		out.CobrosDigitales = append(out.CobrosDigitales, f)
 	}
 	for _, m := range r.Movimientos {
 		out.Movimientos = append(out.Movimientos, salidaMovimiento(m))

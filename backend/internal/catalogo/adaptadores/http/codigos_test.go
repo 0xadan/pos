@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"pos/backend/internal/shared/operador"
 )
 
 // codigo es el cuerpo de POST productos/{id}/codigos.
@@ -84,6 +86,53 @@ func TestAPI_Codigos_RF34(t *testing.T) {
 	}
 	if h := a.pedir("GET", fmt.Sprintf("/api/productos/%d/historial", y), nil).quiere(t, 200).lista(t); len(h) != 0 {
 		t.Errorf("historial = %v; el precio de pack no va al historial", h)
+	}
+}
+
+// RF-34 RN-21: el precio de un pack es un precio; el Cajero no lo pone, ni lo cambia, ni lo saca. Los códigos sin
+// precio de pack sí los maneja.
+func TestAPI_Codigos_PrecioPackSoloDueno(t *testing.T) {
+	a := nuevaAPI(t, true)
+	y := id(t, a.pedir("POST", "/api/productos", a.yerba("7790387000013")).quiere(t, 201).objeto(t))
+	otra := a.yerba("7790040000015")
+	otra["nombre"] = "Tostadas Riera"
+	o := id(t, a.pedir("POST", "/api/productos", otra).quiere(t, 201).objeto(t))
+	rutaY := fmt.Sprintf("/api/productos/%d/codigos", y)
+	const pack = "/api/codigos/17790387000010"
+	a.pedir("POST", rutaY, codigo("17790387000010", 6, 2_500_000)).quiere(t, 201)
+
+	a.cajera()
+	a.como(operador.RolCajero, false)
+	a.pedir("POST", rutaY, codigo("7796666000021", 2, 100)).quiereError(t, 403, "sin_permiso")
+	for nombre, cuerpo := range map[string]map[string]any{
+		"otro precio":     cambioCodigo(y, 6, 100),
+		"sin precio":      cambioCodigo(y, 6, nil),
+		"más unidades":    cambioCodigo(y, 12, 2_500_000),
+		"a otro artículo": cambioCodigo(o, 6, 2_500_000),
+	} {
+		t.Run(nombre, func(t *testing.T) {
+			a.pedir("PUT", pack, cuerpo).quiereError(t, 403, "sin_permiso")
+		})
+	}
+	a.pedir("DELETE", pack, nil).quiereError(t, 403, "sin_permiso")
+
+	// Nada cambió: ni el pack, ni el código rechazado, ni la auditoría (queda solo la del alta del Dueño).
+	if n := a.contar(`SELECT count(*) FROM codigo_barra WHERE codigo = '17790387000010' AND producto_id = ?
+		AND unidades_por_pack = 6 AND precio_pack_centavos = 2500000`, y); n != 1 {
+		t.Error("el pack cambió")
+	}
+	if n := a.contar("SELECT count(*) FROM codigo_barra WHERE codigo = '7796666000021'"); n != 0 {
+		t.Error("se guardó el código rechazado")
+	}
+	if n := a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'PRECIO_PACK_CAMBIADO'"); n != 1 {
+		t.Errorf("auditorías PRECIO_PACK_CAMBIADO = %d; quiero 1", n)
+	}
+
+	// Sin precio de pack, el Cajero sigue pudiendo agregar, cambiar y quitar códigos.
+	a.pedir("POST", rutaY, codigo("7796666000021", 2, nil)).quiere(t, 201)
+	a.pedir("PUT", "/api/codigos/7796666000021", cambioCodigo(o, 3, nil)).quiere(t, 200)
+	if r := a.pedir("DELETE", "/api/codigos/7796666000021", nil); r.codigo != http.StatusNoContent {
+		t.Errorf("DELETE sin precio = %d %s; quiero 204", r.codigo, r.cuerpo)
 	}
 }
 

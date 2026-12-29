@@ -133,6 +133,40 @@ func TestHTTP_AnularCobroDeCuenta(t *testing.T) {
 	}
 }
 
+// RF-20: el resumen de la caja dice qué deudas se cobraron sin efectivo, por medio y cuenta.
+func TestHTTP_ResumenDeCaja_DeudasCobradasPorCuenta(t *testing.T) {
+	a := nuevaAPIDigital(t)
+	leer := func() string {
+		t.Helper()
+		var x struct {
+			Resumen struct {
+				Digitales json.RawMessage `json:"cobros_cc_digitales"`
+			} `json:"resumen"`
+		}
+		if err := json.Unmarshal(a.post("/api/caja/turno/cierre-x", `{"imprimir":false}`).quiere(t, http.StatusOK).cuerpo, &x); err != nil {
+			t.Fatal(err)
+		}
+		return string(x.Resumen.Digitales)
+	}
+	if got := leer(); got != "[]" {
+		t.Errorf("sin cobros = %s; quiero una lista vacía", got)
+	}
+	// El efectivo va con el cajón (cobros_cc_efectivo_centavos), no acá. Dos cobros de la misma cuenta van sumados.
+	a.post(a.pagos(), `{"monto_centavos":300000,"clave_solicitud":"d1"}`).quiere(t, http.StatusCreated)
+	for clave, monto := range map[string]int{"d2": 50_000, "d3": 20_000} {
+		a.post(a.pagos(), fmt.Sprintf(`{"monto_centavos":%d,"medio":"TRANSFERENCIA","cuenta_cobro_id":%d,"clave_solicitud":%q}`,
+			monto, a.cuenta, clave)).quiere(t, http.StatusCreated)
+	}
+	var nombre string
+	if err := a.base.Lector().QueryRowContext(t.Context(), "SELECT nombre FROM cuenta_cobro WHERE id = ?", a.cuenta).Scan(&nombre); err != nil {
+		t.Fatal(err)
+	}
+	quiero := fmt.Sprintf(`[{"medio":"TRANSFERENCIA","cuenta_cobro_id":%d,"cuenta_nombre":%q,"monto_centavos":70000}]`, a.cuenta, nombre)
+	if got := leer(); got != quiero {
+		t.Errorf("deudas cobradas = %s; quiero %s", got, quiero)
+	}
+}
+
 // RN-22: el resumen de la caja dice cuánto se descontó por cobros anulados, por medio y cuenta.
 func TestHTTP_ResumenDeCaja_CobrosAnulados(t *testing.T) {
 	a := nuevaAPIDigital(t)

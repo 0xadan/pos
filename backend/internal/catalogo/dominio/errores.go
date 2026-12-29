@@ -93,6 +93,7 @@ var (
 	ErrConfirmarGrupo    = &Error{"confirmar_grupo", "Confirmá el cambio de precio del grupo."}
 	ErrExtrasSoloDueno   = &Error{"sin_permiso", "El IVA del costo y el grupo los carga solo el Dueño."}
 	ErrGrupoSoloDueno    = &Error{"sin_permiso", "El precio del grupo lo cambia solo el Dueño."}
+	ErrPackSoloDueno     = &Error{"sin_permiso", "El precio del pack lo cambia solo el Dueño."}
 )
 
 // ConfirmarGrupo es ErrConfirmarGrupo con el nombre del grupo y la cantidad de productos que cambian.

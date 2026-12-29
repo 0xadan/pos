@@ -87,6 +87,13 @@ export interface CobrosAnulados {
   montoCentavos: number
 }
 
+/** Deudas cobradas en el turno sin efectivo, de un medio y una cuenta. No descuenta las anuladas. */
+export interface CobrosDigitales {
+  medio: string
+  cuentaNombre: string | null
+  montoCentavos: number
+}
+
 export interface ResumenTurnoCaja {
   turnoId: number
   apertura: string
@@ -102,6 +109,7 @@ export interface ResumenTurnoCaja {
   /** Cobros de cuenta en efectivo anulados en el turno, en positivo: restan (RN-22, ADR 0126). */
   cobrosCcAnuladosEfectivoCentavos?: number
   cobrosCcAnulados?: CobrosAnulados[]
+  cobrosCcDigitales?: CobrosDigitales[]
   ingresosCentavos: number
   retirosCentavos: number
   pagosProveedorCentavos: number
@@ -243,6 +251,12 @@ function mapearResumen(v: unknown): ResumenTurnoCaja {
         cantidad: entero(o.cantidad, 1),
         montoCentavos: entero(o.monto_centavos, 0),
       }
+    })
+  }
+  if (r.cobros_cc_digitales !== undefined) {
+    out.cobrosCcDigitales = lista(r.cobros_cc_digitales).map((x) => {
+      const o = objeto(x)
+      return { medio: texto(o.medio), cuentaNombre: textoONulo(o.cuenta_nombre ?? null), montoCentavos: entero(o.monto_centavos, 0) }
     })
   }
   if (r.ventas_por_cuenta !== undefined) {
