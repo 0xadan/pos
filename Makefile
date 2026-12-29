@@ -17,7 +17,7 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 CANDADO := bash $(CURDIR)/scripts/agentes/candado.sh
 
 .PHONY: capturas-diseno comparar-capturas lienzo
-.PHONY: test-race help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-frontend test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
+.PHONY: test-race help dev-config frontend-deps verificar-deps dev dev-celular dev-backend dev-pin dev-ia-clave test test-frontend test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -42,6 +42,13 @@ dev: verificar-deps ## Backend (127.0.0.1:7070, datos en ./.dev-data, IA falsa) 
 	@$(CANDADO) dev bash -c "trap 'kill 0' EXIT INT TERM; \
 		$(MAKE) --no-print-directory dev-backend & \
 		cd $(FRONTEND) && pnpm dev"
+
+# T-AND1-01: la entrada de celulares va en 127.0.0.1:7071 (sin Tailscale). El código se pide en la caja
+# (http://127.0.0.1:5173/) y la app se abre en http://127.0.0.1:5174/.
+dev-celular: verificar-deps ## Como make dev, más la app del celular en http://127.0.0.1:5174/
+	@$(CANDADO) dev bash -c "trap 'kill 0' EXIT INT TERM; \
+		POS_DIRECCION_REMOTA=127.0.0.1:7071 POS_ORIGEN_REMOTO=http://127.0.0.1:7071 $(MAKE) --no-print-directory dev-backend & \
+		cd $(FRONTEND) && { pnpm dev & pnpm dev --mode celular; }"
 
 dev-backend: dev-config ## Solo el backend en modo desarrollo (datos en ./.dev-data, copia de config/, IA, impresora, EAN y Mercado Pago falsos, 127.0.0.1:7070)
 	cd $(BACKEND) && \

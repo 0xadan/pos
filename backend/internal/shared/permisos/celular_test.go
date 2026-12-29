@@ -1,0 +1,223 @@
+// T-AND1-01 tanda 1: lo que puede pedir un celular (H1, H2, H3; RF-23, RF-26).
+//
+// Contrato:
+//
+//	type Acceso int; const Publica, Vinculado, ConOperador, SoloDueno (ninguno vale 0)
+//	var Celular map[string]Acceso
+//	const EncabezadoLlave = "X-Pos-Llave"
+//	type UsuariosCelular interface{ OperadorCelular(ctx, dispositivoID int64, llave registro.Secreto) (operador.Operador, error) }
+//	func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeMux) http.Handler
+//
+// OperadorCelular se llama solo en ConOperador y SoloDueno (así Vinculado y /ws no reinician los 15 minutos).
+package permisos_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/permisos"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/sesion"
+)
+
+type celularFalso struct {
+	op       operador.Operador
+	err      error
+	llamadas int
+	llave    registro.Secreto
+}
+
+func (c *celularFalso) OperadorCelular(_ context.Context, disp int64, llave registro.Secreto) (operador.Operador, error) {
+	c.llamadas++
+	c.llave = llave
+	op := c.op
+	if c.err == nil {
+		op.DispositivoID = disp
+	}
+	return op, c.err
+}
+
+var rutasPrueba = map[string]permisos.Acceso{
+	"GET /{$}":                 permisos.Publica,
+	"GET /api/prueba/publica":  permisos.Publica,
+	"GET /api/prueba/vinc":     permisos.Vinculado,
+	"GET /ws":                  permisos.Vinculado,
+	"GET /api/prueba/operador": permisos.ConOperador, "POST /api/prueba/operador": permisos.ConOperador,
+	"GET /api/prueba/dueno": permisos.SoloDueno, "POST /api/prueba/dueno": permisos.SoloDueno,
+	"GET /api/cuits": permisos.ConOperador, // vedada al Cajero
+}
+
+type celPrueba struct {
+	mux    *http.ServeMux
+	corrio bool
+	cuerpo string
+	op     operador.Operador
+	hayOp  bool
+}
+
+func nuevoCelPrueba() *celPrueba {
+	p := &celPrueba{mux: http.NewServeMux()}
+	h := func(w http.ResponseWriter, r *http.Request) {
+		p.corrio = true
+		b, _ := io.ReadAll(r.Body)
+		p.cuerpo = string(b)
+		p.op, p.hayOp = operador.De(r.Context())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"nombre":"Fiambre","costo_centavos":100,"items":[{"margen_pb":2500}]}`))
+	}
+	for patron := range rutasPrueba {
+		p.mux.HandleFunc(patron, h)
+	}
+	p.mux.HandleFunc("GET /api/prueba/sin-listar", h)
+	return p
+}
+
+func (p *celPrueba) pedir(t *testing.T, u *celularFalso, metodo, ruta, cuerpo string, vinculado bool) *httptest.ResponseRecorder {
+	t.Helper()
+	p.corrio, p.cuerpo, p.hayOp = false, "", false
+	r := httptest.NewRequestWithContext(t.Context(), metodo, ruta, strings.NewReader(cuerpo))
+	r.Header.Set("X-Pos-Llave", "llave-de-prueba")
+	if vinculado {
+		r = r.WithContext(sesion.ConDispositivo(r.Context(), sesion.Dispositivo{ID: 9, Nombre: "Celu", Tipo: "PWA"}))
+	}
+	w := httptest.NewRecorder()
+	permisos.AplicarCelular(u, rutasPrueba, p.mux).ServeHTTP(w, r)
+	return w
+}
+
+func esperar(t *testing.T, que string, p *celPrueba, w *httptest.ResponseRecorder, estado int, codigo string) {
+	t.Helper()
+	if w.Code != estado || codigoError(w) != codigo || p.corrio {
+		t.Errorf("%s: %d %q, corrió %v; quiero %d %q sin correr", que, w.Code, codigoError(w), p.corrio, estado, codigo)
+	}
+}
+
+// H1: sin operador, lo que pide operador da 403 sin_operador y el manejador no corre.
+func TestCelular_SinOperador(t *testing.T) {
+	p := nuevoCelPrueba()
+	for _, ruta := range []string{"/api/prueba/operador", "/api/prueba/dueno", "/api/cuits"} {
+		u := &celularFalso{err: operador.ErrSinOperador}
+		esperar(t, "GET "+ruta, p, p.pedir(t, u, "GET", ruta, "", true), 403, "sin_operador")
+		if ruta != "/api/cuits" {
+			esperar(t, "POST "+ruta, p, p.pedir(t, u, "POST", ruta, `{}`, true), 403, "sin_operador")
+		}
+	}
+	w := p.pedir(t, &celularFalso{err: operador.ErrSinOperador}, "GET", "/api/prueba/operador", "", true)
+	if !strings.Contains(w.Body.String(), "Elegí quién sos y poné tu PIN.") {
+		t.Errorf("mensaje: %s", w.Body.String())
+	}
+	esperar(t, "otro error", p, p.pedir(t, &celularFalso{err: errors.New("base")}, "GET", "/api/prueba/operador", "", true),
+		500, "error_interno")
+}
+
+// H2 H3: sin vincular solo lo público; vinculado, solo lo listado.
+func TestCelular_VinculadoYSinListar(t *testing.T) {
+	p := nuevoCelPrueba()
+	u := &celularFalso{err: operador.ErrSinOperador}
+	for _, ruta := range []string{"/", "/api/prueba/publica"} {
+		if w := p.pedir(t, u, "GET", ruta, "", false); w.Code != 200 || !p.corrio {
+			t.Errorf("pública %s: %d", ruta, w.Code)
+		}
+	}
+	for _, ruta := range []string{"/api/prueba/vinc", "/ws", "/api/prueba/operador", "/api/prueba/dueno", "/api/prueba/sin-listar", "/api/nada"} {
+		w := p.pedir(t, u, "GET", ruta, "", false)
+		esperar(t, "sin vincular "+ruta, p, w, 401, "celular_no_vinculado")
+	}
+	for _, ruta := range []string{"//api/prueba/operador", "/assets/../api/prueba/operador"} {
+		if w := p.pedir(t, u, "GET", ruta, "", false); p.corrio || w.Code == 200 {
+			t.Errorf("%s: %d, corrió %v", ruta, w.Code, p.corrio)
+		}
+	}
+	for _, ruta := range []string{"/api/prueba/vinc", "/ws"} {
+		if w := p.pedir(t, u, "GET", ruta, "", true); w.Code != 200 || !p.corrio {
+			t.Errorf("vinculado %s: %d %s", ruta, w.Code, w.Body.String())
+		}
+	}
+	if u.llamadas != 0 {
+		t.Errorf("OperadorCelular se llamó %d veces en rutas que no piden operador", u.llamadas)
+	}
+	d := &celularFalso{op: operador.Operador{UsuarioID: 1, Rol: "DUENO", DuenoVerificado: true}}
+	w := p.pedir(t, d, "GET", "/api/prueba/sin-listar", "", true)
+	esperar(t, "sin listar, ni el Dueño", p, w, 403, "no_desde_celular")
+	if !strings.Contains(w.Body.String(), "Eso se hace en la PC del local.") {
+		t.Errorf("mensaje: %s", w.Body.String())
+	}
+}
+
+// H1: el Dueño pasa con la llave, ve costos y queda como operador del pedido.
+func TestCelular_Dueno(t *testing.T) {
+	p := nuevoCelPrueba()
+	u := &celularFalso{op: operador.Operador{UsuarioID: 1, Rol: "DUENO", DuenoVerificado: true}}
+	for _, ruta := range []string{"/api/prueba/operador", "/api/prueba/dueno", "/api/cuits"} {
+		w := p.pedir(t, u, "GET", ruta, "", true)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "costo_centavos") {
+			t.Errorf("%s: %d %s", ruta, w.Code, w.Body.String())
+		}
+		if !p.hayOp || p.op.UsuarioID != 1 || p.op.DispositivoID != 9 || !p.op.DuenoVerificado {
+			t.Errorf("%s: operador %+v", ruta, p.op)
+		}
+	}
+	if u.llave != "llave-de-prueba" {
+		t.Errorf("la llave del encabezado no llegó")
+	}
+}
+
+// RF-26: el Cajero no entra a lo del Dueño ni a las vedadas, no ve costos ni los manda.
+func TestCelular_Cajero(t *testing.T) {
+	p := nuevoCelPrueba()
+	u := &celularFalso{op: operador.Operador{UsuarioID: 2, Rol: "CAJERO"}}
+	for _, c := range []struct{ metodo, ruta string }{{"GET", "/api/prueba/dueno"}, {"POST", "/api/prueba/dueno"}, {"GET", "/api/cuits"}} {
+		esperar(t, c.metodo+" "+c.ruta, p, p.pedir(t, u, c.metodo, c.ruta, "", true), 403, "sin_permiso")
+	}
+	w := p.pedir(t, u, "GET", "/api/prueba/operador", "", true)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Fiambre") ||
+		strings.Contains(w.Body.String(), "costo") || strings.Contains(w.Body.String(), "margen") {
+		t.Errorf("respuesta: %d %s", w.Code, w.Body.String())
+	}
+	if p.op.UsuarioID != 2 {
+		t.Errorf("operador %+v", p.op)
+	}
+	esperar(t, "costo en el cuerpo", p, p.pedir(t, u, "POST", "/api/prueba/operador", `{"costo_centavos":5}`, true),
+		403, "sin_permiso_costos")
+	if w := p.pedir(t, u, "POST", "/api/prueba/operador", `{"nombre":"x"}`, true); w.Code != 200 || p.cuerpo != `{"nombre":"x"}` {
+		t.Errorf("cuerpo sin costos: %d %q", w.Code, p.cuerpo)
+	}
+}
+
+// H2 H3: lista exacta de lo que se abre en esta tarea; emparejar, el primer PIN y /salud quedan afuera.
+func TestCelular_ListaExacta(t *testing.T) {
+	quiero := map[string]permisos.Acceso{
+		"GET /{$}":                         permisos.Publica,
+		"GET /assets/":                     permisos.Publica,
+		"GET /sw.js":                       permisos.Publica,
+		"GET /celular/{archivo}":           permisos.Publica,
+		"POST /api/celular/vincular":       permisos.Publica,
+		"GET /api/celular/sesion":          permisos.Vinculado,
+		"GET /api/celular/personas":        permisos.Vinculado,
+		"POST /api/celular/operador":       permisos.Vinculado,
+		"POST /api/celular/operador/salir": permisos.Vinculado,
+		"GET /ws":                          permisos.Vinculado,
+	}
+	if !maps.Equal(permisos.Celular, quiero) {
+		t.Errorf("Celular = %v", permisos.Celular)
+	}
+}
+
+// RN-21: el Cajero de la caja no administra celulares.
+func TestVedadas_Dispositivos(t *testing.T) {
+	for _, p := range []string{
+		"GET /api/dispositivos", "POST /api/dispositivos/codigo",
+		"POST /api/dispositivos/codigo/anular", "POST /api/dispositivos/{id}/baja",
+	} {
+		if !permisos.Vedadas[p] {
+			t.Errorf("%s no está vedada", p)
+		}
+	}
+}

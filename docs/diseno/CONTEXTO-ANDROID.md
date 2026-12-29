@@ -163,7 +163,7 @@ Al finalizar cada ronda de trabajo o antes de cerrar sesión, el agente **debe a
 
 ## 9. Estado del avance y decisiones tomadas *(actualizar al cerrar cada sesión)*
 
-*Última actualización: 2026-12-27 (ronda 4: diseño aprobado por el Dueño, incluido N15).*
+*Última actualización: 2026-12-29 (T-AND1-01 hecha en código: acceso desde celulares y app instalable; falta probar en un celular real).*
 
 - **Estado actual:** Pasos 1 a 4 **entregados**; Paso 5 (auditoría) **hecho sobre las láminas**, con correcciones aplicadas (`05-auditoria.md`). **El Dueño aprobó el diseño el 2026-12-27.** Nada se probó en un Android real.
 - **Dirección estética elegida:** **A · Mostrador de bolsillo, con préstamos de B** (aprobada 2026-12-26).
@@ -181,12 +181,12 @@ Al finalizar cada ronda de trabajo o antes de cerrar sesión, el agente **debe a
   - «Imprimir etiqueta» es de **un toque**, sin preguntas, desde la ficha y desde la hoja del escáner. El alta rápida pide solo nombre, precio y rubro, con la llave «Imprimir la etiqueta ahora» prendida.
   - **Cambiar un precio pide conexión**; las anotaciones (respuestas de la compra, faltantes, costos vistos, fotos, etiquetas pedidas) se guardan para después. Las ventas sin sistema se guardan solo si se aprueba N15, y entran a la caja con revisión.
   - Vender: un medio por venta (efectivo, transferencia, QR o fiado); Point y pagos mixtos quedan en la PC.
-  - El celular se vincula con un **código que muestra la PC** (el PIN del Dueño se pide en la PC).
+  - El celular se vincula con un **código que muestra la PC** (PIN del Dueño para pedirlo, en la PC; y en el celular para entrar; ADR 0143).
   - **Franja de estado** debajo de la barra de arriba: 28 px al día; 48 px y tocable cuando hay algo para mirar.
   - Claro por defecto, oscuro de primera clase, arranca con el tema del sistema.
   - «Todo a la vista» en el celular = en la misma pantalla bajando con el dedo; sin «Ver más».
 - **Propuestas `[Backend futuro]`** (contratos en `01-alcance.md` §3 y §8.4):
-  - *Del plan, sin programar:* P1 acceso por Tailscale/HTTPS · P2 vincular varios dispositivos (hoy emparejar un celular desconectaría la caja) · P3 copia de productos por diferencias · ~~P4~~ reemplazada por N11 · P5 tablero en una llamada · P6 WebSocket filtrado y eventos nuevos · P7 cambiar solo el precio.
+  - *Del plan, sin programar:* P1 acceso por Tailscale/HTTPS (hecho en T-AND1-01, ADR 0142; sin probar en celular real) · P2 vincular varios dispositivos (hoy emparejar un celular desconectaría la caja) · P3 copia de productos por diferencias · ~~P4~~ reemplazada por N11 · P5 tablero en una llamada · P6 WebSocket filtrado y eventos nuevos · P7 cambiar solo el precio.
   - *Nuevas aprobadas:* N1, N2, N3, N6, N8, N10 (permiso «Hace las compras»), N11 (mandar el pedido a una persona y responder cada renglón), N12 (motivo del renglón), N13 (tope de gasto y rendición), N14 («Queda poco»).
   - *Aprobada 2026-12-27:* **N15** (ventas de contingencia: `POST /api/contingencia/ventas`, en lote, con clave única; contrato en `01-alcance.md` §10). *Sin respuesta:* N9. *No elegidas:* N4, N5, N7.
   - Imprimir etiquetas y carteles desde el celular **no necesita backend nuevo** (`/api/etiquetas`, `/api/carteles/imprimir`); sí necesita P1 y P2 para poder entrar.
@@ -208,4 +208,5 @@ Al finalizar cada ronda de trabajo o antes de cerrar sesión, el agente **debe a
   - Las láminas se capturan con `chromium --headless --screenshot`; no hay emulador de Android.
 - **Hallazgos de auditoría pendientes** (detalle en `05-auditoria.md`): prueba en celular real (teclado sobre las hojas, sol, una mano); rueda de «Guardando…» con «reducir movimiento»; fichas de 32 px; ayuda de primera vez en la cámara; «Vincular» contra «Emparejar»; etiqueta ya impresa al deshacer un precio.
 - **Propuestas al documento maestro redactadas, aprobadas y aplicadas (2026-12-27, maestro v3.39, sin commit):** `docs/propuestas/0152` (base: entrar, varios dispositivos, imprimir, secciones) · `0153` (compra del empleado) · `0154` (vender sin sistema) · `0155` (costo visto, anotar sin conexión, góndola, conteo, recepción). Números definitivos: RF-94 a RF-98, RN-27 a RN-29, HU-24, CP-103 a CP-118.
-- **Próximo paso exacto:** el diseño y los requisitos de Android están cerrados. Falta commitear (el documento maestro tenía cambios sin commit de otras sesiones: no se commiteó para no mezclarlos; cuando el Dueño lo pida, `POS_DOC_APROBADO=1 git commit` con «Docs: maestro v3.39 con las propuestas 0152 a 0155»). Después: T-AND1-01 con `/pos:tarea T-AND1-01`; las tareas nuevas son T-AND2-03 (compra encargada), T-AND2-04 (vender sin sistema), T-AND2-05 (anotar sin conexión) y T-AND3-04 a T-AND3-06. Pendiente aparte: sección Android de `PRODUCT.md`, la prueba en un celular real (`05-auditoria.md`) y el cambio de la regla de red de `CLAUDE.md` (hoy «solo 127.0.0.1»), que va con ADR en T-AND1-01.
+- **Desvíos de las láminas con lo construido (T-AND1-01):** la lámina 04c muestra «Pasaron 15 minutos sin usar la app.» también al abrir la app cerrada; en el código no sale en ese caso. «Cajero» siempre, sin «Cajera», porque no hay dato. «Vinculado» sale de lo guardado en el celular. «Hay una versión nueva.» y «Probar de nuevo» ya tienen su lámina. El código de 10 minutos de 04c coincide con el código.
+- **Próximo paso exacto:** el diseño y los requisitos de Android están cerrados. Falta commitear (el documento maestro tenía cambios sin commit de otras sesiones: no se commiteó para no mezclarlos; cuando el Dueño lo pida, `POS_DOC_APROBADO=1 git commit` con «Docs: maestro v3.39 con las propuestas 0152 a 0155»). T-AND1-01 hecha en código (ADR 0142 y 0143; falta la prueba en celular real). Las tareas nuevas son T-AND2-03 (compra encargada), T-AND2-04 (vender sin sistema), T-AND2-05 (anotar sin conexión) y T-AND3-04 a T-AND3-06. Pendiente aparte: sección Android de `PRODUCT.md`, la prueba en un celular real (`05-auditoria.md`) y el cambio de la regla de red de `CLAUDE.md` (hoy «solo 127.0.0.1»), que va con ADR en T-AND1-01.

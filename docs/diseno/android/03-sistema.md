@@ -28,7 +28,7 @@ Escena que decide claro u oscuro: de día, de pie en la góndola o en el mayoris
 | Atención | `#8A4B00` · cont. `#FCEFD9` | `#FFB95C` · cont. `#3A2A00` | Sin imprimir, por vencer, datos viejos, más caro |
 | Error | `#B3261E` · cont. `#FBE9E7` | `#FFB4AB` · cont. `#5C1A14` | Falló, vencido, rechazado, botón de peligro |
 | Apagado | `#5B6573` · cont. `#E6EAF0` | `#A9B6C8` · cont. `#1A2E4A` | Sin conexión, dado de baja, función apagada |
-| Foco | `#13315C` | `#FFC627` | Anillo de 2 px a 2 px del control |
+| Foco | `#13315C` | `#FFC627` | Anillo de 2 px a 2 px del control; por dentro en los renglones de un panel |
 
 Reglas:
 

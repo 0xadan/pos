@@ -17,6 +17,7 @@ facturar en ARCA y cobrar con Mercado Pago necesitan conexión.
 2. `make dev` y abrir `http://127.0.0.1:5173/`. Los sistemas externos y la impresora son
    falsos, y los datos van en `.dev-data/`.
 3. `make dev-pin` carga el PIN del Dueño en esos datos de desarrollo.
+4. `make dev-celular` suma la app del celular en `http://127.0.0.1:5174/` (entrada de celulares en `127.0.0.1:7071`).
 
 Los demás comandos están en `CLAUDE.md`.
 
@@ -34,6 +35,7 @@ Los demás comandos están en `CLAUDE.md`.
 | Etiquetas, carteles, balanza | Flujo [etiquetas y carteles](flujos/etiquetas-y-carteles.md); [etiquetas y balanza](modulos/catalogo-etiquetas-y-balanza.md) y [carteles](modulos/ofertas-carteles.md) | `backend/internal/catalogo/`, `backend/internal/ofertas/` | `impresion.md` |
 | Lectura de boletas y listas, asistente | [compras_ia](modulos/compras_ia.md); flujo [compra con boleta](flujos/compra-con-boleta.md) | `backend/internal/compras_ia/` | `consultas-externas.md` |
 | PIN, permisos, sesión, auditoría | [shared: seguridad](modulos/shared-seguridad.md); flujo [permisos y PIN](flujos/permisos-y-pin.md) | `backend/internal/shared/` | `seguridad.md` |
+| Celulares: vincular, operar, dar de baja, la app instalable | flujo [vincular un celular](flujos/vincular-celular.md); [la app del celular](frontend/celular.md) | `backend/cmd/server/celulares.go`, `backend/internal/shared/sesion/`, `frontend/src/celular/` | `seguridad.md`, `consultas-externas.md`, `instalacion.md` |
 | Lo común: dinero, base, configuración, PDF | [shared](modulos/shared.md) | `backend/internal/shared/` | `dinero.md`, `base-de-datos.md` |
 | Copias, restauración, actualización | [backups](modulos/backups.md); flujos [copia y restauración](flujos/backup-y-restauracion.md) y [actualización](flujos/actualizacion.md) | `backend/internal/backups/`, `scripts/` | `instalacion.md` |
 | Una pantalla, un atajo, el lector | [frontend.md](frontend.md); el lector y las teclas, [teclado y lector](frontend/teclado-y-lector.md) | `frontend/src/` | `pantalla.md` |

@@ -13,6 +13,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | HOME | - | - | backend/cmd/server/firma.go |
 | POS_ARCA | homologacion | homologacion, produccion o falso | backend/cmd/server/arca.go, backend/cmd/server/homologacion.go, backend/cmd/server/restaurarbackup.go, backend/internal/shared/diagnostico/chequeos.go |
 | POS_DIRECCION | 127.0.0.1:7070 | - | backend/internal/shared/config/config.go |
+| POS_DIRECCION_REMOTA | 127.0.0.1:7071 | - | backend/internal/shared/config/config.go, backend/internal/shared/diagnostico/celulares.go |
 | POS_DIR_BACKUPS | $POS_DIR_DATOS/backups | - | backend/internal/shared/config/config.go |
 | POS_DIR_CONFIG | $POS_DIR_DATOS/config | - | backend/internal/shared/config/config.go |
 | POS_DIR_DATOS | /var/lib/pos | - | backend/cmd/server/semilla_e2e.go, backend/internal/shared/config/config.go |
@@ -25,6 +26,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_LOG_FORMATO | json | json o texto | backend/internal/shared/config/config.go |
 | POS_LOG_NIVEL | info | debug, info, warn o error | backend/internal/shared/config/config.go |
 | POS_MP | mercadopago | mercadopago o falso | backend/internal/shared/config/config.go |
+| POS_ORIGEN_REMOTO | - | - | backend/internal/shared/config/config.go, backend/internal/shared/diagnostico/celulares.go |
 | POS_TERMINAL | manual | manual o falso | backend/internal/shared/config/config.go |
 | RUNTIME_DIRECTORY | - | - | backend/cmd/server/noarranca.go |
 
@@ -54,6 +56,9 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_DIRECCION | scripts/primer-arranque.sh | la lee | - |
 | POS_DIRECCION | scripts/restaurar.sh | la lee | - |
 | POS_DIRECCION | scripts/volver-atras.sh | la lee | - |
+| POS_DIRECCION_REMOTA | Makefile | la fija | - |
+| POS_DIRECCION_REMOTA | frontend/e2e/servidor.sh | la lee y la fija | - |
+| POS_DIRECCION_REMOTA | scripts/mint/configurar-celulares.sh | la fija | - |
 | POS_DIR_BACKUPS | scripts/instalar.sh | la lee | - |
 | POS_DIR_BACKUPS | scripts/mint/comun.sh | la lee y la fija | $POS_DIR_DATOS/backups |
 | POS_DIR_BACKUPS | scripts/mint/pos.service | la fija | - |
@@ -86,6 +91,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_DIR_SECRETOS | scripts/restaurar.sh | la lee | - |
 | POS_DIR_SISTEMA | scripts/instalar.sh | la lee | - |
 | POS_DIR_SISTEMA | scripts/mint/comun.sh | la lee y la fija | /etc |
+| POS_DIR_SISTEMA | scripts/mint/configurar-celulares.sh | la lee | - |
 | POS_DIR_SISTEMA | scripts/mint/verificar-cups.sh | la lee | - |
 | POS_DIR_SISTEMA | scripts/mint/verificar-ups.sh | la lee | - |
 | POS_DIR_SISTEMA | scripts/restaurar.sh | la lee | - |
@@ -156,6 +162,9 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_MP | frontend/e2e/servidor.sh | la fija | - |
 | POS_NO_ARRANCA | scripts/mint/comun.sh | la lee y la fija | /run/pos/no-arranca |
 | POS_NO_ARRANCA | scripts/mint/iniciar-caja.sh | la lee | - |
+| POS_ORIGEN_REMOTO | Makefile | la fija | - |
+| POS_ORIGEN_REMOTO | frontend/e2e/servidor.sh | la fija | - |
+| POS_ORIGEN_REMOTO | scripts/mint/configurar-celulares.sh | la fija | - |
 | POS_PID_BACKEND | scripts/interfaz/medir-ram.sh | la lee | $(buscar_backend) |
 | POS_PID_INTERFAZ | scripts/interfaz/medir-ram.sh | la lee | $(buscar_interfaz "$opcion") |
 | POS_REPO | .agents/adaptadores/claude/hooks/_puente.py | la nombra | - |
@@ -166,6 +175,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_SERVICIO | scripts/actualizar.sh | la lee | - |
 | POS_SERVICIO | scripts/instalar.sh | la lee | - |
 | POS_SERVICIO | scripts/mint/comun.sh | la lee y la fija | pos.service |
+| POS_SERVICIO | scripts/mint/configurar-celulares.sh | la lee | - |
 | POS_SERVICIO | scripts/primer-arranque.sh | la lee | - |
 | POS_SERVICIO | scripts/restaurar.sh | la lee | - |
 | POS_SERVICIO | scripts/volver-atras.sh | la lee | - |

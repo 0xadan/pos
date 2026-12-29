@@ -47,9 +47,9 @@ describe('MenuLateral', () => {
 describe('SubNavegacion (Configuración)', () => {
   const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
 
-  it('las 9 secciones como enlaces, la activa marcada', () => {
+  it('las 10 secciones como enlaces, la activa marcada', () => {
     const h = render(SubNavegacion, { props: { items, activa: 'fiado' } }).body
-    expect([...h.matchAll(/<a /g)]).toHaveLength(9)
+    expect([...h.matchAll(/<a /g)]).toHaveLength(10)
     expect(h).toMatch(/<a[^>]*href="#\/configuracion\/fiado"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="#\/configuracion\/fiado"/)
     expect(h).toContain('aria-label="Secciones"')
     expect(h).not.toContain('-marca')

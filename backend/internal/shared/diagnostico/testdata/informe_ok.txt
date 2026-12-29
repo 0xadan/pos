@@ -14,4 +14,5 @@ Midiendo con 4.000 productos y un ticket de 50 ítems…
 ✅ OK     Último backup: todo bien.
 ✅ OK     UPS: todo bien.
 ✅ OK     Modo de ARCA: todo bien.
-Resultado: 13 OK, 0 fallas, 0 avisos.
+✅ OK     Celulares: todo bien.
+Resultado: 14 OK, 0 fallas, 0 avisos.

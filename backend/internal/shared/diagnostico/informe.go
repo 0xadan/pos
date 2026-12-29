@@ -33,7 +33,7 @@ type Informe struct {
 	Resultados      []Resultado
 }
 
-// Diagnosticar corre los 13 chequeos en orden fijo.
+// Diagnosticar corre los 14 chequeos en orden fijo.
 func Diagnosticar(ctx context.Context, e Parametros) Informe {
 	actual, _ := e.Sis.UsuarioActual()
 	i := Informe{Version: e.Version, Ahora: e.Ahora, UsuarioActual: actual, UsuarioServicio: actual, Datos: e.Rutas.Datos}
@@ -66,6 +66,7 @@ func Diagnosticar(ctx context.Context, e Parametros) Informe {
 		ChequearUltimoBackup(e.Sis, r.Backups, e.Ahora),
 		ChequearUPS(ctx, e.Sis),
 		ChequearModoARCA(u, e.Getenv),
+		ChequearCelulares(ctx, e.Sis, u, e.Getenv, e.Ahora),
 	}
 	return i
 }

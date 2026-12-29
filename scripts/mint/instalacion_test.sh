@@ -1619,6 +1619,341 @@ test_instalar_modo_arca_y_ups() {
 	[[ "$rc" == "3" ]] && grep -q "SHUTDOWNCMD" <<<"$salida" || { echo "A8: sin SHUTDOWNCMD rc=$rc: $salida" >&2; return 1; }
 }
 
+# --- T-AND1-01 tanda 3: scripts/mint/configurar-celulares.sh. Nunca se llama al tailscale real ni a sudo. ---
+
+# tailscale simulado: el estado son archivos en $STUB_STATE (serve: a qué puerto reenvía; funnel: prendido).
+crear_stubs_celulares() {
+	local dir_stubs="$1"
+	cat >"$dir_stubs/tailscale" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "tailscale $*" >>"$STUB_LOG"
+serve="$STUB_STATE/ts-serve"
+json_serve() {
+	local funnel="" otra="" puerto nombre="${STUB_TS_NOMBRE-pc.prueba.ts.net.}"
+	[[ ! -e "$STUB_STATE/ts-funnel" ]] || funnel=',"AllowFunnel":{"pc.prueba.ts.net:443":true}'
+	[[ ! -e "$STUB_STATE/ts-otra-ruta" ]] || otra=',"/x":{"Proxy":"http://127.0.0.1:3000"}'
+	if [[ -f "$serve" ]]; then
+		puerto="$(cat "$serve")"
+		printf '{"TCP":{"443":{"HTTPS":true}},"Web":{"%s:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:%s"}%s}}}%s}\n' "${nombre%.}" "$puerto" "$otra" "$funnel"
+	else
+		printf '{%s}\n' "${funnel#,}"
+	fi
+}
+case "$*" in
+	"status --json --peers=false")
+		printf '{"BackendState":"%s","Self":{"DNSName":"%s"}%s}\n' "${STUB_TS_ESTADO:-Running}" "${STUB_TS_NOMBRE-pc.prueba.ts.net.}" \
+			"${STUB_TS_SIN_HTTPS:+,\"CertDomains\":null}"
+		;;
+	"serve status --json"|"funnel status --json") json_serve ;;
+	"serve reset"|"serve "*" off") rm -f "$serve" ;;
+	"serve "*--bg*)
+		[[ -z "${STUB_TS_SERVE_NO_PRENDE:-}" ]] || exit 0
+		puerto="${*: -1}"
+		printf '%s\n' "${puerto##*:}" >"$serve"
+		[[ -z "${STUB_TS_FUNNEL_TRAS_SERVE:-}" ]] || : >"$STUB_STATE/ts-funnel"
+		;;
+	*)
+		echo "tailscale simulado: no esperaba «$*»" >&2
+		exit 64
+		;;
+esac
+STUB
+	cat >"$dir_stubs/sudo" <<'STUB'
+#!/usr/bin/env bash
+echo "sudo $*" >>"$STUB_LOG"
+exit 99
+STUB
+	# python3 de verdad, anotando con qué argumentos lo llaman: el estado de Tailscale no puede ir ahí.
+	cat >"$dir_stubs/python3" <<STUB
+#!/usr/bin/env bash
+printf 'python3 %s\n' "\$*" >>"\$STUB_LOG.argv"
+exec $(command -v python3) "\$@"
+STUB
+	chmod +x "$dir_stubs/tailscale" "$dir_stubs/sudo" "$dir_stubs/python3"
+}
+
+preparar_celulares() {
+	local base="$1"
+	preparar_entorno "$base" 7070 0
+	crear_stubs_celulares "$base/stubs"
+	unset STUB_TS_ESTADO STUB_TS_NOMBRE STUB_TS_SIN_HTTPS STUB_TS_FUNNEL_TRAS_SERVE STUB_TS_SERVE_NO_PRENDE
+	GUION_CEL="$RAIZ/scripts/mint/configurar-celulares.sh"
+	DROPIN_CEL="$POS_DIR_SISTEMA/systemd/system/pos.service.d/celulares.conf"
+}
+
+# Contesta «s» a la confirmación («[s/N]»). Uso: confirmar_celulares <log> [--quitar]
+confirmar_celulares() {
+	local log="$1"
+	shift
+	correr_pty 30 "$log" '[["\\[s/N\\]", "s"]]' -- bash "$GUION_CEL" "$@"
+}
+
+nada_tocado() {
+	local que="$1"
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "$que: escribió $DROPIN_CEL" >&2; return 1; }
+	[[ ! -e "$STUB_STATE/ts-serve" ]] || { echo "$que: dejó serve configurado" >&2; return 1; }
+	if grep -Eq '^systemctl (restart|daemon-reload|start|stop)' "$STUB_LOG"; then echo "$que: tocó el servicio" >&2; return 1; fi
+	if grep -q '^sudo ' "$STUB_LOG"; then echo "$que: llamó a sudo" >&2; return 1; fi
+}
+
+# RF-23 RNF-04 T-AND1-01: avisa que el nombre queda público y sin un «s» no toca nada.
+test_celulares_sin_confirmar_no_toca_nada() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel1"
+	preparar_celulares "$base"
+
+	correr_pty 30 "$base/no.log" '[["\\[s/N\\]", "n"]]' -- bash "$GUION_CEL" || true
+	grep -qi 'públic' "$base/no.log" || { echo "no avisa que el nombre de la PC queda público" >&2; cat "$base/no.log" >&2; return 1; }
+	nada_tocado "con «n»"
+	correr_pty 30 "$base/enter.log" '[["\\[s/N\\]", ""]]' -- bash "$GUION_CEL" || true
+	grep -q '\[s/N\]' "$base/enter.log" || { echo "no pregunta [s/N]" >&2; return 1; }
+	nada_tocado "con Enter"
+	bash "$GUION_CEL" >"$base/sin-terminal.log" 2>&1 </dev/null || true
+	nada_tocado "sin terminal"
+}
+
+# RF-23 RNF-04: serve --bg al 7071, las dos variables, reinicio; repetirlo deja lo mismo y Funnel nunca se prende.
+test_celulares_configurar_y_repetir() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel2"
+	preparar_celulares "$base"
+
+	confirmar_celulares "$base/1.log" || { cat "$base/1.log" >&2; return 1; }
+	[[ "$(cat "$STUB_STATE/ts-serve")" == "7071" ]] || { echo "serve no apunta al 7071" >&2; return 1; }
+	grep -Eq '^tailscale serve .*--bg.*7071$' "$STUB_LOG" || { echo "falta serve --bg al 7071" >&2; return 1; }
+	grep -Eq '^tailscale (serve|funnel) status --json$' "$STUB_LOG" || { echo "no comprobó Funnel" >&2; return 1; }
+	grep -qx 'Environment=POS_ORIGEN_REMOTO=https://pc.prueba.ts.net' "$DROPIN_CEL" || { echo "origen mal (sin el punto final):" >&2; cat "$DROPIN_CEL" >&2; return 1; }
+	grep -qx 'Environment=POS_DIRECCION_REMOTA=127.0.0.1:7071' "$DROPIN_CEL" || { echo "dirección remota mal" >&2; return 1; }
+	grep -qx '\[Service\]' "$DROPIN_CEL" || { echo "falta [Service]" >&2; return 1; }
+	# El servicio corre como «pos», pero la unidad la lee systemd: se tiene que poder leer como las demás.
+	[[ "$(stat -c '%a' "$DROPIN_CEL")" == "644" ]] || { echo "permisos del drop-in" >&2; return 1; }
+	local recarga reinicio
+	recarga="$(grep -n '^systemctl daemon-reload' "$STUB_LOG" | head -n1 | cut -d: -f1)"
+	reinicio="$(grep -n '^systemctl restart pos.service' "$STUB_LOG" | head -n1 | cut -d: -f1)"
+	[[ -n "$recarga" && -n "$reinicio" ]] && ((recarga < reinicio)) || { echo "faltan daemon-reload y restart en orden" >&2; return 1; }
+
+	local antes
+	antes="$(sha256sum "$DROPIN_CEL")"
+	confirmar_celulares "$base/2.log" || { cat "$base/2.log" >&2; return 1; }
+	[[ "$(sha256sum "$DROPIN_CEL")" == "$antes" ]] || { echo "la segunda corrida cambió el drop-in" >&2; return 1; }
+	[[ "$(cat "$STUB_STATE/ts-serve")" == "7071" ]] || { echo "la segunda corrida cambió serve" >&2; return 1; }
+	[[ "$(find "$(dirname "$DROPIN_CEL")" -type f | wc -l)" == "1" ]] || { echo "quedaron archivos de más" >&2; return 1; }
+	if grep -Eq '^tailscale funnel ' <(grep -v '^tailscale funnel status --json$' "$STUB_LOG"); then echo "usó tailscale funnel para algo más que mirar" >&2; return 1; fi
+	if grep -q '^sudo ' "$STUB_LOG"; then echo "llamó a sudo" >&2; return 1; fi
+}
+
+# RNF-04: con Funnel prendido (la PC quedaría abierta a internet) corta sin encender el acceso.
+test_celulares_funnel_prendido_corta() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel3"
+	preparar_celulares "$base"
+	: >"$STUB_STATE/ts-funnel"
+
+	local rc=0
+	confirmar_celulares "$base/f.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con Funnel prendido no cortó" >&2; return 1; }
+	grep -q 'Funnel' "$base/f.log" || { echo "no nombra Funnel: $(cat "$base/f.log")" >&2; return 1; }
+	# Ni un momento de reenvío: con Funnel prendido saldría a internet.
+	sin_tocar_el_servicio "Funnel prendido"
+}
+
+# RF-23: sin Tailscale conectado (o sin nombre) no se toca nada.
+test_celulares_tailscale_sin_conectar() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel4"
+	preparar_celulares "$base"
+
+	local estado rc
+	for estado in NeedsLogin Stopped; do
+		rc=0
+		STUB_TS_ESTADO="$estado" bash "$GUION_CEL" >"$base/$estado.log" 2>&1 </dev/null || rc=$?
+		[[ "$rc" -ne 0 ]] || { echo "con $estado no cortó" >&2; return 1; }
+		grep -q 'Tailscale' "$base/$estado.log" || { echo "$estado: no dice qué pasa" >&2; return 1; }
+		nada_tocado "$estado"
+	done
+	rc=0
+	STUB_TS_NOMBRE="" bash "$GUION_CEL" >"$base/sin-nombre.log" 2>&1 </dev/null || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "sin nombre de la PC no cortó" >&2; return 1; }
+	nada_tocado "sin nombre"
+}
+
+# RF-23: --quitar deshace (drop-in, serve y reinicio), y repetirlo no falla.
+test_celulares_quitar() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel5"
+	preparar_celulares "$base"
+
+	confirmar_celulares "$base/1.log" || { cat "$base/1.log" >&2; return 1; }
+	[[ -e "$DROPIN_CEL" && -e "$STUB_STATE/ts-serve" ]] || { echo "no quedó configurado" >&2; return 1; }
+	: >"$STUB_LOG"
+	confirmar_celulares "$base/q.log" --quitar 2>/dev/null || { cat "$base/q.log" >&2; return 1; }
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "--quitar dejó el drop-in" >&2; return 1; }
+	[[ ! -e "$STUB_STATE/ts-serve" ]] || { echo "--quitar dejó serve" >&2; return 1; }
+	grep -q '^systemctl daemon-reload' "$STUB_LOG" || { echo "--quitar sin daemon-reload" >&2; return 1; }
+	grep -q '^systemctl restart pos.service' "$STUB_LOG" || { echo "--quitar sin reinicio" >&2; return 1; }
+	confirmar_celulares "$base/q2.log" --quitar 2>/dev/null || { echo "repetir --quitar falló: $(cat "$base/q2.log")" >&2; return 1; }
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "repetir --quitar creó el drop-in" >&2; return 1; }
+}
+
+# RNF-04: el estado de Tailscale (trae los correos de la cuenta) no va como argumento de un proceso, y se pide sin los
+# demás equipos.
+test_celulares_estado_no_va_en_argumentos() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel6"
+	preparar_celulares "$base"
+
+	confirmar_celulares "$base/1.log" || { cat "$base/1.log" >&2; return 1; }
+	[[ -s "$STUB_LOG.argv" ]] || { echo "no se anotaron las llamadas a python3" >&2; return 1; }
+	if grep -q 'DNSName\|BackendState\|Handlers' "$STUB_LOG.argv"; then echo "el estado de Tailscale viaja en los argumentos" >&2; return 1; fi
+	if grep '^tailscale status' "$STUB_LOG" | grep -vqx 'tailscale status --json --peers=false'; then echo "pidió los demás equipos" >&2; return 1; fi
+}
+
+# Corta sin tocar nada: ni drop-in, ni reenvío nuevo, ni reinicio.
+sin_tocar_el_servicio() {
+	local que="$1"
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "$que: escribió el drop-in" >&2; return 1; }
+	if grep -Eq '^systemctl (restart|daemon-reload|start|stop)' "$STUB_LOG"; then echo "$que: tocó el servicio" >&2; return 1; fi
+	if grep -q '^tailscale serve --bg' "$STUB_LOG"; then echo "$que: prendió el reenvío" >&2; return 1; fi
+}
+
+# RNF-04: con el 443 ocupado por otra cosa no se la pisa.
+test_celulares_443_ocupado() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel7" rc=0
+	preparar_celulares "$base"
+	echo 3000 >"$STUB_STATE/ts-serve"
+
+	confirmar_celulares "$base/o.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con el 443 ocupado no cortó" >&2; return 1; }
+	grep -q '443' "$base/o.log" || { echo "no dice que es el 443: $(cat "$base/o.log")" >&2; return 1; }
+	[[ "$(cat "$STUB_STATE/ts-serve")" == "3000" ]] || { echo "pisó lo que había en el 443" >&2; return 1; }
+	sin_tocar_el_servicio "443 ocupado"
+}
+
+# RNF-04: lo nuestro y además otra ruta en el 443: tampoco se toca.
+test_celulares_443_compartido() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel12" rc=0
+	preparar_celulares "$base"
+	echo 7071 >"$STUB_STATE/ts-serve"
+	: >"$STUB_STATE/ts-otra-ruta"
+
+	confirmar_celulares "$base/m.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con el 443 compartido no cortó" >&2; return 1; }
+	grep -q '443' "$base/m.log" || { echo "no dice que es el 443: $(cat "$base/m.log")" >&2; return 1; }
+	[[ "$(cat "$STUB_STATE/ts-serve")" == "7071" ]] || { echo "cambió lo que había en el 443" >&2; return 1; }
+	sin_tocar_el_servicio "443 compartido"
+}
+
+# `tailscale serve` sale bien pero no prende nada: no se da por configurado.
+test_celulares_serve_no_prende() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel13" rc=0
+	preparar_celulares "$base"
+
+	STUB_TS_SERVE_NO_PRENDE=1 confirmar_celulares "$base/n.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "sin reenvío no cortó" >&2; return 1; }
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "escribió el drop-in sin reenvío" >&2; return 1; }
+	if grep -q '^systemctl restart' "$STUB_LOG"; then echo "reinició la caja" >&2; return 1; fi
+}
+
+test_celulares_https_apagado() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel8" rc=0
+	preparar_celulares "$base"
+
+	STUB_TS_SIN_HTTPS=1 bash "$GUION_CEL" >"$base/h.log" 2>&1 </dev/null || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "sin certificados HTTPS no cortó" >&2; return 1; }
+	grep -q 'HTTPS' "$base/h.log" || { echo "no nombra HTTPS: $(cat "$base/h.log")" >&2; return 1; }
+	sin_tocar_el_servicio "HTTPS apagado"
+}
+
+# Funnel que aparece recién al prender el reenvío: se apaga lo prendido y la caja no se toca.
+test_celulares_funnel_despues_de_serve() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel9" rc=0
+	preparar_celulares "$base"
+
+	STUB_TS_FUNNEL_TRAS_SERVE=1 confirmar_celulares "$base/f.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con Funnel después de serve no cortó" >&2; return 1; }
+	[[ ! -e "$STUB_STATE/ts-serve" ]] || { echo "dejó el reenvío prendido" >&2; return 1; }
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "escribió el drop-in" >&2; return 1; }
+	if grep -q '^systemctl restart' "$STUB_LOG"; then echo "reinició la caja" >&2; return 1; fi
+}
+
+# systemctl simulado donde falla una vez el pedido que se indica. Uso: systemctl_falla_una_vez <base> restart|is-active
+systemctl_falla_una_vez() {
+	printf '%s\n' "$2" >"$STUB_STATE/falla-en"
+	cat >"$1/stubs/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >>"$STUB_LOG"
+if [[ "$1" == "$(cat "$STUB_STATE/falla-en")" && ! -e "$STUB_STATE/ya-fallo" ]]; then
+	: >"$STUB_STATE/ya-fallo"
+	exit 3
+fi
+exit 0
+STUB
+}
+
+# La caja reinicia pero no queda andando: también se vuelve atrás.
+test_celulares_no_queda_andando() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel14" rc=0
+	preparar_celulares "$base"
+	systemctl_falla_una_vez "$base" is-active
+
+	confirmar_celulares "$base/a.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con la caja caída no cortó" >&2; return 1; }
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "dejó el drop-in" >&2; return 1; }
+	[[ ! -e "$STUB_STATE/ts-serve" ]] || { echo "dejó el reenvío" >&2; return 1; }
+	grep -q 'como antes' "$base/a.log" || { echo "no dice que quedó como antes: $(cat "$base/a.log")" >&2; return 1; }
+}
+
+# Ya estaba configurado y falla al repetirlo: queda lo anterior, con su reenvío prendido.
+test_celulares_falla_con_configuracion_anterior() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel15" rc=0 antes
+	preparar_celulares "$base"
+	confirmar_celulares "$base/1.log" || { cat "$base/1.log" >&2; return 1; }
+	antes="$(sha256sum "$DROPIN_CEL")"
+	systemctl_falla_una_vez "$base" restart
+
+	STUB_TS_NOMBRE="otra.prueba.ts.net." confirmar_celulares "$base/2.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con el reinicio fallado no cortó" >&2; return 1; }
+	[[ -e "$STUB_STATE/ya-fallo" ]] || { echo "no llegó a reiniciar: $(cat "$base/2.log")" >&2; return 1; }
+	[[ "$(sha256sum "$DROPIN_CEL")" == "$antes" ]] || { echo "no volvió el drop-in anterior" >&2; return 1; }
+	[[ "$(cat "$STUB_STATE/ts-serve" 2>/dev/null)" == "7071" ]] || { echo "apagó un reenvío que andaba" >&2; return 1; }
+	grep -q 'como antes' "$base/2.log" || { echo "no dice que quedó como antes: $(cat "$base/2.log")" >&2; return 1; }
+}
+
+# Si la caja no reinicia, vuelve atrás: sin drop-in, sin reenvío y con un segundo reinicio.
+test_celulares_reinicio_falla() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel10" rc=0
+	preparar_celulares "$base"
+	systemctl_falla_una_vez "$base" restart
+
+	confirmar_celulares "$base/r.log" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "con el reinicio fallado no cortó" >&2; return 1; }
+	[[ ! -e "$DROPIN_CEL" ]] || { echo "dejó el drop-in" >&2; return 1; }
+	[[ ! -e "$STUB_STATE/ts-serve" ]] || { echo "dejó el reenvío" >&2; return 1; }
+	[[ "$(grep -c '^systemctl restart pos.service' "$STUB_LOG")" == "2" ]] || { echo "no volvió a reiniciar la caja" >&2; return 1; }
+	grep -q 'como antes' "$base/r.log" || { echo "no dice que quedó como antes: $(cat "$base/r.log")" >&2; return 1; }
+}
+
+test_celulares_sin_root() {
+	exigir_scripts scripts/mint/configurar-celulares.sh scripts/mint/comun.sh
+	local base="$TMP/cel11" rc=0
+	preparar_celulares "$base"
+	printf '#!/usr/bin/env bash\necho 1000\n' >"$base/stubs/id"
+
+	bash "$GUION_CEL" >"$base/sin-root.log" 2>&1 </dev/null || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "sin root no cortó" >&2; return 1; }
+	grep -q 'sudo' "$base/sin-root.log" || { echo "no pide sudo: $(cat "$base/sin-root.log")" >&2; return 1; }
+	[[ ! -s "$STUB_LOG" ]] || { echo "sin root llegó a correr: $(cat "$STUB_LOG")" >&2; return 1; }
+}
+
 correr_bloque() {
 	local nombre="$1"
 	# POS_PRUEBA_SOLO=<nombre> corre un solo bloque (para trabajar en uno sin esperar los demás).
@@ -1642,7 +1977,8 @@ correr_bloque() {
 
 # Sin terminal: el instalador no pregunta el modo de ARCA salvo en las pruebas con PTY.
 exec </dev/null
-compilar_binarios
+# Los bloques de celulares no usan el programa: con POS_PRUEBA_SOLO=test_celulares_… no se compila.
+[[ "${POS_PRUEBA_SOLO:-}" == test_celulares_* ]] || compilar_binarios
 correr_bloque test_instalar_idempotente_sistema
 correr_bloque test_escritorio_no_se_bloquea_por_inactividad
 correr_bloque test_atajos_xfce_bloqueados
@@ -1656,6 +1992,21 @@ correr_bloque test_actualizar_falla_backup_deja_la_caja_prendida
 correr_bloque test_actualizar_no_confia_en_el_paquete
 correr_bloque test_firma_de_actualizaciones
 correr_bloque test_volver_atras_y_restaurar_pc_nueva
+correr_bloque test_celulares_sin_confirmar_no_toca_nada
+correr_bloque test_celulares_configurar_y_repetir
+correr_bloque test_celulares_funnel_prendido_corta
+correr_bloque test_celulares_tailscale_sin_conectar
+correr_bloque test_celulares_quitar
+correr_bloque test_celulares_estado_no_va_en_argumentos
+correr_bloque test_celulares_443_ocupado
+correr_bloque test_celulares_https_apagado
+correr_bloque test_celulares_funnel_despues_de_serve
+correr_bloque test_celulares_reinicio_falla
+correr_bloque test_celulares_sin_root
+correr_bloque test_celulares_443_compartido
+correr_bloque test_celulares_serve_no_prende
+correr_bloque test_celulares_no_queda_andando
+correr_bloque test_celulares_falla_con_configuracion_anterior
 
 if ((fallas > 0)); then
 	echo "instalacion_test: $fallas falla(s)" >&2

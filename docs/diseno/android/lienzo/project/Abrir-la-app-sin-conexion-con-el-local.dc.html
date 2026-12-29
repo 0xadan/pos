@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Abrir la app sin conexión con el local</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba"><h1>Sin conexión con el local</h1></header><main class="cuerpo" style="gap:16px"><div class="caja-aviso apagado" role="status"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 9 6.8M12.5 6.03a6 6 0 0 1 5.4 5.5A3.5 3.5 0 0 1 19 17.6M3 3l18 18"></path></svg>La app entra sola cuando vuelva la conexión</b></div>
+     <h2 class="rotulo" style="padding-top:0">Qué revisar</h2>
+     <div class="panel"><div class="renglon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM9 20h6M12 16v4"></path></svg><span class="t"><b>Que la PC del local esté prendida</b></span></div><div class="renglon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 9 6.8M12.5 6.03a6 6 0 0 1 5.4 5.5A3.5 3.5 0 0 1 19 17.6M3 3l18 18"></path></svg><span class="t"><b>Que este celular tenga internet</b></span></div><div class="renglon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7z"></path><path d="M11 18h2"></path></svg><span class="t"><b>Que Tailscale esté conectado</b><small>Es la app que une este celular con el local</small></span></div></div></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4"></path></svg>Probar de nuevo</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

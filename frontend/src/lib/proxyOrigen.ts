@@ -8,14 +8,18 @@
 export const ORIGEN_VITE = 'http://127.0.0.1:5173'
 export const ORIGEN_BACKEND = 'http://127.0.0.1:7070'
 
+/** La app del celular (make dev-celular): su Vite y la entrada de celulares del backend. T-AND1-01. */
+export const ORIGEN_VITE_CELULAR = 'http://127.0.0.1:5174'
+export const ORIGEN_BACKEND_CELULAR = 'http://127.0.0.1:7071'
+
 /**
  * Origin a poner en el pedido al backend, o null si hay que dejar el que vino.
  * `actual` es la cabecera tal como llegó del navegador (undefined si falta;
  * arreglo si vino repetida).
  */
-export function origenParaBackend(actual: string | string[] | undefined, backend = ORIGEN_BACKEND): string | null {
+export function origenParaBackend(actual: string | string[] | undefined, backend = ORIGEN_BACKEND, vite = ORIGEN_VITE): string | null {
   if (actual === undefined) return backend
-  if (actual === ORIGEN_VITE) return backend
+  if (actual === vite) return backend
   return null
 }
 
@@ -28,7 +32,7 @@ export interface PedidoEntrante {
 }
 
 /** Para proxyReq / proxyReqWs: reescribe Origin solo si corresponde. */
-export function ajustarOrigen(saliente: PedidoProxy, entrante: PedidoEntrante, backend = ORIGEN_BACKEND): void {
-  const nuevo = origenParaBackend(entrante.headers.origin, backend)
+export function ajustarOrigen(saliente: PedidoProxy, entrante: PedidoEntrante, backend = ORIGEN_BACKEND, vite = ORIGEN_VITE): void {
+  const nuevo = origenParaBackend(entrante.headers.origin, backend, vite)
   if (nuevo !== null) saliente.setHeader('origin', nuevo)
 }

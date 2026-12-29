@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Vincular · código vencido o usado</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba"><h1>Vincular este celular</h1></header><main class="cuerpo" style="gap:16px"><p style="font-size:var(--l-14);color:var(--tinta-2)">Pedí un código en la PC de la caja:</p>
+     <ol style="margin:0;padding-left:20px;font-size:var(--l-14);display:flex;flex-direction:column;gap:6px"><li>Abrí Configuración › Dispositivos.</li><li>Tocá «Vincular un celular».</li><li>Apuntá la cámara al QR, o escribí el código acá.</li></ol>
+     <label class="campo mal"><span>Código de 6 números</span><span class="caja "><input type="text" inputmode="numeric" name="codigo-vinculo" autocomplete="off" value="482 913" maxlength="7" aria-invalid="true" aria-describedby="e-codigo-vinculo"></span><span class="ayuda" id="e-codigo-vinculo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5v5.5M12 16v.5"></path></svg>Ese código no sirve o ya venció. Pedí otro en la PC.</span></label>
+     <label class="campo "><span>Nombre de este celular</span><span class="caja "><input type="text" inputmode="text" name="nombre-celular" autocomplete="off" value="Celular de Marta" maxlength="40"></span></label></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">Vincular</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

@@ -28,7 +28,8 @@ Se carga sola al leer o editar un archivo de este tema: guiones de instalación,
 
 ## Diagnóstico de la PC
 
-- Diagnóstico de la PC (ADR 0070): `sudo -u pos pos-server diagnostico [imprimir]` revisa impresora, udev, grupos, CUPS, carpetas, reloj, disco, RAM, búsqueda, último backup, UPS y modo de ARCA con 13 renglones ✅ OK / ❌ FALLA / ⚠ AVISO; mide con una carga sintética temporal en `POS_DIR_DATOS/.diagnostico-*` (se borra); no toca nada existente ni abre la base del local; sale 0 sin ❌, 1 con ❌ y 2 si el uso o la configuración son inválidos. La pantalla (Configuración › Diagnóstico) muestra e imprime los chequeos de solo lectura y el estado que el servidor ya conoce, sin salidas de red nuevas ni pulso de cajón (ADR 0092).
+- Diagnóstico de la PC (ADR 0070): `sudo -u pos pos-server diagnostico [imprimir]` revisa impresora, udev, grupos, CUPS, carpetas, reloj, disco, RAM, búsqueda, último backup, UPS y modo de ARCA con 14 renglones (el 14 es «Celulares», ADR 0142) ✅ OK / ❌ FALLA / ⚠ AVISO; mide con una carga sintética temporal en `POS_DIR_DATOS/.diagnostico-*` (se borra); no toca nada existente ni abre la base del local; sale 0 sin ❌, 1 con ❌ y 2 si el uso o la configuración son inválidos. La pantalla (Configuración › Diagnóstico) muestra e imprime los chequeos de solo lectura y el estado que el servidor ya conoce, sin salidas de red nuevas ni pulso de cajón (ADR 0092).
+- Celulares (ADR 0142): `scripts/mint/configurar-celulares.sh` se corre a mano con sudo (no lo llama `instalar.sh`), pide confirmar antes de tocar nada y escribe las variables en `/etc/systemd/system/pos.service.d/celulares.conf`. Runbook: `docs/runbooks/celulares-tailscale.md`.
 
 ## Entorno de ARCA
 

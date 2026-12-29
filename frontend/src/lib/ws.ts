@@ -26,6 +26,8 @@ export interface OpcionesConexion {
   espera: { siguiente(): number; reiniciar(): void }
   alEstado: (e: EstadoConexion) => void
   alMensaje?: (m: MensajeWS) => void
+  /** El saludo «hola», con la versión del servidor (la usa la app del celular). */
+  alSaludo?: (m: MensajeWS) => void
 }
 
 export interface Conexion {
@@ -71,6 +73,7 @@ export function crearConexion(op: OpcionesConexion): Conexion {
       if (m.tipo === 'hola') {
         op.espera.reiniciar()
         poner('conectado')
+        op.alSaludo?.(m)
         return
       }
       op.alMensaje?.(m)

@@ -28,13 +28,18 @@ func DuracionDelBloqueo(previos int) time.Duration {
 	return escalaBloqueo[min(max(previos, 0), len(escalaBloqueo)-1)]
 }
 
-// bloqueosRecientes cuenta los bloqueos del usuario desde `desde`. Salen de la auditoría, que se escribe en la misma
-// transacción que el bloqueo; un PIN bien puesto no los borra.
-func bloqueosRecientes(ctx context.Context, q db.Ejecutor, id int64, desde time.Time) (int, error) {
+// desdeCelular es la condición, sobre una fila de log_auditoria, de haber nacido en un celular.
+const desdeCelular = `EXISTS (SELECT 1 FROM dispositivo d WHERE d.id = log_auditoria.dispositivo_id AND d.tipo = '` +
+	tipoCelular + `')`
+
+// bloqueosRecientes cuenta los bloqueos del usuario desde `desde`: los de la caja o, con celular, los de los celulares
+// (cada uno escala aparte). Salen de la auditoría, que se escribe en la misma transacción que el bloqueo; un PIN bien
+// puesto no los borra.
+func bloqueosRecientes(ctx context.Context, q db.Ejecutor, id int64, desde time.Time, celular bool) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM log_auditoria
-		WHERE entidad = ? AND entidad_id = ? AND accion = ? AND fecha_hora >= ?`,
-		entidadAudito, id, AccionUsuarioBloqueado, db.Fecha(desde)).Scan(&n)
+		WHERE entidad = ? AND entidad_id = ? AND accion = ? AND fecha_hora >= ? AND `+desdeCelular+` = ?`,
+		entidadAudito, id, AccionUsuarioBloqueado, db.Fecha(desde), celular).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("leer los bloqueos de PIN: %w", err)
 	}
@@ -119,11 +124,12 @@ func (p pedido) sujetoAjeno() int64 {
 }
 
 // hayFallosContraOtro dice si entre los últimos n fallos del usuario (los que cuenta intentos_fallidos) hay alguno
-// contra el PIN de otro. Sale de la auditoría, que se escribe en la misma transacción que el contador.
+// contra el PIN de otro. Sale de la auditoría, que se escribe en la misma transacción que el contador. Los fallos de
+// los celulares no están en ese contador y no se miran.
 func hayFallosContraOtro(ctx context.Context, q db.Ejecutor, id, n int64) (bool, error) {
 	var hay bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT entidad_id FROM log_auditoria
-		WHERE accion = ? AND json_extract(detalle_json, '$.motivo') = ?
+		WHERE accion = ? AND json_extract(detalle_json, '$.motivo') = ? AND NOT `+desdeCelular+`
 			AND COALESCE(json_extract(detalle_json, '$.sujeto_id'), entidad_id) = ?
 		ORDER BY id DESC LIMIT ?) WHERE entidad_id <> ?)`, AccionPINRechazado, motivoIncorrecto, id, n, id).Scan(&hay)
 	if err != nil {
@@ -196,7 +202,7 @@ func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 		bloquea := st.intentos >= MaxIntentos
 		var venceTxt string
 		if bloquea {
-			previos, err := bloqueosRecientes(ctx, tx, p.sujetoID, ahora.Add(-VentanaBloqueos))
+			previos, err := bloqueosRecientes(ctx, tx, p.sujetoID, ahora.Add(-VentanaBloqueos), false)
 			if err != nil {
 				return err
 			}
@@ -285,7 +291,12 @@ func (s *Servicio) IntentosRestantesDueno(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	e, err := leerEstado(ctx, s.base.Lector(), d.ID)
+	return s.intentosRestantes(ctx, d.ID)
+}
+
+// intentosRestantes es cuántos PIN errados le faltan a un usuario para quedar bloqueado.
+func (s *Servicio) intentosRestantes(ctx context.Context, usuarioID int64) (int, error) {
+	e, err := leerEstado(ctx, s.base.Lector(), usuarioID)
 	if err != nil {
 		return 0, err
 	}

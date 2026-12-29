@@ -73,3 +73,10 @@ El Dueño decidió emparejar la pantalla una sola vez con su PIN y que emparejar
 - Token en disco: el navegador guarda la cookie en el perfil. En el kiosco `--password-store=basic` hace que no se cifre con el llavero; queda protegido solo por el perfil `0700` del usuario de la caja (**riesgo aceptado**, lo resuelve T-PC1-26; ver ADR 0001).
 - Desarrollo: el proxy de Vite reescribe `Origin` a `http://127.0.0.1:7070` **solo** si falta o es exactamente `http://127.0.0.1:5173`; cualquier otro `Origin` pasa tal cual y el backend responde 403 (`frontend/src/lib/proxyOrigen.ts`), para que `make dev` no anule `ProtegerOrigen`.
 - Cambios en `CLAUDE.md`: versiones del frontend, de Tauri y de `coder/websocket`; se quita "Hasta T-PC1-08 no existe el frontend". Se regeneraron los adaptadores.
+
+## Enmienda del 2026-12-29: la entrada remota y el celular (ADR 0142 y 0143)
+Origen: T-AND1-01, aprobado por el Dueño. Cambia tres puntos; el resto queda igual.
+- **Un solo listener:** ya no. Además del de la caja (`127.0.0.1:7070`), hay una entrada de celulares en `127.0.0.1:7071` detrás de `tailscale serve` (ADR 0142). La caja no depende de ella.
+- **Cookie:** la de la caja (`pos_sesion`) sigue sin `Secure`. La del celular es `__Host-pos_celular`, con `Secure` (ADR 0142).
+- **Un dispositivo por celular:** la regla de «un solo dispositivo» vale solo para la caja. Cada celular vinculado es su propio dispositivo `PWA` (ADR 0143).
+- El `Origin` de `/ws` se compara con el origen de la entrada que atiende el pedido, no con `http://` + `Host`.

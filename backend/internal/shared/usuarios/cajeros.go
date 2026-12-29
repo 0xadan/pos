@@ -95,7 +95,8 @@ func cajeroActivo(ctx context.Context, tx db.Ejecutor, id int64) error {
 // DarDeBajaCajero da de baja (activo = 0) a un Cajero, deja en NULL el operador de
 // los dispositivos que lo tenían y audita USUARIO_DESACTIVADO. No tiene vuelta atrás.
 func (s *Servicio) DarDeBajaCajero(ctx context.Context, id int64, aut Autorizacion, operadorID, dispositivoID int64) error {
-	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	var celulares []int64 // los que operaba
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if err := cajeroActivo(ctx, tx, id); err != nil {
 			return err
 		}
@@ -103,14 +104,46 @@ func (s *Servicio) DarDeBajaCajero(ctx context.Context, id int64, aut Autorizaci
 		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET activo = 0, updated_at = ? WHERE id = ?", ahora, id); err != nil {
 			return fmt.Errorf("dar de baja al Cajero: %w", err)
 		}
+		var err error
+		if celulares, err = celularesDe(ctx, tx, id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE dispositivo SET operador_usuario_id = NULL, updated_at = ? WHERE operador_usuario_id = ?", ahora, id); err != nil {
 			return fmt.Errorf("limpiar el operador de los dispositivos: %w", err)
 		}
 		return s.auditarUsuario(ctx, tx, AccionUsuarioDesactivado, aut, operadorID, dispositivoID, id, nil)
 	})
+	if err != nil {
+		return err
+	}
+	for _, c := range celulares {
+		s.avisarCambioCelular(c)
+	}
+	return nil
 }
 
-// CambiarPINCajero cambia el PIN de un Cajero, limpia su contador y su bloqueo
+// celularesDe devuelve los celulares que está operando un usuario.
+func celularesDe(ctx context.Context, q db.Ejecutor, usuarioID int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, "SELECT id FROM dispositivo WHERE operador_usuario_id = ? AND tipo = ?", usuarioID, tipoCelular)
+	if err != nil {
+		return nil, fmt.Errorf("leer los celulares del usuario: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("leer los celulares del usuario: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("leer los celulares del usuario: %w", err)
+	}
+	return ids, nil
+}
+
+// CambiarPINCajero cambia el PIN de un Cajero, limpia su contador y su bloqueo, lo saca de los celulares donde esté
 // y audita USUARIO_PIN_CAMBIADO (sin el PIN).
 func (s *Servicio) CambiarPINCajero(ctx context.Context, id int64, nuevo registro.Secreto, aut Autorizacion, operadorID, dispositivoID int64) error {
 	if err := ValidarFormatoPIN(nuevo); err != nil {
@@ -123,24 +156,42 @@ func (s *Servicio) CambiarPINCajero(ctx context.Context, id int64, nuevo registr
 	if err != nil {
 		return err
 	}
-	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	var celulares []int64 // los que operaba
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if err := cajeroActivo(ctx, tx, id); err != nil {
 			return err
 		}
+		ahora := db.Fecha(s.reloj.Ahora())
 		if _, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, intentos_fallidos = 0, bloqueado_hasta = NULL, updated_at = ?
-			WHERE id = ?`, phc, db.Fecha(s.reloj.Ahora()), id); err != nil {
+			WHERE id = ?`, phc, ahora, id); err != nil {
 			return fmt.Errorf("cambiar el PIN del Cajero: %w", err)
+		}
+		var err error
+		if celulares, err = celularesDe(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE dispositivo SET operador_usuario_id = NULL, updated_at = ?
+			WHERE operador_usuario_id = ? AND tipo = ?`, ahora, id, tipoCelular); err != nil {
+			return fmt.Errorf("sacar al Cajero de los celulares: %w", err)
 		}
 		return s.auditarUsuario(ctx, tx, AccionUsuarioPINCambiado, aut, operadorID, dispositivoID, id, nil)
 	})
+	if err != nil {
+		return err
+	}
+	for _, c := range celulares {
+		s.avisarCambioCelular(c)
+	}
+	return nil
 }
 
 // AccionUsuarioDesbloqueado es la acción de auditoría de levantar el bloqueo de un cajero.
 const AccionUsuarioDesbloqueado = "USUARIO_DESBLOQUEADO"
 
-// DesbloquearCajero borra los intentos fallidos y el bloqueo de un cajero y audita USUARIO_DESBLOQUEADO.
+// DesbloquearCajero borra los intentos fallidos y el bloqueo de un cajero, también el de los celulares, y audita
+// USUARIO_DESBLOQUEADO.
 func (s *Servicio) DesbloquearCajero(ctx context.Context, id int64, aut Autorizacion, operadorID, dispositivoID int64) error {
-	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if err := cajeroActivo(ctx, tx, id); err != nil {
 			return err
 		}
@@ -150,6 +201,11 @@ func (s *Servicio) DesbloquearCajero(ctx context.Context, id int64, aut Autoriza
 		}
 		return s.auditarUsuario(ctx, tx, AccionUsuarioDesbloqueado, aut, operadorID, dispositivoID, id, nil)
 	})
+	if err != nil {
+		return err
+	}
+	s.borrarCuentaCelular(id)
+	return nil
 }
 
 // AccionUsuarioReactivado es la acción de auditoría de volver a dar de alta a un cajero.

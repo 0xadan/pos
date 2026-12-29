@@ -40,18 +40,26 @@ const (
 // Rutas registra GET /{$} y GET /assets/ sobre archivos. addr es la
 // dirección real del listener (para connect-src ws://<addr>).
 func Rutas(archivos fs.FS, addr string) servidor.Registrador {
-	csp := "default-src 'self'; connect-src 'self' ws://" + addr +
+	s := nuevoSitio(archivos, archivoIndex, "ws://"+addr)
+	return s.registrar
+}
+
+func nuevoSitio(archivos fs.FS, inicio, conexion string) *sitio {
+	csp := "default-src 'self'; connect-src 'self' " + conexion +
 		"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-	s := &sitio{archivos: archivos, csp: csp}
-	return func(mux *http.ServeMux) {
-		mux.HandleFunc("GET /{$}", s.index)
-		mux.HandleFunc("GET /assets/", s.asset)
-	}
+	return &sitio{archivos: archivos, inicio: inicio, csp: csp}
 }
 
 type sitio struct {
 	archivos fs.FS
+	inicio   string // el HTML de «/»: la caja o la app del celular
 	csp      string
+}
+
+// registrar suma GET /{$} y GET /assets/, comunes a las dos entradas.
+func (s *sitio) registrar(mux *http.ServeMux) {
+	mux.HandleFunc("GET /{$}", s.index)
+	mux.HandleFunc("GET /assets/", s.asset)
 }
 
 func (s *sitio) cabeceras(w http.ResponseWriter) {
@@ -63,17 +71,21 @@ func (s *sitio) cabeceras(w http.ResponseWriter) {
 
 func (s *sitio) index(w http.ResponseWriter, r *http.Request) {
 	s.cabeceras(w)
-	b, err := fs.ReadFile(s.archivos, archivoIndex)
+	b, err := fs.ReadFile(s.archivos, s.inicio)
 	if err != nil {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(msjSinInterfaz + "\n"))
+		sinCompilar(w)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", cacheIndex)
-	http.ServeContent(w, r, archivoIndex, time.Time{}, bytes.NewReader(b))
+	http.ServeContent(w, r, s.inicio, time.Time{}, bytes.NewReader(b))
+}
+
+func sinCompilar(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = w.Write([]byte(msjSinInterfaz + "\n"))
 }
 
 // asset sirve un archivo de assets/. Sin listados, sin salir de la carpeta.

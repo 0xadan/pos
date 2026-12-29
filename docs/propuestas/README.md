@@ -178,6 +178,8 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0167 | RF-12: el alta por código completa los campos sin aviso | aprobada por delegación y aplicada (2026-12-28, v3.45) | FIX-20261228-visual-completa |
 | 0168 | El Cajero ve solo sus cierres y no entra a Configuración; el visor muestra el vuelto | aprobada y aplicada (2026-12-28, v3.46) | FIX-20261228-visual-completa |
 | 0169 | RN-22: el lote de tarjeta resta también la devolución de una parte | esperando la aprobación del Dueño | FIX-20261228-simulacion (M6) |
+| 0170 | Vender sin sistema: lo que faltaba para un corte de luz real (RF-24, RF-95, RN-28, sección 13) | aprobada y aplicada (2026-12-29, v3.47) | revisión previa a T-AND1-01 |
+| 0171 | Cómo entra el celular: entrada aparte con menos permisos, PIN de 15 minutos y restaurar desvincula (RNF-04, RF-23, RN-21, 7.2, 13) | aprobada y aplicada (2026-12-29, v3.47) | T-AND1-01 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

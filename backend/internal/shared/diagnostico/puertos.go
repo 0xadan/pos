@@ -76,8 +76,11 @@ type Unidad struct {
 	Existe               bool
 	Usuario              string
 	GruposSuplementarios []string
-	POSARCA              string // solo esta variable del Environment
-	MainPID              int
+	// Del Environment se toman solo estas variables.
+	POSARCA         string
+	OrigenRemoto    string
+	DireccionRemota string
+	MainPID         int
 }
 
 type Marca int
@@ -95,7 +98,7 @@ type Resultado struct {
 	Detalle  string
 }
 
-// Etiquetas de los 13 chequeos (orden fijo del informe).
+// Etiquetas de los 14 chequeos (orden fijo del informe).
 const (
 	EtImpresora = "Impresora"
 	EtUdev      = "Regla udev"
@@ -110,6 +113,7 @@ const (
 	EtBackup    = "Último backup"
 	EtUPS       = "UPS"
 	EtARCA      = "Modo de ARCA"
+	EtCelulares = "Celulares"
 )
 
 // Umbrales (valores del plan; a validar en T-PC6-08).

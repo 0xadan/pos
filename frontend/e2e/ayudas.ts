@@ -880,6 +880,7 @@ export type SeccionConfiguracionE2E =
   | 'tope-anual'
   | 'pin'
   | 'usuarios'
+  | 'dispositivos'
   | 'backup'
   | 'asistente-e-ia'
   | 'diagnostico'
@@ -908,6 +909,7 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'tope-anual', texto: 'Tope anual', region: 'Facturación y tope', en: 'facturacion' },
   { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño', madre: 'usuarios', enlace: 'usuario-cambiar-pin-dueno' },
   { id: 'usuarios', texto: 'Usuarios y PIN', region: 'Usuarios' },
+  { id: 'dispositivos', texto: 'Dispositivos', region: 'Dispositivos' },
   { id: 'backup', texto: 'Copias de seguridad', region: 'Copias de seguridad' },
   { id: 'asistente-e-ia', texto: 'Asistente e IA', region: 'Asistente e IA' },
   { id: 'diagnostico', texto: 'Diagnóstico', region: 'Diagnóstico' },

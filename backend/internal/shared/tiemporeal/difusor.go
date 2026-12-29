@@ -21,6 +21,8 @@ var ErrCerrado = errors.New("difusor cerrado")
 // conexion es una conexión registrada.
 type conexion struct {
 	dispositivo int64
+	tipo        string
+	rol         func() string
 	cola        chan []byte
 	cerrar      func()
 }
@@ -37,17 +39,23 @@ func NuevoDifusor() *Difusor {
 	return &Difusor{conns: make(map[*conexion]struct{})}
 }
 
-// Registrar suma una conexión del dispositivo. cerrar lo llama el difusor
+// Registrar suma una conexión de la caja. Es RegistrarConexion con Tipo "CAJA".
+func (d *Difusor) Registrar(dispositivoID int64, cerrar func()) (<-chan []byte, func(), error) {
+	return d.RegistrarConexion(Conexion{Dispositivo: dispositivoID, Tipo: "CAJA"}, cerrar)
+}
+
+// RegistrarConexion suma una conexión de un dispositivo. cerrar lo llama el difusor
 // una sola vez cuando la descarta (cola llena, CerrarDispositivo o Cerrar);
 // tiene que ser rápido y no llamar al difusor. baja la saca sin llamar a
 // cerrar y se puede llamar varias veces. Tras Cerrar devuelve ErrCerrado.
-func (d *Difusor) Registrar(dispositivoID int64, cerrar func()) (<-chan []byte, func(), error) {
+func (d *Difusor) RegistrarConexion(datos Conexion, cerrar func()) (<-chan []byte, func(), error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.cerrado {
 		return nil, nil, ErrCerrado
 	}
-	c := &conexion{dispositivo: dispositivoID, cola: make(chan []byte, TamanoCola), cerrar: cerrar}
+	c := &conexion{dispositivo: datos.Dispositivo, tipo: datos.Tipo, rol: datos.Rol,
+		cola: make(chan []byte, TamanoCola), cerrar: cerrar}
 	d.conns[c] = struct{}{}
 	baja := func() {
 		d.mu.Lock()
@@ -63,8 +71,8 @@ type mensaje struct {
 	Datos any    `json:"datos"`
 }
 
-// Publicar manda {"tipo":tipo,"datos":datos} a todas las conexiones, en
-// orden. No bloquea: la conexión con la cola llena se descarta.
+// Publicar manda {"tipo":tipo,"datos":datos} a las conexiones que les toca
+// (ver avisos.go), en orden. No bloquea: la conexión con la cola llena se descarta.
 func (d *Difusor) Publicar(tipo string, datos any) error {
 	b, err := json.Marshal(mensaje{Tipo: tipo, Datos: datos})
 	if err != nil {
@@ -73,6 +81,9 @@ func (d *Difusor) Publicar(tipo string, datos any) error {
 	var descartadas []*conexion
 	d.mu.Lock()
 	for c := range d.conns {
+		if !c.recibe(tipo) {
+			continue
+		}
 		select {
 		case c.cola <- b:
 		default:

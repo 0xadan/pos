@@ -17,6 +17,7 @@
   import Cuits from '../components/configuracion/Cuits.svelte'
   import AsistenteIA from '../components/configuracion/AsistenteIA.svelte'
   import Diagnostico from '../components/configuracion/Diagnostico.svelte'
+  import Dispositivos from '../components/configuracion/Dispositivos.svelte'
   import LocalYEquipos from '../components/configuracion/LocalYEquipos.svelte'
   import FlagsCaja from '../components/configuracion/FlagsCaja.svelte'
   import ControlarLotes from '../components/configuracion/ControlarLotes.svelte'
@@ -495,6 +496,8 @@
             </CuentasCobro>
           {:else if seccion === 'facturacion' || seccion === 'tope-anual'}
             <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} entorno={fiscal.entorno} abrirCertificado={abrirFiscal} />
+          {:else if seccion === 'dispositivos'}
+            <Dispositivos {pedirPin} avisoLector={pedido === null ? avisoLector : ''} alCambiarVentana={() => (avisoLector = '')} />
           {:else if seccion === 'backup'}
             <BackupDrive
               backups={backupsApi}

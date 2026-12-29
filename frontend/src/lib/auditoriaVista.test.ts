@@ -67,6 +67,10 @@ describe('rótulos de acción', () => {
   it('RF-90 RN-21: cambiar el pedido de una compra tiene rótulo propio (0136)', () => {
     expect(ROTULOS_ACCION.COMPRA_PEDIDO_CAMBIADO).toBe('Pedido de la compra cambiado')
   })
+  it('RF-23 RN-21: vincular y dar de baja un celular tienen rótulo propio (T-AND1-01)', () => {
+    expect(ROTULOS_ACCION.DISPOSITIVO_VINCULADO).toBe('Celular vinculado')
+    expect(ROTULOS_ACCION.DISPOSITIVO_REVOCADO).toBe('Celular dado de baja')
+  })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
     expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)

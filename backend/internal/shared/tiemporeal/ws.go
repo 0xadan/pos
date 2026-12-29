@@ -52,8 +52,9 @@ type manejador struct {
 	logger  *slog.Logger
 }
 
-// Rutas registra GET /ws. Va detrás de sesion.Exigir (el dispositivo sale
-// del contexto) y de servidor.ProtegerOrigen.
+// Rutas registra GET /ws. El dispositivo sale del contexto: en la caja va
+// detrás de sesion.Exigir y servidor.ProtegerOrigen; en la entrada de
+// celulares, de sesion.IdentificarCelular y servidor.ProtegerOrigenDe.
 func Rutas(d *Difusor, s Sesiones, version string, op Opciones, logger *slog.Logger) servidor.Registrador {
 	if op.IntervaloPing <= 0 {
 		op.IntervaloPing = intervaloPingPorDefecto
@@ -89,7 +90,14 @@ func (m *manejador) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Origin exacto además del chequeo de Accept (que no mira el esquema).
-	if o, con := r.Header["Origin"]; con && (len(o) != 1 || o[0] != "http://"+r.Host) {
+	origen, celular := servidor.OrigenDe(r.Context())
+	cookie := sesion.NombreCookie
+	if celular {
+		cookie = sesion.NombreCookieDe(origen)
+	} else {
+		origen = "http://" + r.Host
+	}
+	if o, con := r.Header["Origin"]; con && (len(o) != 1 || o[0] != origen) {
 		servidor.ResponderError(w, http.StatusForbidden, "origen_no_permitido", "Pedido rechazado.")
 		return
 	}
@@ -110,7 +118,9 @@ func (m *manejador) ws(w http.ResponseWriter, r *http.Request) {
 
 	cortar := make(chan struct{})
 	var unaVez sync.Once
-	mensajes, baja, err := m.dif.Registrar(disp.ID, func() { unaVez.Do(func() { close(cortar) }) })
+	// Sin Rol: a un celular no le llega ningún aviso publicado hasta que haya alguno listado.
+	mensajes, baja, err := m.dif.RegistrarConexion(Conexion{Dispositivo: disp.ID, Tipo: disp.Tipo},
+		func() { unaVez.Do(func() { close(cortar) }) })
 	if err != nil {
 		_ = c.Close(websocket.StatusGoingAway, "")
 		return
@@ -120,7 +130,7 @@ func (m *manejador) ws(w http.ResponseWriter, r *http.Request) {
 	// Carrera con un reemparejo: si el token cambió entre Exigir y Registrar,
 	// CerrarDispositivo ya pasó y no cortó esta conexión. Ya registrada, se
 	// vuelve a verificar: si no vale, 1008 (y baja por el defer).
-	if !m.sigueValida(ctx, r, disp.ID) {
+	if !m.sigueValida(ctx, r, cookie, disp.ID) {
 		_ = c.Close(websocket.StatusPolicyViolation, "")
 		return
 	}
@@ -180,8 +190,8 @@ func (m *manejador) ws(w http.ResponseWriter, r *http.Request) {
 
 // sigueValida vuelve a verificar la cookie del pedido: tiene que seguir
 // siendo el token vigente del mismo dispositivo.
-func (m *manejador) sigueValida(ctx context.Context, r *http.Request, id int64) bool {
-	ck, err := r.Cookie(sesion.NombreCookie)
+func (m *manejador) sigueValida(ctx context.Context, r *http.Request, cookie string, id int64) bool {
+	ck, err := r.Cookie(cookie)
 	if err != nil || ck.Value == "" {
 		return false
 	}

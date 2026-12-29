@@ -21,6 +21,7 @@ Las versiones exactas se anotan en este archivo, salvo sqlite (`base-de-datos.md
 
 - HTTP: `net/http` de la biblioteca estándar (patrones de ruta con método), sin framework.
 - WebSocket: `github.com/coder/websocket` v1.8.15 (`/ws`; sesión por dispositivo con cookie `pos_sesion`, interfaz embebida en el binario; ver `docs/decisiones/0010-sesion-ws-frontend.md`).
+- QR de la vinculación de celulares: `rsc.io/qr` v0.2.0 (la matriz la arma el backend; la pantalla la dibuja; ver `docs/decisiones/0143-vincular-celular-y-dueno-en-el-celular.md`).
 
 ## Frontend y Tauri
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Arma el lienzo de Claude Design «POS en el celular» a partir de las láminas.
 
-Uso: python3 generar.py <04.dom> <04b.dom>
+Uso: python3 generar.py <04.dom> <04b.dom> <04c.dom>
 Los .dom salen de: chromium --headless --dump-dom file://…/04-pantallas.html
 Escribe project/canvas.json, project/sistema.css y un .dc.html por pantalla.
 """
@@ -65,7 +65,12 @@ return { tema: this.props.tema ?? 'claro' };
 def main():
     todas = []
     for ruta in sys.argv[1:]:
-        todas += pantallas(open(ruta, encoding='utf-8').read())
+        nuevas = pantallas(open(ruta, encoding='utf-8').read())
+        # Una lámina corregida en una tanda posterior reemplaza a la del mismo título, en su lugar.
+        for x in nuevas:
+            i = next((k for k, v in enumerate(todas) if v[1] == x[1]), None)
+            if i is None: todas.append(x)
+            else: todas[i] = (todas[i][0],) + x[1:]
     os.makedirs(PROY, exist_ok=True)
     for f in os.listdir(PROY):
         if f.endswith('.dc.html'): os.remove(os.path.join(PROY, f))

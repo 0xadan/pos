@@ -18,12 +18,14 @@ const CAJERO: Operador = { usuarioId: 2, nombre: 'Ana', rol: 'CAJERO', duenoVeri
 const ids = (op: Operador | null) => seccionesConfiguracionPara(op).map((s) => s.id)
 
 describe('seccionesConfiguracionPara', () => {
-  it('«Usuarios y PIN» va después de «Facturación y tope»', () => {
+  // T-AND1-01, RF-23: «Dispositivos» entra entre «Usuarios y PIN» y «Copias de seguridad».
+  it('«Usuarios y PIN» va después de «Facturación y tope», y «Dispositivos» después', () => {
     const i = SECCIONES_CONFIGURACION.findIndex((s) => s.id === 'usuarios')
     expect(SECCIONES_CONFIGURACION[i].texto).toBe('Usuarios y PIN')
     expect(SECCIONES_CONFIGURACION[i - 1].id).toBe('facturacion')
-    expect(SECCIONES_CONFIGURACION[i + 1].id).toBe('backup')
-    expect(SECCIONES_CONFIGURACION).toHaveLength(9)
+    expect(SECCIONES_CONFIGURACION[i + 1]).toMatchObject({ id: 'dispositivos', texto: 'Dispositivos' })
+    expect(SECCIONES_CONFIGURACION[i + 2].id).toBe('backup')
+    expect(SECCIONES_CONFIGURACION).toHaveLength(10)
   })
 
   it('Dueño verificado: las 14', () => {
@@ -40,10 +42,10 @@ describe('seccionesConfiguracionPara', () => {
     expect(ids(null)).toEqual(SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios').map((s) => s.id))
   })
 
-  it('Cajero: sin Usuarios ni Facturación', () => {
+  it('Cajero: sin Usuarios, Facturación ni Dispositivos', () => {
     const v = ids(CAJERO)
-    for (const s of ['usuarios', 'facturacion']) expect(v).not.toContain(s)
-    expect(v).toEqual(SECCIONES_CONFIGURACION.map((s) => s.id).filter((s) => !['usuarios', 'facturacion'].includes(s)))
+    for (const s of ['usuarios', 'facturacion', 'dispositivos']) expect(v).not.toContain(s)
+    expect(v).toEqual(SECCIONES_CONFIGURACION.map((s) => s.id).filter((s) => !['usuarios', 'facturacion', 'dispositivos'].includes(s)))
     expect(v).toHaveLength(7)
   })
 })
@@ -52,6 +54,7 @@ describe('seccionConfiguracionPermitida', () => {
   it('una sección vedada o desconocida entra por Comercio', () => {
     expect(seccionConfiguracionPermitida(['facturacion'], CAJERO)).toBe('comercio')
     expect(seccionConfiguracionPermitida(['usuarios'], CAJERO)).toBe('comercio')
+    expect(seccionConfiguracionPermitida(['dispositivos'], CAJERO)).toBe('comercio')
     expect(seccionConfiguracionPermitida(['pin'], CAJERO)).toBe('comercio')
     expect(seccionConfiguracionPermitida(['no-existe'], DUENO_VERIFICADO)).toBe('comercio')
   })

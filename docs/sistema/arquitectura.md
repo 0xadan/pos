@@ -23,7 +23,8 @@ flowchart LR
 ```
 
 - **Un solo programa.** `pos-server` (`backend/cmd/server`) sirve la API, el WebSocket y la interfaz ya
-  compilada, y corre los procesos de fondo. No hay otro servicio que levantar.
+  compilada, y corre los procesos de fondo. No hay otro servicio que levantar. Los celulares entran por un
+  segundo puerto local, solo si está configurado: la caja no depende de él ([entrada de celulares](arquitectura/pedido-http.md#la-entrada-de-celulares)).
 - **La pantalla** pide y manda datos por HTTP. En la PC del local se abre dentro de una ventana de Tauri
   (un marco de escritorio, en `frontend/src-tauri/`), pero habla con el servidor igual que un navegador.
 - **El WebSocket** es una conexión abierta por la que el servidor avisa sin que le pregunten. Va en un

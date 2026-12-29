@@ -41,6 +41,30 @@ func Rutas(s *Servicio) {
 	// mux.HandleFunc("GET /api/vieja", m.vieja)
 }
 '''
+CELULAR = '''package permisos
+var Celular = map[string]Acceso{
+	"GET /api/cosas":     Vinculado, // comentario
+	"PUT /api/cosas/{id}": SoloDueno,
+}
+'''
+CELULAR_GO = "backend/internal/shared/permisos/celular.go"
+AVISOS_GO = "backend/internal/shared/tiemporeal/avisos.go"
+
+
+def destinos(caja=(), celular=None):
+    """avisos.go con los avisos decididos: los de la caja sola y los que también recibe el celular, con sus roles."""
+    solo = "".join(f'\t"{a}": true,\n' for a in caja)
+    cel = "".join(f'\t"{a}": {{{", ".join(chr(34) + r + chr(34) for r in roles)}}},\n' for a, roles in (celular or {}).items())
+    return ("package tiemporeal\n\nvar avisosCelular = map[string][]string{" + ("\n" + cel if cel else "") + "}\n\n"
+            "var AvisosSoloCaja = map[string]bool{" + ("\n" + solo if solo else "") + "}\n")
+
+
+def filas(lista, titulo=None):
+    """Las filas de una tabla como diccionarios por el nombre de la columna; titulo elige la sección."""
+    if titulo:
+        lista = lista.split(f"## {titulo}\n", 1)[1].split("\n## ", 1)[0]
+    tabla = [[c.strip() for c in l.strip("|").split(" | ")] for l in lista.splitlines() if l.startswith("|")]
+    return [dict(zip(tabla[0], f)) for f in tabla[2:]]
 
 
 class ConRepo(unittest.TestCase):
@@ -56,22 +80,39 @@ class ConRepo(unittest.TestCase):
 
 
 class Rutas(ConRepo):
-    BASE = {g.SESION: SESION, g.PERMISOS: PERMISOS,
+    BASE = {g.SESION: SESION, g.PERMISOS: PERMISOS, CELULAR_GO: CELULAR,
             "backend/internal/cosas/adaptadores/http/rutas.go": RUTAS,
             "backend/internal/cosas/adaptadores/http/cambiar.go": "package http\nfunc (m *manejador) cambiar(a int) http.HandlerFunc {\n}\n"}
 
     def test_permiso_manejador_y_ruta_sin_sesion(self):
-        filas = g.lista_rutas(self.repo(self.BASE)).splitlines()
+        lista = g.lista_rutas(self.repo(self.BASE))
         base = "backend/internal/cosas/adaptadores/http"
-        self.assertIn(f"| /api/cosas | GET | Cajero y Dueño | cosas | {base}/rutas.go Rutas (en el registro) |", filas)
-        self.assertIn(f"| /api/cosas/{{id}} | PUT | solo Dueño | cosas | {base}/cambiar.go cambiar |", filas)
-        self.assertIn(f"| /api/sesion | GET | sin sesión | shared | {g.SESION} estado |", filas)
-        self.assertFalse([f for f in filas if "vieja" in f])
+        por_ruta = {(f["Ruta"], f["Método"]): (f["Quién"], f["Módulo"], f["Manejador (archivo y función)"]) for f in filas(lista)}
+        self.assertEqual(por_ruta, {
+            ("/api/cosas", "GET"): ("Cajero y Dueño", "cosas", f"{base}/rutas.go Rutas (en el registro)"),
+            ("/api/cosas/{id}", "PUT"): ("solo Dueño", "cosas", f"{base}/cambiar.go cambiar"),
+            ("/api/sesion", "GET"): ("sin sesión", "shared", f"{g.SESION} estado")})
+
+    # T-AND1-01: qué puede pedir un celular se ve en la misma lista; lo que no está en Celular no se atiende.
+    def test_columna_celular(self):
+        por_ruta = {f["Ruta"]: f.get("Celular") for f in filas(g.lista_rutas(self.repo(self.BASE)))}
+        self.assertEqual(por_ruta, {"/api/cosas": "vinculado", "/api/cosas/{id}": "solo Dueño", "/api/sesion": "-"})
+        resto = CELULAR.replace("Vinculado, // comentario", "Publica,").replace("SoloDueno", "ConOperador")
+        por_ruta = {f["Ruta"]: f.get("Celular") for f in filas(g.lista_rutas(self.repo({**self.BASE, CELULAR_GO: resto})))}
+        self.assertEqual((por_ruta["/api/cosas"], por_ruta["/api/cosas/{id}"]), ("sin vincular", "con operador"))
+
+    def test_ruta_de_celular_que_no_existe_o_con_acceso_raro_corta(self):
+        sobra = CELULAR.replace('"GET /api/cosas":', '"GET /api/fantasma":')
+        with self.assertRaisesRegex(g.ErrorLectura, "fantasma"):
+            g.lista_rutas(self.repo({**self.BASE, CELULAR_GO: sobra}))
+        with self.assertRaisesRegex(g.ErrorLectura, "Cualquiera"):
+            g.lista_rutas(self.repo({**self.BASE, CELULAR_GO: CELULAR.replace("SoloDueno", "Cualquiera")}))
 
     def test_ruta_nueva_sin_clasificar_se_ve(self):
         rutas = RUTAS.replace("GET /api/cosas\"", "GET /api/nueva\"")
         permisos = PERMISOS.replace('	"GET /api/cosas":  true,\n', "")
-        r = self.repo({**self.BASE, "backend/internal/cosas/adaptadores/http/rutas.go": rutas, g.PERMISOS: permisos})
+        r = self.repo({**self.BASE, "backend/internal/cosas/adaptadores/http/rutas.go": rutas, g.PERMISOS: permisos,
+                       CELULAR_GO: CELULAR.replace("GET /api/cosas\"", "GET /api/nueva\"")})
         self.assertIn("| /api/nueva | GET | SIN CLASIFICAR |", g.lista_rutas(r))
 
     def test_permiso_de_una_ruta_que_no_existe_corta(self):
@@ -135,7 +176,8 @@ func (m *ManejadorA) Manejar(ctx context.Context) {
 '''
 
     def test_quien_publica_quien_maneja_y_carril(self):
-        r = self.repo({"backend/internal/pos/servicio/a.go": self.PUBLICA, "backend/internal/fiscal/servicio/m.go": self.MANEJA})
+        r = self.repo({"backend/internal/pos/servicio/a.go": self.PUBLICA, "backend/internal/fiscal/servicio/m.go": self.MANEJA,
+                       AVISOS_GO: destinos()})
         lista = g.lista_eventos(r)
         self.assertIn("| A | backend/internal/fiscal/servicio/m.go ManejadorA | fiscal | SinTope |", lista)
         self.assertIn("| A | pos | backend/internal/pos/servicio/a.go Cobrar |", lista)
@@ -157,10 +199,32 @@ func (s *S) Cambiar() {
     def test_avisos_directos_y_reenviados(self):
         archivo = "backend/internal/pagos/servicio/c.go"
         r = self.repo({"backend/internal/pos/servicio/a.go": self.PUBLICA, "backend/internal/fiscal/servicio/m.go": self.MANEJA,
-                       archivo: self.AVISOS})
-        lista = g.lista_eventos(r)
-        self.assertIn(f"| cambio | pagos | {archivo} Cambiar |", lista)
-        self.assertIn(f"| nuevos | pagos | {archivo} Nuevos |", lista)
+                       archivo: self.AVISOS, AVISOS_GO: destinos(caja=("cambio", "nuevos"))})
+        avisos = filas(g.lista_eventos(r), "Avisos por WebSocket")
+        self.assertEqual([(f["Tipo"], f["Módulo"], f["Archivo y función que lo manda"]) for f in avisos],
+                         [("cambio", "pagos", f"{archivo} Cambiar"), ("nuevos", "pagos", f"{archivo} Nuevos")])
+
+    def eventos(self, avisos_go):
+        return g.lista_eventos(self.repo({"backend/internal/pos/servicio/a.go": self.PUBLICA,
+                                          "backend/internal/fiscal/servicio/m.go": self.MANEJA,
+                                          "backend/internal/pagos/servicio/c.go": self.AVISOS, AVISOS_GO: avisos_go}))
+
+    # T-AND1-01 H5: cada aviso dice quién lo recibe; uno sin decidir hace fallar el control (make lint).
+    def test_destino_de_cada_aviso(self):
+        lista = self.eventos(destinos(caja=("cambio",), celular={"nuevos": ("DUENO", "CAJERO")}))
+        por_tipo = {f["Tipo"]: f.get("Destino", "") for f in filas(lista, "Avisos por WebSocket")}
+        self.assertEqual(por_tipo["cambio"], "caja")
+        self.assertRegex(por_tipo["nuevos"], r"^caja y celular\b.*CAJERO.*DUENO|^caja y celular\b.*DUENO.*CAJERO")
+
+    def test_aviso_sin_destino_corta(self):
+        with self.assertRaisesRegex(g.ErrorLectura, "nuevos"):
+            self.eventos(destinos(caja=("cambio",)))
+
+    def test_aviso_en_los_dos_destinos_o_que_nadie_manda_corta(self):
+        with self.assertRaisesRegex(g.ErrorLectura, "nuevos"):
+            self.eventos(destinos(caja=("cambio", "nuevos"), celular={"nuevos": ("DUENO",)}))
+        with self.assertRaisesRegex(g.ErrorLectura, "fantasma"):
+            self.eventos(destinos(caja=("cambio", "nuevos", "fantasma")))
 
     def test_aviso_que_no_se_entiende_corta(self):
         r = self.repo({"backend/internal/pagos/servicio/c.go": self.AVISOS.replace('AvisoCambio = "cambio"', "AvisoCambio = otra")})
@@ -257,6 +321,16 @@ class RepoReal(unittest.TestCase):
         self.assertRegex(listas["tablas.md"], r"\| log_auditoria \| shared \| solo agregado \|")
         self.assertRegex(listas["eventos.md"], r"\| ComprobanteEmisionPedida \| \S+ \w+ \| fiscal \|")
         self.assertRegex(listas["configuracion.md"], r"\| POS_ARCA \| homologacion \|")
+
+    # T-AND1-01: el repo de verdad no tiene avisos sin destino y su lista dice qué puede pedir un celular.
+    def test_avisos_y_rutas_del_repo(self):
+        repo = g.Repo.de_git(RAIZ)
+        avisos = filas(g.lista_eventos(repo), "Avisos por WebSocket")
+        self.assertIn("dispositivos_cambio", [f["Tipo"] for f in avisos])
+        self.assertEqual([f["Tipo"] for f in avisos if not f.get("Destino")], [])
+        por_ruta = {(f["Ruta"], f["Método"]): f.get("Celular") for f in filas(g.lista_rutas(repo))}
+        self.assertEqual(por_ruta[("/api/celular/vincular", "POST")], "sin vincular")
+        self.assertEqual(por_ruta[("/api/dispositivos", "GET")], "-")
 
 
 if __name__ == "__main__":

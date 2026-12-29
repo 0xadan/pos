@@ -27,8 +27,12 @@ acción**. No existe un «PIN aceptado» que la pantalla pueda guardar o inventa
 **Dueño verificado** vale hasta que toca «Salir», pasa la caja a un Cajero o se reinicia el programa. Emparejar también
 lo deja verificado. Vive en la memoria del servidor: un reinicio lo borra a propósito.
 
-**Dos acciones piden el PIN siempre**, también verificado (`SiemprePIN`): emparejar la pantalla y cambiar el PIN del
-Dueño.
+**Tres acciones piden el PIN siempre**, también verificado (`SiemprePIN`): emparejar la pantalla, cambiar el PIN del
+Dueño y pedir el código para vincular un celular (ADR 0143). Dar de baja un celular no lo pide si el Dueño ya lo puso.
+
+**En un celular vinculado**, nadie opera hasta que alguien se elige (403 `sin_operador`). El Dueño pone su PIN y su
+llave vence a los 15 minutos sin pedidos o al cerrar la app. Un Cajero pone su propio PIN. Detalle en
+[Vincular un celular](vincular-celular.md).
 
 **Los permisos por cajero son tres**: descuentos, abrir el cajón y devoluciones. Vienen apagados. El de devoluciones
 llega hasta la mitad de la venta, contando lo ya devuelto; anularla entera, o devolver una seña o un envase sin ticket,
@@ -110,6 +114,10 @@ Que un Cajero entre con su propio PIN no borra los intentos que hizo contra el d
 Queda una puerta aceptada (ADR 0052): en la ventana de cambiar de usuario y en la de emparejar, cualquiera puede elegir
 al Dueño y errar su PIN hasta bloquearlo. Sale solo con el tiempo, o con el guion de abajo.
 
+**En los celulares la cuenta es otra**: 5 errores por persona, sumando todos los celulares, con la misma escala. Bloquean
+los celulares y nunca la caja; un bloqueo de la caja sí vale en el celular. Ver
+[Vincular un celular](vincular-celular.md#si-se-pone-mal-el-pin).
+
 El Dueño puede desbloquear a un Cajero desde Configuración › Usuarios y PIN, y en «Hoy» le aparece un aviso.
 
 ### Si el Dueño olvida su PIN
@@ -150,7 +158,7 @@ dueno-pin`. Después se empareja.
 | Una acción nueva que pide PIN | El servicio (`RequierePIN` antes de la transacción), la auditoría con quien autorizó, y la pantalla con `ventanaPin` o `ModalPIN`. Antes, confirmar que esté en RN-21 |
 | Que una ruta sea solo del Dueño | `Vedadas`, en `backend/internal/shared/permisos/rutas.go` |
 | Un permiso por cajero | La receta [Permiso por cajero](../recetas/permiso-por-cajero.md) |
-| Los intentos o los tiempos del bloqueo | `backend/internal/shared/usuarios/bloqueo.go` |
+| Los intentos o los tiempos del bloqueo | `backend/internal/shared/usuarios/bloqueo.go`; los del celular, `pin_celular.go` |
 | El aspecto de la ventana | `frontend/src/components/base/VentanaPin.svelte` y `CampoPin.svelte` |
 | Cambiar de usuario | `frontend/src/components/caja/ModalOperador.svelte` |
 

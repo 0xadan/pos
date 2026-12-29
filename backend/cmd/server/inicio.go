@@ -20,6 +20,7 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 	"pos/backend/migrations"
 )
@@ -130,6 +131,7 @@ func accionesAuditoria() []string {
 	acciones = append(acciones, pagos.Acciones()...)
 	acciones = append(acciones, fiscalservicio.Acciones()...)
 	acciones = append(acciones, ofertas.Acciones()...)
+	acciones = append(acciones, sesion.Acciones()...)
 	acciones = append(acciones,
 		auditoria.AccionConfiguracionCambiada,
 		AccionRestaurarBackup,

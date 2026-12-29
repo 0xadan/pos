@@ -3,6 +3,10 @@ package permisos
 // Vedadas son los patrones exactos del mux que el Cajero no puede usar (plan T-PC4-02,
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
+	"GET /api/dispositivos":                                  true, // RF-23, T-AND1-01: vincular y dar de baja celulares, solo el Dueño
+	"POST /api/dispositivos/codigo":                          true,
+	"POST /api/dispositivos/codigo/anular":                   true,
+	"POST /api/dispositivos/{id}/baja":                       true,
 	"POST /api/clientes/{id}/baja":                           true, // lienzo L-Sin-turno: la baja de un cliente es solo del Dueño
 	"GET /api/lotes-tarjeta":                                 true, // RN-21, RN-22: «solo el Dueño»
 	"POST /api/lotes-tarjeta/controlar":                      true,
@@ -216,6 +220,14 @@ var Vedadas = map[string]bool{
 // patrones del servidor y falla si alguno no está en Vedadas ni acá: una ruta nueva
 // obliga a decidir (el filtro de costos igual actúa sobre las permitidas).
 var Permitidas = map[string]bool{
+	// T-AND1-01: la entrada de celulares. Allí rige Celular (celular.go); la caja no registra estas rutas.
+	"GET /sw.js":                       true,
+	"GET /celular/{archivo}":           true,
+	"POST /api/celular/vincular":       true,
+	"GET /api/celular/sesion":          true,
+	"GET /api/celular/personas":        true,
+	"POST /api/celular/operador":       true,
+	"POST /api/celular/operador/salir": true,
 	// Mermas (RF-51): el Cajero registra y ve las bajas; los costos los omite el manejador (RN-24).
 	"POST /api/mermas":                                      true,
 	"GET /api/mermas":                                       true,

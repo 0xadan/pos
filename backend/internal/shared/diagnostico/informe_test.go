@@ -17,7 +17,7 @@ import (
 var ahora = time.Date(2026, 12, 16, 13, 32, 0, 0, time.UTC) // 10:32 en Buenos Aires
 
 var etiquetas = []string{d.EtImpresora, d.EtUdev, d.EtGrupos, d.EtCUPS, d.EtPermisos, d.EtReloj,
-	d.EtEspacio, d.EtEscritura, d.EtRAM, d.EtBusqueda, d.EtBackup, d.EtUPS, d.EtARCA}
+	d.EtEspacio, d.EtEscritura, d.EtRAM, d.EtBusqueda, d.EtBackup, d.EtUPS, d.EtARCA, d.EtCelulares}
 
 func golden(t *testing.T, archivo, got string) {
 	t.Helper()
@@ -101,12 +101,12 @@ func entornoOK() (*falso.Sistema, *falso.CargaFija, d.Parametros) {
 	return s, c, d.Parametros{Sis: s, Carga: c, Rutas: r, Version: "1.2.3", Ahora: ahora, Getenv: func(string) string { return "" }}
 }
 
-// Orquestación: 13 chequeos en orden fijo, una sola llamada a systemctl show, carga una vez.
+// Orquestación: 14 chequeos en orden fijo, una sola llamada a systemctl show, carga una vez.
 func TestDiagnosticar_OrdenYUnidad(t *testing.T) {
 	s, c, p := entornoOK()
 	i := d.Diagnosticar(ctx, p)
-	if len(i.Resultados) != 13 {
-		t.Fatalf("resultados = %d, quiero 13", len(i.Resultados))
+	if len(i.Resultados) != 14 {
+		t.Fatalf("resultados = %d, quiero 14", len(i.Resultados))
 	}
 	for n, e := range etiquetas {
 		if i.Resultados[n].Etiqueta != e || i.Resultados[n].Marca != d.OK {
@@ -116,7 +116,7 @@ func TestDiagnosticar_OrdenYUnidad(t *testing.T) {
 	if i.UsuarioServicio != "pos" || i.SinUnidad || i.UsuarioActual != "pos" || i.Datos != datos {
 		t.Errorf("cabecera = %+v", i)
 	}
-	if i.Codigo() != 0 || !strings.Contains(i.Texto(), "Resultado: 13 OK, 0 fallas, 0 avisos.") {
+	if i.Codigo() != 0 || !strings.Contains(i.Texto(), "Resultado: 14 OK, 0 fallas, 0 avisos.") {
 		t.Errorf("código %d, texto:\n%s", i.Codigo(), i.Texto())
 	}
 	n := 0
@@ -153,8 +153,8 @@ func TestDiagnosticar_SinUnidad(t *testing.T) {
 	if !strings.Contains(i.Texto(), "sin unidad pos.service") {
 		t.Errorf("el texto no avisa que no hay unidad:\n%s", i.Texto())
 	}
-	if len(i.Resultados) != 13 {
-		t.Fatalf("resultados = %d, quiero 13", len(i.Resultados))
+	if len(i.Resultados) != 14 {
+		t.Fatalf("resultados = %d, quiero 14", len(i.Resultados))
 	}
 	if r := i.Resultados[12]; r.Marca != d.OK || !strings.Contains(r.Detalle, "produccion") {
 		t.Errorf("ARCA = %+v", r)

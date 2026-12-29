@@ -12,8 +12,8 @@ import { visor } from './visor.svelte'
 
 export const conexion = $state<{ estado: EstadoConexion }>({ estado: 'conectando' })
 
-// Cuenta los avisos de cambio de configuración (T-PC1-24, RNF-10).
-export const avisos = $state({ configuracion: 0 })
+// Cuenta los avisos de cambio de configuración (T-PC1-24, RNF-10) y de celulares (RF-23).
+export const avisos = $state({ configuracion: 0, dispositivos: 0 })
 
 let actual: Conexion | null = null
 
@@ -46,6 +46,7 @@ export function conectar(): void {
     // T-PC1-17: avisos de la impresora y del cajón de esta pantalla (RF-39, RF-47).
     alMensaje: (m) => {
       if (m.tipo === 'configuracion_cambiada') avisos.configuracion++
+      if (m.tipo === 'dispositivos_cambio') avisos.dispositivos++
       cobroQR.alMensajeWS(m)
       cobrosRecibidos.alMensajeWS(m)
       cobrosCuenta.alMensajeWS(m)

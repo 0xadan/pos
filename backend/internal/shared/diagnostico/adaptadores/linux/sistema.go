@@ -30,7 +30,7 @@ const (
 )
 
 // comandosPermitidos es la lista cerrada de lo que se puede ejecutar.
-var comandosPermitidos = map[string]bool{"systemctl": true, "timedatectl": true, "lpstat": true}
+var comandosPermitidos = map[string]bool{"systemctl": true, "timedatectl": true, "lpstat": true, "tailscale": true}
 
 // Sistema implementa diagnostico.Sistema. Raiz antepone una carpeta a todas las
 // rutas de archivos (por defecto "/"); /proc/<pid> de RSS no la usa.
@@ -125,7 +125,7 @@ func (s *Sistema) Listar(dir string) ([]diagnostico.Entrada, error) {
 	return out, nil
 }
 
-// Ejecutar corre solo systemctl, timedatectl o lpstat, con plazo de 5 s. Devuelve
+// Ejecutar corre solo systemctl, timedatectl, lpstat o tailscale, con plazo de 5 s. Devuelve
 // solo stdout; ErrSinComando si no está en el PATH.
 func (s *Sistema) Ejecutar(ctx context.Context, cmd string, args ...string) (string, error) {
 	if !comandosPermitidos[cmd] {

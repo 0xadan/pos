@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 3 · vincular y entrar)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 3 · vincular y entrar</h1>
+  <p>Lo que le faltaba a la primera tarea del celular (T-AND1-01): vincular con el código de la PC, instalar la app, qué se ve cuando no se puede entrar y las cinco secciones antes de tener contenido. Mismas piezas que las tandas 1 y 2. Sin importes.</p>
+  <p><b>Aprobadas por el Dueño el 2026-12-29</b>, con el pedido de menos texto y nada repetido (ya aplicado). «Hay una versión nueva» y «¿Quién sos? · no cargó la lista» se sumaron el mismo día, delegadas por el Dueño.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: datos de muestra. El código vence a los 10 minutos y sirve una sola vez. «Vincular este celular» reemplaza a la lámina del mismo nombre de la tanda 2.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="390x844" aria-pressed="false">390×844</button></fieldset>
+    <ul class="indice"><li><a href="#vincular">Vincular e instalar</a></li><li><a href="#cortes">Cuando no se puede entrar</a></li><li><a href="#secciones">Las cinco secciones</a></li></ul>
+  </div>
+
+  <h2 id="vincular">Vincular este celular e instalar la app</h2>
+  <p>El código se pide en la PC, en Configuración › Dispositivos › «Vincular un celular». El QR es un enlace: apuntando la cámara del teléfono se abre la app con el código ya escrito.</p>
+  <div class="fila" id="f-vincular"></div>
+
+  <h2 id="cortes">Cuando no se puede entrar</h2>
+  <p>Tres momentos: la PC del local no responde, el celular fue dado de baja desde la PC, y el Dueño que vuelve después de 15 minutos sin usar la app.</p>
+  <div class="fila" id="f-cortes"></div>
+
+  <h2 id="secciones">Las cinco secciones, todavía sin contenido</h2>
+  <p>La barra de abajo ya está completa. Cada sección dice solo que todavía no está. «Más» ya muestra quién está usando el celular.</p>
+  <div class="fila" id="f-secciones"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = () => `<div class="sis" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras) => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1></header>`;
+const conectado = `<div class="franja" role="status">${ico('aldia')}<span class="t">Conectado con el local</span></div>`;
+const sinRed = `<div class="franja sin-red" role="status">${ico('sinred')}<span class="t">Sin conexión con el local</span></div>`;
+const r = (i, t, s) => `<button type="button" class="renglon">${ico(i)}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${ico('ir', 'ir')}</button>`;
+const quieto = (i, t, s) => `<div class="renglon">${ico(i)}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span></div>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.mal ? 'mal' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}"><input type="${opt.tipo || 'text'}" inputmode="${opt.modo || 'text'}" name="${opt.name}" autocomplete="off" value="${val}"${opt.max ? ` maxlength="${opt.max}"` : ''}${opt.mal ? ` aria-invalid="true" aria-describedby="e-${opt.name}"` : ''}></span>${opt.mal ? `<span class="ayuda" id="e-${opt.name}">${ico('error')}${opt.mal}</span>` : ''}${opt.ayuda ? `<span class="ayuda">${opt.ayuda}</span>` : ''}</label>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const p12 = (t) => `<p style="font-size:var(--l-12);color:var(--tinta-2)">${t}</p>`;
+const p14 = (t) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${t}</p>`;
+const pasos = (xs) => `<ol style="margin:0;padding-left:20px;font-size:var(--l-14);display:flex;flex-direction:column;gap:6px">${xs.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+/* ───────── Vincular e instalar ───────── */
+const vincular = (cod, mal, foco) => sis() + barra('Vincular este celular', false)
+  + `<main class="cuerpo" style="gap:16px">${p14('Pedí un código en la PC de la caja:')}
+     ${pasos(['Abrí Configuración › Dispositivos.', 'Tocá «Vincular un celular».', 'Apuntá la cámara al QR, o escribí el código acá.'])}
+     ${campo('Código de 6 números', cod, { modo: 'numeric', name: 'codigo-vinculo', max: 7, mal, foco: foco && !mal })}
+     ${campo('Nombre de este celular', 'Celular de Marta', { name: 'nombre-celular', max: 40 })}</main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1"${cod ? '' : ' disabled'}>Vincular</button></div>`;
+const instalar = sis() + barra('Instalar la app', false)
+  + `<main class="cuerpo" style="gap:16px"><div class="caja-aviso listo" role="status"><b>${ico('ok')}Listo, quedó vinculado</b></div>
+     <p style="font-size:var(--l-19);font-weight:800">Dejala a mano en este celular</p>
+     ${p14('Queda con su ícono y se abre de un toque.')}</main>
+     <div class="pie-fijo-app"><button type="button" class="btn texto">Ahora no</button><button type="button" class="btn lleno principal" style="flex:1">${ico('celular')}Instalar la app</button></div>`;
+const instalarMano = sis() + barra('Instalar la app', false)
+  + `<main class="cuerpo" style="gap:16px"><div class="caja-aviso listo" role="status"><b>${ico('ok')}Listo, quedó vinculado</b></div>
+     <p style="font-size:var(--l-19);font-weight:800">Dejala a mano en este celular</p>
+     ${p14('Se instala en tres pasos:')}
+     ${pasos(['Tocá los tres puntos de arriba a la derecha.', 'Elegí «Agregar a la pantalla principal».', 'Tocá «Instalar».'])}
+     ${p12('Si no aparece esa opción, abrí esta dirección en Chrome.')}</main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">Seguir sin instalar</button></div>`;
+pon('f-vincular',
+  lamina('Vincular este celular', vincular('482 913'), [['Con el QR', 'El QR es un enlace: la cámara del teléfono abre la app con el código ya escrito y solo falta el nombre'], ['Nombre', 'Obligatorio, hasta 40 letras; con él aparece en la lista de la PC']])
+  + lamina('Vincular · con el código vacío', vincular('', '', true), [['Cuándo', 'Quien entra escribiendo la dirección, sin pasar por el QR'], ['«Vincular»', 'Apagado hasta que estén los 6 números y el nombre'], ['Teclado', 'Numérico en el código; se puede pegar']])
+  + lamina('Vincular · código vencido o usado', vincular('482 913', 'Ese código no sirve o ya venció. Pedí otro en la PC.'), [['Mismo aviso', 'Para vencido, usado o mal escrito: no se dice cuál'], ['Un solo borde', 'El rojo del error; el campo queda listo para escribir el código nuevo'], ['Al quinto error', '«Ese código no sirve o ya venció. Pedí otro en la PC.»'], ['Nombre repetido', '«Ya hay un celular con ese nombre. Poné otro.», debajo del campo del nombre'], ['Sin conexión', '«No se pudo conectar con el local. Probá de nuevo.»']])
+  + lamina('Instalar la app', instalar, [['Cuándo', 'Justo después de vincular, una sola vez'], ['«Ahora no»', 'Sigue a «¿Quién sos?». La invitación queda en Más'], ['Ya instalada', 'Esta pantalla no aparece']])
+  + lamina('Instalar la app · a mano', instalarMano, [['Cuándo', 'Si el navegador no ofrece instalarla con un botón'], ['Sigue', 'A «¿Quién sos?», instalada o no']]));
+
+/* ───────── Cuando no se puede entrar ───────── */
+const sinConexion = sis() + barra('Sin conexión con el local', false)
+  + `<main class="cuerpo" style="gap:16px"><div class="caja-aviso apagado" role="status"><b>${ico('sinred')}La app entra sola cuando vuelva la conexión</b></div>
+     <h2 class="rotulo" style="padding-top:0">Qué revisar</h2>
+     <div class="panel">${quieto('pc', 'Que la PC del local esté prendida', '')}${quieto('sinred', 'Que este celular tenga internet', '')}${quieto('celular', 'Que Tailscale esté conectado', 'Es la app que une este celular con el local')}</div></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">${ico('subir')}Probar de nuevo</button></div>`;
+const baja = sis() + barra('Celular dado de baja', false)
+  + `<main class="cuerpo"><div class="vacio">${ico('apagado')}<button type="button" class="btn lleno principal">Vincular de nuevo</button></div></main>`;
+const sinPersonas = sis() + barra('¿Quién sos?', false)
+  + `<main class="cuerpo" style="gap:16px"><p role="alert" style="display:flex;gap:4px;align-items:center;font-size:var(--l-14);font-weight:600;color:var(--error)">${ico('error').replace('<svg', '<svg style="width:16px;height:16px"')}Sin conexión con el local.</p>
+     <button type="button" class="btn borde ancho">${ico('subir')}Probar de nuevo</button></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1" disabled>Entrar</button></div>`;
+const pinOtraVez = sis() + barra('Poné tu PIN de nuevo', false)
+  + `<main class="cuerpo" style="gap:16px"><div class="panel">${quieto('persona', 'Adán', 'Dueño')}</div>
+     ${p14('Pasaron 15 minutos sin usar la app.')}
+     <label class="campo"><span>PIN de Adán</span><span class="caja es-foco"><input type="password" inputmode="numeric" name="pin" autocomplete="off" value="12"></span></label></main>
+     <div class="pie-fijo-app"><button type="button" class="btn texto">Cambiar de persona</button><button type="button" class="btn lleno principal" style="flex:1">Seguir</button></div>`;
+pon('f-cortes',
+  lamina('Abrir la app sin conexión con el local', sinConexion, [['Cuándo', 'Al abrir la app con la PC apagada o sin internet. La app abre igual'], ['Probando', 'El botón dice «Probando…» con la rueda'], ['Sin barra de abajo', 'Todavía no hay nada guardado para mostrar; llega con la copia de datos']])
+  + lamina('Este celular fue dado de baja', baja, [['Cuándo', 'En el momento de la baja, esté en la pantalla que esté'], ['Borra', 'Lo guardado en el celular y quién lo estaba usando']])
+  + lamina('Volver a poner el PIN del Dueño', pinOtraVez, [['Cuándo', 'Tras 15 minutos sin uso o al cerrar la app (ahí, sin el renglón de los 15 minutos). Solo al Dueño'], ['PIN equivocado', '«Ese PIN no es. Te quedan 3 intentos.», como en «¿Quién sos?»'], ['«Cambiar de persona»', 'Lleva a «¿Quién sos?»']])
+  + lamina('¿Quién sos? · no cargó la lista', sinPersonas, [['Cuándo', 'La conexión se corta justo antes de elegir la persona'], ['«Entrar»', 'Apagado hasta que cargue la lista']]));
+
+/* ───────── Las cinco secciones ───────── */
+const seccion = (nombre, icono, franja = conectado) => sis() + barra(nombre, false) + franja
+  + `<main class="cuerpo"><div class="vacio">${ico(icono)}<b>Todavía no está en el celular.</b></div></main>${nav(nombre)}`;
+const mas = sis() + barra('Más', false) + conectado
+  + `<main class="cuerpo"><h2 class="rotulo" style="padding-top:0">Quién está</h2><div class="panel">${quieto('persona', 'Marta', 'Cajero')}</div>
+     <button type="button" class="btn borde ancho">Cambiar de persona</button>
+     <h2 class="rotulo">Este celular</h2><div class="panel" style="padding:6px 14px">${dato('Nombre', 'Celular de Marta')}${dato('Vinculado', '29/12/2026')}</div>
+     <div class="panel">${r('celular', 'Instalar la app', '')}</div></main>${nav('Más')}`;
+pon('f-secciones',
+  lamina('Inicio · todavía sin contenido', seccion('Inicio', 'inicio'), [['Franja', '«Conectado con el local» hasta que exista la copia de datos'], ['Sin botón Escanear', 'Aparece cuando la cámara tenga qué hacer']])
+  + lamina('Inicio · se cortó la conexión', seccion('Inicio', 'inicio', sinRed), [['Cuándo', 'La conexión se corta con la app ya abierta'], ['Vuelve sola', 'La franja pasa a «Conectado con el local»']])
+  + lamina('Productos · todavía sin contenido', seccion('Productos', 'caja'), [['Texto fijo', 'El mismo en las cuatro secciones']])
+  + lamina('Compras · todavía sin contenido', seccion('Compras', 'carro'), [['Texto fijo', 'El mismo para el Dueño y el cajero']])
+  + lamina('Imprimir · todavía sin contenido', seccion('Imprimir', 'imprimir'), [['Texto fijo', 'El mismo en las cuatro secciones']])
+  + lamina('Más · quién está y cambiar de persona', mas, [['Dueño', 'Dice «Adán · Dueño»; cambiar de persona olvida su PIN'], ['«Instalar la app»', 'Solo si todavía no está instalada'], ['Rol', 'Dice «Dueño» o «Cajero», para todos'], ['No está', 'La lista de celulares y la baja: se hacen en la PC']])
+  + lamina('Hay una versión nueva', seccion('Inicio', 'inicio') + `<div class="aviso" role="status"><span class="t">Hay una versión nueva.</span><button type="button">Actualizar</button></div>`, [['Cuándo', 'Se actualizó el sistema del local con la app abierta'], ['Si no se toca', 'Se actualiza sola la próxima vez que se abre']]));
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

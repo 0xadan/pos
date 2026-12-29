@@ -37,7 +37,7 @@ Todo lo que leés se vuelve a procesar en cada llamada siguiente.
 - Tablas de registro: solo agregado (cambian de estado, nunca se borran).
 - Fechas en UTC; mostrar y ARCA en America/Argentina/Buenos_Aires. Hora por el puerto `Reloj`.
 - Secretos: tipo que se redacta en logs, cifrados con la clave de datos, nunca en la API.
-- El servidor escucha en `127.0.0.1`.
+- Los servidores escuchan en `127.0.0.1`: la caja en `:7070` y los celulares en `:7071` (ADR 0142).
 - Mensajes al usuario en rioplatense, cortos (`"Ese código no existe"`), errores técnicos solo al log.
 - Nombres de dominio en español, iguales al documento.
 

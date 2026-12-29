@@ -40,3 +40,6 @@ Mismo paquete y misma cola que el Cierre Z, con la frase cargada; una a la vez; 
 
 ## Conteo de PIN: límite conocido
 Un intento fallido de un cajero contra el PIN del Dueño queda contando aunque después entre bien con el suyo, y sus errores propios se suman. Lo limpian un PIN del Dueño bien puesto, el desbloqueo o el fin de un bloqueo (5 minutos).
+
+## Enmienda del 2026-12-29: restaurar desvincula los celulares (ADR 0143)
+En «Recuperar una copia» y en `restaurar-backup` y `--volver-atras`, al instalar la copia se dejan sin vincular todos los celulares. Los celulares que la copia traía tienen que volver a vincularse con un código. La auditoría cuenta cuántos fueron.

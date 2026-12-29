@@ -20,6 +20,7 @@ skills: [seguridad-secretos]
 - [ ] PIN incorrecto o mal formado rechazado y auditado; vacío, `pin_requerido` sin auditar. Bloqueo a los 5 fallos: 5 min, 15 min y 1 h (ADR 0052, ADR 0133).
 - [ ] `LOG_AUDITORIA` sin operaciones de borrado ni modificación.
 - [ ] Servidor escucha en `127.0.0.1` (fase PC); nada de `0.0.0.0` ni `":puerto"` sin host.
+- [ ] Entrada de celulares: origen exacto (Host y Origin), Funnel rechazado en toda ruta, ruta fuera de `permisos.Celular` da 403, cookie `__Host-` con `Secure` y `HttpOnly`, llave del Dueño con vencimiento; `Tailscale-User-*` no autoriza (ADR 0142 y 0143).
 - [ ] Rutas de archivos validadas (sin `../` desde entradas del usuario).
 - [ ] Scripts de instalación: usuario `pos`, permisos mínimos, sin `chmod 777`.
 - [ ] Errores al usuario sin detalles internos; detalle técnico solo al log (sin secretos).

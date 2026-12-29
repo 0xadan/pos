@@ -21,3 +21,6 @@ Una pantalla abierta como Dueño autoriza todo lo de RN-21. El Dueño lo pidió 
 ## Enmienda (2026-12-27, auditoría B-105)
 
 Un solo criterio en todos los módulos cuando hoy se rechaza: PIN vacío = `pin_requerido` (409), sin auditar un rechazo; mal formado = `pin_formato` (400) y auditado, también en Ofertas. El aviso de formato dice «de 4 a 8». Vive en `shared/usuarios`. Con el Dueño verificado el PIN vacío se sigue aceptando, y emparejar y cambiar su PIN (`SiemprePIN`) no cambian. Aprobado por el Dueño.
+
+## Enmienda del 2026-12-29: en el celular el Dueño vence; SiemprePIN suma el código (ADR 0143)
+Origen: T-AND1-01. La marca «Dueño verificado» de este ADR vale en la caja tal como está. En un celular (`PWA`) el Dueño vive en memoria con una llave que vence a los 15 minutos sin pedidos (no cuentan `/ws` ni la consulta de sesión), y se borra al cerrar la app. Cambia el punto 2: `SiemprePIN` también se pide para pedir el código de vinculación, porque da un acceso permanente. La baja no lo pide si el Dueño ya lo puso.

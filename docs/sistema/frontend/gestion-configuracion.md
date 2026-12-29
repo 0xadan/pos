@@ -26,6 +26,7 @@ verificado; al entrar sin verificar, la pantalla le pide el PIN (`Configuracion.
 | `cuentas-de-cobro` | `CuentasCobro`, `CuentaFicha`, `CuentaEditar`, `ConexionMP`, `ModalComisiones`; sus opciones: `FlagsCobros`, `ControlarLotes`, `RecargosCuotas`, `ConfigCobrosRecibidos` | [cuentas](../modulos/pagos-cuentas.md) | H-Cuentas-de-cobro, H-Conectar-Mercado-Pago |
 | `facturacion` | `Cuits`, `CuitAlta`, `CuitFicha`, `DatosFiscalesCuit`, `TopesCategoria`, `FacturadoAfuera` | [fiscal](../modulos/fiscal.md) | H-Facturacion-y-tope, H-Certificado-estados |
 | `usuarios` | `Usuarios`, `UsuarioAlta`, `UsuarioCambioPin`, `UsuarioBaja`, `PinDueno` | [seguridad](../modulos/shared-seguridad.md) | H-Usuarios-y-PIN |
+| `dispositivos` | `Dispositivos` (lista, código con QR y baja) | [seguridad](../modulos/shared-seguridad.md); flujo [vincular un celular](../flujos/vincular-celular.md) | `H-Dispositivos*` (`propuestas-2026-12-29-dispositivos/`) |
 | `backup` | `BackupDrive`, con `FraseBackup` adentro; `FraseModal` (la ventana), `RecuperarCopia` | [backups](../modulos/backups.md) | H-Copias-de-seguridad, H-Recuperar-copia |
 | `asistente-e-ia` | `AsistenteIA`, `ClaveIA` | [compras_ia](../modulos/compras_ia.md) | H-Asistente-e-IA |
 | `diagnostico` | `Diagnostico` | [hardware](../modulos/hardware.md) | H-Diagnostico |
@@ -107,5 +108,5 @@ C-Visor y C-Visor-factura.
 - Vitest: los de `components/configuracion/`, `lib/gestion.configuracion.test.ts`, `lib/primerUso.test.ts`,
   `stores/visor.svelte.test.ts` y `lib/visor.test.ts`.
 - `frontend/e2e/`: `configuracion*.spec.ts`, `usuarios.spec.ts`, `cuentas-mp.spec.ts`, `comisiones.spec.ts`,
-  `fiscal-cuits.spec.ts`, `fiscal-tope.spec.ts`, `equipos-prueba-diagnostico.spec.ts`, `emparejar.spec.ts`,
+  `fiscal-cuits.spec.ts`, `fiscal-tope.spec.ts`, `equipos-prueba-diagnostico.spec.ts`, `emparejar.spec.ts`, `dispositivos.spec.ts`,
   `pin-olvidado.spec.ts`, `visor-cliente.spec.ts` y `gestion-diseno-c.spec.ts`.

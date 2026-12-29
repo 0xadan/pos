@@ -20,6 +20,7 @@ Se carga sola al leer o editar un archivo de este tema: claves, PIN, permisos, s
 ## Auditoría y PIN
 
 - **Auditoría**: las acciones de RN-21 quedan en `LOG_AUDITORIA` y las que lo indican piden PIN del Dueño. Operando el Dueño, el primer PIN bueno lo deja verificado hasta salir, pasar a un Cajero o reiniciar; `SiemprePIN` queda solo para emparejar y cambiar el PIN del Dueño (ADR 0133). Cada cajero puede tener permiso para descuentos, cajón o devoluciones sin ese PIN (apagado por defecto; ADR 0087): devoluciones solo hasta la mitad de la venta; anular y devolver seña o envase sin ticket lo piden siempre. Las tablas de registro (ventas, pagos, comprobantes, movimientos, historial, outbox, auditoría) son de solo agregado: nunca se borran.
+- **Celulares** (ADR 0142 y 0143): el código de vinculación (6 números, 10 minutos) vive solo en memoria; la llave del Dueño en el celular también, en una variable, y vence a los 15 minutos sin pedidos o al cambiar su PIN; ninguna de las dos se guarda ni se loguea. La cookie `__Host-pos_celular` va con `Secure` y `HttpOnly`. `Tailscale-User-*` no autoriza nada; solo cuentan el origen exacto y la sesión. Los PIN malos de un celular se cuentan aparte y nunca bloquean la caja; un bloqueo de la caja sí vale en el celular. Vincular y dar de baja son acciones de RN-21 (`DISPOSITIVO_VINCULADO` y `DISPOSITIVO_REVOCADO`); restaurar anota cuántos celulares desvinculó.
 
 ## Piezas
 

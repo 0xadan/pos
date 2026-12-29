@@ -11,14 +11,19 @@ import (
 	"pos/backend/internal/shared/registro"
 )
 
-const accionCambiarOperador = "cambiar_operador"
+const (
+	accionCambiarOperador = "cambiar_operador"
+	tipoCelular           = "PWA" // dispositivo.tipo de un celular
+)
 
 // OperadorDe dice quién opera un dispositivo: el Cajero guardado o, con NULL, el
-// Dueño (verificado solo si entró con su PIN desde que arrancó el servicio).
+// Dueño (verificado solo si entró con su PIN desde que arrancó el servicio). En un
+// celular (PWA) NULL no es el Dueño: da operador.ErrSinOperador (ver celular.go).
 func (s *Servicio) OperadorDe(ctx context.Context, dispositivoID int64) (operador.Operador, error) {
 	var id sql.NullInt64
+	var tipo string
 	err := s.base.Lector().QueryRowContext(ctx,
-		"SELECT operador_usuario_id FROM dispositivo WHERE id = ?", dispositivoID).Scan(&id)
+		"SELECT tipo, operador_usuario_id FROM dispositivo WHERE id = ?", dispositivoID).Scan(&tipo, &id)
 	if err != nil {
 		return operador.Operador{}, fmt.Errorf("buscar el operador del dispositivo: %w", err)
 	}
@@ -26,21 +31,25 @@ func (s *Servicio) OperadorDe(ctx context.Context, dispositivoID int64) (operado
 		var rol string
 		err := s.base.Lector().QueryRowContext(ctx,
 			"SELECT rol FROM usuario WHERE id = ? AND activo = 1 AND deleted_at IS NULL", id.Int64).Scan(&rol)
-		if err == nil {
+		if err == nil && (tipo != tipoCelular || rol == rolCajero) {
 			return operador.Operador{UsuarioID: id.Int64, Rol: rol, DispositivoID: dispositivoID}, nil
 		}
-		if !errors.Is(err, sql.ErrNoRows) {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return operador.Operador{}, fmt.Errorf("buscar el operador: %w", err)
 		}
-		// Operador dado de baja sin limpiar: vuelve el Dueño.
+		// Operador dado de baja sin limpiar: en la caja vuelve el Dueño.
+	}
+	if tipo == tipoCelular {
+		return operador.Operador{}, operador.ErrSinOperador
 	}
 	d, err := leerDueno(ctx, s.base.Lector())
 	if err != nil {
 		return operador.Operador{}, err
 	}
 	s.mu.RLock()
-	verificado := s.verificados[dispositivoID] == d.ID
+	v := s.verificados[dispositivoID]
 	s.mu.RUnlock()
+	verificado := v.llave == nil && v.dueno == d.ID
 	return operador.Operador{UsuarioID: d.ID, Rol: rolDueno, DispositivoID: dispositivoID, DuenoVerificado: verificado}, nil
 }
 
@@ -66,15 +75,19 @@ func (s *Servicio) Exento(ctx context.Context) bool {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.verificados[op.DispositivoID] == op.UsuarioID
+	v := s.verificados[op.DispositivoID]
+	return v.dueno == op.UsuarioID && v.vigente(s.reloj.Ahora())
 }
 
 // RecordarVerificacion deja al Dueño verificado en un dispositivo: ya puso su PIN ahí (emparejar, o autorizar algo
 // operando él). Con un Cajero operando no exime de nada (Exento mira el rol) y no se llama.
 func (s *Servicio) RecordarVerificacion(dispositivoID, duenoID int64) {
 	s.mu.Lock()
-	s.verificados[dispositivoID] = duenoID
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	// La de un celular no se reemplaza por una sin llave ni vencimiento.
+	if s.verificados[dispositivoID].llave == nil {
+		s.verificados[dispositivoID] = verificacion{dueno: duenoID}
+	}
 }
 
 // OlvidarVerificacion saca la marca de Dueño verificado de un dispositivo
@@ -89,34 +102,56 @@ func (s *Servicio) OlvidarVerificacion(dispositivoID int64) {
 // PIN. Inexistente, inactivo o sin PIN dan ErrPINIncorrecto. No se audita el éxito
 // (los rechazos sí). Pasar al Dueño lo deja verificado; pasar a un Cajero, no.
 func (s *Servicio) CambiarOperador(ctx context.Context, dispositivoID, usuarioID int64, pin registro.Secreto) (operador.Operador, error) {
-	var rol string
-	var phc sql.NullString
-	err := s.base.Lector().QueryRowContext(ctx,
-		"SELECT rol, pin_hash FROM usuario WHERE id = ? AND activo = 1 AND deleted_at IS NULL", usuarioID).Scan(&rol, &phc)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !phc.Valid) {
-		return operador.Operador{}, ErrPINIncorrecto
-	}
+	rol, err := s.identificar(ctx, dispositivoID, usuarioID, pin)
 	if err != nil {
-		return operador.Operador{}, fmt.Errorf("buscar el usuario: %w", err)
-	}
-	if err := s.verificarPIN(ctx, pedido{
-		accion: accionCambiarOperador, actorID: usuarioID, dispositivo: dispositivoID, pin: pin,
-		duenoID: usuarioID, phc: phc.String, sujetoID: usuarioID,
-	}); err != nil {
 		return operador.Operador{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	if err := s.guardarOperador(ctx, dispositivoID, usuarioID, rol, "", ""); err != nil {
+		return operador.Operador{}, err
+	}
+	op := operador.Operador{UsuarioID: usuarioID, Rol: rol, DispositivoID: dispositivoID}
+	if rol == rolDueno {
+		s.verificados[dispositivoID] = verificacion{dueno: usuarioID}
+		op.DuenoVerificado = true
+	} else {
+		delete(s.verificados, dispositivoID)
+	}
+	return op, nil
+}
+
+// identificar comprueba el PIN del usuario elegido como operador y devuelve su rol.
+func (s *Servicio) identificar(ctx context.Context, dispositivoID, usuarioID int64, pin registro.Secreto) (string, error) {
+	rol, phc, err := s.credencial(ctx, usuarioID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.verificarPIN(ctx, pedido{
+		accion: accionCambiarOperador, actorID: usuarioID, dispositivo: dispositivoID, pin: pin,
+		duenoID: usuarioID, phc: phc, sujetoID: usuarioID,
+	}); err != nil {
+		return "", err
+	}
+	return rol, nil
+}
+
+// guardarOperador guarda en el dispositivo quién opera (NULL si es el Dueño) y anota el ingreso. Va con s.mu tomado en
+// la caja y con s.mcel en un celular. filtro suma condiciones al dispositivo (texto fijo, nunca del cliente). phc, si no
+// es "", exige que el PIN siga siendo el que se comprobó.
+func (s *Servicio) guardarOperador(ctx context.Context, dispositivoID, usuarioID int64, rol, filtro, phc string) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		var activo int64
-		if err := tx.QueryRowContext(ctx, "SELECT activo FROM usuario WHERE id = ? AND deleted_at IS NULL", usuarioID).Scan(&activo); err != nil || activo != 1 {
+		var vigente string
+		if err := tx.QueryRowContext(ctx, "SELECT activo, COALESCE(pin_hash, '') FROM usuario WHERE id = ? AND deleted_at IS NULL",
+			usuarioID).Scan(&activo, &vigente); err != nil || activo != 1 || (phc != "" && phc != vigente) {
 			return ErrPINIncorrecto
 		}
 		var col any
 		if rol != rolDueno {
 			col = usuarioID
 		}
-		r, err := tx.ExecContext(ctx, "UPDATE dispositivo SET operador_usuario_id = ?, updated_at = ? WHERE id = ?",
+		r, err := tx.ExecContext(ctx, "UPDATE dispositivo SET operador_usuario_id = ?, updated_at = ? WHERE id = ?"+filtro,
 			col, db.Fecha(s.reloj.Ahora()), dispositivoID)
 		if err != nil {
 			return fmt.Errorf("guardar el operador: %w", err)
@@ -130,15 +165,4 @@ func (s *Servicio) CambiarOperador(ctx context.Context, dispositivoID, usuarioID
 		}
 		return nil
 	})
-	if err != nil {
-		return operador.Operador{}, err
-	}
-	op := operador.Operador{UsuarioID: usuarioID, Rol: rol, DispositivoID: dispositivoID}
-	if rol == rolDueno {
-		s.verificados[dispositivoID] = usuarioID
-		op.DuenoVerificado = true
-	} else {
-		delete(s.verificados, dispositivoID)
-	}
-	return op, nil
 }

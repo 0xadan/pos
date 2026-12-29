@@ -1,0 +1,187 @@
+/* App del celular. Sale de docs/diseno/android/sistema.css (láminas aprobadas), solo con las piezas que hoy se usan.
+   Sigue el tema claro u oscuro del sistema. Sin estilos en línea: la CSP del backend no los deja. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/* ───────── Tokens ───────── */
+:root {
+  color-scheme: light dark;
+  --primario: #13315C;            --sobre-primario: #FFFFFF;
+  --cont-primario: #E3ECF8;       --sobre-cont-primario: #0E2647;
+  --fondo: #EEF1F5;
+  --sup-1: #FFFFFF;               --sup-2: #F6F8FB;           --sup-3: #E6EAF0;
+  --tinta: #14202E;               --tinta-2: #4A5766;
+  --linea: #D3DAE3;               --linea-suave: #E6EAF0;
+  --borde-ctl: #74808F;
+  --error: #B3261E;
+  --cont-listo: #E4F3EA;          --sobre-cont-listo: #14532D;
+  --cont-apagado: #E6EAF0;        --sobre-cont-apagado: #3F4955;
+  --foco: #13315C;
+  --sombra: 0 2px 6px rgba(8, 20, 40, .24);
+  --aviso: #14202E;               --sobre-aviso: #FFFFFF;     --accion-aviso: #FFC627;
+  --barra: #13315C;               --sobre-barra: #FFFFFF;
+
+  --l-12: .75rem; --l-14: .875rem; --l-16: 1rem; --l-19: 1.1875rem;
+  --e-1: 4px; --e-2: 8px; --e-3: 12px; --e-4: 16px; --e-6: 24px;
+  --r-ctl: 8px; --r-panel: 12px; --r-pastilla: 999px;
+  --toque: 48px; --alto-btn: 48px; --alto-btn-pri: 56px; --alto-campo: 56px;
+  --alto-renglon: 56px; --alto-barra: 56px; --alto-nav: 80px;
+  --t-corto: 150ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primario: #A9C7F5;          --sobre-primario: #0E2647;
+    --cont-primario: #27456F;     --sobre-cont-primario: #E8EEF7;
+    --fondo: #0B1626;
+    --sup-1: #14243B;             --sup-2: #1A2E4A;           --sup-3: #223A5C;
+    --tinta: #E8EEF7;             --tinta-2: #A9B6C8;
+    --linea: #2A3D58;             --linea-suave: #223349;
+    --borde-ctl: #7F92AC;
+    --error: #FFB4AB;
+    --cont-listo: #123A24;        --sobre-cont-listo: #BFEFD0;
+    --cont-apagado: #1A2E4A;      --sobre-cont-apagado: #C9D4E3;
+    --foco: #FFC627;
+    --sombra: 0 2px 6px rgba(0, 0, 0, .5);
+    --aviso: #E8EEF7;             --sobre-aviso: #14202E;     --accion-aviso: #13315C;
+    --barra: #0B1626;             --sobre-barra: #E8EEF7;
+  }
+}
+
+/* ───────── Base ───────── */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fondo); overscroll-behavior: none; }
+.app {
+  font-family: 'Inter', Roboto, system-ui, sans-serif; font-size: var(--l-16); line-height: 1.4;
+  color: var(--tinta); background: var(--fondo);
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  display: flex; flex-direction: column; position: relative; overflow: hidden;
+  height: 100vh; height: 100dvh;
+}
+.columna { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pantalla { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:where(.app button, .app a, .app input) { font: inherit; color: inherit; }
+:where(.app button) { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
+:where(.app a) { text-decoration: none; }
+.app :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.app svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.app h1, .app h2, .app p { margin: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ───────── Barra de arriba y franja ───────── */
+.barra-arriba {
+  flex: none; display: flex; align-items: center; min-height: var(--alto-barra);
+  padding: env(safe-area-inset-top, 0) var(--e-1) 0 var(--e-4);
+  background: var(--barra); color: var(--sobre-barra);
+}
+.barra-arriba h1 { flex: 1; min-width: 0; font-size: var(--l-19); font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.franja { flex: none; display: flex; align-items: center; gap: var(--e-2); width: 100%; min-height: 28px; padding: 4px var(--e-4); font-size: var(--l-12); font-weight: 600; background: var(--cont-primario); color: var(--sobre-cont-primario); }
+.app .franja svg { width: 16px; height: 16px; }
+.franja .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.franja.sin-red { background: var(--cont-apagado); color: var(--sobre-cont-apagado); }
+
+/* ───────── Cuerpo y textos ───────── */
+.cuerpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--e-4); display: flex; flex-direction: column; gap: var(--e-3); }
+.cuerpo.amplio { gap: var(--e-4); }
+.cuerpo > * { flex-shrink: 0; }
+.rotulo { font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); padding: var(--e-2) 0 0; }
+.rotulo.primero { padding-top: 0; }
+.nota { font-size: var(--l-14); color: var(--tinta-2); }
+.chica { font-size: var(--l-12); color: var(--tinta-2); }
+.titular { font-size: var(--l-19); font-weight: 800; }
+.pasos { margin: 0; padding-left: 20px; font-size: var(--l-14); display: flex; flex-direction: column; gap: 6px; }
+.fallo { display: flex; align-items: center; gap: 4px; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { width: 16px; height: 16px; }
+
+/* ───────── Panel y renglón ───────── */
+.panel { background: var(--sup-1); border: 1px solid var(--linea); border-radius: var(--r-panel); overflow: hidden; }
+.panel.datos { padding: 6px 14px; }
+.renglon { display: flex; align-items: center; gap: var(--e-3); width: 100%; min-height: var(--alto-renglon); padding: 6px 14px; }
+/* Por dentro: el panel recorta lo que sale del renglón. */
+.app .renglon:focus-visible { outline-offset: -2px; }
+.renglon + .renglon { border-top: 1px solid var(--linea-suave); }
+.app button.renglon:active { background: color-mix(in srgb, var(--primario) 10%, var(--sup-1)); }
+.app .renglon.elegido { background: var(--cont-primario); color: var(--sobre-cont-primario); }
+.app .renglon > svg:first-child { color: var(--primario); }
+.app .renglon > svg.ir { width: 20px; height: 20px; color: var(--tinta-2); }
+.renglon .t { flex: 1; min-width: 0; }
+.renglon .t b { display: block; font-size: var(--l-14); font-weight: 600; }
+.renglon .t small { display: block; font-size: var(--l-12); color: var(--tinta-2); }
+.dato { display: flex; justify-content: space-between; gap: var(--e-3); font-size: var(--l-14); padding: 6px 0; }
+.dato + .dato { border-top: 1px solid var(--linea-suave); }
+.dato span { color: var(--tinta-2); }
+.dato b { font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+
+/* ───────── Botones ───────── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--e-2); min-height: var(--alto-btn); padding: 0 20px; border-radius: var(--r-panel); font-size: var(--l-14); font-weight: 700; white-space: nowrap; }
+.btn.ancho { display: flex; width: 100%; }
+.btn.crece { flex: 1; }
+.app .btn svg { width: 20px; height: 20px; }
+.app .btn.lleno { background: var(--primario); color: var(--sobre-primario); }
+.app .btn.lleno:active { background: color-mix(in srgb, var(--primario) 84%, var(--sobre-primario)); }
+.app .btn.principal { min-height: var(--alto-btn-pri); font-size: var(--l-16); }
+.app .btn.borde { border: 1.5px solid var(--borde-ctl); color: var(--primario); background: var(--sup-1); }
+.app .btn.borde:active { background: color-mix(in srgb, var(--primario) 10%, var(--sup-1)); }
+.app .btn.texto { color: var(--primario); padding: 0 12px; }
+.app .btn.texto:active { background: color-mix(in srgb, var(--primario) 10%, transparent); }
+.app .btn:disabled { background: var(--sup-3); color: var(--tinta-2); border-color: transparent; opacity: .7; cursor: default; }
+.btn .gira { width: 18px; height: 18px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.pie-fijo-app { flex: none; display: flex; align-items: center; gap: var(--e-3); padding: var(--e-3) var(--e-4) calc(var(--e-3) + env(safe-area-inset-bottom, 0px)); background: var(--sup-2); border-top: 1px solid var(--linea); }
+
+/* ───────── Campos ───────── */
+.campo { display: block; }
+.campo > span:first-child { display: block; font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); margin-bottom: 4px; }
+.campo .caja { display: flex; align-items: center; min-height: var(--alto-campo); padding: 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.campo .caja:focus-within { border-color: var(--foco); outline: 2px solid var(--foco); outline-offset: 0; }
+.campo input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.app .campo input:focus-visible { outline: 0; }
+.campo.mal .caja { border-color: var(--error); }
+.app .campo.mal .caja:focus-within { outline-color: var(--error); }
+.campo .ayuda { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--l-12); color: var(--error); font-weight: 600; }
+.app .campo .ayuda svg { width: 16px; height: 16px; }
+
+/* ───────── Avisos y vacío ───────── */
+.caja-aviso { padding: 12px 14px; border-radius: var(--r-panel); font-size: var(--l-12); }
+.caja-aviso b { display: flex; align-items: center; gap: 6px; font-size: var(--l-14); }
+.app .caja-aviso svg { width: 18px; height: 18px; }
+.caja-aviso.listo { background: var(--cont-listo); color: var(--sobre-cont-listo); }
+.caja-aviso.apagado { background: var(--cont-apagado); color: var(--sobre-cont-apagado); }
+.aviso { position: absolute; left: var(--e-3); right: var(--e-3); bottom: calc(var(--alto-nav) + var(--e-3)); z-index: 7; display: flex; align-items: center; gap: var(--e-2); min-height: 48px; padding: 4px 4px 4px var(--e-4); border-radius: var(--r-ctl); background: var(--aviso); color: var(--sobre-aviso); font-size: var(--l-14); font-weight: 500; box-shadow: var(--sombra); animation: aparecer var(--t-corto) ease-out; }
+@keyframes aparecer { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.aviso .t { flex: 1; min-width: 0; padding: 8px 0; }
+.app .aviso button { min-height: 48px; padding: 0 12px; border-radius: var(--r-ctl); font-weight: 800; color: var(--accion-aviso); }
+.vacio { margin: auto; padding: var(--e-6); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--e-2); max-width: 300px; }
+.app .vacio svg { width: 40px; height: 40px; color: var(--tinta-2); stroke-width: 1.5; }
+.app .vacio .btn svg { width: 20px; height: 20px; }
+.vacio b { font-size: var(--l-16); font-weight: 700; }
+.esq { display: block; height: 12px; border-radius: 6px; background: var(--sup-3); animation: latir 1.2s ease-in-out infinite alternate; }
+.esq.cuadro { width: 24px; height: 24px; }
+.esq.largo { width: 66%; }
+.esq.corto { width: 40%; margin-top: 8px; height: 10px; }
+@keyframes latir { from { opacity: 1; } to { opacity: .45; } }
+
+/* ───────── Barra de abajo; riel desde 600 px ───────── */
+.secciones { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-height: var(--alto-nav); padding: 0 var(--e-1) env(safe-area-inset-bottom, 12px); background: var(--sup-2); border-top: 1px solid var(--linea); color: var(--tinta-2); }
+.secciones a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; font-size: var(--l-12); font-weight: 600; }
+.secciones a i { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 16px; }
+.secciones a[aria-current] { color: var(--tinta); font-weight: 800; }
+.secciones a[aria-current] i { background: var(--cont-primario); color: var(--sobre-cont-primario); }
+.secciones a:active i { background: color-mix(in srgb, var(--primario) 14%, transparent); }
+
+@media (min-width: 600px) {
+  .app { flex-direction: row-reverse; }
+  .secciones { grid-auto-flow: row; grid-auto-columns: auto; align-content: start; gap: var(--e-3); width: 80px; padding: var(--e-4) var(--e-1); border-top: 0; border-right: 1px solid var(--linea); }
+  .secciones a { min-height: 56px; }
+  .aviso { bottom: var(--e-4); left: auto; width: 360px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aviso, .esq, .btn .gira { animation: none; }
+}

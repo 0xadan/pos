@@ -17,6 +17,7 @@ import (
 	"pos/backend/internal/shared/diagnostico/adaptadores/linux"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
 )
 
 // diagnosticoPantalla sirve «Cómo está todo» (ADR 0092): solo lectura, sin salir a la red.
@@ -31,6 +32,8 @@ type diagnosticoPantalla struct {
 	impresor *hwservicio.ImpresoraEtiquetas
 	reloj    reloj.Reloj
 	log      *slog.Logger
+
+	celulares *entradaCelulares
 }
 
 func rutasDiagnostico(cfg config.Config) (diagnostico.Sistema, diagnostico.Rutas) {
@@ -121,8 +124,12 @@ func (d *diagnosticoPantalla) estadoARCA(ctx context.Context) (diagnostico.Estad
 }
 
 func (d *diagnosticoPantalla) renglones(ctx context.Context) []diagnostico.Renglon {
+	estado := d.estado(ctx)
+	acceso := d.celulares.acceso()
+	estado.CelularesCaido = acceso.Estado == sesion.AccesoConProblema
 	return diagnostico.Pantalla(ctx, diagnostico.ParametrosPantalla{Sis: d.sis, Rutas: d.rutas, Version: version,
-		Ahora: d.reloj.Ahora(), Estado: d.estado(ctx)})
+		Ahora: d.reloj.Ahora(), Estado: estado, OrigenRemoto: d.celulares.cfg.OrigenRemoto,
+		DireccionRemota: d.celulares.cfg.DireccionRemota})
 }
 
 func (d *diagnosticoPantalla) ver(w http.ResponseWriter, r *http.Request) {

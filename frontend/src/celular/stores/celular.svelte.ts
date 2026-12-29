@@ -1,0 +1,340 @@
+// Estado de la app del celular: une la lógica de lib/ con la API y el WebSocket.
+// Al abrir: primero GET /api/celular/sesion (sin llave, borra la verificación del Dueño) y después el WebSocket.
+import { ErrorApi } from '../../lib/api'
+import { crearEspera } from '../../lib/reconexion'
+import { crearConexion, type SocketMinimo } from '../../lib/ws'
+import type { Actualizacion } from '../lib/actualizacion'
+import { crearApiCelular, type Persona, type Sesion } from '../lib/apiCelular'
+import { tomarCodigo } from '../lib/enlace'
+import { crearEstado, type Almacen, type Vista } from '../lib/estado'
+import { crearInactividad } from '../lib/inactividad'
+
+/** El evento de Chrome para instalar con un botón. */
+export interface PedidoInstalar extends Event {
+  prompt(): Promise<unknown>
+  readonly userChoice: Promise<{ outcome: string }>
+}
+
+export interface Entorno {
+  fetch: typeof fetch
+  almacen: Almacen
+  instalada: boolean
+  ubicacion: Location
+  historial: History
+  documento: EventTarget
+  ventana: EventTarget
+  urlWS: string
+  crearSocket: (url: string) => SocketMinimo
+}
+
+export function crearCelular(en: Entorno) {
+  const estado = crearEstado({ almacen: en.almacen, instalada: en.instalada })
+  let vista = $state.raw<Vista>(estado.vista())
+  let codigo = $state<string | null>(tomarCodigo(en.ubicacion, en.historial))
+  let probando = $state(false)
+  let personas = $state.raw<Persona[] | null>(null)
+  let errorPersonas = $state<string | null>(null)
+  let pedidoInstalar = $state.raw<PedidoInstalar | null>(null)
+  let instalada = $state(en.instalada)
+  let verInstalar = $state(false)
+  let vencido = $state(false)
+  let nuevaVersion = $state(false)
+
+  // Una respuesta que sale de un pedido anterior a un cambio de persona no vale.
+  let generacion = 0
+  let cambiando = false
+  let vigilando = false
+  let wsReintentando = false
+  let reintento: ReturnType<typeof setTimeout> | null = null
+  let version: string | null = null
+  let actualizacion: Actualizacion | null = null
+  const espera = crearEspera()
+
+  const api = crearApiCelular({
+    fetch: en.fetch,
+    alNoVinculado: () => {
+      desconectar()
+      estado.alFallo(new ErrorApi('celular_no_vinculado', '', 401))
+      // Entró por el enlace de un código nuevo: va directo a vincular.
+      if (codigo !== null) estado.alVincularDeNuevo()
+      personas = null
+      vencido = false
+      cerrarGuia()
+      publicar()
+    },
+  })
+
+  const inactividad = crearInactividad({ objetivo: en.documento, alVencer: vencer })
+
+  const conexion = crearConexion({
+    url: en.urlWS,
+    crearSocket: en.crearSocket,
+    pedirSesion: async () => {
+      await consultar()
+      return { emparejado: true }
+    },
+    espera: crearEspera(),
+    alEstado: (e) => {
+      wsReintentando = e === 'sin_conexion'
+      if (e === 'conectado' && vista.franja === 'sin_red') void consultar().catch(() => {})
+    },
+    alSaludo: (m) => {
+      if (typeof m.version !== 'string') return
+      version = m.version
+      actualizacion?.alSaludo(version)
+    },
+  })
+
+  function desconectar(): void {
+    wsReintentando = false
+    conexion.detener()
+  }
+
+  function publicar(): void {
+    vista = estado.vista()
+    const esDueno = vista.operador?.rol === 'DUENO'
+    if (esDueno === vigilando) return
+    vigilando = esDueno
+    if (esDueno) inactividad.empezar()
+    else inactividad.detener()
+  }
+
+  function fallo(e: unknown): void {
+    if (!(e instanceof ErrorApi) || e.codigo === 'celular_no_vinculado') return
+    estado.alFallo(e)
+    publicar()
+    if (e.codigo === 'sin_conexion') reintentarLuego()
+  }
+
+  function reintentarLuego(): void {
+    if (reintento !== null || wsReintentando) return
+    reintento = setTimeout(() => {
+      reintento = null
+      void consultar().catch(() => {})
+    }, espera.siguiente())
+  }
+
+  function aplicar(s: Sesion): void {
+    const eraDueno = vista.operador?.rol === 'DUENO'
+    estado.alSesion(s)
+    // El servidor venció al Dueño por su cuenta.
+    if (eraDueno && s.operador === null) {
+      api.olvidarLlave()
+      vencido = true
+    }
+    publicar()
+  }
+
+  async function consultar(): Promise<void> {
+    if (cambiando) return
+    const mia = generacion
+    try {
+      const s = await api.sesion()
+      if (mia !== generacion) return
+      espera.reiniciar()
+      aplicar(s)
+      conexion.iniciar()
+      if (vista.pantalla === 'quien_sos' && errorPersonas !== null) void cargarPersonas()
+    } catch (e) {
+      if (mia === generacion) {
+        fallo(e)
+        // Otro error al abrir (500): también se sigue probando.
+        if (vista.pantalla === 'sin_conexion') reintentarLuego()
+      }
+      throw e
+    }
+  }
+
+  async function cargarPersonas(): Promise<void> {
+    errorPersonas = null
+    try {
+      personas = await api.personas()
+      // Contestó: la franja no espera al próximo reintento.
+      if (vista.franja === 'sin_red') void consultar().catch(() => {})
+    } catch (e) {
+      errorPersonas = e instanceof ErrorApi ? e.message : 'Algo falló. Probá de nuevo.'
+      fallo(e)
+    }
+  }
+
+  function vencer(): void {
+    generacion++
+    void api.salir().catch(() => {})
+    vencido = true
+    cerrarGuia()
+    estado.alVencer()
+    publicar()
+  }
+
+  /** Cambiar de persona corta el WebSocket del lado del servidor: se cierra antes y se abre después. */
+  async function cambiarPersona<T>(f: () => Promise<T>): Promise<T> {
+    generacion++
+    cambiando = true
+    desconectar()
+    try {
+      return await f()
+    } catch (e) {
+      fallo(e)
+      throw e
+    } finally {
+      cambiando = false
+      if (vista.nombre !== null) conexion.iniciar()
+    }
+  }
+
+  const ahora = () => {
+    if (vista.pantalla !== 'vincular' && vista.pantalla !== 'dado_de_baja') void consultar().catch(() => {})
+  }
+  en.ventana.addEventListener('online', ahora)
+  en.ventana.addEventListener('offline', ahora)
+  en.documento.addEventListener('visibilitychange', () => {
+    if ((en.documento as Document).visibilityState === 'visible') ahora()
+  })
+  // Otro QR con la app abierta: solo cambia el fragmento.
+  en.ventana.addEventListener('hashchange', () => {
+    const nuevo = tomarCodigo(en.ubicacion, en.historial)
+    if (nuevo === null) return
+    codigo = nuevo
+    if (vista.pantalla === 'dado_de_baja') {
+      estado.alVincularDeNuevo()
+      publicar()
+    }
+  })
+  // La guía abierta desde Más tiene su lugar en el historial: Atrás la cierra.
+  en.ventana.addEventListener('popstate', () => (verInstalar = false))
+  en.ventana.addEventListener('appinstalled', () => {
+    instalada = true
+    dejarInstalar()
+  })
+
+  /** Saca también su lugar en el historial: si no, el próximo Atrás no haría nada. */
+  function cerrarGuia(): void {
+    if (verInstalar) en.historial.back()
+    verInstalar = false
+  }
+
+  function dejarInstalar(): void {
+    cerrarGuia()
+    if (vista.pantalla !== 'instalar') return
+    estado.alDejarInstalar()
+    publicar()
+  }
+
+  return {
+    get vista() {
+      return vista
+    },
+    get codigo() {
+      return codigo
+    },
+    get probando() {
+      return probando
+    },
+    get personas() {
+      return personas
+    },
+    get errorPersonas() {
+      return errorPersonas
+    },
+    get puedeInstalar() {
+      return pedidoInstalar !== null
+    },
+    get instalada() {
+      return instalada
+    },
+    get verInstalar() {
+      return verInstalar
+    },
+    get vencido() {
+      return vencido
+    },
+    get nuevaVersion() {
+      return nuevaVersion
+    },
+
+    abrir(): void {
+      void consultar().catch(() => {})
+    },
+    async probar(): Promise<void> {
+      probando = true
+      await consultar().catch(() => {})
+      probando = false
+    },
+
+    async vincular(cod: string, nombre: string): Promise<void> {
+      let r: { nombre: string }
+      try {
+        r = await api.vincular(cod, nombre)
+      } catch (e) {
+        if (e instanceof ErrorApi && e.codigo === 'ya_vinculado') return consultar()
+        throw e
+      }
+      codigo = null
+      estado.alVincular(r.nombre)
+      publicar()
+      // Renueva la cookie y abre el WebSocket.
+      void consultar().catch(() => {})
+    },
+    vincularDeNuevo(): void {
+      estado.alVincularDeNuevo()
+      publicar()
+    },
+
+    pedirInstalar(p: PedidoInstalar): void {
+      pedidoInstalar = p
+    },
+    async instalar(): Promise<void> {
+      const p = pedidoInstalar
+      if (p === null) {
+        en.historial.pushState(null, '')
+        verInstalar = true
+        return
+      }
+      // El pedido de Chrome sirve una sola vez.
+      pedidoInstalar = null
+      await p.prompt()
+      if ((await p.userChoice).outcome === 'accepted') {
+        instalada = true
+        dejarInstalar()
+      }
+    },
+    dejarInstalar,
+
+    cargarPersonas,
+    entrar(usuarioId: number, pin: string): Promise<void> {
+      return cambiarPersona(async () => {
+        const op = await api.entrar(usuarioId, pin)
+        vencido = false
+        estado.alEntrar(op)
+        publicar()
+      })
+    },
+    async cambiarDePersona(): Promise<void> {
+      // En «Poné tu PIN de nuevo» ya no hay nadie adentro: no hace falta el servidor.
+      if (vista.operador !== null) {
+        try {
+          await cambiarPersona(() => api.salir())
+        } catch {
+          return // sin conexión: queda como estaba, con la franja
+        }
+      }
+      vencido = false
+      personas = null
+      estado.alSalir()
+      publicar()
+    },
+
+    conectarActualizacion(a: Actualizacion): void {
+      actualizacion = a
+      if (version !== null) a.alSaludo(version)
+    },
+    hayVersionNueva(): void {
+      nuevaVersion = true
+    },
+    actualizar(): void {
+      actualizacion?.actualizar()
+    },
+  }
+}
+
+export type Celular = ReturnType<typeof crearCelular>

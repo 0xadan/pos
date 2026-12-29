@@ -1,0 +1,99 @@
+// Cliente HTTP de la app del celular (RF-23, RF-26). Usa crearApi de la caja y suma lo propio del celular: corte a
+// los 8 s, «Sin conexión con el local.» (también con el 502 de tailscale serve), la llave del Dueño y el aviso de baja.
+// La llave vive solo en la variable de abajo: nunca en el almacenamiento, la URL ni la consola.
+import { ErrorApi, crearApi } from '../../lib/api'
+
+export const ESPERA_MS = 8000
+export const SIN_CONEXION_LOCAL = 'Sin conexión con el local.'
+
+export type Rol = 'DUENO' | 'CAJERO'
+
+export interface Persona {
+  id: number
+  nombre: string
+  rol: Rol
+}
+
+export interface Operador {
+  usuarioId: number
+  nombre: string
+  rol: Rol
+}
+
+export interface Sesion {
+  nombre: string
+  operador: Operador | null
+}
+
+interface OperadorCrudo {
+  usuario_id: number
+  nombre: string
+  rol: Rol
+}
+
+const operador = (o: OperadorCrudo): Operador => ({ usuarioId: o.usuario_id, nombre: o.nombre, rol: o.rol })
+
+export function crearApiCelular(op: { fetch: typeof fetch; alNoVinculado: () => void }) {
+  let llave: string | null = null
+
+  const api = crearApi({
+    fetch: async (url, init) => {
+      const headers: Record<string, string> = { ...(init?.headers as Record<string, string>) }
+      if (llave !== null) headers['X-Pos-Llave'] = llave
+      const res = await op.fetch(url, { ...init, headers })
+      // tailscale serve contesta esto con el servicio detenido: es lo mismo que no llegar.
+      if (res.status >= 502 && res.status <= 504) throw new TypeError('sin conexión')
+      return res
+    },
+  })
+
+  async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
+    const corte = new AbortController()
+    const temporizador = setTimeout(() => corte.abort(), ESPERA_MS)
+    try {
+      return await api.pedir<T>(metodo, ruta, cuerpo, { signal: corte.signal })
+    } catch (e) {
+      if (!(e instanceof ErrorApi)) throw e
+      if (e.codigo === 'sin_conexion') throw new ErrorApi('sin_conexion', SIN_CONEXION_LOCAL, 0)
+      if (e.estado === 401 && e.codigo === 'celular_no_vinculado') {
+        llave = null
+        op.alNoVinculado()
+      }
+      throw e
+    } finally {
+      clearTimeout(temporizador)
+    }
+  }
+
+  return {
+    async sesion(): Promise<Sesion> {
+      const r = await pedir<{ nombre: string; operador: OperadorCrudo | null }>('GET', '/api/celular/sesion')
+      return { nombre: r.nombre, operador: r.operador ? operador(r.operador) : null }
+    },
+    async personas(): Promise<Persona[]> {
+      return (await pedir<{ personas: Persona[] }>('GET', '/api/celular/personas')).personas
+    },
+    vincular(codigo: string, nombre: string): Promise<{ nombre: string }> {
+      return pedir('POST', '/api/celular/vincular', { codigo, nombre })
+    },
+    async entrar(usuarioId: number, pin: string): Promise<Operador> {
+      const r = await pedir<{ operador: OperadorCrudo; llave?: string }>('POST', '/api/celular/operador', { usuario_id: usuarioId, pin })
+      llave = r.llave ?? null
+      return operador(r.operador)
+    },
+    async salir(): Promise<void> {
+      // El pedido sale con la llave; se olvida aunque falle.
+      const pedido = pedir<void>('POST', '/api/celular/operador/salir')
+      try {
+        await pedido
+      } finally {
+        llave = null
+      }
+    },
+    olvidarLlave(): void {
+      llave = null
+    },
+  }
+}
+
+export type ApiCelular = ReturnType<typeof crearApiCelular>

@@ -62,6 +62,8 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   USUARIO_DESACTIVADO: 'Usuario dado de baja',
   COBRO_POINT_MANUAL: 'Cobro con tarjeta a mano',
   CUOTAS_DISTINTAS: 'Cuotas distintas a las elegidas',
+  DISPOSITIVO_VINCULADO: 'Celular vinculado',
+  DISPOSITIVO_REVOCADO: 'Celular dado de baja',
   COBRO_QR_SIN_CONFIRMAR: 'Cobro QR sin confirmar',
   COBRO_FACTURADO_MANUAL: 'Cobro facturado a mano',
   COBRO_NO_ES_VENTA: 'Cobro que no es una venta',
@@ -130,7 +132,7 @@ const GRUPOS_ACCION: readonly (readonly [string, RegExp])[] = [
   ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_)/],
   ['Caja y turno', /^(CAJON|RETIRO|INGRESO|PAGO_PROVEEDOR|PAGO_PENDIENTE|TURNO|CIERRE)/],
   ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|OFERTA|RUBRO)/],
-  ['Usuarios y PIN', /^(USUARIO|PIN_)/],
+  ['Usuarios y PIN', /^(USUARIO|PIN_|DISPOSITIVO)/],
   ['Sistema y copias', /^(CONFIGURACION|BACKUP|RESTAURAR|ACTUALIZACION|VOLVER)/],
 ]
 

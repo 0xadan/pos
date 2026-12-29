@@ -68,6 +68,9 @@ sed -i 's/\("disco_libre_min_pb": *\)[0-9]*/\11/' "$tmp/config/salud.json"
 grep -q '"disco_libre_min_pb": *1\b' "$tmp/config/salud.json"
 export POS_DIR_CONFIG="$tmp/config"
 export POS_DIRECCION="127.0.0.1:${POS_E2E_PUERTO:-7171}"
+# T-AND1-01: la entrada de celulares, en otro puerto de la PC (sin Tailscale); cada parte de paralelo.sh, el suyo.
+export POS_DIRECCION_REMOTA="127.0.0.1:$((${POS_E2E_PUERTO:-7171} + 100))"
+export POS_ORIGEN_REMOTO="http://$POS_DIRECCION_REMOTA"
 export POS_LOG_FORMATO=texto
 export POS_LOG_NIVEL=warn
 export POS_LLM=falso

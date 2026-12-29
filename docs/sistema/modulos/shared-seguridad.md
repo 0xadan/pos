@@ -44,6 +44,10 @@ vez, para no llenar la memoria de la PC.
 `sesion` da a la pantalla un token al azar en una cookie que el JavaScript no puede leer, y guarda solo su huella.
 `sesion.CajaPC` encuentra el único aparato que hay hoy, y también lo usan los comandos de terminal para auditar.
 
+Los celulares tienen su propia cookie (`__Host-pos_celular`, en `shared/sesion/entrada.go`), sus rutas (`permisos.Celular`) y
+la llave del Dueño, que vive en memoria (`shared/usuarios/celular.go`). Los PIN malos de un celular se cuentan
+aparte y no bloquean la caja (`shared/usuarios/pin_celular.go`). Detalle en [Vincular un celular](../flujos/vincular-celular.md).
+
 `operador` no hace nada por su cuenta: es el dato que viaja en el contexto, para que un servicio sepa quién opera sin
 recibirlo como parámetro. `operador.ID(ctx, defecto)` es la forma habitual.
 
@@ -52,12 +56,13 @@ recibirlo como parámetro. `operador.ID(ctx, defecto)` es la forma habitual.
 `shared/permisos/rutas.go` tiene dos listas: `Vedadas`, que un Cajero no puede usar, y `Permitidas`. **Toda ruta tiene
 que estar en una**. `shared/permisos/filtro.go` saca los costos de las respuestas para el Cajero, por el nombre del
 campo (`ClavesCosto`). Con la misma lista, un pedido del Cajero que mande un costo se rechaza (`sin_permiso_costos`,
-`shared/permisos/permisos.go`).
+`shared/permisos/permisos.go`). Para el celular, `shared/permisos/celular.go` tiene otra lista, `permisos.Celular`, cerrada por
+defecto: un patrón que no está da 403, también al Dueño.
 
 ### `auditoria`
 
 `Registrar` escribe en la transacción de quien llama, así no hay acción sin rastro ni rastro sin acción. `RegistrarSolo`
-abre la suya. Las acciones válidas se juntan al arrancar, en `accionesAuditoria` (`backend/cmd/server/inicio.go`).
+abre la suya. Las acciones válidas se juntan al arrancar, en `accionesAuditoria` (`backend/cmd/server/inicio.go`). Las de los celulares son `DISPOSITIVO_VINCULADO` y `DISPOSITIVO_REVOCADO`, con el nombre del celular; nunca el código, el token ni la llave.
 
 La consulta de la pantalla está en `shared/auditoria/consulta.go`, y la frase corta de cada renglón, en
 `shared/auditoria/resumen.go`. `ReservarConfiguracion` esconde el valor de una llave a quien no sea el Dueño verificado.
@@ -110,7 +115,8 @@ puede ponerlo ahí mismo sin cambiar de operador.
 
 ## Eventos
 
-Ninguno. Emparejar corta los WebSockets que tenía ese aparato.
+Ninguno propio. Emparejar corta los WebSockets que tenía ese aparato. Dar de baja un celular, cambiarle la
+persona, cambiarle el PIN a quien lo usa o vencer al Dueño en él también corta su conexión (ADR 0143).
 
 ## Quién depende de él
 
@@ -136,7 +142,7 @@ Todos los módulos con una acción delicada, y los comandos de terminal que pide
 - **Con `clave-datos` perdida no se puede leer ningún secreto**: ni certificados de ARCA, ni tokens de Mercado Pago, ni
   los PIN. Se recupera restaurando una copia, que la lleva adentro.
 - **El primer PIN se crea sin sesión** (`POST /api/dueno/pin`). Solo funciona mientras no haya uno.
-- **`SiemprePIN` se usa en dos lugares y no más**: emparejar y cambiar el PIN del Dueño.
+- **`SiemprePIN` se usa en tres lugares y no más**: emparejar, cambiar el PIN del Dueño y pedir el código de vinculación de un celular (ADR 0143).
 
 ## Pruebas que lo cuidan
 
@@ -144,6 +150,7 @@ En `backend/internal/`:
 
 - `shared/usuarios/bloqueo_test.go`, `bloqueo_crece_test.go` y `bloqueo_paralelo_test.go`: el tope, cuánto dura y que dos
   pedidos a la vez no lo salteen.
+- `shared/usuarios/celular_pin_test.go`: que los PIN malos de un celular no bloqueen la caja y que la llave muera con el PIN.
 - `shared/usuarios/operador_test.go`: cuándo vale la verificación del Dueño y cuándo se olvida.
 - `shared/usuarios/restablecer_test.go` y `pin_unico_test.go`.
 - `shared/sesion/servicio_test.go`, `shared/permisos/permisos_test.go`, `shared/auditoria/auditoria_test.go`,
@@ -163,4 +170,4 @@ cinco módulos con adaptador digan lo mismo ante un PIN vacío o mal formado.
 | Guardar una credencial nueva | `Cifrador` con un propósito propio; que la API diga solo si está cargada |
 | Un nombre más que el registro tiene que tachar | `segmentosSensibles`, en `shared/registro/registro.go` |
 | Un costo con nombre nuevo | `ClavesCosto`, en `shared/permisos/filtro.go` |
-| Tope o duración de los bloqueos | `shared/usuarios/bloqueo.go` (cambia el ADR 0052) |
+| Tope o duración de los bloqueos | `shared/usuarios/bloqueo.go` (cambia el ADR 0052); los del celular, `pin_celular.go` (ADR 0143) |

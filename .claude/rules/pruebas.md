@@ -17,6 +17,7 @@ Se carga sola al leer o editar un archivo de este tema: qué puede tocar una pru
 ## Lo que una prueba nunca toca
 
 - **Pruebas automáticas** (`make test`, `make test-e2e`): nunca ARCA producción, nunca credenciales reales de Mercado Pago, nunca la impresora real, nunca las fuentes de códigos reales, Open Food Facts y Precios Claros, ni sus fotos (se usa `POS_EAN=falso` o `httptest`), nunca Google Drive real (`POS_DRIVE=falso` o `httptest`), nunca Gemini real (`POS_LLM=falso` o `httptest`). Se usan homologación o adaptadores falsos; las pruebas de `cmd/server` corren con un transporte solo-loopback (ADR 0049). Las pruebas manuales que el plan marca **[Persona]** (impresión real en T-PC1-17, transferencias reales en T-PC2-01) las hace el Dueño, fuera de `make test`, y sus credenciales nunca entran al repositorio.
+- **Tailscale** (ADR 0142): nunca Tailscale real ni `tailscale serve` real. Las pruebas usan un `tailscale` simulado (`scripts/mint/instalacion_test.sh`) y listeners en puerto 0 con el origen `https://pc.prueba.ts.net`.
 
 ## Cómo se prueba
 

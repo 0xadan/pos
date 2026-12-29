@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // DirDatosProduccion es la carpeta de datos por defecto en producción.
@@ -33,6 +35,11 @@ type Config struct {
 	Terminal    string // terminal de tarjeta (POS_TERMINAL): "manual" (por defecto) | "falso"
 	MP          string // Mercado Pago (POS_MP): "mercadopago" (por defecto) | "falso"
 	Drive       string // Google Drive (POS_DRIVE): "google" (por defecto) | "falso"
+
+	// Entrada de celulares (T-AND1-01). Los dos primeros vacíos = apagada.
+	OrigenRemoto    string // POS_ORIGEN_REMOTO: "https://<pc>.<red>.ts.net" (http://127.0.0.1:<puerto> en desarrollo)
+	DireccionRemota string // POS_DIRECCION_REMOTA: 127.0.0.1:<puerto>
+	MotivoRemoto    string // por qué quedó apagada, si algún valor es malo
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -123,7 +130,60 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_DRIVE desconocido: %q (google o falso)", c.Drive)
 	}
 
+	c.cargarRemoto(getenv("POS_ORIGEN_REMOTO"), leer("POS_DIRECCION_REMOTA", DireccionRemotaPorDefecto))
+
 	return c, nil
+}
+
+// DireccionRemotaPorDefecto es donde escucha la entrada de celulares, detrás de `tailscale serve`.
+const DireccionRemotaPorDefecto = "127.0.0.1:7071"
+
+// cargarRemoto enciende la entrada de celulares si los dos valores sirven. Un valor malo la deja apagada con su motivo
+// y nunca corta el arranque: la caja no depende de esto (RNF-04).
+func (c *Config) cargarRemoto(origen, direccion string) {
+	if origen == "" {
+		return
+	}
+	if err := validarOrigenRemoto(origen); err != nil {
+		c.MotivoRemoto = "POS_ORIGEN_REMOTO: " + err.Error()
+		return
+	}
+	if err := ValidarDireccion(direccion); err != nil {
+		c.MotivoRemoto = "POS_DIRECCION_REMOTA: " + err.Error()
+		return
+	}
+	if mismoPuerto(direccion, c.Direccion) {
+		c.MotivoRemoto = fmt.Sprintf("POS_DIRECCION_REMOTA %q es la de la caja", direccion)
+		return
+	}
+	c.OrigenRemoto, c.DireccionRemota = origen, direccion
+}
+
+// validarOrigenRemoto exige el origen tal como lo manda el navegador (se compara texto contra texto): esquema y host en
+// minúsculas, sin ruta ni el puerto por defecto. "http" vale solo para 127.0.0.1 con puerto (desarrollo y e2e).
+func validarOrigenRemoto(origen string) error {
+	u, err := url.Parse(origen)
+	if err != nil || u.Hostname() == "" || u.User != nil || origen != u.Scheme+"://"+u.Host ||
+		origen != strings.ToLower(origen) || strings.HasSuffix(u.Host, ":") {
+		return fmt.Errorf("origen inválido %q: va como https://equipo.red.ts.net, sin ruta", origen)
+	}
+	switch {
+	case u.Scheme == "https" && u.Port() != "443":
+		return nil
+	case u.Scheme == "http" && u.Hostname() == hostPermitido && u.Port() != "" && u.Port() != "80":
+		return nil
+	}
+	return fmt.Errorf("origen %q: tiene que ser https (http solo en %s con puerto), sin el puerto por defecto",
+		origen, hostPermitido)
+}
+
+// mismoPuerto compara dos direcciones ya válidas. El puerto 0 (cualquiera libre) nunca choca.
+func mismoPuerto(a, b string) bool {
+	_, pa, _ := net.SplitHostPort(a)
+	_, pb, _ := net.SplitHostPort(b)
+	na, _ := strconv.Atoi(pa)
+	nb, _ := strconv.Atoi(pb)
+	return na != 0 && na == nb
 }
 
 // Consultor de códigos de barras (POS_EAN, T-PC1-20, RF-12).

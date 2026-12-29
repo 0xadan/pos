@@ -193,7 +193,7 @@
 
 /* ───────── Campos ───────── */
 .campo { display: block; }
-.campo > span { display: block; font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); margin-bottom: 4px; }
+.campo > span:first-child { display: block; font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); margin-bottom: 4px; }
 .campo .caja { display: flex; align-items: center; gap: var(--e-2); min-height: var(--alto-campo); padding: 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
 .campo .caja:focus-within, .campo .caja.es-foco { border-color: var(--foco); outline: 2px solid var(--foco); outline-offset: 0; }
 .campo input { flex: 1; min-width: 0; height: 100%; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
@@ -296,7 +296,8 @@
 
 /* ───────── Piezas de la tanda 2 (aprobadas 2026-12-27) ───────── */
 .caja-aviso { padding: 12px 14px; border-radius: var(--r-panel); font-size: var(--l-12); }
-.caja-aviso b { display: flex; align-items: center; gap: 6px; font-size: var(--l-14); margin-bottom: 2px; }
+.caja-aviso b { display: flex; align-items: center; gap: 6px; font-size: var(--l-14); }
+.caja-aviso b:not(:last-child) { margin-bottom: 2px; }
 .caja-aviso svg { width: 18px; height: 18px; }
 .caja-aviso.aten { background: var(--cont-aten); color: var(--sobre-cont-aten); }
 .caja-aviso.listo { background: var(--cont-listo); color: var(--sobre-cont-listo); }

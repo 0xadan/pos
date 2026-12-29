@@ -36,6 +36,8 @@ SQLITE_MINIMO = (3, 37, 0)
 
 PERMISOS = "backend/internal/shared/permisos/rutas.go"
 SESION = "backend/internal/shared/sesion/http.go"
+CELULAR = "backend/internal/shared/permisos/celular.go"
+AVISOS = "backend/internal/shared/tiemporeal/avisos.go"
 DUENOS = "backend/internal/cruces_tablas_test.go"
 CONFIG_GO = "backend/internal/shared/config/config.go"
 
@@ -120,6 +122,30 @@ def leer_permisos(repo: Repo) -> dict[str, str]:
     return permisos
 
 
+# Los accesos de permisos.Acceso, como se muestran.
+ACCESOS = {"Publica": "sin vincular", "Vinculado": "vinculado", "ConOperador": "con operador", "SoloDueno": "solo Dueño"}
+
+
+def cuerpo_de_mapa(repo: Repo, archivo: str, nombre: str, tipo: str) -> list[str]:
+    """Las entradas, una por renglón y sin comentarios, de un mapa declarado al principio de un renglón."""
+    m = re.search(r"^var " + nombre + r" = " + re.escape(tipo) + r"\{(?:\}|\n(.*?)^\})", repo.texto(archivo), re.M | re.S)
+    if not m:
+        raise ErrorLectura(f"no encontré el mapa {nombre} en {archivo}")
+    renglones = (re.sub(r"\s*//.*$", "", x).strip() for x in (m[1] or "").splitlines())
+    return [x for x in renglones if x]
+
+
+def leer_celular(repo: Repo) -> dict[str, str]:
+    """Patrón del mux → qué se le pide a un celular. Lo que no está no se le atiende."""
+    accesos = {}
+    for renglon in cuerpo_de_mapa(repo, CELULAR, "Celular", "map[string]Acceso"):
+        m = re.fullmatch(r'"([^"]+)":\s*(\w+),', renglon)
+        if not m or m[2] not in ACCESOS:
+            raise ErrorLectura(f"{CELULAR}: no entendí el acceso de: {renglon}")
+        accesos[m[1]] = ACCESOS[m[2]]
+    return accesos
+
+
 def sin_sesion(repo: Repo) -> set[str]:
     """Las rutas de /api que sesion.Exigir deja pasar sin sesión (función protegida)."""
     texto = repo.texto(SESION)
@@ -147,7 +173,7 @@ def donde_esta_el_manejador(repo: Repo, archivo: str, expresion: str, posicion: 
 
 
 def lista_rutas(repo: Repo) -> str:
-    permisos, libres = leer_permisos(repo), sin_sesion(repo)
+    permisos, libres, celular = leer_permisos(repo), sin_sesion(repo), leer_celular(repo)
     filas, vistas = [], set()
     for archivo in repo.go("backend/internal/", "backend/cmd/server/"):
         texto = repo.texto(archivo)
@@ -164,16 +190,20 @@ def lista_rutas(repo: Repo) -> str:
             vistas.add(patron)
             protegida = re.match(r"/(api|ws)(/|$)", ruta) and patron not in libres
             quien = permisos.get(patron, "SIN CLASIFICAR") if protegida else "sin sesión"
-            filas.append((ruta, metodo, quien, modulo_de(archivo), donde_esta_el_manejador(repo, archivo, m[3], m.start())))
+            filas.append((ruta, metodo, quien, celular.get(patron, "-"), modulo_de(archivo), donde_esta_el_manejador(repo, archivo, m[3], m.start())))
     sobran = sorted(set(permisos) - vistas)
     if sobran:
         raise ErrorLectura(f"{PERMISOS} clasifica rutas que no encontré registradas: {', '.join(sobran)}")
+    sobran = sorted(set(celular) - vistas)
+    if sobran:
+        raise ErrorLectura(f"{CELULAR} abre rutas que no encontré registradas: {', '.join(sobran)}")
     return documento(
         "Rutas del servidor",
         [f"{len(filas)} rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' {SALIDA}/rutas.md`.",
          f"«Quién» sale de `{PERMISOS}` y de `{SESION}`. «Sin sesión» es que no pide pantalla emparejada.",
+         f"«Celular» sale de `{CELULAR}`: qué se le pide a un celular; con «-» no se le atiende.",
          "No dice si además se pide el PIN: eso lo decide cada manejador o su servicio."],
-        [("", ["Ruta", "Método", "Quién", "Módulo", "Manejador (archivo y función)"], sorted(filas))])
+        [("", ["Ruta", "Método", "Quién", "Celular", "Módulo", "Manejador (archivo y función)"], sorted(filas))])
 
 
 # ---------------------------------------------------------------------------
@@ -409,6 +439,30 @@ def lista_avisos(repo: Repo, archivos: list[str]) -> set[tuple]:
     return avisos
 
 
+def destinos_de_avisos(repo: Repo, enviados: set[str]) -> dict[str, str]:
+    """Aviso → quién lo recibe. Cada aviso que se manda tiene que estar decidido en uno solo de los dos mapas."""
+    caja = set()
+    for renglon in cuerpo_de_mapa(repo, AVISOS, "AvisosSoloCaja", "map[string]bool"):
+        m = re.fullmatch(r'"(\w+)":\s*true,', renglon)
+        if not m:
+            raise ErrorLectura(f"{AVISOS}: no entendí en AvisosSoloCaja: {renglon}")
+        caja.add(m[1])
+    celular = {}
+    for renglon in cuerpo_de_mapa(repo, AVISOS, "avisosCelular", "map[string][]string"):
+        m = re.fullmatch(r'"(\w+)":\s*\{([^}]+)\},', renglon)
+        if not m:
+            raise ErrorLectura(f"{AVISOS}: no entendí en avisosCelular (cada aviso lleva sus roles): {renglon}")
+        # El rol va escrito ("DUENO") o como constante (operador.RolDueno).
+        roles = [x.strip().strip('"').split(".")[-1].removeprefix("Rol").upper() for x in m[2].split(",") if x.strip()]
+        celular[m[1]] = f"caja y celular ({', '.join(roles)})"
+    for que, avisos in (("sin destino decidido", enviados - caja - set(celular)),
+                        ("en los dos mapas", caja & set(celular)),
+                        ("con destino pero que nadie manda", (caja | set(celular)) - enviados)):
+        if avisos:
+            raise ErrorLectura(f"{AVISOS}: avisos {que}: {', '.join(sorted(avisos))}")
+    return {**dict.fromkeys(caja, "caja"), **celular}
+
+
 def lista_eventos(repo: Repo) -> str:
     archivos = repo.go("backend/internal/", "backend/cmd/server/")
     valores = {n: v for a in archivos for n, v in RE_EVENTO.findall(repo.texto(a))}
@@ -432,16 +486,19 @@ def lista_eventos(repo: Repo) -> str:
     emisores = sorted((e, modulo_de(x), x) for e, xs in publican.items() for x in xs)
 
     avisos = lista_avisos(repo, archivos)
+    destinos = destinos_de_avisos(repo, {a[0] for a in avisos})
     return documento(
         "Eventos del outbox y avisos por WebSocket",
         [f"{len(eventos)} eventos. Ejemplo: `grep VentaConfirmada {SALIDA}/eventos.md`.",
          "El outbox es la cola de efectos que se guarda en la misma transacción que el dato; los carriles y los reintentos se",
          "explican en `docs/sistema/arquitectura/segundo-plano.md`. «Intentos» es el nombre de la constante del tope.",
          "Los avisos son mensajes a la pantalla: no se guardan y, si nadie escucha, se pierden. Falta en la lista `hola`, el",
-         "saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar."],
+         "saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.",
+         f"«Destino» sale de `{AVISOS}`: «caja» es la PC y su visor; un celular solo recibe lo que dice su rol."],
         [("Eventos", ["Evento", "Lo maneja (archivo y función o tipo)", "Carril", "Intentos"], eventos),
          ("Quién publica cada evento", ["Evento", "Módulo", "Archivo y función"], emisores),
-         ("Avisos por WebSocket", ["Tipo", "Módulo", "Archivo y función que lo manda"], sorted(avisos))])
+         ("Avisos por WebSocket", ["Tipo", "Destino", "Módulo", "Archivo y función que lo manda"],
+          [(t, destinos[t], m, f) for t, m, f in sorted(avisos)])])
 
 
 # ---------------------------------------------------------------------------

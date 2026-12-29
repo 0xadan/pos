@@ -18,7 +18,7 @@ mux := servidor.NuevoMux(version, registradores...) // trae GET /salud; cada mó
 h := servidor.ProtegerOrigen(ln.Addr().String(), mux, logger) // en main.go van antes la sesión y los permisos
 srv := servidor.Nuevo(h, logger)                  // con timeouts
 ```
-- Siempre `127.0.0.1` en la fase PC.
+- Siempre `127.0.0.1` en la fase PC. La entrada de celulares es un segundo listener (`POS_DIRECCION_REMOTA`, `127.0.0.1:7071`) con su propio mux y `servidor.ProtegerOrigenDe`, detrás de `tailscale serve`; nunca pasa por `AvisarVisor` (ADR 0142). Una ruta nueva para el celular va en `permisos.Celular`, o en `rutas-sin-celular.txt`; la prueba obliga a una de las dos.
 - JSON con `encoding/json`; importes enteros `*_centavos`; fechas RFC 3339 UTC.
 - Errores: `{"error": {"codigo": "codigo_inexistente", "mensaje": "Ese código no existe"}}` con status 4xx/5xx. El mensaje es para el cajero; el detalle técnico va al log.
 

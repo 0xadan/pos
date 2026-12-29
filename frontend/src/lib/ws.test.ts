@@ -59,6 +59,7 @@ function armar(op: { sesion?: Array<{ emparejado: boolean } | Error>; esperas?: 
   const sockets: SocketFalso[] = []
   const estados: EstadoConexion[] = []
   const mensajes: unknown[] = []
+  const saludos: unknown[] = []
   const sesiones = [...(op.sesion ?? [])]
   const pedirSesion = vi.fn(async () => {
     const s = sesiones.length > 0 ? sesiones.shift()! : { emparejado: true }
@@ -81,8 +82,9 @@ function armar(op: { sesion?: Array<{ emparejado: boolean } | Error>; esperas?: 
     espera,
     alEstado: (e) => estados.push(e),
     alMensaje: (m) => mensajes.push(m),
+    alSaludo: (m) => saludos.push(m),
   })
-  return { c, sockets, estados, mensajes, pedirSesion, espera, ultimo: () => sockets[sockets.length - 1] }
+  return { c, sockets, estados, mensajes, saludos, pedirSesion, espera, ultimo: () => sockets[sockets.length - 1] }
 }
 
 beforeEach(() => {
@@ -105,6 +107,7 @@ describe('ws: conecta y reconecta', () => {
     expect(a.estados.at(-1)).toBe('conectado')
     expect(a.espera.reiniciar).toHaveBeenCalled()
     expect(a.mensajes).toEqual([]) // hola no se pasa como mensaje de negocio
+    expect(a.saludos).toEqual([HOLA]) // va aparte: el celular mira la versión
     a.c.detener()
   })
 

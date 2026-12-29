@@ -12,6 +12,7 @@ Se carga sola al leer o editar un archivo de este tema: cualquier cosa visible, 
 
 - **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC con Tauri 2 (`docs/decisiones/0001-interfaz-pc.md`; Chromium en kiosco queda como plan B opcional) y, más adelante, como PWA.
 - **Comunicación:** HTTP JSON + WebSocket. Toda función disponible en la PC tiene que estar expuesta por API, porque la fase Android reutiliza el mismo backend.
+- **App del celular** (`celular.html`, `frontend/src/celular/`): otra entrada del mismo build, para táctil y con sus láminas en `docs/diseno/android/` (ADR 0142). La regla de mouse y teclado es de la caja; la app no la reemplaza ni la contradice.
 
 ## Compilación
 

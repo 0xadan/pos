@@ -111,6 +111,7 @@ piezas de `components/base/`: [qué pieza usar](frontend/piezas-base.md). `front
 | Clientes; Cobros; Conciliación; Lotes; Facturas | `#/clientes`, `#/cobros-recibidos`, `#/conciliacion`, `#/lotes-tarjeta`, `#/facturacion-pendiente` | [clientes y cobros](frontend/gestion-clientes-y-cobros.md) |
 | Hoy, Informes, Auditoría, Asistente | `#/hoy`, `#/informes`, `#/asistente` | [hoy e informes](frontend/gestion-hoy-e-informes.md) |
 | Configuración, primeros pasos, emparejar, visor | `#/configuracion`, `#/primer-uso`, `#/visor-cliente` | [configuración](frontend/gestion-configuracion.md) |
+| La app del celular (otra entrada, instalable) | `celular.html`, no tiene rutas de la caja | [la app del celular](frontend/celular.md) |
 
 También existen `#/prueba-ram`, `#/prueba-teclas` y, solo en desarrollo, `#/muestra-base` (las piezas a la vista).
 

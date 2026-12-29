@@ -127,7 +127,9 @@ suelto, sin `POS_ARCA`, no se compara.
 2. **Aparta lo actual** con el nombre terminado en `.rollback` y pone lo de la copia. Antes de mover nada deja la marca
    «aplicando» en `restauracion-pendiente.json`: con ella, un corte se deshace solo al arrancar o al repetir el comando.
 3. **Abre la base** y la pone al día si la copia era de una versión anterior.
-4. **Deja rastro** en la auditoría.
+4. **Desvincula los celulares y deja rastro** en la auditoría, en la misma transacción. Ningún celular de la copia
+   queda vinculado; la cantidad va en el detalle (ADR 0143). La vuelta automática de una actualización fallida no
+   desvincula: su copia es de minutos antes.
 5. **Borra lo apartado.** Si algo falló antes, lo repone. Una base dañada no se borra: queda como
    `pos.db.danada-<fecha>`.
 
@@ -146,6 +148,7 @@ todo**: los casos que siguen solos, y pueden salir repetidos, están en [Qué ca
 restauración](../datos/copias-y-ajustes.md#qué-cambia-una-restauración).
 
 También vuelven a los de aquel día el PIN, la contraseña de las copias, las pantallas emparejadas y la cuenta de Drive.
+Los celulares no vuelven: quedan sin vincular y cada uno pide un código nuevo ([Vincular un celular](vincular-celular.md)).
 
 ## Qué pasa si falla acá
 

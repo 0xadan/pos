@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +26,7 @@ import (
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 	"pos/backend/migrations"
 )
@@ -351,13 +353,28 @@ func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.L
 	if err != nil {
 		return out, fmt.Errorf("buscar dispositivo de caja: %w", err)
 	}
-	if _, err := iniNueva.auditoria.RegistrarSolo(ctx, auditoria.Entrada{
-		UsuarioID:     iniNueva.dueno.ID,
-		AutorizadoPor: p.autorizadoPor,
-		DispositivoID: dispID,
-		Accion:        p.accion,
-		Entidad:       "backup",
-		Detalle:       detalleOpcional(p.detalle),
+	// La copia puede traer celulares que después se dieron de baja: ninguno sigue vinculado. La base ya está migrada.
+	if err := iniNueva.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		n, err := sesion.DesvincularCelulares(ctx, tx, reloj.Sistema{}.Ahora())
+		if err != nil {
+			return err
+		}
+		detalle := maps.Clone(p.detalle)
+		if n > 0 {
+			if detalle == nil {
+				detalle = map[string]any{}
+			}
+			detalle["celulares_desvinculados"] = n
+		}
+		_, err = iniNueva.auditoria.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     iniNueva.dueno.ID,
+			AutorizadoPor: p.autorizadoPor,
+			DispositivoID: dispID,
+			Accion:        p.accion,
+			Entidad:       "backup",
+			Detalle:       detalleOpcional(detalle),
+		})
+		return err
 	}); err != nil {
 		return out, err
 	}

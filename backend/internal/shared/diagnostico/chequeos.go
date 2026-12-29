@@ -436,7 +436,7 @@ func ChequearModoARCA(u Unidad, getenv func(string) string) Resultado {
 }
 
 // ParsearUnidad lee la salida de `systemctl show pos.service -p LoadState -p User
-// -p SupplementaryGroups -p Environment -p MainPID`. Del Environment toma solo POS_ARCA.
+// -p SupplementaryGroups -p Environment -p MainPID`. Del Environment toma solo POS_ARCA y las dos de los celulares.
 func ParsearUnidad(salida string) Unidad {
 	var u Unidad
 	for _, l := range strings.Split(salida, "\n") {
@@ -450,8 +450,14 @@ func ParsearUnidad(salida string) Unidad {
 			u.GruposSuplementarios = strings.Fields(v)
 		case "Environment":
 			for _, t := range strings.Fields(v) {
-				if t = strings.Trim(t, `"'`); strings.HasPrefix(t, "POS_ARCA=") {
-					u.POSARCA = strings.TrimPrefix(t, "POS_ARCA=")
+				variable, valor, _ := strings.Cut(strings.Trim(t, `"'`), "=")
+				switch variable {
+				case "POS_ARCA":
+					u.POSARCA = valor
+				case "POS_ORIGEN_REMOTO":
+					u.OrigenRemoto = valor
+				case "POS_DIRECCION_REMOTA":
+					u.DireccionRemota = valor
 				}
 			}
 		case "MainPID":

@@ -33,7 +33,7 @@ var nombresRenglon = map[string]string{
 	"impresora": "Impresora", "cajon": "Cajón", "internet": "Internet", "mercado_pago": "Mercado Pago",
 	"arca": "ARCA", "drive": "Google Drive", "reloj": "Reloj de la PC", "ultima_copia": "Última copia",
 	"disco": "Disco", "ups": "Batería (UPS)", "version": "Versión del sistema",
-	"udev": EtUdev, "grupos": EtGrupos, "cups": EtCUPS, "carpetas": EtPermisos,
+	"udev": EtUdev, "grupos": EtGrupos, "cups": EtCUPS, "carpetas": EtPermisos, "celulares": EtCelulares,
 }
 
 // EstadoMP resume las cuentas de Mercado Pago conectadas.
@@ -59,6 +59,8 @@ type EstadoServidor struct {
 	MercadoPago *EstadoMP
 	ARCA        *EstadoARCA
 	Drive       string
+	// CelularesCaido: la entrada de celulares está configurada y no anda (no arrancó o se cayó).
+	CelularesCaido bool
 }
 
 // ParametrosPantalla de Pantalla.
@@ -68,6 +70,9 @@ type ParametrosPantalla struct {
 	Version string
 	Ahora   time.Time
 	Estado  EstadoServidor
+	// Entrada de celulares: sin origen no hay renglón ni se consulta Tailscale.
+	OrigenRemoto    string
+	DireccionRemota string
 }
 
 const sinRevisar = "No se pudo revisar"
@@ -96,6 +101,13 @@ func Pantalla(ctx context.Context, p ParametrosPantalla) []Renglon {
 		renglonDisco(p),
 		renglon("ups", ChequearUPS(ctx, p.Sis), "Detectada", "No se detecta", "No se detecta"),
 		{"version", PantallaOK, p.Version},
+	}
+	switch {
+	case p.Estado.CelularesCaido:
+		out = append(out, Renglon{"celulares", PantallaAviso, "La entrada de celulares no arrancó"})
+	case p.OrigenRemoto != "":
+		r, corto := chequearAcceso(ctx, p.Sis, p.OrigenRemoto, p.DireccionRemota, p.Ahora)
+		out = append(out, renglon("celulares", r, corto, corto, corto))
 	}
 	if p.Rutas.Impresora == "falso" {
 		return out

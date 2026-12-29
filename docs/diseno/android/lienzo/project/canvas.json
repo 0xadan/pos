@@ -296,6 +296,111 @@
    "w": 390,
    "h": 844,
    "title": "Datos en el celular"
+  },
+  "Vincular-con-el-codigo-vacio.dc.html": {
+   "x": 0,
+   "y": 17396,
+   "w": 390,
+   "h": 844,
+   "title": "Vincular · con el código vacío"
+  },
+  "Vincular-codigo-vencido-o-usado.dc.html": {
+   "x": 470,
+   "y": 17396,
+   "w": 390,
+   "h": 844,
+   "title": "Vincular · código vencido o usado"
+  },
+  "Instalar-la-app.dc.html": {
+   "x": 940,
+   "y": 17396,
+   "w": 390,
+   "h": 844,
+   "title": "Instalar la app"
+  },
+  "Instalar-la-app-a-mano.dc.html": {
+   "x": 1410,
+   "y": 17396,
+   "w": 390,
+   "h": 844,
+   "title": "Instalar la app · a mano"
+  },
+  "Abrir-la-app-sin-conexion-con-el-local.dc.html": {
+   "x": 0,
+   "y": 18660,
+   "w": 390,
+   "h": 844,
+   "title": "Abrir la app sin conexión con el local"
+  },
+  "Este-celular-fue-dado-de-baja.dc.html": {
+   "x": 470,
+   "y": 18660,
+   "w": 390,
+   "h": 844,
+   "title": "Este celular fue dado de baja"
+  },
+  "Volver-a-poner-el-PIN-del-Dueno.dc.html": {
+   "x": 940,
+   "y": 18660,
+   "w": 390,
+   "h": 844,
+   "title": "Volver a poner el PIN del Dueño"
+  },
+  "Quien-sos-no-cargo-la-lista.dc.html": {
+   "x": 1410,
+   "y": 18660,
+   "w": 390,
+   "h": 844,
+   "title": "¿Quién sos? · no cargó la lista"
+  },
+  "Inicio-todavia-sin-contenido.dc.html": {
+   "x": 0,
+   "y": 19924,
+   "w": 390,
+   "h": 844,
+   "title": "Inicio · todavía sin contenido"
+  },
+  "Inicio-se-corto-la-conexion.dc.html": {
+   "x": 470,
+   "y": 19924,
+   "w": 390,
+   "h": 844,
+   "title": "Inicio · se cortó la conexión"
+  },
+  "Productos-todavia-sin-contenido.dc.html": {
+   "x": 940,
+   "y": 19924,
+   "w": 390,
+   "h": 844,
+   "title": "Productos · todavía sin contenido"
+  },
+  "Compras-todavia-sin-contenido.dc.html": {
+   "x": 1410,
+   "y": 19924,
+   "w": 390,
+   "h": 844,
+   "title": "Compras · todavía sin contenido"
+  },
+  "Imprimir-todavia-sin-contenido.dc.html": {
+   "x": 1880,
+   "y": 19924,
+   "w": 390,
+   "h": 844,
+   "title": "Imprimir · todavía sin contenido"
+  },
+  "Mas-quien-esta-y-cambiar-de-persona.dc.html": {
+   "x": 2350,
+   "y": 19924,
+   "w": 390,
+   "h": 844,
+   "title": "Más · quién está y cambiar de persona"
+  },
+  "Hay-una-version-nueva.dc.html": {
+   "x": 0,
+   "y": 20888,
+   "w": 390,
+   "h": 844,
+   "title": "Hay una versión nueva"
   }
  },
  "order": [
@@ -339,7 +444,22 @@
   "Quien-sos.dc.html",
   "Mas.dc.html",
   "Sumar-precios-sin-conexion.dc.html",
-  "Datos-en-el-celular.dc.html"
+  "Datos-en-el-celular.dc.html",
+  "Vincular-con-el-codigo-vacio.dc.html",
+  "Vincular-codigo-vencido-o-usado.dc.html",
+  "Instalar-la-app.dc.html",
+  "Instalar-la-app-a-mano.dc.html",
+  "Abrir-la-app-sin-conexion-con-el-local.dc.html",
+  "Este-celular-fue-dado-de-baja.dc.html",
+  "Volver-a-poner-el-PIN-del-Dueno.dc.html",
+  "Quien-sos-no-cargo-la-lista.dc.html",
+  "Inicio-todavia-sin-contenido.dc.html",
+  "Inicio-se-corto-la-conexion.dc.html",
+  "Productos-todavia-sin-contenido.dc.html",
+  "Compras-todavia-sin-contenido.dc.html",
+  "Imprimir-todavia-sin-contenido.dc.html",
+  "Mas-quien-esta-y-cambiar-de-persona.dc.html",
+  "Hay-una-version-nueva.dc.html"
  ],
  "notes": {
   "s1": {
@@ -430,6 +550,27 @@
    "x": 0,
    "y": 15832,
    "text": "Entrar, Más, vender y datos",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s14": {
+   "x": 0,
+   "y": 17096,
+   "text": "Vincular este celular e instalar la app",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s15": {
+   "x": 0,
+   "y": 18360,
+   "text": "Cuando no se puede entrar",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s16": {
+   "x": 0,
+   "y": 19624,
+   "text": "Las cinco secciones, todavía sin contenido",
    "kind": "title1",
    "maxW": 2740
   }

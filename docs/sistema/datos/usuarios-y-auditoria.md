@@ -17,8 +17,10 @@ erDiagram
 - **`usuario`**: el Dueño y los cajeros. El Dueño se crea solo en el primer arranque. El PIN se guarda como
   huella (Argon2id): no se puede leer, solo comprobar. Acá están también los intentos fallidos, el bloqueo y los
   tres permisos que puede tener un cajero.
-- **`dispositivo`**: desde dónde se usa el POS. Hoy hay una sola fila, «Caja PC», que viene con la base;
-  emparejar de nuevo le cambia el token. Los demás tipos todavía no se usan. Del token se guarda la huella.
+- **`dispositivo`**: desde dónde se usa el POS. «Caja PC» viene con la base; emparejar de nuevo le cambia el
+  token. Cada celular vinculado es una fila de tipo `PWA`. Dar de baja deja la fila con `activo=0`, `deleted_at` y
+  sin token ni operador, para la auditoría; el nombre de un celular dado de baja se puede volver a usar (ADR 0143).
+  Del token se guarda la huella.
 - **`log_auditoria`**: las acciones delicadas. `usuario_id` es quien la hizo y `autorizado_por`, el Dueño que la
   autorizó, con el PIN en ese momento o porque ya estaba verificado. Lo que hace el programa solo queda a nombre
   del Dueño.

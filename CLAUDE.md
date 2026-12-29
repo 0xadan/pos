@@ -7,7 +7,7 @@ Sistema de punto de venta para un almacén, verdulería y fiambrería en Argenti
 - **`docs/sistema/README.md`: cómo está hecho hoy. Leerlo antes de tocar código**, y desde ahí solo el módulo, el flujo o la receta que haga falta.
 - **`docs/sistema/` se actualiza en el mismo commit que el cambio**, también al eliminar algo.
 - `.claude/rules/<tema>.md`: el detalle de las reglas. Cada una se carga sola al leer o editar un archivo de su tema (tabla al final).
-- `docs/analisis-funcional.md`: documento maestro (v3.46). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
+- `docs/analisis-funcional.md`: documento maestro (v3.47). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
 - `docs/PLAN_IMPLEMENTACION.md`: lista de tareas en orden. **Trabajar una tarea por sesión.**
 - `docs/decisiones/`: decisiones técnicas (ADR). Si una cambia algo de este archivo o de `.claude/rules/`, se actualiza ahí.
 - `CHANGELOG.md`: anotar cada cambio visible.
@@ -93,7 +93,7 @@ Una línea cada una; el detalle y las excepciones están en `.claude/rules/`. Si
 - Nunca se borran la copia previa a una actualización ni las que no subieron a Drive.
 - Las acciones de RN-21 quedan en `LOG_AUDITORIA`, y las que lo indican piden PIN del Dueño.
 - Las tablas de registro (ventas, pagos, comprobantes, movimientos, historial, outbox, auditoría) son de solo agregado: nunca se borran.
-- En la fase PC, el backend escucha solo en `127.0.0.1`. A internet salen solo las consultas de `.claude/rules/consultas-externas.md`.
+- En la fase PC, el backend escucha solo en `127.0.0.1`: la caja en `:7070` y los celulares en `:7071`, detrás de `tailscale serve` (ADR 0142). A internet salen solo las consultas de `.claude/rules/consultas-externas.md`.
 
 **Caja y pantalla**
 - Offline primero: efectivo, fiado, medios en modo Manual, búsqueda y cierre funcionan sin internet.

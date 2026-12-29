@@ -126,3 +126,5 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0139 | Cobro con QR o tarjeta que queda sin confirmar y se paga (enmienda los ADR 0030, 0031 y 0128) | **aceptada** (2026-12-27, opción B; sin programar) | T-NUE-153 (auditoría N-41) |
 | 0140 | Revisión visual completa: una sola forma para cada cosa (enmienda el 0087) | **aceptada** (2026-12-28, Dueño: los 99 puntos) | FIX-20261228-visual-completa |
 | 0141 | Lo que ve el Cajero (cierres y Configuración), el vuelto en el visor y los datos del asistente sin plegable | **aceptada** (2026-12-28, Dueño) | FIX-20261228-visual-completa |
+| 0142 | Entrada remota por Tailscale: segundo listener en `127.0.0.1:7071` detrás de `tailscale serve`, origen exacto, cookie `__Host-` del celular, lista cerrada de rutas y app instalable con `sw.js` (enmienda el 0010 y el 0070) | aceptada (2026-12-29, Dueño) | T-AND1-01 |
+| 0143 | Vincular un celular con un código de 10 minutos y QR (`rsc.io/qr` v0.2.0), Dueño en el celular con llave de 15 minutos, restaurar desvincula (enmienda el 0010, 0052, 0063, 0087 y 0133) | aceptada (2026-12-29, Dueño) | T-AND1-01 |

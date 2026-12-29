@@ -15,13 +15,11 @@ body{margin:0}
 .hoja,.aviso{animation:none}
 </style>
 </helmet>
-<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba"><h1>Vincular este celular</h1></header><main class="cuerpo" style="gap:16px"><p style="font-size:var(--l-14);color:var(--tinta-2)">Para usar el POS desde acá, pedí un código en la PC de la caja:</p>
-     <ol style="margin:0;padding-left:20px;font-size:var(--l-14);display:flex;flex-direction:column;gap:6px"><li>Abrí Configuración › Dispositivos.</li><li>Tocá «Vincular un celular». Te pide el PIN del Dueño.</li><li>Escaneá el QR que aparece, o escribí el código.</li></ol>
-     <button type="button" class="btn lleno principal ancho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M11 9v6M14 9v6M17 9v6"></path></svg>Escanear el QR de la PC</button>
-     <label class="campo "><span>O escribí el código de 6 números</span><span class="caja "><input type="text" inputmode="numeric" name="codigo-vinculo" autocomplete="off" value=""></span></label>
-     <label class="campo "><span>Nombre de este celular</span><span class="caja "><input type="text" inputmode="text" name="nombre-celular" autocomplete="off" value="Celular de Marta"></span></label>
-     <span class="sello futuro" style="align-self:flex-start">Backend futuro</span></main>
-     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1" disabled="">Vincular</button></div></div>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba"><h1>Vincular este celular</h1></header><main class="cuerpo" style="gap:16px"><p style="font-size:var(--l-14);color:var(--tinta-2)">Pedí un código en la PC de la caja:</p>
+     <ol style="margin:0;padding-left:20px;font-size:var(--l-14);display:flex;flex-direction:column;gap:6px"><li>Abrí Configuración › Dispositivos.</li><li>Tocá «Vincular un celular».</li><li>Apuntá la cámara al QR, o escribí el código acá.</li></ol>
+     <label class="campo "><span>Código de 6 números</span><span class="caja "><input type="text" inputmode="numeric" name="codigo-vinculo" autocomplete="off" value="482 913" maxlength="7"></span></label>
+     <label class="campo "><span>Nombre de este celular</span><span class="caja "><input type="text" inputmode="text" name="nombre-celular" autocomplete="off" value="Celular de Marta" maxlength="40"></span></label></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">Vincular</button></div></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {

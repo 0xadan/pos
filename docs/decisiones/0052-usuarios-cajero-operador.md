@@ -33,3 +33,8 @@ Auditoría del 2026-12-26, B-022 (decisión del Dueño D14). Cambia el punto 3; 
 - **Riesgo que crece con esto:** desde `U` o desde el emparejamiento se puede bloquear al Dueño; antes eran 5 minutos y ahora, insistiendo, llega a una hora. Sale con `scripts/restablecer-pin.sh` (la frase del Dueño, por terminal), que pone un PIN nuevo y borra el bloqueo.
 - El PIN del Dueño sigue siendo de 4 a 8 dígitos: pedir 6 queda a decisión del Dueño.
 - La lámina H-Emparejar dice «Al quinto hay que esperar 5 minutos.»: sigue siendo cierto para el primer bloqueo del día y no se tocó.
+
+## Enmienda del 2026-12-29: en un celular, NULL no es el Dueño (ADR 0143)
+El punto 1 vale para la caja: `operador_usuario_id` NULL = Dueño. En un celular vinculado (`tipo` `PWA`), NULL es «sin operador»: todo da 403 `sin_operador` hasta elegir a alguien. El Dueño de un celular vive en memoria, con una llave que vence a los 15 minutos sin pedidos.
+
+Los PIN malos puestos en un celular no suman en esta cuenta ni bloquean la caja: tienen la suya, con el mismo tope y la misma escala. Un bloqueo de la caja sí vale en el celular.

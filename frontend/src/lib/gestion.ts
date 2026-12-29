@@ -97,6 +97,7 @@ export type SeccionConfiguracion =
   | 'cuentas-de-cobro'
   | 'facturacion'
   | 'usuarios'
+  | 'dispositivos'
   | 'backup'
   | 'asistente-e-ia'
   | 'diagnostico'
@@ -123,6 +124,7 @@ export const SECCIONES_CONFIGURACION: readonly ItemSeccionConfiguracion[] = [
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', grupo: 'Cobros y facturas' },
   { id: 'facturacion', texto: 'Facturación y tope', grupo: 'Cobros y facturas' },
   { id: 'usuarios', texto: 'Usuarios y PIN', grupo: 'Seguridad y sistema' },
+  { id: 'dispositivos', texto: 'Dispositivos', grupo: 'Seguridad y sistema' },
   { id: 'backup', texto: 'Copias de seguridad', grupo: 'Seguridad y sistema' },
   { id: 'asistente-e-ia', texto: 'Asistente e IA', grupo: 'Seguridad y sistema' },
   { id: 'diagnostico', texto: 'Diagnóstico', grupo: 'Seguridad y sistema' },
@@ -163,10 +165,11 @@ export function seccionDelMenu(pantalla: PantallaConfiguracion): SeccionConfigur
 const VISIBLE_DE: Partial<Record<SeccionConfiguracion, Visible>> = {
   usuarios: 'facturacion',
   facturacion: 'facturacion',
+  dispositivos: 'facturacion',
 }
 
 /**
- * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios y PIN» ni «Facturación y tope». El Dueño las ve
+ * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios y PIN», «Dispositivos» ni «Facturación y tope». El Dueño las ve
  * siempre; a «Usuarios y PIN» sin verificar se le pide el PIN al entrar. Sin cargar (null) se ve todo menos
  * «Usuarios»; el backend igual valida.
  */

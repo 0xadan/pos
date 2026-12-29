@@ -41,6 +41,9 @@ instalarla (`frenarFacturacion`, `backend/cmd/server/restaurarbackup_fiscal.go`)
 - deja las emisiones sin número con una fecha imposible en `outbox.proximo_intento` (`EmisionDetenida`): no
   salen hasta que alguien las destraba.
 
+Los celulares vinculados quedan desvinculados al instalar (ADR 0143): ningún celular de la copia sigue dentro. Esto
+no es de la facturación, pero va en la misma instalación.
+
 No frena todo. Un comprobante que ya tenía número se consulta en ARCA antes de reenviarlo, y un cobro con QR o
 terminal que estaba abierto solo se avisa: si ya estaba pagado, al abrir el POS se confirma y se factura.
 

@@ -88,13 +88,18 @@ func bajoProtegido(p string) bool {
 	return p == "/api" || strings.HasPrefix(p, "/api/") || p == "/ws" || strings.HasPrefix(p, "/ws/")
 }
 
-// verificarCookie lee pos_sesion y la verifica. ErrSinSesion si falta o no vale.
+// verificarCookie lee pos_sesion y la verifica. ErrSinSesion si falta, no vale o es de un celular: su token sirve solo
+// por la entrada de celulares.
 func verificarCookie(r *http.Request, v Verificador) (Dispositivo, error) {
 	c, err := r.Cookie(NombreCookie)
 	if err != nil || c.Value == "" {
 		return Dispositivo{}, ErrSinSesion
 	}
-	return v.Verificar(r.Context(), registro.Secreto(c.Value))
+	d, err := v.Verificar(r.Context(), registro.Secreto(c.Value))
+	if err == nil && d.Tipo == TipoPWA {
+		return Dispositivo{}, ErrSinSesion
+	}
+	return d, err
 }
 
 // ponerCookie manda la cookie de sesión: HttpOnly, SameSite=Strict, 400
@@ -218,9 +223,7 @@ func (m *manejador) pinIncorrecto(w http.ResponseWriter, r *http.Request) {
 		m.responderError(w, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
-		"codigo": "pin_incorrecto", "mensaje": usuarios.ErrPINIncorrecto.Error(), "intentos_restantes": quedan,
-	}})
+	usuarios.ResponderPINIncorrecto(w, quedan)
 }
 
 // responderError traduce los errores de Emparejar (mismos códigos que la IA).

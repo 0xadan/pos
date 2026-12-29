@@ -52,30 +52,36 @@ func Aplicar(u Usuarios, mux *http.ServeMux) http.Handler {
 			return
 		}
 		_, patron := mux.Handler(r)
-		if Vedadas[patron] {
-			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjSinPermiso)
+		atenderCajero(w, r, mux, patron)
+	})
+}
+
+// atenderCajero es lo que se le aplica al Cajero en las dos entradas: las rutas vedadas, el rechazo de costos en lo que
+// manda y el filtro de costos en lo que recibe.
+func atenderCajero(w http.ResponseWriter, r *http.Request, mux *http.ServeMux, patron string) {
+	if Vedadas[patron] {
+		servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjSinPermiso)
+		return
+	}
+	if r.Body != nil && r.Body != http.NoBody {
+		cuerpo, err := io.ReadAll(io.LimitReader(r.Body, servidor.MaxCuerpo+1))
+		if err != nil {
+			servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", "Los datos enviados no son válidos.")
 			return
 		}
-		if r.Body != nil && r.Body != http.NoBody {
-			cuerpo, err := io.ReadAll(io.LimitReader(r.Body, servidor.MaxCuerpo+1))
-			if err != nil {
-				servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", "Los datos enviados no son válidos.")
-				return
-			}
-			if len(cuerpo) <= servidor.MaxCuerpo && traeCostos(cuerpo, patron == patronProdRapido) {
-				servidor.ResponderError(w, http.StatusForbidden, "sin_permiso_costos", msjSinPermisoCostos)
-				return
-			}
-			// Se devuelve el cuerpo entero (lo ya leído más el resto, si era grande).
-			r.Body = struct {
-				io.Reader
-				io.Closer
-			}{io.MultiReader(bytes.NewReader(cuerpo), r.Body), r.Body}
+		if len(cuerpo) <= servidor.MaxCuerpo && traeCostos(cuerpo, patron == patronProdRapido) {
+			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso_costos", msjSinPermisoCostos)
+			return
 		}
-		fw := &filtrador{ResponseWriter: w}
-		mux.ServeHTTP(fw, r)
-		fw.terminar()
-	})
+		// Se devuelve el cuerpo entero (lo ya leído más el resto, si era grande).
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(cuerpo), r.Body), r.Body}
+	}
+	fw := &filtrador{ResponseWriter: w}
+	mux.ServeHTTP(fw, r)
+	fw.terminar()
 }
 
 // traeCostos dice si el JSON trae una clave de ClavesCosto con valor no nulo.

@@ -125,6 +125,36 @@ func (m *manejador) responderPIN(w http.ResponseWriter, err error) bool {
 	return m.svc.ResponderErrorPIN(w, err)
 }
 
+// ResponderPINIncorrecto es el 403 de un PIN errado con cuántos intentos quedan antes de la espera.
+func ResponderPINIncorrecto(w http.ResponseWriter, quedan int) {
+	servidor.ResponderJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
+		"codigo": "pin_incorrecto", "mensaje": ErrPINIncorrecto.Error(), "intentos_restantes": quedan,
+	}})
+}
+
+// ResponderErrorPINDe es ResponderErrorPIN sumando, en un PIN incorrecto, los intentos que le quedan a usuarioID (contra
+// quien cuenta el fallo). Si no se pueden leer, responde sin ese dato.
+func (s *Servicio) ResponderErrorPINDe(ctx context.Context, w http.ResponseWriter, err error, usuarioID int64) bool {
+	if errors.Is(err, ErrPINIncorrecto) && !errors.As(err, new(ErrPINBloqueado)) {
+		if quedan, errQ := s.intentosRestantes(ctx, usuarioID); errQ == nil {
+			ResponderPINIncorrecto(w, quedan)
+			return true
+		}
+	}
+	return s.ResponderErrorPIN(w, err)
+}
+
+// ResponderErrorPINCelular es ResponderErrorPINDe para un PIN puesto en un celular: los intentos son los de su cuenta.
+func (s *Servicio) ResponderErrorPINCelular(ctx context.Context, w http.ResponseWriter, err error, usuarioID int64) bool {
+	if errors.Is(err, ErrPINIncorrecto) && !errors.As(err, new(ErrPINBloqueado)) {
+		if quedan, errQ := s.intentosRestantesCelular(ctx, usuarioID); errQ == nil {
+			ResponderPINIncorrecto(w, quedan)
+			return true
+		}
+	}
+	return s.ResponderErrorPIN(w, err)
+}
+
 // ResponderErrorPIN escribe la respuesta de un error de RequierePIN; false si err no es uno de ellos.
 func (s *Servicio) ResponderErrorPIN(w http.ResponseWriter, err error) bool {
 	var bloq ErrPINBloqueado

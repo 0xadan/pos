@@ -33,3 +33,6 @@ Opción A.
 
 ## Cómo se revierte
 Borrar la fila `backup.clave_frase`: el Z vuelve a necesitar `frase_backup`. Los backups hechos con la clave guardada se siguen abriendo con su frase.
+
+## Enmienda del 2026-12-29: restaurar desvincula los celulares (ADR 0143)
+El punto 7 sigue igual. Además, restaurar una copia (terminal, pantalla y `--volver-atras`) desvincula todos los celulares en la misma transacción de la instalación. La cantidad va en el detalle de la auditoría. La vuelta automática de una actualización fallida no lo hace.

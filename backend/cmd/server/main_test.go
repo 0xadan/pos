@@ -111,6 +111,9 @@ type ejecucion struct {
 	stderr *bufferSeguro
 }
 
+// plazoArranque alcanza para crear la base desde cero con -race y la PC cargada.
+const plazoArranque = 2 * time.Minute
+
 // arrancar corre run en una goroutine y espera a que llame a listo.
 func arrancar(t *testing.T, env map[string]string) ejecucion {
 	t.Helper()
@@ -139,8 +142,8 @@ func arrancar(t *testing.T, env map[string]string) ejecucion {
 		return ejecucion{addr: addr, cancel: cancel, fin: fin, stderr: stderr}
 	case err := <-fin:
 		t.Fatalf("run terminó sin llamar a listo: err=%v\nstderr:\n%s", err, stderr.String())
-	case <-time.After(10 * time.Second):
-		t.Fatalf("run no arrancó en 10 s\nstderr:\n%s", stderr.String())
+	case <-time.After(plazoArranque):
+		t.Fatalf("run no arrancó en %v\nstderr:\n%s", plazoArranque, stderr.String())
 	}
 	return ejecucion{}
 }

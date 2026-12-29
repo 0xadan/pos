@@ -47,3 +47,6 @@ Opción **C**.
 
 ## Cómo se revierte
 Quitar el `case` de `diagnostico` en `backend/cmd/server/main.go` y su línea en `txtUso`; borrar `backend/internal/shared/diagnostico/` y `backend/cmd/server/diagnostico*.go`; quitar el renglón de `CLAUDE.md` y regenerar. No hay datos que migrar ni restaurar: el comando no guarda nada.
+
+## Enmienda del 2026-12-29: 14 renglones, con «Celulares» (ADR 0142)
+Origen: T-AND1-01. El diagnóstico suma el renglón 14, «Celulares»: lo que Tailscale dice de sí mismo (conectado, mismo nombre, puerto, Funnel apagado, vencimiento de la clave), con consultas de solo lectura. Nunca da FALLA: la caja no depende de los celulares. Si los celulares no están configurados, sale OK «sin configurar: se usa solo la PC».

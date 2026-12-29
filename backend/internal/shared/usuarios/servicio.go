@@ -78,8 +78,18 @@ type Servicio struct {
 	hash  *Hasheador
 	aud   *auditoria.Servicio
 
-	mu          sync.RWMutex    // verificados y la escritura de dispositivo.operador_usuario_id
-	verificados map[int64]int64 // dispositivo -> Dueño verificado
+	mu          sync.RWMutex           // verificados y la escritura de dispositivo.operador_usuario_id
+	verificados map[int64]verificacion // dispositivo -> Dueño verificado
+
+	cortarCelular func(dispositivoID int64) // nil = nadie (ver AlCambiarCelular)
+
+	// mcel ordena las escrituras de operador de los celulares, aparte de mu: esperar la conexión de escritura con mu
+	// tomado frenaría a la caja.
+	mcel sync.Mutex
+
+	turnoCelular chan struct{} // un solo PIN de celular a la vez
+	mc           sync.Mutex
+	cuentas      map[int64]cuentaCelular // usuario -> fallos desde celulares (ver pin_celular.go)
 
 	mm     sync.Mutex
 	marcas map[marcaBloqueo]time.Time // rechazos «bloqueado» ya auditados
@@ -90,7 +100,8 @@ type Servicio struct {
 // NuevoServicio arma el servicio. La auditoría tiene que aceptar Acciones().
 func NuevoServicio(b *db.Base, r reloj.Reloj, h *Hasheador, a *auditoria.Servicio) *Servicio {
 	return &Servicio{base: b, reloj: r, hash: h, aud: a,
-		verificados: map[int64]int64{}, marcas: map[marcaBloqueo]time.Time{}}
+		turnoCelular: make(chan struct{}, 1), cuentas: map[int64]cuentaCelular{},
+		verificados: map[int64]verificacion{}, marcas: map[marcaBloqueo]time.Time{}}
 }
 
 // consultaDueno trae los Dueños sin baja lógica (pueden tener activo = 0).
@@ -318,6 +329,9 @@ type Solicitud struct {
 	PIN           registro.Secreto
 	// SiemprePIN ignora la exención del Dueño verificado (emparejar, cambiar su PIN).
 	SiemprePIN bool
+	// SoloEstaAccion: el PIN autoriza y no deja al Dueño verificado. Administrar celulares no cambia la caja
+	// (T-AND1-01, «vincular sin desconectar la caja»).
+	SoloEstaAccion bool
 }
 
 // Autorizacion es el resultado de un PIN correcto: la acción la guarda en su
@@ -378,7 +392,9 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 		return Autorizacion{}, err
 	}
 	// Operando el Dueño, su PIN se pide una sola vez (propuesta 0142). El de un Cajero autoriza solo esa acción.
-	if op, ok := operador.De(ctx); ok && op.Rol == rolDueno && op.UsuarioID == d.ID && op.DispositivoID != 0 {
+	// Uno ya verificado (siempre, en un celular) no se vuelve a anotar: allí no se quita el vencimiento.
+	if op, ok := operador.De(ctx); ok && !sol.SoloEstaAccion && op.Rol == rolDueno && op.UsuarioID == d.ID &&
+		op.DispositivoID != 0 && !op.DuenoVerificado {
 		s.RecordarVerificacion(op.DispositivoID, d.ID)
 	}
 	return Autorizacion{AutorizadoPor: d.ID}, nil

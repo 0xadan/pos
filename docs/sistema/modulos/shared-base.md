@@ -91,7 +91,7 @@ Explicados en [Un pedido HTTP](../arquitectura/pedido-http.md). Lo que se usa to
 
 ### Diagnóstico y armado: `diagnostico/`, `cableado/`
 
-`diagnostico` revisa la PC en 13 controles: impresora, carpetas, reloj, disco, memoria, última copia y otros. El comando
+`diagnostico` revisa la PC en 14 controles (el 14, «Celulares», solo lee lo que dice Tailscale, nunca da FALLA, y en la pantalla aparece solo si los celulares están configurados o caídos): impresora, carpetas, reloj, disco, memoria, última copia y otros. El comando
 de terminal corre todos, con una prueba de velocidad sobre una base temporal. La pantalla muestra los de solo lectura y
 suma lo que el servidor ya sabe de Mercado Pago, ARCA y Drive, sin consultar a nadie.
 

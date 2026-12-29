@@ -54,7 +54,7 @@ ventas, productos o facturas va en un módulo, aunque lo usen varios.
 | `servidor` | Leer y responder JSON, controlar el origen, armar las rutas | Toda ruta |
 | `tiemporeal` | Los avisos por WebSocket | Avisar algo a la pantalla en el momento |
 | `web` | La interfaz compilada, adentro del programa | No se usa desde los módulos |
-| `diagnostico` | Los 13 controles de la PC | Un control nuevo |
+| `diagnostico` | Los 14 controles de la PC | Un control nuevo |
 | `cableado` | Nombrar lo que `run` olvidó conectar | Un método `SinConectar` |
 
 ### Archivos e impresos: [shared-base.md](shared-base.md)

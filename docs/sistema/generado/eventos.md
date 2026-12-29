@@ -6,6 +6,7 @@ El outbox es la cola de efectos que se guarda en la misma transacción que el da
 explican en `docs/sistema/arquitectura/segundo-plano.md`. «Intentos» es el nombre de la constante del tope.
 Los avisos son mensajes a la pantalla: no se guardan y, si nadie escucha, se pierden. Falta en la lista `hola`, el
 saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
+«Destino» sale de `backend/internal/shared/tiemporeal/avisos.go`: «caja» es la PC y su visor; un celular solo recibe lo que dice su rol.
 
 ## Eventos
 
@@ -61,20 +62,21 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 
 ## Avisos por WebSocket
 
-| Tipo | Módulo | Archivo y función que lo manda |
-| :--- | :--- | :--- |
-| cobro_cc_cambio | contabilidad | backend/internal/contabilidad/servicio/cobro_integrado.go avisarCambioCC |
-| cobro_point_cuotas | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
-| cobro_qr | pos | backend/internal/pos/servicio/seguidor_qr.go publicarQR |
-| cobro_qr_pagado | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
-| cobro_qr_sin_venta | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
-| cobro_qr_sin_venta | pos | backend/internal/pos/servicio/seguidor_qr.go sinConfirmar |
-| cobro_visor | pos | backend/internal/pos/servicio/visor.go publicarCobroVisor |
-| cobros_recibidos_estado | pagos | backend/internal/pagos/servicio/cobros_recibidos.go publicarEstadoCobros |
-| cobros_recibidos_nuevos | pagos | backend/internal/pagos/servicio/cobros_recibidos.go publicarNuevosCobros |
-| configuracion_cambiada | cmd | backend/cmd/server/configuracion.go avisarConfiguracion |
-| esperas_cuenta_cambio | contabilidad | backend/internal/contabilidad/servicio/espera_transferencia.go buscarEspera |
-| impresora | hardware | backend/internal/hardware/adaptadores/tiemporeal/avisador.go Avisar |
-| ticket_visor | pos | backend/internal/pos/servicio/visor.go AvisarVisor |
-| ticket_visor | pos | backend/internal/pos/servicio/visor.go avisarVisorVacio |
-| venta_visor | pos | backend/internal/pos/servicio/visor.go avisarVentaVisor |
+| Tipo | Destino | Módulo | Archivo y función que lo manda |
+| :--- | :--- | :--- | :--- |
+| cobro_cc_cambio | caja | contabilidad | backend/internal/contabilidad/servicio/cobro_integrado.go avisarCambioCC |
+| cobro_point_cuotas | caja | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
+| cobro_qr | caja | pos | backend/internal/pos/servicio/seguidor_qr.go publicarQR |
+| cobro_qr_pagado | caja | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
+| cobro_qr_sin_venta | caja | pos | backend/internal/pos/servicio/seguidor_qr.go publicarResolucion |
+| cobro_qr_sin_venta | caja | pos | backend/internal/pos/servicio/seguidor_qr.go sinConfirmar |
+| cobro_visor | caja | pos | backend/internal/pos/servicio/visor.go publicarCobroVisor |
+| cobros_recibidos_estado | caja | pagos | backend/internal/pagos/servicio/cobros_recibidos.go publicarEstadoCobros |
+| cobros_recibidos_nuevos | caja | pagos | backend/internal/pagos/servicio/cobros_recibidos.go publicarNuevosCobros |
+| configuracion_cambiada | caja | cmd | backend/cmd/server/configuracion.go avisarConfiguracion |
+| dispositivos_cambio | caja | shared | backend/internal/shared/sesion/dispositivos_http.go avisarDispositivos |
+| esperas_cuenta_cambio | caja | contabilidad | backend/internal/contabilidad/servicio/espera_transferencia.go buscarEspera |
+| impresora | caja | hardware | backend/internal/hardware/adaptadores/tiemporeal/avisador.go Avisar |
+| ticket_visor | caja | pos | backend/internal/pos/servicio/visor.go AvisarVisor |
+| ticket_visor | caja | pos | backend/internal/pos/servicio/visor.go avisarVisorVacio |
+| venta_visor | caja | pos | backend/internal/pos/servicio/visor.go avisarVentaVisor |

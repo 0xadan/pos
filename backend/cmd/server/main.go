@@ -498,6 +498,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
 	difusor := tiemporeal.NuevoDifusor()
+	// Cambiar de persona, salir, dar de baja a alguien o vencer el Dueño corta el WebSocket de ese celular.
+	ini.usuarios.AlCambiarCelular(difusor.CerrarDispositivo)
 	limiteMP := pagos.NuevoControlLimiteMP()
 	ventanaQR := configQR(features).Ventana
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
@@ -781,11 +783,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	if cfg.Impresora != "falso" {
 		svcContabilidad.ConReloj(func(ctx context.Context) (bool, bool) { return diagnostico.HoraConfirmada(ctx, sisDiag) })
 	}
-	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
+	// Celulares (T-AND1-01): la PC los administra; ellos entran por su propio listener (celulares.go).
+	celulares := nuevaEntradaCelulares(cfg, logger)
+	diagPantalla := &diagnosticoPantalla{celulares: celulares, sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
 		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
+	codigos := sesion.NuevosCodigos(reloj.Sistema{})
+	svcCelulares := sesion.NuevoCelulares(base, reloj.Sistema{}, codigos, ini.auditoria, difusor, ini.usuarios)
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
+		sesion.RutasDispositivos(svcCelulares, codigos, ini.usuarios, celulares.acceso, difusor, logger),
 		usuarios.Rutas(ini.usuarios, logger),
 		auditoria.Rutas(ini.auditoria, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
@@ -863,6 +870,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// El seguidor retoma los cobros abiertos (RNF-08).
 	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
 	tareas.anotar("seguidor de cobros con QR", pararSeguidor)
+
+	// Anotada última: al apagar es lo primero que se para, con la base y los workers todavía en pie.
+	// Sin configurar no hay nada que parar.
+	if cfg.OrigenRemoto != "" {
+		tareas.anotar("acceso desde celulares", celulares.abrir(dependenciasCelulares{
+			sesion: svcSesion, celulares: svcCelulares, usuarios: ini.usuarios, difusor: difusor}))
+	}
 
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()

@@ -79,7 +79,7 @@ En tablet o con el celular acostado (ancho ≥ 600 px) la barra de abajo pasa a 
 flowchart TD
   A["Abrir el enlace del POS en Chrome"] --> B["Vincular este celular"]
   B --> C["En la PC: Configuración > Dispositivos > Vincular un celular (PIN del Dueño)"]
-  C --> D["La PC muestra un código de 6 números y un QR, vale 5 minutos"]
+  C --> D["La PC muestra un código de 6 números y un QR, vale 10 minutos"]
   D --> E{"¿Cómo lo cargo?"}
   E -- "Escanear el QR" --> F["Cámara"]
   E -- "Escribir el código" --> G["Campo numérico"]
@@ -94,7 +94,7 @@ flowchart TD
 ```
 
 - El PIN del Dueño **no** se escribe en el celular para vincular: se pide en la PC. Así un celular perdido no sirve para vincular otro.
-- 5 PIN malos bloquean al usuario (RNF-04, ya existe).
+- 5 PIN malos en un celular bloquean a esa persona en los celulares, no en la caja (RNF-04, ADR 0143).
 
 ## 3. Escanear: una cámara, cinco modos (Consultar · Etiqueta · Mayorista · Foto · Control)
 

@@ -3,7 +3,14 @@
 // pueden usar usuarios, permisos y los módulos sin ciclos.
 package operador
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrSinOperador: en un celular no hay nadie elegido (o el Dueño venció). En la caja no se usa: ahí, sin Cajero, opera
+// el Dueño.
+var ErrSinOperador = errors.New("sin operador")
 
 // Roles de un operador (usuario.rol).
 const (

@@ -65,5 +65,5 @@ Servicio reutilizable: `RequierePIN(ctx, usuarios.Solicitud{Accion, OperadorID, 
 
 ## API y red
 - La API nunca devuelve secretos: `{"tiene_token": true}`.
-- Fase PC: escuchar en `127.0.0.1:<puerto>` (nunca `":puerto"` ni `0.0.0.0`). Desde AND-1, también Tailscale con token por dispositivo.
+- Fase PC: escuchar solo en `127.0.0.1:<puerto>` (nunca `":puerto"` ni `0.0.0.0`): la caja en `:7070` y los celulares en `:7071`, detrás de `tailscale serve` (ADR 0142). Los celulares entran con la cookie `__Host-pos_celular` (token por dispositivo, solo su huella en la base) y el Dueño en el celular, con una llave en memoria que vence a los 15 minutos sin pedidos (ADR 0143). `Tailscale-User-*` no autoriza nada; cuenta el origen exacto.
 - Validar rutas de archivos recibidas (sin `..`).
