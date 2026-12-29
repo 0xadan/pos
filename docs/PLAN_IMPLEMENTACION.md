@@ -383,12 +383,14 @@ Revisores por función, al cierre final: datos en las que llevan migración; din
 
 ## Fase Android (PWA)
 
-Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Vender sin sistema» (T-AND2-04) van después de T-AND1-02, para poder vender cuando se corta la luz.
+Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Vender sin sistema» (T-AND2-04) van después de T-AND1-02, para poder vender cuando se corta la luz. T-AND1-04 (propuesta 0172) va entre T-AND1-02 y T-AND2-01.
 
 - [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, entrada aparte para los celulares detrás de Tailscale (propuesta 0171), token por dispositivo (RNF-04). Varios dispositivos: código de un solo uso pedido en la PC con PIN, nombre por celular, lista y baja; vincular un celular no desconecta la caja (RF-23, propuesta 0152). El WebSocket deja de mandar todo a todos. Diseño: `docs/diseno/android/` (láminas `04-pantallas.html` y `04b-pantallas.html`, piezas en `sistema.css`). La app abre aunque la PC esté apagada y dice que no hay conexión.
   *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado; CP-103, CP-104 y CP-119.
 - [ ] **T-AND1-02 Productos, cobro, etiquetas y carteles desde el celular.** RF-15, RF-16 y RF-23: las cinco secciones, el escáner con modos Consultar y Etiqueta, alta rápida, cambio de precio con control de «precio visto», cola de Imprimir y carteles de oferta (propuesta 0152).
   *Acepta:* CP-14, CP-105 y HU-09.
+- [ ] **T-AND1-04 Encargado y vista simple.** RF-26, RF-99 y RN-30 (propuesta 0172): rol que usa solo el celular, vista simple por persona, ofertas y pedidos en borrador, comparar costos. Láminas primero. Depende de T-AND1-01 y T-AND1-02.
+  *Acepta:* CP-124 a CP-128.
 - [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24). Incluye ofertas vigentes, cuentas de cobro y clientes (propuesta 0170); costos solo para quien puede verlos; la pantalla dice de cuándo es la copia.
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
 - [ ] **T-AND2-04 Vender sin sistema.** RF-95 y RN-28: ventas guardadas en el celular, pasar a la caja en lote, unión con cobros recibidos, tarjeta con terminal suelta, renglón aparte en el Cierre (propuestas 0154 y 0170). Backend primero; revisores de dinero, pagos y fiscal. Depende de T-AND1-01, T-AND1-02 y T-AND2-01.
