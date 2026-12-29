@@ -149,7 +149,7 @@ describe('Retomar y cobrar', () => {
     await ticket.cargar()
     expect(await ops.retomarYCobrar(RECIBIDO, 7, true)).toBeNull()
     expect(llamadas().filter((x) => x.startsWith('POST'))).toEqual([PAUSAR, 'POST /api/caja/espera/7/retomar', BUSCAR])
-    expect(pedir.mock.calls.find(([, r]) => r.endsWith('cobro-transferencia'))?.[2]).toEqual({ venta_id: 7, cuenta_cobro_id: 3, monto_centavos: TOTAL })
+    expect(pedir.mock.calls.find(([, r]) => r.endsWith('cobro-transferencia'))?.[2]).toEqual({ venta_id: 7, total_centavos: TOTAL, cuenta_cobro_id: 3, monto_centavos: TOTAL })
     expect(cobro.espera?.ventaId).toBe(7)
     expect(cobro.abierto).toBe(false)
     expect(cobrosRecibidos.estado.avisosTicket).toEqual([])

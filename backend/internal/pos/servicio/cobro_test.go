@@ -1752,6 +1752,33 @@ func TestCobroTarjetaManual_DosCuentasRecargoDistinto_Hallazgo1(t *testing.T) {
 
 func (p *pinConHookModificacion) DuenoVerificado(context.Context) bool { return false }
 
+// M6 (simulación 2026-12-29): el cobro dice qué total se veía. Si el ticket cambió en otra pestaña, no cobra y avisa con
+// ticket_modificado, para que la pantalla lo relea; con el total nuevo, cobra.
+func TestCobrarTicket_ElTotalQueSeVeia_M6(t *testing.T) {
+	e := nuevoEntornoCobro(t, conModoImpresion("preguntar", "no_imprimir"))
+	e.prepararProducto("Aceite", 495_000, "7791111111111")
+	v := e.escanear("7791111111111", 1)
+	e.escanear("7791111111111", 1) // la otra pestaña
+	cobrar := func(visto, monto dinero.Centavos) error {
+		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{VentaID: &v.ID, TotalVisto: &visto,
+			Tramos: []dominio.TramoCobro{{Medio: dominio.MedioEfectivo, MontoCentavos: monto, EfectivoRecibidoCentavos: &monto}}})
+		return err
+	}
+	if err := cobrar(495_000, 495_000); !errors.Is(err, dominio.ErrTicketModificado) {
+		t.Fatalf("con el total viejo = %v; quiero ErrTicketModificado", err)
+	}
+	// Con el total bien visto, una suma mal hecha sigue siendo un dato inválido.
+	if err := cobrar(990_000, 495_000); err == nil || errors.Is(err, dominio.ErrTicketModificado) {
+		t.Fatalf("suma mal hecha = %v; quiero datos_invalidos", err)
+	}
+	if n := e.contar("SELECT count(*) FROM pago"); n != 0 {
+		t.Fatalf("pagos = %d; quiero 0", n)
+	}
+	if err := cobrar(990_000, 990_000); err != nil {
+		t.Fatalf("con el total nuevo: %v", err)
+	}
+}
+
 // RN-22 (auditoría 2026-12-26, N-31): el pedido de cobro dice de qué venta es. Si llega demorado y en la caja ya hay
 // otro ticket, aunque sea del mismo total, no cobra nada. Sin el dato (clientes viejos) sigue cobrando el ticket abierto.
 func TestCobrarTicket_PedidoDeOtraVenta_N31(t *testing.T) {

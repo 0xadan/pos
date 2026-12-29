@@ -3,6 +3,7 @@
   import { fechaHistorial } from '../../lib/asistente'
   import type { ResumenConversacion } from '../../lib/asistenteApi'
   import Boton from '../base/Boton.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
 
   interface Props {
     historial: ResumenConversacion[]
@@ -14,13 +15,24 @@
     ahora?: Date
     onElegir: (id: number) => void
     onMas: () => void
+    /** No se pudo leer: va el aviso con «Reintentar» en lugar de la lista. */
+    sinLeer?: boolean
+    cargando?: boolean
+    onReintentar?: () => void
   }
-  let { historial, elegida, hayMas, cargandoMas, bloqueada, ahora, onElegir, onMas }: Props = $props()
+  let { historial, elegida, hayMas, cargandoMas, bloqueada, ahora, onElegir, onMas, sinLeer = false, cargando = false, onReintentar = () => {} }: Props = $props()
 </script>
 
+{#if sinLeer}
+  <ErrorCarga mensaje="No se pudieron leer las consultas." ocupado={cargandoMas} {onReintentar} />
+{:else}
 <div class="shrink-0 overflow-hidden rounded-control border border-linea text-control">
   {#if historial.length === 0}
-    <div class="px-3 py-2 text-tinta-suave" data-testid="asistente-sin-historial">Todavía no hay consultas.</div>
+    {#if cargando}
+      <div class="px-3 py-2 text-tinta-suave">Cargando…</div>
+    {:else}
+      <div class="px-3 py-2 text-tinta-suave" data-testid="asistente-sin-historial">Todavía no hay consultas.</div>
+    {/if}
   {/if}
   {#each historial as c (c.id)}
     <button
@@ -37,3 +49,4 @@
   {/each}
 </div>
 {#if hayMas}<Boton tamano="chico" class="shrink-0 self-start" disabled={cargandoMas} data-testid="asistente-mas" onclick={onMas}>Cargar más</Boton>{/if}
+{/if}

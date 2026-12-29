@@ -73,7 +73,7 @@ var (
 	ErrPINIncorrecto           = &Error{CodigoPINIncorrecto, "PIN incorrecto."}
 	ErrPINFormato              = &Error{CodigoPINFormato, "El PIN tiene que tener de 4 a 8 números."}
 	ErrClienteRequerido        = &Error{CodigoClienteRequerido, "Elegí un cliente antes de cobrar con fiado."}
-	ErrTicketModificado        = &Error{CodigoTicketModificado, "El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo."}
+	ErrTicketModificado        = &Error{CodigoTicketModificado, "El ticket cambió. Revisá el total y cobrá de nuevo."}
 	ErrSinTicketReimprimir     = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
 	ErrSinTicketCobro          = &Error{CodigoSinTicket, "No hay un ticket abierto."}
 	ErrClaveDevolucionRepetida = &Error{"clave_repetida", "Esa devolución ya se registró con otros datos. Revisá la venta antes de devolver de nuevo."}

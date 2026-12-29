@@ -20,10 +20,12 @@ const entidadVenta = "venta"
 // CobrarPedido contiene los tramos de pago, intención de impresión y PIN opcional.
 type CobrarPedido struct {
 	// VentaID es la venta que la pantalla estaba cobrando (N-31). nil = el ticket abierto, sin comprobar.
-	VentaID  *int64
-	Tramos   []dominio.TramoCobro
-	Imprimir *bool
-	PIN      registro.Secreto
+	VentaID *int64
+	// TotalVisto es el total del ticket que se veía al confirmar (M6). nil = sin comprobar.
+	TotalVisto *dinero.Centavos
+	Tramos     []dominio.TramoCobro
+	Imprimir   *bool
+	PIN        registro.Secreto
 	// CUITFactura es el CUIT elegido para facturar la parte efectivo/fiado con C (T-PC3-04, RN-16).
 	CUITFactura string
 	// Receptor y confirmaciones de rubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54, RN-16). La confirmación
@@ -32,6 +34,11 @@ type CobrarPedido struct {
 	Receptor           *ReceptorPedido
 	RubrosConfirmados  []int64
 	RubrosConfirmadosC []string
+}
+
+// cambioElTotal dice si el total que mostraba la pantalla ya no es el del ticket (M6): lo cambiaron desde otra pestaña.
+func cambioElTotal(visto *dinero.Centavos, v *dominio.Venta) bool {
+	return visto != nil && *visto != v.TotalFinalCentavos
 }
 
 // ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto, recargo
@@ -189,7 +196,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return dominio.ErrTicketVacioCobro
 		}
 		// N-31: un pedido demorado de otra venta no cobra el ticket que hay ahora, aunque el total coincida.
-		if p.VentaID != nil && *p.VentaID != v.ID {
+		// M6: tampoco uno armado con un total que ya no es el del ticket.
+		if (p.VentaID != nil && *p.VentaID != v.ID) || cambioElTotal(p.TotalVisto, v) {
 			return dominio.ErrTicketModificado
 		}
 		if v.ClienteID != nil && s.clientes != nil {

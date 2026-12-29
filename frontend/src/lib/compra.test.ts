@@ -30,6 +30,7 @@ import {
   agregarLinea,
   armarLinea,
   borradorVacio,
+  descuentoDe,
   destinoLectura,
   pedidoCompra,
   quitarLinea,
@@ -43,6 +44,28 @@ import {
 } from './compra'
 
 const YERBA: ProductoCompra = { id: 1, nombre: 'Yerba 1 kg', tipo: 'NORMAL', activo: true }
+
+describe('M5: el punto separa miles en el costo y en el descuento, como en la ficha del producto', () => {
+  const casos: Array<[string, number | null]> = [
+    ['1.234,57', 123457],
+    ['1.000', 100000],
+    ['1.234.567', 123456700],
+    ['1234,57', 123457],
+    ['1.50', 150],
+    ['1.234.5', null],
+    ['1,234.50', null],
+  ]
+  it.each(casos)('«%s» → %s', (texto, centavos) => {
+    const r = armarLinea(YERBA, { modo: 'UNIDAD', cantidad: '12', costo: texto, unidadesPorPack: '' })
+    if (centavos === null) expect(r).toEqual({ ok: false, error: 'Revisá el costo.' })
+    else expect(r).toMatchObject({ ok: true, linea: { costoUnitarioCentavos: centavos } })
+    expect(descuentoDe({ ...borradorVacio('k', '2026-12-29'), descuento: texto })).toBe(centavos)
+  })
+  it('por pack divide el costo del pack ya entendido', () => {
+    const r = armarLinea(YERBA, { modo: 'PACK', cantidad: '2', costo: '1.200', unidadesPorPack: '12' })
+    expect(r).toMatchObject({ ok: true, linea: { costoPackCentavos: 120000, costoUnitarioCentavos: 10000 } })
+  })
+})
 const JAMON: ProductoCompra = { id: 2, nombre: 'Jamón cocido', tipo: 'PESABLE', activo: true }
 
 const unidad = (cantidad: string, costo: string): CamposLinea => ({ modo: 'UNIDAD', cantidad, costo, unidadesPorPack: '' })

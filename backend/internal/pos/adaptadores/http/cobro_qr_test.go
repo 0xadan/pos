@@ -167,7 +167,14 @@ func TestAPICobroQR_RF08_CP05(t *testing.T) {
 	if err := b.Lector().QueryRowContext(ctx, "SELECT max(id) FROM venta").Scan(&ventaID); err != nil {
 		t.Fatal(err)
 	}
-	conVenta := strings.TrimSuffix(cuerpo, "}") + fmt.Sprintf(`,"venta_id":%d}`, ventaID)
+	// M6: con otro total a la vista tampoco se abre nada, en ninguno de los tres.
+	for _, r := range []string{ruta, "/api/caja/ticket/cobro-transferencia", "/api/caja/ticket/cobro-point"} {
+		viejo := strings.TrimSuffix(cuerpo, "}") + fmt.Sprintf(`,"venta_id":%d,"total_centavos":300000}`, ventaID)
+		if code, resp := a.hacer("POST", r, &viejo, nil, true); code != 409 || !strings.Contains(string(resp), `"ticket_modificado"`) {
+			t.Errorf("POST %s con el total viejo = %d %s; quiero 409 ticket_modificado", r, code, resp)
+		}
+	}
+	conVenta := strings.TrimSuffix(cuerpo, "}") + fmt.Sprintf(`,"venta_id":%d,"total_centavos":495000}`, ventaID)
 	quiero("POST", ruta, conVenta, 200, "EsperandoPago")
 	quiero("POST", ruta, conVenta, 200, "EsperandoPago") // repetido: el mismo cobro
 	quiero("GET", ruta, "", 200, "EsperandoPago")

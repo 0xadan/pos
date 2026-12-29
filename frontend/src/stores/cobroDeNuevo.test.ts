@@ -30,15 +30,17 @@ const cobroJSON = (estado: string) => ({
 const PEDIDO = { cuentaCobroId: 3, montoCentavos: 500_000, imprimir: null, rubrosConfirmados: [4], receptor: { docTipo: 96 as const, docNro: '30111222', condicionIva: 5 } }
 
 let respuestas: Record<string, () => unknown>
+let avisos: (string | null)[]
 const armar = (): CobroCaja =>
   crearCobroCaja({
     audio: { ok: () => {}, error: () => {} }, modalAbierto: () => false, operandoEspera: () => false, esperarLecturas: async () => {},
-    fijarAviso: () => {}, fijarVentaAviso: () => {}, limpiarEntradaCodigo: () => {}, vaciarYEnfocarCodigo: () => {}, abrirVentas: () => {},
+    fijarAviso: (t) => void avisos.push(t), fijarVentaAviso: () => {}, limpiarEntradaCodigo: () => {}, vaciarYEnfocarCodigo: () => {}, abrirVentas: () => {},
   })
 const cuerpos = (): Record<string, unknown>[] => pedir.mock.calls.filter(([m, r]) => `${m} ${r}` === QR).map((c) => c[2] as Record<string, unknown>)
 
 beforeEach(async () => {
   guardado.clear()
+  avisos = []
   cobroQR.cerrar()
   ticket.establecerVenta(null)
   pedir.mockReset()
@@ -66,6 +68,20 @@ describe('cobro integrado', () => {
     const recargada = armar()
     await recargada.accionQR('otro')
     expect(cuerpos()[1]).toMatchObject({ venta_id: 9, rubros_confirmados: [4] })
+  })
+
+  it('M6: si el total cambió, «Cobrar de nuevo» no repite el monto viejo: vuelve a la caja con el aviso', async () => {
+    const cobro = armar()
+    await cobro.pedirQR(PEDIDO)
+    expect(cobroQR.estado.cobro).not.toBeNull()
+    respuestas[QR] = () => {
+      throw new ErrorApi('ticket_modificado', 'El ticket cambió.', 409)
+    }
+    respuestas[TICKET] = () => ({ venta: { ...ventaJSON, total_final_centavos: 700_000 } })
+    await cobro.accionQR('otro')
+    expect(cobroQR.estado.cobro).toBeNull()
+    expect(avisos.at(-1)).toBe('El ticket cambió.')
+    expect(ticket.estado.venta?.totalFinalCentavos).toBe(700_000)
   })
 
   it('ticket_modificado: relee el ticket y devuelve el mensaje', async () => {

@@ -22,7 +22,9 @@ var (
 // PedidoCobroPoint inicia un cobro integrado con Mercado Pago Point (RF-53).
 type PedidoCobroPoint struct {
 	// VentaID es la venta que la pantalla estaba cobrando (N-39). nil = el ticket abierto, sin comprobar.
-	VentaID       *int64
+	VentaID *int64
+	// TotalVisto es el total del ticket que se veía al confirmar (M6). nil = sin comprobar.
+	TotalVisto    *dinero.Centavos
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Cuotas        int
@@ -93,7 +95,7 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if err != nil {
 			return err
 		}
-		if err := pedidoDeOtraVenta(p.VentaID, v, rep); err != nil {
+		if err := pedidoDeOtraVenta(p.VentaID, p.TotalVisto, v, rep); err != nil {
 			return err
 		}
 		if rep != nil {

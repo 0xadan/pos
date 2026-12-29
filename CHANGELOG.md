@@ -137,6 +137,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Si la hora de la PC estuvo adelantada y la corregís, las facturas y las copias a Drive que esperaban salen solas.** Antes quedaban esperando hasta la fecha equivocada. Si una factura ya tenía número, primero se le pregunta a ARCA. Un cajón o un ticket viejo no sale: la caja avisa.
 - **Con dos ofertas sobre el mismo producto, la caja encuentra la combinación más barata** para el cliente, también cuando conviene usar menos veces una de las dos.
 - **En «Cliente de la venta», el nombre que coincide entero sale primero.** Si buscás «Ana» y tocás `Enter`, ya no elige a «Mariana» porque debe. El resto sigue igual, con los que deben arriba.
+- **Si una pantalla no puede leer sus datos, lo dice y ofrece «Reintentar».** Grupos de precio, Genéricos, Productos, Etiquetas, Proveedores, la Agenda y el Asistente mostraban la lista vacía, como si no hubiera nada.
+- **En Compras se entienden los importes con punto de miles:** un costo «1.234,57» y un descuento «1.000» se toman como mil y pico. También al corregir un renglón de una boleta o de una lista.
+- **Si el ticket cambió en otra ventana mientras cobrabas, la caja no cobra el total viejo.** Vuelve a leer el ticket, avisa y espera que toques de nuevo. Si allá ya se cobró o se empezó otro, cierra el cobro y te lo dice.
 - **Los cierres X y Z muestran en pantalla las deudas cobradas** con transferencia, QR o tarjeta, en un bloque aparte, por cuenta. Antes salían solo en el papel. No suman al total vendido.
 - **«Precios para revisar» muestra el margen del precio que escribís.** Antes decía siempre el de la categoría, aunque el precio quedara por debajo del costo.
 - **El precio de un pack lo cambia solo el Dueño**, también si el pedido llega directo al servidor. El Cajero sigue pudiendo cargar códigos sin precio.

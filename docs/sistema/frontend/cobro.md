@@ -117,7 +117,8 @@ Láminas: L-Cobrar-efectivo, L-Cobrar-transferencia y L-Cobro-registrado.
 
 - **Mirá el código del error, no el texto.** Con `falta_receptor` la ventana pide los datos del cliente para la
   factura; con `recargo_distinto` vuelve a leer los recargos de la tarjeta, porque cambiaron; con `ticket_modificado`
-  se relee el ticket.
+  o `ticket_vacio` se relee el ticket (cambió, o se cobró, en otra pestaña) y hay que confirmar de nuevo: nunca se cobra
+  solo. Si ya no hay ticket, o la caja tiene otro, se cierra la ventana y la caja avisa.
 - **«Cobro abierto» es más que la ventana.** `reabriendo` cubre el rato entre que cierra la espera y vuelve el cobro. Sin
   eso, una lectura en ese instante entraría al ticket.
 - **`planCobro` guarda un plan por venta**, con lo que faltaba cobrar. Se retoma solo si ahora falta lo mismo, o si

@@ -104,9 +104,10 @@ corte de luz largo no se abre el cajón solo.
 ## Trampas
 
 - **`CobrarTicket` no tiene clave de solicitud.** Lo que evita cobrar dos veces es que el ticket ya no está
-  abierto, y que el pedido lleva `venta_id`: si en esa pantalla ya hay otro ticket, responde
-  `ticket_modificado`. El campo es opcional: sin él no hay control. Un cliente nuevo de la API (la app de
-  Android) tiene que mandarlo siempre.
+  abierto, y que el pedido lleva `venta_id` y `total_centavos`, el total que se veía: si en esa pantalla ya hay
+  otro ticket, o el total es otro, responde `ticket_modificado`. Vale también al abrir un QR, una transferencia o
+  un Point, salvo que se repita el cobro que ya está abierto. Los dos campos son opcionales: sin ellos no hay
+  control. Un cliente nuevo de la API (la app de Android) tiene que mandarlos siempre.
 - **Unir el pago con un cobro recibido puede fallar sin frenar la venta.** Se hace en un punto de guardado aparte
   (`vincularCobrosRecibidos`). Si falla, la venta queda cobrada y en la auditoría, `VINCULO_COBRO_FALLIDO`.
 - **Cuando la venta se cierra sola no se abre el cajón**: no hay efectivo. Si algún tramo pidió imprimir, imprime.

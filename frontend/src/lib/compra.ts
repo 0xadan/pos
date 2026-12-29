@@ -3,7 +3,8 @@
 // Plan T-PC1-21, tanda C.
 import type { Compra, LineaRevision } from './comprasApi'
 import type { LineaCosto, ResultadoCosto } from './costoImpuestos'
-import { MAX_IMPORTE_CENTAVOS, costoUnitarioDePack, importeLinea, parsearCantidadMilesimas, parsearCentavos } from './dinero'
+import { MAX_IMPORTE_CENTAVOS, costoUnitarioDePack, importeLinea, parsearCantidadMilesimas } from './dinero'
+import { centavosDeCampo } from './formProducto'
 import { impuestosPorDefecto, lineaDeImpuestos, type ImpuestosBoleta } from './impuestosBoleta'
 
 export type ModoCompra = 'UNIDAD' | 'PACK'
@@ -101,7 +102,7 @@ export function armarLinea(p: ProductoCompra, c: CamposLinea): { ok: true; linea
   if (!p.activo) return falla('Ese producto está dado de baja.')
   if (p.tipo === 'PRECIO_LIBRE') return falla('Los productos de precio libre no se cargan en compras.')
   if (c.modo === 'PACK' && p.tipo !== 'NORMAL') return falla('Por pack solo se cargan productos por unidad.')
-  const costo = parsearCentavos(c.costo)
+  const costo = centavosDeCampo(c.costo)
   if (costo === null) return falla('Revisá el costo.')
   const base = { productoId: p.id, descripcion: p.nombre, modo: c.modo }
 
@@ -179,7 +180,7 @@ export function diferenciaPorPack(b: Borrador): { sumanCentavos: number; porPack
 
 /** El descuento de la boleta en centavos (vacío = 0); null si no se entiende. */
 export function descuentoDe(b: Borrador): number | null {
-  return b.descuento.trim() === '' ? 0 : parsearCentavos(b.descuento)
+  return b.descuento.trim() === '' ? 0 : centavosDeCampo(b.descuento)
 }
 
 /** Lo que se paga: los productos menos el descuento de la boleta. */

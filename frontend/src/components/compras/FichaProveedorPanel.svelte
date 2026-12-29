@@ -38,6 +38,8 @@
     /** null: alta. */
     proveedor: FichaProveedor | null
     deuda?: DeudaProveedor
+    /** Las deudas todavía no se leyeron o no se pudieron leer: no se muestra $0. */
+    deudaSinLeer?: 'cargando' | 'fallo'
     proveedoresApi: ClienteProveedoresABM
     comprasApi: ClienteCompras
     /** Guardó (alta o cambios): la pantalla recarga la lista. */
@@ -48,7 +50,7 @@
     alArmarPedido: () => void
     armando?: boolean
   }
-  let { proveedor, deuda, proveedoresApi, comprasApi, alGuardar, alCambiarBaja, alArmarPedido, armando = false }: Props = $props()
+  let { proveedor, deuda, deudaSinLeer, proveedoresApi, comprasApi, alGuardar, alCambiarBaja, alArmarPedido, armando = false }: Props = $props()
 
   // La pantalla re-crea el panel con `{#key}` al cambiar de proveedor: se lee al montar.
   // svelte-ignore state_referenced_locally
@@ -301,11 +303,13 @@
               {#if deuda && deuda.cantidad > 0}
                 {deuda.cantidad}
                 {deuda.aMano === 0 ? (deuda.cantidad === 1 ? 'compra' : 'compras') : deuda.cantidad === 1 ? 'pago' : 'pagos'} por pagar{deuda.vencidos > 0 ? ` · ${deuda.vencidos} ${deuda.aMano === 0 ? (deuda.vencidos === 1 ? 'vencida' : 'vencidas') : deuda.vencidos === 1 ? 'vencido' : 'vencidos'}` : ''}
+              {:else if deudaSinLeer !== undefined}
+                {deudaSinLeer === 'cargando' ? 'Cargando…' : 'No se pudo leer cuánto le debés.'}
               {:else}
                 Nada por pagar
               {/if}
             </div>
-            <div class="text-precio font-black tracking-[-0.03em] whitespace-nowrap">{formatearPantalla(deuda?.pendienteCentavos ?? 0)}</div>
+            <div class="text-precio font-black tracking-[-0.03em] whitespace-nowrap">{deudaSinLeer !== undefined ? '—' : formatearPantalla(deuda?.pendienteCentavos ?? 0)}</div>
           </div>
         </div>
 

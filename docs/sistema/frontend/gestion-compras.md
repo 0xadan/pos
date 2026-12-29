@@ -72,6 +72,8 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
   pérdida. No frena: un precio escrito a mano se aplica tal cual.
 - **Elegir otro proveedor borra el pedido elegido.** Por eso la compra precargada pone el pedido después de `tick()`,
   que espera a que la pantalla termine de actualizarse.
+- **Un importe escrito se lee con `centavosDeCampo`** (`lib/formProducto.ts`), que entiende el punto de miles;
+  `parsearCentavos` lo rechaza.
 - **`FormCompra` no guarda con un producto a medio agregar.** Leer otro código descarta ese producto.
 - **Una compra recién guardada cierra sola su pedido** si llegó todo (`cerrarSiLlegoTodo`, en `DetalleCompra`). Abrir
   después una compra vieja no lo cierra.

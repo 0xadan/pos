@@ -9,8 +9,8 @@
   import type { Categoria, Rubro } from '../../lib/productosApi'
   import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import Panel from '../base/Panel.svelte'
   import FichaGenerico from './FichaGenerico.svelte'
 
@@ -29,15 +29,19 @@
   const cliente = crearClienteConfiguracion(api)
   let lista = $state<Generico[]>([])
   let error = $state<string | null>(null)
+  let cargando = $state(true)
 
   const abierto = $derived(nuevo ? null : (lista.find((g) => g.id === elegidoId) ?? lista[0] ?? null))
 
   async function cargar(): Promise<void> {
+    cargando = true
     try {
       lista = [...(await cliente.genericos())].sort((a, b) => a.codigo.localeCompare(b.codigo))
       error = null
     } catch (e) {
       error = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    } finally {
+      cargando = false
     }
   }
 
@@ -51,8 +55,10 @@
 </script>
 
 <div class="flex min-h-0 flex-1 gap-3">
-  <Panel titulo="{lista.length} de 9 lugares" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
-    {#if error}<Aviso tipo="error" texto={error} rol="alert" />{/if}
+  <Panel titulo={error !== null || (cargando && lista.length === 0) ? 'Genéricos' : `${lista.length} de 9 lugares`} class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="genericos">
+    {#if error}
+      <ErrorCarga mensaje="No se pudieron leer los genéricos." texto={error} ocupado={cargando} onReintentar={() => void cargar()} />
+    {:else}
     <div class="shrink-0 overflow-hidden rounded-control border border-linea">
       <table class="w-full table-fixed border-collapse text-control" aria-label="Genéricos" data-testid="tabla-genericos">
         <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
@@ -75,11 +81,12 @@
               <td class="pr-3 text-right"><Boton tamano="renglon" aria-label="Editar {g.nombre}" href={hrefGestion('productos', 'genericos', g.id)}>Editar</Boton></td>
             </tr>
           {:else}
-            <tr><td class="p-3 text-tinta-suave" colspan="5">Todavía no hay genéricos.</td></tr>
+            <tr><td class="p-3 text-tinta-suave" colspan="5">{cargando ? 'Cargando…' : 'Todavía no hay genéricos.'}</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
+    {/if}
   </Panel>
   <div class="flex min-h-0 w-100 max-w-[40%] shrink-0">
     {#if nuevo || abierto !== null}

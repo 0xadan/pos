@@ -20,6 +20,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
@@ -67,6 +68,10 @@
   let cargando = $state(true)
   let trabajando = $state(false)
   let error = $state<string | null>(null)
+  /** No se pudo leer la cola: no se sabe qué hay, así que no se muestra ni se imprime. */
+  let errorCarga = $state<string | null>(null)
+  /** Lo que pidió otra pantalla todavía no se sumó (no se había podido leer la cola). */
+  let pedidosPorAplicar = true
   /** La impresora cortó: lo que falta sigue en la cola y se ofrece mandarlo de nuevo. */
   let fallaImpresora = $state(false)
   let ok = $state<string | null>(null)
@@ -159,11 +164,22 @@
       etiquetas = await etiquetasApi.pendientes()
       destildadas = destildadas.filter((id) => etiquetas.some((e) => e.id === id))
       nPendientes = etiquetas.length
+      errorCarga = null
     } catch (e) {
-      error = mensajeError(e)
+      errorCarga = mensajeError(e)
     } finally {
       cargando = false
     }
+    // Lo que pidió otra pantalla va apenas la cola se lee bien, por el camino que sea (también al escanear).
+    if (errorCarga === null && pedidosPorAplicar) await aplicarPedidos()
+  }
+
+  let releyendo = $state(false)
+  async function reintentarCarga(): Promise<void> {
+    if (releyendo) return
+    releyendo = true
+    await recargar()
+    releyendo = false
   }
 
   export function enfocarCampo(): void {
@@ -196,6 +212,7 @@
       buscador.escribir('')
       ok = `Agregada: ${e.nombre}.`
       await recargar()
+      destildadas = destildadas.filter((id) => id !== e.id)
       elegidaId = e.id
     } catch (e) {
       codigo = c.trim()
@@ -388,7 +405,7 @@
   }
 
   export async function imprimirElegidas(): Promise<void> {
-    if (trabajando) return
+    if (trabajando || errorCarga !== null) return
     if (nElegidos === 0) {
       error = 'No hay etiquetas elegidas.'
       return
@@ -455,6 +472,7 @@
 
   /** Productos que pidió otra pantalla: entran a la cola y quedan como lo único tildado. */
   async function aplicarPedidos(): Promise<void> {
+    pedidosPorAplicar = false
     const pedidos = [...productosPedidos]
     if (pedidos.length === 0) return
     const solicitados: number[] = []
@@ -485,7 +503,7 @@
   }
 
   onMount(() => {
-    void recargar().then(aplicarPedidos)
+    void recargar()
     void cargarModelos()
     void mirarImpresora()
     void productosApi.listarCategorias?.().then(
@@ -519,12 +537,12 @@
 <div class="flex min-h-0 flex-1 gap-3 text-texto" data-testid="pestana-etiquetas">
   <Panel titulo="En la cola" class="min-w-0 flex-[1.5]" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
     {#snippet acciones()}
-      {#if etiquetas.length > 0}
+      {#if etiquetas.length > 0 && errorCarga === null}
         <Boton tamano="encabezado" data-testid="etiquetas-quitar" disabled={trabajando} onclick={() => (confirmando = { ids: etiquetas.map((e) => e.id) })}>Vaciar la cola</Boton>
       {/if}
     {/snippet}
     {#if error}
-      <Aviso tipo="error" rol="alert" testid="etiquetas-error" titulo={error} texto={fallaImpresora && nElegidos > 0 ? (nElegidos === 1 ? 'La que falta sigue en la cola.' : `Las ${nElegidos} que faltan siguen en la cola.`) : undefined} accion={fallaImpresora && nElegidos > 0 ? { texto: nElegidos === 1 ? 'Imprimir la que falta' : `Imprimir las ${nElegidos} que faltan`, onclick: () => void imprimirElegidas(), testid: 'etiquetas-reimprimir' } : undefined} />
+      <Aviso tipo="error" rol="alert" testid="etiquetas-error" titulo={error} texto={fallaImpresora && nElegidos > 0 && errorCarga === null ? (nElegidos === 1 ? 'La que falta sigue en la cola.' : `Las ${nElegidos} que faltan siguen en la cola.`) : undefined} accion={fallaImpresora && nElegidos > 0 && errorCarga === null ? { texto: nElegidos === 1 ? 'Imprimir la que falta' : `Imprimir las ${nElegidos} que faltan`, onclick: () => void imprimirElegidas(), testid: 'etiquetas-reimprimir' } : undefined} />
     {/if}
     {#if ok}<Aviso tipo="listo" titulo={ok} onCerrar={() => (ok = null)} />{/if}
     <div class="flex items-center gap-2">
@@ -561,6 +579,8 @@
     <div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={anchoLista}>
       {#if cargando}
         <Cargando />
+      {:else if errorCarga !== null}
+        <ErrorCarga mensaje="No se pudieron leer las etiquetas." texto={errorCarga} ocupado={releyendo} onReintentar={() => void reintentarCarga()} />
       {:else if etiquetas.length === 0}
         <EstadoVacio titulo="No hay etiquetas para imprimir." texto="Entran solas cuando cambia un precio o se crea un producto. También podés buscar o escanear uno." testid="etiquetas-vacio" />
       {:else}
@@ -602,7 +622,7 @@
     {#if sinBajar > 0}
       <Aviso tipo="atencion" testid="etiquetas-oferta-sin-bajar" titulo={`${sinBajar === 1 ? '1 producto no bajó de precio' : `${sinBajar} productos no bajaron de precio`}: igual va a decir «OFERTA».`} />
     {/if}
-    <Boton variante="principal" tamano="codigo" icono="impresora" class="w-full" disabled={trabajando || nElegidos === 0} data-testid="etiquetas-imprimir" onclick={() => void imprimirElegidas()}>{nElegidos === 0 ? 'Elegí qué imprimir' : textoImprimirEtiquetas(nElegidos)}</Boton>
+    <Boton variante="principal" tamano="codigo" icono="impresora" class="w-full" disabled={trabajando || nElegidos === 0 || errorCarga !== null} data-testid="etiquetas-imprimir" onclick={() => void imprimirElegidas()}>{nElegidos === 0 ? 'Elegí qué imprimir' : textoImprimirEtiquetas(nElegidos)}</Boton>
   </Panel>
 </div>
 

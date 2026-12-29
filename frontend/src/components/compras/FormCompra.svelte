@@ -35,7 +35,7 @@
     type LineaBorrador,
   } from '../../lib/compra'
   import { crearClienteCostoImpuestos, OPCIONES_IVA } from '../../lib/costoImpuestos'
-  import { pbAEntrada, puedeSumarImpuestos } from '../../lib/formProducto'
+  import { centavosDeCampo, pbAEntrada, puedeSumarImpuestos } from '../../lib/formProducto'
   import {
     impuestosDesdePreferencia,
     lineaDeImpuestos,
@@ -47,7 +47,7 @@
   import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, Compra, RevisionCosto } from '../../lib/comprasApi'
   import { alertaVisible, alertasDesdeRevisiones, avisoCostoCompra } from '../../lib/costoVista'
-  import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
+  import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
@@ -158,7 +158,7 @@
   const descuento = $derived(descuentoDe(borrador))
   const pesable = $derived(elegido?.tipo === 'PESABLE')
   const unitarioPack = $derived.by(() => {
-    const costo = parsearCentavos(campos.costo)
+    const costo = centavosDeCampo(campos.costo)
     const unidades = /^[0-9]{1,4}$/.test(campos.unidadesPorPack.trim()) ? Number(campos.unidadesPorPack.trim()) : 0
     return costo === null || unidades < 2 ? null : costoUnitarioDePack(costo, unidades)
   })
@@ -401,7 +401,7 @@
       return
     }
     // Lo tipeado es el precio que pasó el proveedor; la línea guarda el final que calcula el backend (RF-92).
-    const tipeado = parsearCentavos(campos.costo) ?? 0
+    const tipeado = centavosDeCampo(campos.costo) ?? 0
     const editada = borrador.lineas.find((x) => x.productoId === editandoId) ?? null
     const ivaPropioPb = editada?.ivaPropioPb ?? null
     let linea: LineaBorrador = { ...lineaConPrecioProveedor(l.linea, tipeado, tipeado), ivaPropioPb }

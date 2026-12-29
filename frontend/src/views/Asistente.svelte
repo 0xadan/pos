@@ -37,7 +37,7 @@
   const cliente = crearClienteAsistente(api)
 
   const INICIAL: EstadoVista = {
-    fase: 'cargando', noDisponible: null, historial: [], siguienteAntesDeId: null, cargandoMas: false, elegida: null,
+    fase: 'cargando', noDisponible: null, historial: [], errorHistorial: false, siguienteAntesDeId: null, cargandoMas: false, elegida: null,
     cargandoConversacion: false, mensajes: [], pendiente: null, aviso: null, bordeRojo: false, texto: '', cupo: null,
     cupoCerrado: false, adjunto: null, compras: {}, cancelando: false,
   }
@@ -324,6 +324,9 @@
       {/if}
       <Panel titulo="Historial" class="min-h-50 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
         <ListaHistorial
+          sinLeer={e.errorHistorial}
+          cargando={e.fase === 'cargando'}
+          onReintentar={() => void ctl?.releerHistorial()}
           historial={e.historial}
           elegida={e.elegida}
           hayMas={e.siguienteAntesDeId !== null}

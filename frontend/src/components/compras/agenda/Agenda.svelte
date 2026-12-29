@@ -15,6 +15,7 @@
   import { irA } from '../../../stores/ruta.svelte'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
+  import ErrorCarga from '../../base/ErrorCarga.svelte'
   import EstadoVacio from '../../base/EstadoVacio.svelte'
   import Cargando from '../../base/Cargando.svelte'
   import Icono from '../../base/Icono.svelte'
@@ -44,6 +45,7 @@
   let pagos = $state<PagoPendiente[]>([])
   let pagados = $state<PagoPendiente[]>([])
   let cargado = $state(false)
+  let leyendo = $state(false)
   let falloCarga = $state<string | null>(null)
   let aviso = $state<{ tono: 'listo' | 'atencion' | 'error'; texto: string } | null>(null)
   let anotando = $state(false)
@@ -62,6 +64,7 @@
 
   async function cargar(): Promise<void> {
     const mia = ++consulta
+    leyendo = true
     try {
       const [p, g, c] = await Promise.all([
         reposicionApi.pedidos({ estado: 'ENVIADO', limite: 500 }),
@@ -76,6 +79,8 @@
       cargado = true
     } catch (e) {
       if (mia === consulta) falloCarga = mensajeError(e)
+    } finally {
+      if (mia === consulta) leyendo = false
     }
   }
 
@@ -147,28 +152,28 @@
   onMount(() => void cargar())
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-3 text-texto">
+<div class="flex min-h-0 flex-1 flex-col gap-3 text-texto" data-testid="agenda">
   <ComprasTabs activa="agenda">
     {#snippet acciones()}
       <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="agenda-anotar" disabled={activos.length === 0} onclick={() => (anotando = true)}>Anotar un pago</Boton>
     {/snippet}
   </ComprasTabs>
 
-  {#if falloCarga}
-    <Aviso tipo="error" titulo={falloCarga} rol="alert" testid="agenda-no-carga" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
-  {/if}
   {#if aviso}
     <Aviso tipo={aviso.tono} titulo={aviso.texto} testid="agenda-aviso" onCerrar={() => (aviso = null)} />
   {/if}
 
+  {#if falloCarga}
+    <ErrorCarga mensaje="No se pudieron leer los pagos." texto={falloCarga} testid="agenda-no-carga" ocupado={leyendo} onReintentar={() => void recargarTodo()} />
+  {:else}
   <div class="flex min-h-0 flex-1 flex-col gap-3 xl:flex-row">
     <Panel titulo="Lo que hay que pagar" class="min-h-64 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="tabla-agenda">
       {#snippet acciones()}
-        <span class="shrink-0 text-detalle text-tinta-suave" data-testid="agenda-total">En total {formatearPantalla(total)}</span>
+        {#if cargado}<span class="shrink-0 text-detalle text-tinta-suave" data-testid="agenda-total">En total {formatearPantalla(total)}</span>{/if}
       {/snippet}
-      {#if !cargado && !falloCarga}
+      {#if !cargado}
         <Cargando class="p-4 text-center text-control" />
-      {:else if cargado && tramos.length === 0}
+      {:else if tramos.length === 0}
         <EstadoVacio titulo="No hay pagos pendientes." testid="agenda-vacia" />
       {/if}
       {#each tramos as t (t.id)}
@@ -220,7 +225,9 @@
 
     <div class="flex shrink-0 flex-col gap-3 overflow-y-auto max-xl:max-h-80 xl:w-105">
       <Panel titulo="Pedidos por llegar" class="shrink-0" testid="agenda-pedidos">
-        {#if pedidos.length === 0}
+        {#if !cargado}
+          <Cargando class="text-detalle" />
+        {:else if pedidos.length === 0}
           <p class="m-0 text-detalle text-tinta-suave">No hay pedidos enviados sin recibir.</p>
         {:else}
           <table class="w-full table-fixed border-collapse overflow-hidden rounded-control border border-linea" aria-label="Pedidos por llegar">
@@ -244,7 +251,9 @@
       </Panel>
 
       <Panel titulo="Últimos pagados" class="shrink-0" testid="agenda-pagados">
-        {#if pagados.length === 0}
+        {#if !cargado}
+          <Cargando class="text-detalle" />
+        {:else if pagados.length === 0}
           <p class="m-0 text-detalle text-tinta-suave">Todavía no hay pagos marcados como pagados.</p>
         {:else}
           <table class="w-full table-fixed border-collapse overflow-hidden rounded-control border border-linea" aria-label="Últimos pagados">
@@ -278,6 +287,7 @@
       </Panel>
     </div>
   </div>
+  {/if}
 </div>
 
 {#if anotando}

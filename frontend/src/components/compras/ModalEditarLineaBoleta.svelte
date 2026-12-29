@@ -6,7 +6,8 @@
   import type { ProductoBoleta } from '../../lib/boleta'
   import type { CamposLinea } from '../../lib/compra'
   import { crearCalculo, etiquetaIva, OPCIONES_IVA, partesDesglose, type ClienteCostoImpuestos, type EstadoCalculo } from '../../lib/costoImpuestos'
-  import { costoUnitarioDePack, formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { costoUnitarioDePack, formatearPantalla } from '../../lib/dinero'
+  import { centavosDeCampo } from '../../lib/formProducto'
   import { lineaDeImpuestos, type ImpuestosBoleta } from '../../lib/impuestosBoleta'
   import Icono from '../base/Icono.svelte'
   import Boton from '../base/Boton.svelte'
@@ -53,14 +54,14 @@
   const pesable = $derived(producto?.tipo === 'PESABLE')
   const porPack = $derived(producto?.tipo === 'NORMAL' && campos.modo === 'PACK')
   const unitarioPack = $derived.by(() => {
-    const costo = parsearCentavos(campos.costo)
+    const costo = centavosDeCampo(campos.costo)
     const unidades = /^[0-9]{1,4}$/.test(campos.unidadesPorPack.trim()) ? Number(campos.unidadesPorPack.trim()) : 0
     return costo === null || unidades < 2 ? null : costoUnitarioDePack(costo, unidades)
   })
 
   const sumando = $derived(impuestos !== null && impuestos.modo === 'SUMAR' && cliente !== null)
   const lineaPedida = $derived.by(() => {
-    const neto = parsearCentavos(campos.costo)
+    const neto = centavosDeCampo(campos.costo)
     return sumando && impuestos !== null && neto !== null ? lineaDeImpuestos(impuestos, neto, iva) : null
   })
 

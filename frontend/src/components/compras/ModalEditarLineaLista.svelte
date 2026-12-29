@@ -4,7 +4,8 @@
   // cantidad: una lista es una cotización). «Listo» valida con `listoLinea` (mismos textos que el backend). Lo leído
   // es texto (RN-24). Plan T-PC6-01, tanda 4. El de la boleta (`ModalEditarLineaBoleta`) no se toca.
   import type { CamposLineaLista, ProductoLinea } from '../../lib/lista'
-  import { costoUnitarioDePack, formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { costoUnitarioDePack, formatearPantalla } from '../../lib/dinero'
+  import { centavosDeCampo } from '../../lib/formProducto'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
@@ -40,7 +41,7 @@
   const pesable = $derived(producto?.tipo === 'PESABLE')
   const porPack = $derived(producto?.tipo === 'NORMAL' && campos.modo === 'PACK')
   const unitarioPack = $derived.by(() => {
-    const costo = parsearCentavos(campos.costo)
+    const costo = centavosDeCampo(campos.costo)
     const unidades = /^[0-9]{1,4}$/.test(campos.unidadesPorPack.trim()) ? Number(campos.unidadesPorPack.trim()) : 0
     return costo === null || unidades < 2 ? null : costoUnitarioDePack(costo, unidades)
   })

@@ -5,7 +5,8 @@
 //
 // El estado se muta en el lugar (vive en un `$state` del store).
 import type { CamposLinea } from './compra'
-import { MAX_IMPORTE_CENTAVOS, centavosAEntrada, costoUnitarioDePack, parsearCentavos } from './dinero'
+import { MAX_IMPORTE_CENTAVOS, centavosAEntrada, costoUnitarioDePack } from './dinero'
+import { centavosDeCampo } from './formProducto'
 import type { LecturaLista, LineaLista } from './listasApi'
 import { MOTIVOS_LISTA } from './listaVista'
 
@@ -230,7 +231,7 @@ export function listoLinea(e: EstadoLista, i: number, campos: CamposLineaLista):
   const l = e.lineas[i]!
   if (l.producto === null) return { ok: false, error: 'Elegí el producto.' }
   if (l.producto.tipo === 'PRECIO_LIBRE') return { ok: false, error: 'Los productos de precio libre no se cargan en listas.' }
-  const costo = parsearCentavos(campos.costo)
+  const costo = centavosDeCampo(campos.costo)
   if (costo === null) return { ok: false, error: 'Revisá el costo.' }
   if (costo === 0) return { ok: false, error: 'El costo tiene que ser mayor que cero.' }
   let unidades = 1

@@ -15,7 +15,8 @@
 
   interface Props {
     lista: FichaProveedor[]
-    deudas: ReadonlyMap<number, DeudaProveedor>
+    /** null: no se leyeron; no se dice «al día». */
+    deudas: ReadonlyMap<number, DeudaProveedor> | null
     elegidoId: number | null
     hayNuevo: boolean
     cargando: boolean
@@ -25,7 +26,7 @@
   let texto = $state('')
   let bajas = $state(false)
   const cantidadBajas = $derived(lista.filter((p) => !p.activo).length)
-  const visibles = $derived(filtrarProveedores(lista, bajas && cantidadBajas > 0 ? 'bajas' : 'todos', texto, deudas))
+  const visibles = $derived(filtrarProveedores(lista, bajas && cantidadBajas > 0 ? 'bajas' : 'todos', texto, deudas ?? new Map()))
 </script>
 
 <div class="flex shrink-0 flex-col gap-2 border-b border-linea p-2.5">
@@ -34,7 +35,7 @@
 <nav aria-label="Proveedores" class="min-h-0 flex-1 overflow-y-auto" data-testid="lista-proveedores">
   <Lista etiqueta="Proveedores">
     {#each visibles as p (p.id)}
-      {@const d = deudas.get(p.id)}
+      {@const d = deudas?.get(p.id)}
       <ItemLista titulo={p.nombre} detalle={p.rubro ?? ''} href={hrefGestion('compras', 'proveedores', p.id)} elegido={elegidoId === p.id} testid="proveedor-fila">
         {#snippet fin()}
           {#if !p.activo}
@@ -44,7 +45,7 @@
               <b class="text-texto">{formatearPantalla(d.pendienteCentavos)}</b>
               <span class="text-minimo font-semibold text-atencion">le debés</span>
             </span>
-          {:else}
+          {:else if deudas !== null}
             <span class="shrink-0 text-minimo text-tinta-suave">al día</span>
           {/if}
         {/snippet}

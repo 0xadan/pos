@@ -93,6 +93,8 @@ export interface PedidoQR {
   rubrosConfirmados?: number[]
   /** La venta que está en pantalla (N-39): si ya no es la de la caja, el servidor responde `ticket_modificado`. */
   ventaId?: number
+  /** El total del ticket que se veía (M6): si ya es otro, también `ticket_modificado`. */
+  totalCentavos?: number
 }
 
 export interface PedidoPoint {
@@ -105,6 +107,8 @@ export interface PedidoPoint {
   rubrosConfirmados?: number[]
   /** La venta que está en pantalla (N-39): si ya no es la de la caja, el servidor responde `ticket_modificado`. */
   ventaId?: number
+  /** El total del ticket que se veía (M6): si ya es otro, también `ticket_modificado`. */
+  totalCentavos?: number
 }
 
 export interface LecturaQR {
@@ -124,10 +128,11 @@ export interface EstadoQR {
   avisosCuotas: AvisoCuotas[]
 }
 
-/** Lo común de los tres inicios: la venta (N-39) y lo fiscal. */
-function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[]; ventaId?: number }): Objeto {
+/** Lo común de los tres inicios: la venta (N-39), el total que se veía (M6) y lo fiscal. */
+function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[]; ventaId?: number; totalCentavos?: number }): Objeto {
   return {
     ...(p.ventaId === undefined ? {} : { venta_id: p.ventaId }),
+    ...(p.totalCentavos === undefined ? {} : { total_centavos: p.totalCentavos }),
     ...(p.receptor === undefined ? {} : { receptor: receptorAJSON(p.receptor) }),
     ...(p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0 ? { rubros_confirmados: p.rubrosConfirmados } : {}),
   }

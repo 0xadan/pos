@@ -8,6 +8,7 @@
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
+  import ErrorCarga from '../components/base/ErrorCarga.svelte'
   import EstadoVacio from '../components/base/EstadoVacio.svelte'
   import Pestanas from '../components/base/Pestanas.svelte'
   import AumentoMasivo from '../components/productos/AumentoMasivo.svelte'
@@ -162,7 +163,9 @@
   let fichaGrupo = $state<ReturnType<typeof FichaGrupoPrecio>>()
   let listaGrupos = $state<ReturnType<typeof ListaGruposPrecio>>()
 
+  let cargandoListas = $state(false)
   async function cargarListas(): Promise<void> {
+    cargandoListas = true
     try {
       const [r, c, p] = await Promise.all([productosApi.listarRubros(), productosApi.listarCategorias(), proveedoresApi.listarActivos()])
       rubros = r
@@ -171,6 +174,8 @@
       errorGeneral = null
     } catch (e) {
       errorGeneral = mensajeError(e)
+    } finally {
+      cargandoListas = false
     }
   }
 
@@ -327,7 +332,7 @@
     {:else if pestana === 'grupos'}
       <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'grupos', 'nuevo')}>Grupo nuevo</Boton>
     {:else if pestana === 'categorias'}
-      <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="categoria-nueva" onclick={() => rubrosCategorias?.nuevaCategoria()}>Categoría nueva</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="categoria-nueva" disabled={errorGeneral !== null} onclick={() => rubrosCategorias?.nuevaCategoria()}>Categoría nueva</Boton>
     {:else if pestana === 'genericos'}
       <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'genericos', 'nuevo')} data-testid="nuevo-generico">Genérico nuevo</Boton>
     {:else if pestana === 'productos'}
@@ -484,6 +489,10 @@
     nuevo={ruta.partes[1] === 'nuevo' && !soloLectura}
     codigoNuevo={ruta.partes[2] ?? ''}
   />
+{:else if vista === 'categorias' && errorGeneral !== null}
+  <div data-testid="contenido-productos">
+    <ErrorCarga mensaje="No se pudieron leer las categorías y los rubros." texto={errorGeneral} ocupado={cargandoListas} onReintentar={() => void cargarListas()} />
+  </div>
 {:else if vista === 'categorias'}
   <RubrosCategorias bind:this={rubrosCategorias} {soloLectura} {productosApi} {rubros} {categorias} elegido={rubroElegido} alCambiar={cargarListas} alCrear={(id) => irA(hrefGestion('productos', 'categorias', id))} />
 {:else if vista === 'balanza'}

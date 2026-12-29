@@ -23,6 +23,11 @@ import { api } from './sesion.svelte'
 import { clienteTicket, ticket } from './ticket.svelte'
 import { facturaPedidaDe, mediosDeLaVenta, type DatosUltimaVenta } from '../lib/ultimaVenta'
 
+/** El ticket de la pantalla ya no es el del servidor (cambió, o se cobró o canceló en otra pestaña): se relee. */
+const TICKET_CAMBIADO = new Set(['ticket_modificado', 'ticket_vacio'])
+const AVISO_TICKET_CERRADO = 'Ese ticket ya no está abierto y no se cobró desde acá. Buscalo en Ventas o en Tickets en espera.'
+const AVISO_TICKET_VACIO = 'El ticket quedó sin productos. No se cobró nada.'
+
 export interface AvisoVentaCobrada extends DatosUltimaVenta {
   imprimir: boolean | null
 }
@@ -218,7 +223,8 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     const clientePrevio = ticket.estado.venta?.cliente?.nombre ?? null
     const ventaId = ticket.estado.venta?.id ?? null
     // N-31: el pedido dice de qué venta es; también el que se reenvía con el PIN.
-    const pedido: PedidoCobrar = ventaId === null ? confirmado : { ...confirmado, ventaId }
+    // M6: y con qué total a la vista se confirmó.
+    const pedido: PedidoCobrar = ventaId === null ? confirmado : { ...confirmado, ventaId, totalCentavos: totalPrevio }
     const soltadosAntes = cobrosSoltados
     let res = await ticket.cobrar(pedido)
     // El cajero dejó de esperar esta respuesta (F-006): un error tardío no abre nada; un cobro hecho sí se anuncia.
@@ -239,11 +245,12 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
         await ticket.cargar()
       }
       else if (codigo === 'error_interno') await aclararFallo(ventaId, pedido)
-      // N-31: el pedido era de un ticket que ya no es el de la caja. Se relee para mostrar el que hay; el mensaje queda.
-      else if (codigo === 'ticket_modificado') {
+      // N-31, M6: el pedido era de un ticket que ya no es el de la caja, o que cambió. Se relee para mostrar el que hay; el
+      // mensaje queda y no se cobra solo.
+      else if (codigo !== null && TICKET_CAMBIADO.has(codigo)) {
         const texto = ticket.estado.error
         await ticket.cargar()
-        if (ticket.estado.error === null) {
+        if (!cerrarSiEsOtroTicket(ventaId) && ticket.estado.error === null) {
           ticket.estado.error = texto
           ticket.estado.codigoError = codigo
         }
@@ -273,6 +280,22 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     cobroEnCampoTexto = false
     deps.limpiarEntradaCodigo()
     deps.vaciarYEnfocarCodigo()
+    return true
+  }
+
+  /**
+   * Releído, el ticket que se cobraba ya no está (se cobró, se canceló o fue a espera en otra pestaña) o quedó vacío: se
+   * cierra el cobro y se avisa en la caja. También si ahora hay otro: el documento, la cuenta y los pagos anotados en la
+   * ventana son del cliente anterior.
+   */
+  function cerrarSiEsOtroTicket(ventaId: number | null): boolean {
+    const v = ticket.estado.venta
+    if (ticket.estado.error !== null || (v !== null && v.id === ventaId && v.items.length > 0)) return false
+    cobroAbierto = false
+    cobroPaso = 'selector'
+    cobroEnCampoTexto = false
+    audio.error()
+    deps.fijarAviso(v !== null && v.id === ventaId ? AVISO_TICKET_VACIO : AVISO_TICKET_CERRADO)
     return true
   }
 
@@ -327,13 +350,19 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
 
   /** El pedido dice de qué venta es (N-39); «Cobrar de nuevo» ya trae la del cobro que repite. */
   const conVenta = <P extends PedidoQR>(p: P): P => {
-    const id = p.ventaId ?? ticket.estado.venta?.id
-    return id === undefined ? p : { ...p, ventaId: id }
+    const v = ticket.estado.venta
+    const id = p.ventaId ?? v?.id
+    if (id === undefined) return p
+    return { ...p, ventaId: id, ...(v?.id === id ? { totalCentavos: v.totalFinalCentavos } : {}) }
   }
 
   async function falloDeInicio(e: unknown): Promise<string> {
     // N-39, como N-31: el pedido era de un ticket que ya no es el de la caja. Se relee para mostrar el que hay.
-    if (e instanceof ErrorApi && e.codigo === 'ticket_modificado') await ticket.cargar()
+    if (e instanceof ErrorApi && TICKET_CAMBIADO.has(e.codigo)) {
+      const ventaId = ticket.estado.venta?.id ?? null
+      await ticket.cargar()
+      cerrarSiEsOtroTicket(ventaId)
+    }
     // La orden pudo quedar creada aunque se haya perdido la respuesta.
     else leerCobroQR()
     return textoDeError(e)
@@ -498,7 +527,16 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     if (b === 'otro') {
       const pedido = { ...pedidoDeNuevo(c, ultimoPedido), ventaId: c.ventaId }
       const falla = await ('cuotas' in pedido ? pedirPoint(pedido) : c.medio === 'TRANSFERENCIA' ? pedirTransferencia(pedido) : pedirQR(pedido))
-      if (falla !== null) {
+      if (falla !== null && ultimoCodigoQR !== null && TICKET_CAMBIADO.has(ultimoCodigoQR)) {
+        // M6: «Cobrar de nuevo» repite el monto del intento, que ya no es el del ticket: se vuelve a la caja, con el total
+        // que hay, a cobrar desde ahí.
+        cobroPrevio = null
+        cobroQR.cerrar()
+        if (ticket.estado.venta?.id === c.ventaId) {
+          audio.error()
+          deps.fijarAviso(falla)
+        }
+      } else if (falla !== null) {
         audio.error()
         errorQR = falla
       }

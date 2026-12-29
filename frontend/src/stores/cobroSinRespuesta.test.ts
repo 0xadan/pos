@@ -195,7 +195,9 @@ describe('el cobro nombra su venta (N-31)', () => {
     expect(ventaAviso).toBeNull()
     expect(veces(TICKET)).toBe(1)
     expect(ticket.estado.venta?.id).toBe(12)
-    expect(ticket.estado.error).toBe('El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo.')
+    // M6: el documento y los pagos anotados en la ventana son del ticket anterior: se cierra y se avisa en la caja.
+    expect(cobro.abierto).toBe(false)
+    expect(avisoCaja).toBe('Ese ticket ya no está abierto y no se cobró desde acá. Buscalo en Ventas o en Tickets en espera.')
     // El próximo cobro ya nombra el ticket que hay.
     respuestas[COBRAR] = () => new Promise((ok, falla) => (responder = { ok, falla }))
     const otro = cobro.alConfirmarCobro(PEDIDO)
@@ -203,6 +205,23 @@ describe('el cobro nombra su venta (N-31)', () => {
     expect(cuerpos()[1]?.venta_id).toBe(12)
     responder.ok(cobradaJSON())
     await otro
+  })
+
+  it('M6: el mismo ticket con otro total sigue en la ventana de cobro, con el mensaje', async () => {
+    respuestas[COBRAR] = () => Promise.reject(new ErrorApi('ticket_modificado', 'El ticket cambió. Revisá el total y cobrá de nuevo.', 409))
+    respuestas[TICKET] = () => ({ venta: { ...ventaJSON('EnCurso'), total_final_centavos: TOTAL + 100_000 } })
+    expect(await cobro.alConfirmarCobro(PEDIDO)).toBe(false)
+    expect(cobro.abierto).toBe(true)
+    expect(ticket.estado.error).toBe('El ticket cambió. Revisá el total y cobrá de nuevo.')
+    expect(ticket.estado.venta?.totalFinalCentavos).toBe(TOTAL + 100_000)
+  })
+
+  it('M6: el mismo ticket sin productos cierra el cobro y no manda a buscarlo a Ventas', async () => {
+    respuestas[COBRAR] = () => Promise.reject(new ErrorApi('ticket_vacio', 'No hay nada que cobrar.', 409))
+    respuestas[TICKET] = () => ({ venta: { ...ventaJSON('EnCurso'), items: [], total_final_centavos: 0, unidades: 0 } })
+    expect(await cobro.alConfirmarCobro(PEDIDO)).toBe(false)
+    expect(cobro.abierto).toBe(false)
+    expect(avisoCaja).toBe('El ticket quedó sin productos. No se cobró nada.')
   })
 })
 

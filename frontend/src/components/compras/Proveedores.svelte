@@ -13,6 +13,7 @@
   import { irA } from '../../stores/ruta.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import Panel from '../base/Panel.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
@@ -33,8 +34,11 @@
   let { proveedoresApi, comprasApi, reposicionApi, agendaApi, abierto, alCambiar }: Props = $props()
 
   let proveedores = $state<FichaProveedor[]>([])
-  let deudas = $state(deudasPorProveedor([]))
+  /** null: todavía no se pudieron leer; no se dice «al día» ni $0. */
+  let deudas = $state<ReturnType<typeof deudasPorProveedor> | null>(null)
+  let errorDeudas = $state(false)
   let cargando = $state(true)
+  let errorCarga = $state<string | null>(null)
   let armando = $state(false)
   let error = $state<string | null>(null)
   let hecho = $state<string | null>(null)
@@ -46,19 +50,30 @@
 
   async function cargar(): Promise<void> {
     const mia = ++consulta
+    cargando = true
     try {
       const r = await proveedoresApi.listarFichas(true)
-      if (mia === consulta) proveedores = r
+      if (mia === consulta) {
+        proveedores = r
+        errorCarga = null
+      }
     } catch (e) {
-      if (mia === consulta) error = mensajeError(e)
+      if (mia === consulta) errorCarga = mensajeError(e)
     } finally {
       if (mia === consulta) cargando = false
     }
     try {
       const pagos = await agendaApi.pagos({ estado: 'PENDIENTE', limite: 500 })
-      if (mia === consulta) deudas = deudasPorProveedor(pagos)
+      if (mia === consulta) {
+        deudas = deudasPorProveedor(pagos)
+        errorDeudas = false
+      }
     } catch {
-      // Sin las deudas la lista sigue sirviendo: no se ven los chips ámbar.
+      // La lista sigue sirviendo sin las deudas; lo que se debe se muestra como no leído.
+      if (mia === consulta) {
+        deudas = null
+        errorDeudas = true
+      }
     }
   }
 
@@ -92,7 +107,11 @@
 
 <div class="flex min-h-0 flex-1 gap-3 text-texto max-[1099px]:flex-none max-[1099px]:flex-col" data-testid="proveedores-panel">
   <Panel etiqueta="Lista de proveedores" class="w-95 shrink-0 max-[1365px]:w-72 max-[1099px]:h-64 max-[1099px]:w-full" claseCuerpo="flex min-h-0 flex-col">
-    <ListaProveedores lista={proveedores} {deudas} elegidoId={abiertoId} hayNuevo={abierto === 'nuevo'} {cargando} />
+    {#if errorCarga !== null}
+      <ErrorCarga class="m-2.5" mensaje="No se pudieron leer los proveedores." texto={errorCarga} ocupado={cargando} onReintentar={() => void cargar()} />
+    {:else}
+      <ListaProveedores lista={proveedores} {deudas} elegidoId={abiertoId} hayNuevo={abierto === 'nuevo'} {cargando} />
+    {/if}
   </Panel>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col max-[1099px]:flex-none">
     {#if abierto === 'nuevo'}
@@ -114,7 +133,8 @@
       {#key `${elegido.rubro}-${elegido.id}-${elegido.activo}-${elegido.nombre}-${elegido.telefono}-${elegido.contacto}-${elegido.diasVisita}-${elegido.cuit}-${elegido.ivaPb}-${elegido.costoSinImpuestos}-${elegido.otrosImpuestosPb}-${elegido.pedidoMinimoCentavos}-${elegido.notas}`}
         <FichaProveedorPanel
           proveedor={elegido}
-          deuda={deudas.get(elegido.id)}
+          deuda={deudas?.get(elegido.id)}
+          deudaSinLeer={deudas !== null ? undefined : errorDeudas ? 'fallo' : 'cargando'}
           {proveedoresApi}
           {comprasApi}
           {armando}
@@ -133,7 +153,7 @@
       {/key}
     {:else}
       <Panel etiqueta="Proveedor" class="flex-1" claseCuerpo="flex items-center justify-center p-6">
-        {#if typeof abierto === 'number' && !cargando}
+        {#if typeof abierto === 'number' && !cargando && errorCarga === null}
           <EstadoVacio titulo="No encontramos ese proveedor" texto="Tocá uno de la lista para verlo acá." testid="proveedor-no-existe" />
         {:else}
           <EstadoVacio titulo="Tocá un proveedor para verlo acá" texto="Ahí ves sus datos, lo que le comprás y sus últimas compras." testid="proveedor-vacio" />

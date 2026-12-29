@@ -146,7 +146,9 @@ type ConfigQR struct {
 // PedidoCobroQR inicia un cobro con QR por el total del ticket.
 type PedidoCobroQR struct {
 	// VentaID es la venta que la pantalla estaba cobrando (N-39). nil = el ticket abierto, sin comprobar.
-	VentaID       *int64
+	VentaID *int64
+	// TotalVisto es el total del ticket que se veía al confirmar (M6). nil = sin comprobar.
+	TotalVisto    *dinero.Centavos
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Imprimir      *bool
@@ -573,8 +575,12 @@ func (s *Servicio) CobroQRActual(ctx context.Context) (*CobroQR, error) {
 	return &c, nil
 }
 
-// pedidoDeOtraVenta rechaza un inicio de cobro demorado de otra venta, como en Cobrar (N-31, N-39): no abre nada.
-func pedidoDeOtraVenta(pedida *int64, v *dominio.Venta, repetido *IntentoQR) error {
+// pedidoDeOtraVenta rechaza un inicio de cobro demorado de otra venta, como en Cobrar (N-31, N-39), o armado con un
+// total que ya no es el del ticket (M6): no abre nada. Repetir el cobro que ya está abierto devuelve el mismo.
+func pedidoDeOtraVenta(pedida *int64, visto *dinero.Centavos, v *dominio.Venta, repetido *IntentoQR) error {
+	if repetido == nil && v != nil && cambioElTotal(visto, v) {
+		return dominio.ErrTicketModificado
+	}
 	if pedida == nil || (v != nil && *pedida == v.ID) || (v == nil && repetido == nil) || (repetido != nil && *pedida == repetido.VentaID) {
 		return nil
 	}
@@ -615,7 +621,7 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 		if err != nil {
 			return err
 		}
-		if err := pedidoDeOtraVenta(p.VentaID, v, rep); err != nil {
+		if err := pedidoDeOtraVenta(p.VentaID, p.TotalVisto, v, rep); err != nil {
 			return err
 		}
 		if rep != nil {

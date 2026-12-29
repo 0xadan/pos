@@ -62,6 +62,18 @@ describe('entrada', () => {
     }
   })
 
+  it('M4: el historial que no se pudo leer se marca, y «Reintentar» lo trae', async () => {
+    const x = armar({ conversaciones: vi.fn().mockRejectedValueOnce(new Error('sin red')).mockRejectedValueOnce(new Error('sin red')).mockResolvedValue(pagina()) })
+    await x.a.iniciar()
+    expect(x.estado().fase).toBe('vacio')
+    expect(x.estado().errorHistorial).toBe(true)
+    await x.a.releerHistorial()
+    expect(x.estado().errorHistorial).toBe(true)
+    await x.a.releerHistorial()
+    expect(x.estado().errorHistorial).toBe(false)
+    expect(x.estado().historial).toHaveLength(2)
+  })
+
   it('Dueño sin verificar: panel sin historial', async () => {
     const f = vi.fn().mockRejectedValue(err('dueno_sin_verificar', 'Entrá como Dueño con tu PIN para usar el asistente.', 403))
     const x = armar({ estado: f, conversaciones: f })

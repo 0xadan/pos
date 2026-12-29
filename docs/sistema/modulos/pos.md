@@ -70,8 +70,8 @@ La lista sale con `grep '| pos |' docs/sistema/generado/rutas.md`. Se registran 
 `backend/internal/pos/adaptadores/http/rutas.go`. En general:
 
 - `/api/caja/ticket/…` trabaja sobre el ticket abierto **de esa pantalla**: el servidor lo busca por el
-  dispositivo de la sesión. Empezar un cobro admite además `venta_id`, para no cobrar otro ticket por error; es
-  opcional, y devolver las partes lo exige. La excepción es `reimprimir-ultimo`, que usa la última venta
+  dispositivo de la sesión. Empezar un cobro admite además `venta_id` y `total_centavos`, para no cobrar otro ticket
+  ni un total viejo por error; son opcionales, y devolver las partes lo exige. La excepción es `reimprimir-ultimo`, que usa la última venta
   cobrada.
 - El resto de `/api/caja/…` es de la caja en general: tickets en espera, panel, búsqueda, cajón.
 - `/api/ventas/{id}/…` trabaja sobre una venta en particular.

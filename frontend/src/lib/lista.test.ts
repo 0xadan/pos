@@ -288,6 +288,14 @@ describe('listoLinea (editar producto, pack y costo)', () => {
     expect(e.lineas[2]!.precioCostoCentavos).toBe(165000)
   })
 
+  it('M5: el punto separa miles en el costo; «1.50» sigue siendo $1,50', async () => {
+    const e = await estado()
+    expect(listoLinea(e, 2, { modo: 'UNIDAD', costo: '1.234,57', unidadesPorPack: '' })).toEqual({ ok: true })
+    expect(e.lineas[2]!.precioCostoCentavos).toBe(123457)
+    expect(listoLinea(e, 2, { modo: 'UNIDAD', costo: '1.50', unidadesPorPack: '' })).toEqual({ ok: true })
+    expect(e.lineas[2]!.precioCostoCentavos).toBe(150)
+  })
+
   it('valida pack de 1 a 9999, costo mayor que cero y al menos un centavo por unidad', async () => {
     const e = await estado()
     const f = (c: Parameters<typeof listoLinea>[2]) => listoLinea(e, 0, c)

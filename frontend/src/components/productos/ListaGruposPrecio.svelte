@@ -7,8 +7,8 @@
   import { hrefGestion } from '../../lib/gestion'
   import { textoCantidad, textoGanancia, textoMuestra } from '../../lib/grupoPrecio'
   import { mensajeGrupo, type ClienteGruposPrecio, type CostoNuevoGrupo, type GrupoConMuestra, type GrupoSugerido } from '../../lib/gruposPrecioApi'
-  import Aviso from '../base/Aviso.svelte'
   import Buscador from '../base/Buscador.svelte'
+  import ErrorCarga from '../base/ErrorCarga.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import ItemLista from '../base/ItemLista.svelte'
   import GruposSugeridos from './GruposSugeridos.svelte'
@@ -83,8 +83,10 @@
   <div class="flex shrink-0 border-b border-linea p-2.5">
     <Buscador etiqueta="Buscar un grupo" value={buscar} oninput={(ev) => alEscribir(ev.currentTarget.value)} data-testid="buscar-grupos" class="flex-1" />
   </div>
-  {#if error}<Aviso tipo="error" texto={error} rol="alert" class="m-2.5" />{/if}
   <nav aria-label="Grupos de precio" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-grupos">
+    {#if error}
+      <ErrorCarga class="m-2.5" mensaje="No se pudieron leer los grupos." texto={error} ocupado={cargando} onReintentar={() => void recargar()} />
+    {:else}
     <ul class="m-0 flex list-none flex-col p-0">
       {#each grupos as g (g.id)}
         {@const nuevoCosto = costos[g.id]}
@@ -115,6 +117,7 @@
         titulo={cargando ? 'Cargando…' : buscar.trim() === '' ? 'Todavía no hay grupos.' : 'No hay grupos con ese nombre.'}
         texto={cargando || buscar.trim() !== '' ? undefined : 'Sirven para cambiar de una vez el precio de productos que valen lo mismo.'}
       />
+    {/if}
     {/if}
   </nav>
   <GruposSugeridos bind:this={sugeridos} {gruposApi} onCrear={alCrearSugerido} />

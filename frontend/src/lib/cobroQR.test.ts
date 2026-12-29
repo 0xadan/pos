@@ -805,10 +805,12 @@ describe('inicio de un cobro integrado con venta_id', () => {
   it('viaja en los tres', async () => {
     const r = { cobro: JSON_COBRO }
     const { cliente, llamadas } = armar(r, r, r)
-    const p = { cuentaCobroId: 3, montoCentavos: 1_300_000, imprimir: null, ventaId: 7 }
+    const p = { cuentaCobroId: 3, montoCentavos: 1_300_000, imprimir: null, ventaId: 7, totalCentavos: 1_300_000 }
     await cliente.iniciar(p)
     await cliente.iniciarTransferencia(p)
     await cliente.iniciarCobroPoint({ ...p, cuotas: 1, recargoPb: 0 })
     expect(llamadas().map((l) => (l[2] as { venta_id?: number }).venta_id)).toEqual([7, 7, 7])
+    // M6: y con qué total a la vista se confirmó.
+    expect(llamadas().map((l) => (l[2] as { total_centavos?: number }).total_centavos)).toEqual([1_300_000, 1_300_000, 1_300_000])
   })
 })

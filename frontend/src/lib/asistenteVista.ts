@@ -58,6 +58,8 @@ export interface EstadoVista {
   /** Si no se puede usar: el motivo y el texto del contrato. */
   noDisponible: { motivo: MotivoNoDisponible; texto: string } | null
   historial: ResumenConversacion[]
+  /** No se pudo leer: no se sabe si hay consultas anteriores. */
+  errorHistorial: boolean
   siguienteAntesDeId: number | null
   cargandoMas: boolean
   elegida: number | null
@@ -115,6 +117,7 @@ export function crearAsistente(op: OpcionesAsistente) {
   const e: Omit<EstadoVista, 'fase' | 'cancelando'> = {
     noDisponible: null,
     historial: [],
+    errorHistorial: false,
     siguienteAntesDeId: null,
     cargandoMas: false,
     elegida: null,
@@ -166,6 +169,21 @@ export function crearAsistente(op: OpcionesAsistente) {
     if (!vivo) return
     e.historial = p.conversaciones
     e.siguienteAntesDeId = p.siguienteAntesDeId
+    e.errorHistorial = false
+  }
+
+  /** «Reintentar» del historial. */
+  async function releerHistorial(): Promise<void> {
+    if (e.cargandoMas) return
+    e.cargandoMas = true
+    emitir()
+    try {
+      await cargarHistorial()
+    } catch {
+      e.errorHistorial = true
+    }
+    e.cargandoMas = false
+    emitir()
   }
 
   /** Reconsulta el estado cada 2 s mientras `ocupado`; al bajar, recarga lo que quedó guardado. */
@@ -231,6 +249,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     emitir()
     const [est, hist] = await Promise.allSettled([op.cliente.estado(), op.cliente.conversaciones()])
     if (!vivo) return
+    e.errorHistorial = hist.status === 'rejected'
     if (hist.status === 'fulfilled') {
       e.historial = hist.value.conversaciones
       e.siguienteAntesDeId = hist.value.siguienteAntesDeId
@@ -246,6 +265,7 @@ export function crearAsistente(op: OpcionesAsistente) {
       if (e.noDisponible?.motivo === 'sin_verificar') {
         e.historial = []
         e.siguienteAntesDeId = null
+        e.errorHistorial = false
       }
     }
     cargando = false
@@ -478,6 +498,6 @@ export function crearAsistente(op: OpcionesAsistente) {
     corte.abort()
   }
 
-  return { iniciar, escribir, usarEjemplo, adjuntar, quitarAdjunto, elegirProveedor, comprobarCompra, enviar, cancelar, nuevaConsulta, elegir: (id: number) => elegir(id), cargarMas, destruir }
+  return { iniciar, escribir, usarEjemplo, adjuntar, quitarAdjunto, elegirProveedor, comprobarCompra, enviar, cancelar, nuevaConsulta, elegir: (id: number) => elegir(id), cargarMas, releerHistorial, destruir }
 }
 export type ControladorAsistente = ReturnType<typeof crearAsistente>

@@ -28,10 +28,12 @@ type tramoCobroEntrada struct {
 
 type cobrarEntrada struct {
 	// VentaID: la venta que la pantalla estaba cobrando (N-31). Opcional; si no es el ticket abierto, 409 ticket_modificado.
-	VentaID  *int64              `json:"venta_id"`
-	Pagos    []tramoCobroEntrada `json:"pagos"`
-	Imprimir *bool               `json:"imprimir"`
-	PIN      *registro.Secreto   `json:"pin"`
+	VentaID *int64 `json:"venta_id"`
+	// TotalCentavos: el total del ticket que se veía al confirmar (M6). Opcional; si ya es otro, 409 ticket_modificado.
+	TotalCentavos *int64              `json:"total_centavos"`
+	Pagos         []tramoCobroEntrada `json:"pagos"`
+	Imprimir      *bool               `json:"imprimir"`
+	PIN           *registro.Secreto   `json:"pin"`
 	// CUITFactura es el CUIT de la factura C de la parte efectivo/fiado (T-PC3-04, RN-16).
 	CUITFactura string           `json:"cuit_factura"`
 	Receptor    *receptorEntrada `json:"receptor"`
@@ -155,10 +157,11 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	res, err := m.svc.CobrarTicket(r.Context(), servicio.CobrarPedido{
-		VentaID:  e.VentaID,
-		Tramos:   tramos,
-		Imprimir: e.Imprimir,
-		PIN:      pin,
+		VentaID:    e.VentaID,
+		TotalVisto: (*dinero.Centavos)(e.TotalCentavos),
+		Tramos:     tramos,
+		Imprimir:   e.Imprimir,
+		PIN:        pin,
 
 		CUITFactura:        strings.TrimSpace(e.CUITFactura),
 		Receptor:           e.Receptor.aPedido(),

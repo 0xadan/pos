@@ -8,7 +8,7 @@
   // CP-37, CP-39, CP-43, HU-04, HU-07, HU-16, HU-18). Sin float ni redondeo de cobros; blindado contra
   // ráfagas del lector. T-DIS-01: la lógica pura vive en lib/tramosCobro y lib/fiscalCobro; la plantilla
   // de cada tramo se queda acá (muta `t` directo) y el resto son componentes de cobro/.
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
 import { aplicarBilleteRapido, preseleccionarCuenta, TIPOS_DOCUMENTO, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, superaLimiteFiado, MENSAJE_SIN_MARCA, habilitarPointAMano, PLAZO_SIN_RESPUESTA_S, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
   import { centavosAEntrada, formatearPantalla } from '../lib/dinero'
@@ -375,6 +375,13 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
   })
   $effect(() => {
     if (codigoErrorExterno === 'recargo_distinto') leerRecargos()
+  })
+  // M6: el ticket cambió en otra pestaña: lo que se sabía de sus rubros y del tope ya no vale.
+  $effect(() => {
+    if (codigoErrorExterno !== 'ticket_modificado') return
+    void untrack(() => cargarAptitud?.())?.then((a) => {
+      if (a !== null) aplicarAptitud(a)
+    }, () => {})
   })
 
   // Salir de un cobro mixto devolviendo lo cobrado (T-NUE-17, ADR 0094). Lo que queda sin resolver se ve acá.
