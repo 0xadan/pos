@@ -57,7 +57,10 @@
   let timerResalte: ReturnType<typeof setTimeout> | null = null
   let timerCopiado: ReturnType<typeof setTimeout> | null = null
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_6rem_6.5rem_3.5rem_5.5rem_5.5rem_1.75rem]'
+  // Con la tabla angosta (1024 y 1366) el motivo baja debajo del producto, que si no queda en «A…».
+  const COLUMNAS =
+    'grid-cols-[minmax(0,1fr)_6rem_6.5rem_3.5rem_5.5rem_5.5rem_1.75rem] @max-[42rem]:grid-cols-[minmax(0,1fr)_6.5rem_3.5rem_5rem_5rem_1.75rem]'
+  const ALTA = '@max-[42rem]:row-span-2'
   const elegido = $derived(p.items.some((i) => i.productoId === elegidoId) ? elegidoId : (p.items[0]?.productoId ?? null))
   const packDe = (i: ItemPedido): number => (i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack)
   const estimadoDe = (i: ItemPedido): number | null => (i.ultimoCostoCentavos === null || i.ultimoCostoCentavos === 0 ? null : importeLinea(i.ultimoCostoCentavos, i.cantidadMilesimas))
@@ -318,10 +321,10 @@
       {#if aviso}<Aviso tipo="info" titulo={aviso} testid="pedido-aviso" onCerrar={() => (aviso = null)} />{/if}
       <BuscarProducto bind:this={buscador} {productosApi} onProducto={sumarProducto} onError={(m) => (error = m)} onBuscar={() => (aviso = null)} />
 
-      <div class="shrink-0 overflow-x-auto rounded-control border border-linea" role="table" aria-label="Productos del pedido" data-testid="pedido-items">
-        <div class="min-w-fit">
+      <div class="@container shrink-0 overflow-x-auto rounded-control border border-linea" role="table" aria-label="Productos del pedido" data-testid="pedido-items">
+        <div>
           <div class="sobre-azul grid {COLUMNAS} h-7 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white" role="row">
-            <span role="columnheader">Producto</span><span role="columnheader">Motivo</span><span role="columnheader">Cantidad</span><span role="columnheader" class="text-right">Son</span>
+            <span role="columnheader">Producto</span><span role="columnheader" class="@max-[42rem]:hidden">Motivo</span><span role="columnheader">Cantidad</span><span role="columnheader" class="text-right">Son</span>
             <span role="columnheader" class="text-right">Último costo</span><span role="columnheader" class="text-right">Estimado</span><span role="columnheader"><span class="sr-only">Quitar</span></span>
           </div>
           {#each p.items as i (i.productoId)}
@@ -333,12 +336,12 @@
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
             <div
               role="row"
-              class="grid {COLUMNAS} min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''} {resaltado === i.productoId ? 'bg-amarillo-claro!' : ''}"
+              class="grid {COLUMNAS} min-h-10.5 items-center gap-2.5 @max-[42rem]:py-1 border-b border-linea-renglon px-3 last:border-b-0 {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''} {resaltado === i.productoId ? 'bg-amarillo-claro!' : ''}"
               data-testid="pedido-item"
               onclick={() => (elegidoId = i.productoId)}
               onfocusin={() => (elegidoId = i.productoId)}
             >
-              <span role="cell" class="flex min-w-0 flex-col items-start">
+              <span role="cell" class="flex min-w-0 flex-col items-start @max-[42rem]:col-start-1 @max-[42rem]:row-start-1 {mot ? '' : ALTA}">
                 <span class="max-w-full truncate" title={i.descripcion}>{i.descripcion}</span>
                 <!-- No está en la lámina: aparece solo al tocar el renglón. Sin esto no se puede pedir suelto lo que viene en pack. -->
                 {#if i.productoId === elegidoId && i.tipo !== 'PESABLE'}
@@ -358,10 +361,10 @@
                   </label>
                 {/if}
               </span>
-              <span role="cell" data-testid="pedido-motivo">
+              <span role="cell" class={mot ? '@max-[42rem]:col-start-1 @max-[42rem]:row-start-2' : '@max-[42rem]:hidden'} data-testid="pedido-motivo">
                 {#if mot}<Estado tono={mot.tono} texto={mot.texto} icono={mot.icono} />{:else}<span class="text-tinta-suave">—</span>{/if}
               </span>
-              <span role="cell" class="flex items-center gap-1.5">
+              <span role="cell" class="flex items-center gap-1.5 {ALTA}">
                 <Boton tamano="renglon" soloIcono icono="menos" nombre="Menos" disabled={!puedeRestar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => restar(i)} />
                 <input
                   class="h-7 w-6 rounded-control border bg-transparent text-center font-bold {invalidos[kc] ? 'border-error bg-superficie!' : 'border-transparent hover:border-borde-control focus:border-azul focus:bg-superficie'}"
@@ -376,10 +379,10 @@
                 />
                 <Boton tamano="renglon" soloIcono icono="mas" nombre="Más" disabled={!puedeSumar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => sumar(i)} />
               </span>
-              <span role="cell" class="text-right" data-testid="pedido-son">{textoCantidad(i.cantidadMilesimas, i.tipo)}{i.tipo === 'PESABLE' ? '' : ' u.'}</span>
-              <span role="cell" class="text-right" data-testid="pedido-costo">{i.ultimoCostoCentavos === null ? '—' : `${formatearPantalla(i.ultimoCostoCentavos)}${i.tipo === 'PESABLE' ? '/kg' : ''}`}</span>
-              <span role="cell" class="text-right">{est === null ? '—' : formatearPantalla(est)}</span>
-              <span role="cell">
+              <span role="cell" class="text-right {ALTA}" data-testid="pedido-son">{textoCantidad(i.cantidadMilesimas, i.tipo)}{i.tipo === 'PESABLE' ? '' : ' u.'}</span>
+              <span role="cell" class="text-right {ALTA}" data-testid="pedido-costo">{i.ultimoCostoCentavos === null ? '—' : `${formatearPantalla(i.ultimoCostoCentavos)}${i.tipo === 'PESABLE' ? '/kg' : ''}`}</span>
+              <span role="cell" class="text-right {ALTA}">{est === null ? '—' : formatearPantalla(est)}</span>
+              <span role="cell" class={ALTA}>
                 <Boton tamano="renglon" soloIcono icono="cerrar" nombre="Quitar" disabled={p.items.length <= 1} onclick={() => quitar(i)} />
               </span>
             </div>

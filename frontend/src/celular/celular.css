@@ -131,6 +131,7 @@ html, body { margin: 0; background: var(--fondo); overscroll-behavior: none; }
 .dato + .dato { border-top: 1px solid var(--linea-suave); }
 .dato span { color: var(--tinta-2); }
 .dato b { font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.dato b.entero { white-space: nowrap; }
 
 /* ───────── Botones ───────── */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--e-2); min-height: var(--alto-btn); padding: 0 20px; border-radius: var(--r-panel); font-size: var(--l-14); font-weight: 700; white-space: nowrap; }
@@ -375,8 +376,10 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .renglon.largo > svg.grave { color: var(--error); }
 .app .renglon.largo > svg.advertencia { color: var(--aten); }
 .cuenta-fija { flex: none; padding: var(--e-3) var(--e-4); background: var(--sup-1); border-bottom: 1px solid var(--linea); display: flex; flex-direction: column; gap: 6px; }
-.cuenta-fija .n { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); font-size: var(--l-12); color: var(--tinta-2); font-weight: 600; }
+.cuenta-fija .n { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e-2); font-size: var(--l-12); color: var(--tinta-2); font-weight: 600; }
 .cuenta-fija .n b { font-size: var(--l-22); font-weight: 800; color: var(--tinta); letter-spacing: -0.02em; }
+.cuenta-fija .n > * { white-space: nowrap; }
+.app.simple .cuenta-fija .n b { font-size: var(--l-19); }
 
 /* ───────── Vender sin sistema (lámina 04h) ───────── */
 .renglon.tildado .t b, .renglon.tildado .n, .renglon .n.tachado { text-decoration: line-through; color: var(--tinta-2); }
@@ -401,6 +404,10 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app.simple .btn svg { width: 24px; height: 24px; }
 .app.simple .renglon { padding-top: 10px; padding-bottom: 10px; }
 .app.simple .renglon .t b, .app.simple .renglon .t small { white-space: normal; text-wrap: balance; }
+/* El motivo va debajo: al lado, el nombre queda en una columna de tres dedos. */
+.app.simple .renglon.de-compra { flex-wrap: wrap; row-gap: 6px; }
+.app.simple .renglon.de-compra .t { flex-basis: calc(100% - 28px - var(--e-4)); }
+.app.simple .renglon.de-compra .sello { margin-left: calc(28px + var(--e-3)); }
 .app.simple .franja { min-height: 32px; }
 .app.simple .franja .t { white-space: normal; }
 .app.simple .buscador .caja { min-height: var(--alto-campo); }
@@ -431,6 +438,8 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
   font-size: var(--l-22); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15;
 }
 .botones-grandes.llena .boton-grande { flex: 1 1 72px; max-height: 104px; }
+/* Con detalle crece con el texto: un nombre largo no se sale del botón. */
+.botones-grandes.llena .boton-grande:has(small) { flex-basis: auto; min-height: max-content; max-height: none; }
 .app .boton-grande:active { background: color-mix(in srgb, var(--primario) 10%, var(--sup-1)); }
 .app .boton-grande > svg:first-child { width: 36px; height: 36px; color: var(--primario); stroke-width: 1.8; }
 .app .boton-grande > svg.ir { width: 24px; height: 24px; color: var(--tinta-2); }
@@ -490,7 +499,7 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .btn-icono.enviar { background: var(--primario); color: var(--sobre-primario); }
 
 /* ───────── Calculadora de pack (lámina 04k) ───────── */
-.cuenta-pack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--e-2); }
+.cuenta-pack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: end; gap: var(--e-2); }
 .cuenta-pack.por-kilo { grid-template-columns: minmax(0, 1fr); }
 
 /* ───────── Lo que no se pudo subir (lámina 04l) ───────── */

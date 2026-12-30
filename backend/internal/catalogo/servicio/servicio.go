@@ -516,6 +516,7 @@ type Servicio struct {
 	// RF-78: boletas que manda quien compra; nil = sin carpeta.
 	fotosEncargo ArchivosFoto
 	muFoto       sync.Mutex // una escritura de foto a la vez
+	muBoleta     sync.Mutex // ídem con las boletas
 
 	// RF-90: nombre de fantasía del encabezado del pedido al proveedor (comercio.json).
 	comercio atomic.Pointer[string]

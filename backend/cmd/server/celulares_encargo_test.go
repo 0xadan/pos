@@ -282,6 +282,9 @@ func TestEncargo_CompraEntera_CP106_CP108(t *testing.T) {
 	if s, b := p.anaTel.subir(rutaFotos, []byte("hola")); s != http.StatusBadRequest {
 		t.Errorf("no es una foto = %d %s", s, b)
 	}
+	// El celular sabe cuántas llegaron.
+	r, _ = p.anaTel.pide("GET", rutaCompras, nil, http.StatusOK)
+	campos(t, "con la foto", lista(t, r, "compras")[0], map[string]any{"fotos_subidas": 1})
 
 	// 1 × $14.190 + 6 × $520 = $17.310.
 	p.sube(p.anaTel, p.termina("t-1", 1_731_000), "APLICADA", "")

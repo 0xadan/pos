@@ -398,6 +398,13 @@ describe('prepararBoleta (RF-78, RF-41: la hoja de una compra encargada)', () =>
     expect(boletaEnCurso.estado?.pedidoId).toBeNull()
   })
 
+  it('con una lectura en curso no la pisa', () => {
+    boletaEnCurso.leyendo = true
+    expect(prepararBoleta(foto({ id: 41, proveedorId: 7 }), 7)).toBe(false)
+    expect(boletaEnCurso.foto).toBeNull()
+    boletaEnCurso.leyendo = false
+  })
+
   it('no pisa una boleta sin terminar', async () => {
     await conLectura()
     const antes = boletaEnCurso.estado

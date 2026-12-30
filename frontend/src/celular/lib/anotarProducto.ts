@@ -11,7 +11,7 @@ export const seCorto = (e: unknown): boolean => e instanceof ErrorApi && e.codig
 
 /** Devuelve cómo deshacerlo. */
 export async function anotarProducto(cola: ColaDeProductos, tipo: TipoDeProducto, p: { id: number; nombre: string }, nivel?: NivelFaltante): Promise<() => Promise<boolean>> {
-  const clave = await cola.anotar({ tipo, nombre: p.nombre, datos: { producto_id: p.id, ...(nivel === 'POCO' ? { nivel } : {}) } })
+  const clave = await cola.anotar({ tipo, nombre: p.nombre, datos: { producto_id: p.id, ...(tipo === 'FALTANTE' && nivel === 'POCO' ? { nivel } : {}) } })
   return () => cola.deshacer(clave)
 }
 

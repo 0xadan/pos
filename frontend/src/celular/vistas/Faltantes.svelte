@@ -56,11 +56,15 @@
         <button type="button" class="chip" aria-pressed={ver === n} onclick={() => (ver = n)}>{#if ver === n}<Icono nombre="tilde" />{/if}{texto} · {deNivel(n).length}</button>
       {/each}
     </div>
-    <div class="panel">
-      {#each deNivel(ver) as f (f.productoId)}
-        <a class="renglon largo" href="#/productos/{f.productoId}"><span class="t"><b>{f.nombre}</b><small>{f.detalle}</small><SelloMotivo motivo={f.nivel === 'POCO' ? 'QUEDA_POCO' : 'SE_ACABO'} /></span><Icono nombre="ir" clase="ir" /></a>
-      {/each}
-    </div>
+    {#if deNivel(ver).length === 0}
+      <div class="vacio"><Icono nombre="falta" /><b>No hay ninguno.</b></div>
+    {:else}
+      <div class="panel">
+        {#each deNivel(ver) as f (f.productoId)}
+          <a class="renglon largo" href="#/productos/{f.productoId}"><span class="t"><b>{f.nombre}</b><small>{f.detalle}</small><SelloMotivo motivo={f.nivel === 'POCO' ? 'QUEDA_POCO' : 'SE_ACABO'} /></span><Icono nombre="ir" clase="ir" /></a>
+        {/each}
+      </div>
+    {/if}
     <button type="button" class="btn borde ancho" onclick={anotar}><Icono nombre="sumar" />Anotar un faltante</button>
   {/if}
 </main>

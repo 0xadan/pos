@@ -11,6 +11,7 @@
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import { llegoPedido } from '../llegoPedido'
+  import { voyYo } from '../../../celular/lib/compra'
   import type { ItemPedido, Pedido, TipoReposicion } from '../../../lib/reposicionApi'
   import { fechaFila, textoCantidad } from '../../../lib/reposicionVista'
   import { irA } from '../../../stores/ruta.svelte'
@@ -78,7 +79,7 @@
   async function cargarEncargo(): Promise<void> {
     try {
       const e = await encargoApi.ver(pedido.id)
-      const avanzo = encargo !== null && (e.respondidos !== encargo.respondidos || e.terminada !== encargo.terminada)
+      const avanzo = encargo !== null && (e.respondidos !== encargo.respondidos || e.terminada !== encargo.terminada || e.hojas.length !== encargo.hojas.length)
       encargo = e
       falloEncargo = null
       if (avanzo) alAvanzar()
@@ -88,13 +89,13 @@
     }
   }
 
-  // Mientras compra, lo que responde se ve solo.
+  // Lo que responde se ve solo. Las fotos llegan después de «Terminé»: se sigue mientras esté enviado.
   $effect(() => {
     if (pedido.encargado !== true) return
     void pedido.id
     void untrack(cargarEncargo)
     const t = setInterval(() => {
-      if (pedido.estado === 'ENVIADO' && encargo?.terminada !== true && !document.hidden) void cargarEncargo()
+      if (pedido.estado === 'ENVIADO' && !document.hidden) void cargarEncargo()
     }, CADA_MS)
     return () => clearInterval(t)
   })
@@ -115,6 +116,8 @@
     ocupado = true
     errorAccion = null
     try {
+      // Lo último que anotó, aunque todavía no haya tocado consultar; sin respuesta, vale lo que ya se sabe.
+      if (pedido.encargado === true) encargo = await encargoApi.ver(pedido.id).catch(() => encargo)
       await llegoPedido(pedido, productosApi, encargo)
     } catch (e) {
       errorAccion = mensajeError(e)
@@ -241,10 +244,10 @@
       {:else if pedido.estado === 'ANULADO'}
         <b data-testid="pedido-insignia-estado">Anulado</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
       {:else if encargo?.terminadaEn}
-        <b data-testid="pedido-insignia-estado">{encargo.comprador} terminó la compra {cuando(encargo.terminadaEn)}.</b>
+        <b data-testid="pedido-insignia-estado">{voyYo(encargo) ? 'Terminaste' : `${encargo.comprador} terminó`} la compra {cuando(encargo.terminadaEn)}.</b>
         {#if comparacion !== null && !conCompras}<span class="text-tinta-suave">{encargo.hojas.length > 0 ? 'Falta leer la boleta para cargar los costos.' : 'Falta cargar la compra.'}</span>{/if}
       {:else if encargo}
-        <b data-testid="pedido-insignia-estado">Lo tiene {encargo.comprador} en el celular desde {cuando(encargo.mandadoEn)}.</b>
+        <b data-testid="pedido-insignia-estado">{voyYo(encargo) ? 'Lo tenés en tu celular' : `Lo tiene ${encargo.comprador} en el celular`} desde {cuando(encargo.mandadoEn)}.</b>
         <span class="text-tinta-suave">Respondió {encargo.respondidos} de {encargo.renglones.length}.</span>
       {:else}
         <b data-testid="pedido-insignia-estado">Enviado el {fecha(pedido.enviadoEn).slice(0, 5)}{como}.</b>

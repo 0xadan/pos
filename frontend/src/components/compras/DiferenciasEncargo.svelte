@@ -19,14 +19,19 @@
   let reintento = $state(0)
   let consulta = 0
 
+  // Solo se vuelve a pedir si cambian de verdad: la revisión de la boleta se reemplaza entera al recalcular.
+  const elPedido = $derived(pedidoId)
+  const elProveedor = $derived(proveedorId)
+
   $effect(() => {
     const mia = ++consulta
     void reintento
     encargo = null
     falla = false
-    const id = pedidoId
-    if (id === null || proveedorId === null) return
-    void traer(proveedorId, id).then(
+    const id = elPedido
+    const proveedor = elProveedor
+    if (id === null || proveedor === null) return
+    void traer(proveedor, id).then(
       (e) => {
         if (mia === consulta) encargo = e
       },

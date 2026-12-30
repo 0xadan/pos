@@ -1,7 +1,7 @@
 // T-AND1-04 tanda 4b, RF-90, RF-99: los pedidos en borrador del celular (lámina 04f §7).
 import { describe, expect, it } from 'vitest'
 import { ErrorApi } from '../../lib/api'
-import { cambiarCantidad, crearClientePedidos, sinCosto, textoCantidad, textoProductos, type Renglon } from './pedidosCelular'
+import { cambiarCantidad, consultarDesdePb, crearClientePedidos, rotulosMandar, sinCosto, textoCantidad, textoProductos, type Renglon } from './pedidosCelular'
 
 const yerba: Renglon = { productoId: 1, nombre: 'Yerba', pesable: false, cantidad: 1000, pack: 1, piezas: null, costo: 300_000 }
 const queso: Renglon = { productoId: 2, nombre: 'Queso', pesable: true, cantidad: 9000, pack: 1, piezas: 2, costo: null }
@@ -83,6 +83,20 @@ describe('mandar un pedido', () => {
       ['/api/pedidos/4/encargar', 'clave-1'], ['/api/pedidos/4/encargar', 'clave-1'], ['/api/pedidos/5/encargar', 'clave-2'],
     ])
     expect(pedidos[0].cuerpo).toEqual({ comprador_id: 3, tope_centavos: 25_000_000, efectivo_centavos: 25_000_000, consultar_desde_pb: 1000, incluye_costos: true, clave_solicitud: 'clave-1' })
+  })
+  it('cortado el de un pedido, otro con los mismos datos usa otra clave', async () => {
+    const { c, pedidos } = falso([new ErrorApi('sin_conexion', 'x', 0), {}])
+    await expect(c.encargar(4, datos)).rejects.toThrow()
+    await c.encargar(5, datos)
+    expect(pedidos.map((p) => p.cuerpo?.clave_solicitud)).toEqual(['clave-1', 'clave-2'])
+  })
+  it('el porcentaje para consultar va de 1 a 100', () => {
+    expect(['1', '10,5', '100'].map(consultarDesdePb)).toEqual([100, 1050, 10_000])
+    expect(['', '0', '0,99', '100,01', '101', '-5', 'x'].map(consultarDesdePb)).toEqual([null, null, null, null, null, null, null])
+  })
+  it('con «Voy yo» los rótulos hablan de uno mismo, como en la PC', () => {
+    expect(rotulosMandar(true)).toMatchObject({ tope: 'No gastar más de', efectivo: 'Efectivo que llevás', consultar: 'Avisarte si algo sube', costos: 'Ver el último costo' })
+    expect(rotulosMandar(false)).toMatchObject({ tope: 'Que no gaste más de', efectivo: 'Efectivo que le das', consultar: 'Que te consulte si algo sube', costos: 'Que vea el último costo' })
   })
   it('quiénes pueden y lo de la última vez; quien ya no puede no queda elegido', async () => {
     const compradores = [{ id: 1, nombre: 'Adán', rol: 'DUENO' }, { id: 3, nombre: 'Marta', rol: 'CAJERO' }]

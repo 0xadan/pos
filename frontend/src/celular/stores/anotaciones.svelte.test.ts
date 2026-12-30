@@ -74,6 +74,13 @@ describe('anotar', () => {
     await q.deshacer(clave)
     expect(q.nivelAnotado(7)).toBe('ACABADO')
   })
+  it('una rechazada no cuenta como el nivel anotado', async () => {
+    const q = await abrir()
+    await q.anotar({ tipo: 'FALTANTE', nombre: 'Yerba', datos: { producto_id: 7, nivel: 'POCO' } })
+    pedir.mockImplementation(todas('RECHAZADA'))
+    await q.subir()
+    expect([q.rechazadas.length, q.nivelAnotado(7)]).toEqual([1, null])
+  })
   it('si el celular no la pudo guardar, falla y no dice que está', async () => {
     const q = await abrir()
     discoLleno = true
@@ -187,6 +194,32 @@ describe('subir', () => {
     await q.subir()
     expect(pedir).toHaveBeenCalledTimes(1)
     expect(q.porSubir).toHaveLength(10)
+  })
+  it('si cambia la persona en medio del envío, aunque tenga el mismo rol, no sigue con lo de la anterior', async () => {
+    const q = await abrir()
+    for (let i = 0; i < 60; i++) await q.anotar(etiqueta(i))
+    pedir.mockImplementationOnce(async (m, r, c) => {
+      yo = 4
+      return todas('APLICADA')(m, r, c)
+    })
+    await q.subir()
+    expect(pedir).toHaveBeenCalledTimes(1)
+    expect(q.porSubir).toHaveLength(10)
+  })
+  it('una foto que recibe 401 queda en la cola, sin rechazo', async () => {
+    const q = crearAnotaciones({
+      api: { pedir } as never,
+      almacen: { leer: async () => [], guardar: async (a) => void disco.set(a.clave, a), sacar: async (cs) => cs.forEach((c) => disco.delete(c)) },
+      nuevaClave: () => 'f-1',
+      autor: () => MARTA,
+      sube: () => ({ usuarioId: 2, rol: 'CAJERO' }),
+      subirFoto: async () => {
+        throw new ErrorApi('sin_operador', 'Poné tu PIN.', 401)
+      },
+    })
+    await q.anotar({ tipo: 'COMPRA_FOTO', nombre: 'Maxiconsumo', datos: { pedido_id: 5 }, foto: new Blob(['x']) })
+    await q.subir()
+    expect([q.porSubir.length, q.rechazadas.length, disco.size]).toEqual([1, 0, 1])
   })
   it('una que se deshace mientras salen las primeras 50 no se manda', async () => {
     const q = await abrir()

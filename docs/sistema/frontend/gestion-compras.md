@@ -81,8 +81,9 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
   Los porcentajes de impuestos no se guardan: `deducirImpuestos` (`lib/compraPrecargada.ts`) los saca de los importes. Si
   no cierran con todos los renglones, quedan los costos finales y el aviso lo dice.
 - **Una compra encargada (RF-78) es un pedido enviado.** `PedidoEnviado` pide el encargo si `pedido.encargado`, y lo
-  vuelve a pedir cada 15 segundos hasta que se termina. «Llegó» carga lo respondido con el precio que se pagó
-  (`compraDesdeEncargo`); si nadie respondió todavía, lo pedido.
+  vuelve a pedir cada 15 segundos mientras siga enviado (las fotos llegan después de «Terminé»). «Llegó» lo pide de nuevo
+  y carga lo respondido con el precio que se pagó (`compraDesdeEncargo`); si nadie respondió todavía, lo pedido. Va un
+  renglón por producto: a más de un precio, el promedio (con bultos distintos, por unidad).
 - **«Leer la boleta» de una compra encargada no lee nada:** `prepararBoleta` (`stores/boleta.svelte.ts`) deja la foto, el
   proveedor y el pedido puestos, y se manda desde `LeerBoleta`. No pisa una boleta sin terminar. El pedido viaja con la
   foto: otra foto lo pierde.

@@ -23,6 +23,8 @@ import { crearSinSistema } from './sinSistema.svelte'
 export const CADA_COPIA_MS = 5 * 60_000
 const ENTRE_COPIAS_MS = 60_000
 const ENTRE_COMPRAS_MS = 20_000
+/** La compra baja al mandarla (RF-78): quien las hace pregunta más seguido que la copia. */
+const CADA_COMPRAS_MS = 60_000
 /** La foto de una boleta con los datos del teléfono. */
 const ESPERA_FOTO_MS = 75_000
 
@@ -190,9 +192,10 @@ export function crearCelular(en: Entorno) {
   }
   setInterval(() => {
     actualizarCopia(ENTRE_COPIAS_MS)
-    actualizarCompras(ENTRE_COMPRAS_MS)
     if (aLaVista()) subirAnotado()
   }, CADA_COPIA_MS)
+  // Sin el permiso, `actualizar` no pide nada.
+  setInterval(() => actualizarCompras(ENTRE_COMPRAS_MS), CADA_COMPRAS_MS)
 
   function fallo(e: unknown): void {
     if (!(e instanceof ErrorApi) || e.codigo === 'celular_no_vinculado') return

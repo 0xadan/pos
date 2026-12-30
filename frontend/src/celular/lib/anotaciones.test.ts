@@ -1,5 +1,6 @@
 // RN-29 RF-24 (T-AND2-05): qué dicen la franja y la lista de lo que falta subir (láminas 04l).
 import { describe, expect, it } from 'vitest'
+import { anotarProducto, type ColaDeProductos } from './anotarProducto'
 import { aQuienEspera, detalle, titulo, type Anotacion } from './anotaciones'
 import { franjaConCambios, textoFranja } from './textoCopia'
 
@@ -37,4 +38,11 @@ it('la lista dice qué, quién y cuándo, sin importes', () => {
   // El texto lo ve solo quien ve las notas del turno (RN-30).
   expect((['DUENO', 'CAJERO', 'ENCARGADO', null] as const).map((r) => titulo(nota, r))).toEqual(['Nota: Hola', 'Nota: Hola', 'Nota del turno', 'Nota del turno'])
   expect((['COSTO_VISTO', 'NOTA', 'ETIQUETA'] as const).map((tipo) => aQuienEspera({ tipo, quien: null }))).toEqual(['Sube cuando entre el Dueño', 'Sube cuando entre el Dueño o un Cajero', 'Sube cuando entre alguien'])
+})
+
+it('el nivel viaja solo con un faltante: una etiqueta no lo lleva', async () => {
+  const datos: unknown[] = []
+  const cola = { anotar: async (n: { datos: unknown }) => (datos.push(n.datos), 'k'), deshacer: async () => true } as unknown as ColaDeProductos
+  for (const tipo of ['FALTANTE', 'ETIQUETA'] as const) await anotarProducto(cola, tipo, { id: 7, nombre: 'Yerba' }, 'POCO')
+  expect(datos).toEqual([{ producto_id: 7, nivel: 'POCO' }, { producto_id: 7 }])
 })

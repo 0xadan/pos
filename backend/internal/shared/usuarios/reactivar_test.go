@@ -31,6 +31,10 @@ func TestReactivarCajero_RF32(t *testing.T) {
 		t.Fatalf("con bajas = %v", todos)
 	}
 	ruta := "/api/usuarios/" + strconv.FormatInt(ana.ID, 10) + "/reactivar"
+	// RF-94 (T-AND2-03): tampoco vuelve con «Hace las compras».
+	if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE usuario SET puede_comprar = 1 WHERE id = ?", ana.ID); err != nil {
+		t.Fatal(err)
+	}
 	exigirError(t, e.pedir(h, "POST", ruta, "{}"), 409, "pin_requerido", "")
 	pinDueno := pinCentinela
 	if r := e.pedir(h, "POST", ruta, `{"pin":"`+pinDueno+`"}`); r.codigo != 204 {
@@ -38,6 +42,10 @@ func TestReactivarCajero_RF32(t *testing.T) {
 	}
 	if n := len(usuariosDe("/api/usuarios")); n != 2 {
 		t.Errorf("activos = %d; quiero 2", n)
+	}
+	var compra bool
+	if err := e.base.Lector().QueryRowContext(t.Context(), "SELECT puede_comprar FROM usuario WHERE id = ?", ana.ID).Scan(&compra); err != nil || compra {
+		t.Errorf("puede_comprar = %v, %v; quiero apagado", compra, err)
 	}
 	if got := e.cuentaAud(usuarios.AccionUsuarioReactivado, ""); got != 1 {
 		t.Errorf("USUARIO_REACTIVADO = %d; quiero 1", got)

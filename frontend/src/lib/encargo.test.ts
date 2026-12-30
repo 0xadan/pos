@@ -37,6 +37,19 @@ describe('mapearEncargo', () => {
     expect(e).toMatchObject({ id: 9, comprador: 'Ana', gastado: 5_900_000, vuelto: 19_100_000, terminadaEn: null, terminada: false, respondidos: 1, ultimaRespuesta: '2026-12-30T13:24:00.000Z', hojas: [{ id: 4, sacadaEn: '2026-12-30T14:00:00.000Z' }] })
     expect(mapearEncargo({ ...crudo, cierre: { terminada_en: '2026-12-30T14:40:00.000Z', gastado_informado_centavos: 1 } })).toMatchObject({ terminada: true, terminadaEn: '2026-12-30T14:40:00.000Z' })
   })
+  it('la última respuesta es la de hora más tarde, esté donde esté', () => {
+    const [primero] = crudo.renglones
+    const a = (anotada_en: string, id: number) => ({ ...primero!, id, respuesta: { ...primero!.respuesta!, anotada_en } })
+    const horas = ['2026-12-30T13:00:00.000Z', '2026-12-30T15:00:00.000Z', '2026-12-30T14:00:00.000Z']
+    expect(mapearEncargo({ ...crudo, renglones: horas.map(a) }).ultimaRespuesta).toBe(horas[1])
+  })
+})
+
+describe('hoja: la foto para leer (RF-41)', () => {
+  it('si la PC no la tiene, avisa en vez de mandar la respuesta de error a la IA', async () => {
+    const c = crearClienteEncargo({ pedir: async () => undefined as never }, () => 'k', (async () => new Response('no', { status: 404 })) as typeof fetch)
+    await expect(c.hoja(9, 4)).rejects.toMatchObject({ codigo: 'sin_foto' })
+  })
 })
 
 describe('crearClienteEncargo (RF-78)', () => {
@@ -75,6 +88,9 @@ describe('datosDeEncargo: lo que se escribe en «Mandar la compra»', () => {
     [{ consultar: '101' }, 'consultar', 'El porcentaje va de 1 a 100.'],
     [{ consultar: '' }, 'consultar', 'El porcentaje va de 1 a 100.'],
   ] as const)('%o → %s', (cambio, campo, error) => expect(datosDeEncargo({ ...t, ...cambio })).toEqual({ ok: false, campo, error }))
+  it.each([['1', 100], ['100', 10_000]])('el porcentaje %s entra', (consultar, pb) => {
+    expect(datosDeEncargo({ ...t, consultar })).toMatchObject({ ok: true, datos: { consultarDesde: pb } })
+  })
 })
 
 describe('textos de la tabla', () => {
@@ -92,6 +108,13 @@ describe('textos de la tabla', () => {
     [resp({ resultado: 'REEMPLAZO', reemplazo: { id: 5, nombre: 'Otro' } }), 'info', 'Llevó otro'],
   ] as const)('respuesta %#', (r, tono, texto) => expect(respuestaPC(reng({ respuesta: r }))).toEqual({ tono, texto }))
   it('sin responder no tiene estado', () => expect(respuestaPC(reng({ respuesta: null }))).toBeNull())
+  it('menos, en otro bulto, se cuenta con el que llevó', () => {
+    expect(respuestaPC(reng({ respuesta: resp({ resultado: 'MENOS', cantidad: 12_000, porBulto: 6 }) }))?.texto).toBe('Llevó menos: 2 packs')
+  })
+  it('un pesable llevado con más kilos dice cuántos', () => {
+    const kg = (cantidad: number) => respuestaPC(reng({ pesable: true, porBulto: 1, cantidad: 9000, respuesta: resp({ cantidad, porBulto: 1 }) }))?.texto
+    expect([kg(9000), kg(10_250)]).toEqual(['Lo llevó', 'Llevó 10,25 kg'])
+  })
 })
 
 describe('cambioDePrecio contra el último costo, truncado (HU-10)', () => {
@@ -154,11 +177,42 @@ describe('compraDeLoRespondido: «Llegó: cargar la compra»', () => {
         { productoId: 55, cantidadMilesimas: 1000, unidadesPorPack: 1, costoPackCentavos: 1_120_000 },
       ],
       sinResponder: 1,
+      promediados: [],
     })
   })
-  it('el mismo producto dos veces va en dos renglones solo si el precio cambia', () => {
-    const otra = reng({ id: 2, productoId: 12, respuesta: resp({ resultado: 'REEMPLAZO', cantidad: 12_000, reemplazo: { id: 11, nombre: 'Aceite' } }) })
-    expect(compraDeLoRespondido(enc([reng(), otra])).renglones).toEqual([{ productoId: 11, cantidadMilesimas: 36_000, unidadesPorPack: 12, costoPackCentavos: 2_950_000 }])
+  it('el reemplazo entra con el producto que trajo, no con el pedido', () => {
+    const r = compraDeLoRespondido(enc([reng({ productoId: 14, respuesta: resp({ resultado: 'REEMPLAZO', reemplazo: { id: 55, nombre: 'Chango' } }) })]))
+    expect(r.renglones.map((x) => x.productoId)).toEqual([55])
+  })
+  const uno = (o: Partial<Respuesta>, id = 1) => reng({ id, respuesta: resp(o) })
+  const como = (productoId: number, id: number, o: Partial<Respuesta>) => reng({ id, productoId, respuesta: resp({ resultado: 'REEMPLAZO', reemplazo: { id: 11, nombre: 'Aceite' }, ...o }) })
+  it('el mismo producto va siempre en un renglón: mismo precio, se suma y no avisa', () => {
+    const r = compraDeLoRespondido(enc([reng(), como(12, 2, { cantidad: 12_000 })]))
+    expect(r.renglones).toEqual([{ productoId: 11, cantidadMilesimas: 36_000, unidadesPorPack: 12, costoPackCentavos: 2_950_000 }])
+    expect(r.promediados).toEqual([])
+  })
+  it('mismo bulto a dos precios: el promedio ponderado, y lo nombra', () => {
+    const r = compraDeLoRespondido(enc([uno({ cantidad: 10_000, porBulto: 1, precioBulto: 10_000 }), uno({ cantidad: 10_000, porBulto: 1, precioBulto: 12_000 }, 2)]))
+    expect(r.renglones).toEqual([{ productoId: 11, cantidadMilesimas: 20_000, unidadesPorPack: 1, costoPackCentavos: 11_000 }])
+    expect(r.promediados).toEqual(['Aceite'])
+  })
+  it('mismo bulto de 12, pesa lo que se llevó de cada precio y la mitad sube', () => {
+    // (2 packs × 1.000 + 1 pack × 1.001) / 3 = 1.000,33…
+    const r = compraDeLoRespondido(enc([uno({ cantidad: 24_000, precioBulto: 1000 }), uno({ cantidad: 12_000, precioBulto: 1001 }, 2)]))
+    expect(r.renglones).toEqual([{ productoId: 11, cantidadMilesimas: 36_000, unidadesPorPack: 12, costoPackCentavos: 1000 }])
+    const mitad = compraDeLoRespondido(enc([uno({ cantidad: 12_000, precioBulto: 1000 }), uno({ cantidad: 12_000, precioBulto: 1001 }, 2)]))
+    expect(mitad.renglones[0]!.costoPackCentavos).toBe(1001)
+  })
+  it('bultos distintos: por unidad, importe total sobre cantidad', () => {
+    // 1 pack de 12 a $120 y 6 sueltas a $13: $198 / 18 = $11.
+    const r = compraDeLoRespondido(enc([uno({ cantidad: 12_000, precioBulto: 12_000 }), uno({ cantidad: 6000, porBulto: 1, precioBulto: 1300 }, 2)]))
+    expect(r.renglones).toEqual([{ productoId: 11, cantidadMilesimas: 18_000, unidadesPorPack: 1, costoPackCentavos: 1100 }])
+    expect(r.promediados).toEqual(['Aceite'])
+  })
+  it('bultos distintos al mismo precio por unidad: se juntan sin avisar', () => {
+    const r = compraDeLoRespondido(enc([uno({ cantidad: 12_000, precioBulto: 12_000 }), uno({ cantidad: 6000, porBulto: 1, precioBulto: 1000 }, 2)]))
+    expect(r.renglones).toEqual([{ productoId: 11, cantidadMilesimas: 18_000, unidadesPorPack: 1, costoPackCentavos: 1000 }])
+    expect(r.promediados).toEqual([])
   })
 })
 
@@ -181,6 +235,19 @@ describe('diferenciasConBoleta (RF-78, RF-41)', () => {
       { producto: 'Chango', texto: 'lo llevó y no está en esta boleta.' },
       { producto: 'Fideos', texto: 'está en la boleta y no anotó que lo llevó.' },
     ])
+  })
+  it('hasta un centavo no es diferencia; con dos, sí', () => {
+    expect(diferenciasConBoleta(enc([reng()]), [l(11, 24_000, 245_834)])).toEqual([])
+    expect(diferenciasConBoleta(enc([reng()]), [l(11, 24_000, 245_835)])).toHaveLength(1)
+  })
+  it('anotado a dos precios: coincidir con cualquiera no es diferencia', () => {
+    const e = enc([
+      reng({ cantidad: 10_000, respuesta: resp({ cantidad: 10_000, porBulto: 1, precioBulto: 10_000 }) }),
+      reng({ id: 2, respuesta: resp({ cantidad: 10_000, porBulto: 1, precioBulto: 12_000 }) }),
+    ])
+    expect(diferenciasConBoleta(e, [l(11, 20_000, 12_001)])).toEqual([])
+    expect(diferenciasConBoleta(e, [l(11, 20_000, 10_000)])).toEqual([])
+    expect(diferenciasConBoleta(e, [l(11, 20_000, 11_000)])).toHaveLength(1)
   })
   it('por kilo dice el kilo; dos renglones del mismo producto se suman', () => {
     const e = enc([reng({ pesable: true, porBulto: 1, cantidad: 9000, respuesta: resp({ cantidad: 9000, porBulto: 1, precioBulto: 980_000 }) })])

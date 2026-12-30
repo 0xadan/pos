@@ -77,12 +77,13 @@ export async function compraDesdePedido(p: Pedido, productosApi: Pick<ClientePro
 
 /** «Llegó» en una compra encargada: lo que se llevó, con el precio que pagó (RF-78). */
 export async function compraDesdeEncargo(p: Pedido, e: EncargoPC, productosApi: Pick<ClienteProductos, 'ver'>, hoy: string): Promise<CompraPrecargada> {
-  const { renglones, sinResponder } = compraDeLoRespondido(e)
+  const { renglones, sinResponder, promediados } = compraDeLoRespondido(e)
+  const promedio = promediados.map((n) => ` ${n} lo llevó a más de un precio: va el promedio.`).join('')
   const r = await lineas(renglones.map((x) => ({ ...x, costoUnitarioCentavos: null })), productosApi)
   const falta = sinResponder === 0 ? '' : sinResponder === 1 ? ' Quedó afuera 1 producto sin responder.' : ` Quedaron afuera ${sinResponder} productos sin responder.`
   return {
     borrador: { ...borradorVacio(crypto.randomUUID(), hoy), proveedorId: p.proveedorId, pedidoId: p.id, lineas: r.lineas },
-    aviso: conSalteados(`Es lo que anotó ${e.comprador}, con el precio de hoy. Comparalo con la boleta y corregí lo que cambió.${falta}`, r.salteados),
+    aviso: conSalteados(`Es lo que anotó ${e.comprador}, con el precio de hoy. Comparalo con la boleta y corregí lo que cambió.${promedio}${falta}`, r.salteados),
   }
 }
 

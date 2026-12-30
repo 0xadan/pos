@@ -145,4 +145,21 @@ describe('compraDesdeEncargo', () => {
     expect(borrador.lineas.map((l) => l.productoId)).toEqual([5])
     expect(aviso).toContain('Quedaron afuera 2 productos sin responder.')
   })
+
+  it('con uno solo sin responder lo dice en singular', async () => {
+    const e = encargo([renglon({}), renglon({ id: 2, productoId: 6, respuesta: null })])
+    const { aviso } = await compraDesdeEncargo(pedido, e, productosApi, '2026-12-30')
+    expect(aviso).toContain('Quedó afuera 1 producto sin responder.')
+  })
+
+  it('el mismo producto a dos precios entra en una línea y el aviso lo nombra', async () => {
+    const e = encargo([
+      renglon({ respuesta: { ...respuesta, cantidad: 10_000, porBulto: 1, precioBulto: 10_000 } }),
+      renglon({ id: 2, respuesta: { ...respuesta, cantidad: 10_000, porBulto: 1, precioBulto: 12_000 } }),
+    ])
+    const { borrador, aviso } = await compraDesdeEncargo(pedido, e, productosApi, '2026-12-30')
+    expect(borrador.lineas).toHaveLength(1)
+    expect(borrador.lineas[0]).toMatchObject({ cantidadMilesimas: 20_000, costoUnitarioCentavos: 11_000 })
+    expect(aviso).toContain('Aceite lo llevó a más de un precio: va el promedio.')
+  })
 })

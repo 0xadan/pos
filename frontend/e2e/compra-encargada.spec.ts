@@ -29,6 +29,8 @@ const captura = async (t: Page, nombre: string): Promise<void> => {
   await t.screenshot({ path: `${process.env.POS_E2E_CAPTURAS}/${nombre}-1920.png` })
   await t.setViewportSize({ width: 1366, height: 768 })
   await t.screenshot({ path: `${process.env.POS_E2E_CAPTURAS}/${nombre}-1366.png` })
+  await t.setViewportSize({ width: 1024, height: 768 })
+  await t.screenshot({ path: `${process.env.POS_E2E_CAPTURAS}/${nombre}-1024.png` })
   await t.setViewportSize({ width: 1920, height: 1080 })
 }
 
@@ -99,7 +101,15 @@ test('CP-108: se da el permiso, se manda la compra, se la sigue y se lee la bole
     .toBe(true)
 
   await page.goto(`/#/compras/reposicion/pedidos/${pedido}`)
+  // El efectivo que se le da no sale de la caja (RN-27, CP-108): se anota cuánto hay antes de mandarla.
+  const turno = (await (await page.request.get('/api/caja/turno')).json()) as { turno: unknown }
+  if (!turno.turno) expect((await page.request.post('/api/caja/turno/apertura', con({ fondo_fijo_centavos: 2_000_000 }))).ok()).toBe(true)
+  const enCajon = async (): Promise<number> => ((await (await page.request.post('/api/caja/turno/efectivo-en-cajon', con({ pin: PIN_E2E }))).json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  const antes = await enCajon()
+  expect(antes).toBeGreaterThanOrEqual(0)
+
   await page.getByTestId('pedido-mandar-celular').click()
+  await expect(modal.getByTestId('mandar-tope')).toBeFocused()
   await modal.getByRole('button', { name: cajero }).or(modal.getByRole('radio', { name: cajero })).click()
   await modal.getByTestId('mandar-tope').fill('100000')
   await modal.getByTestId('mandar-efectivo').fill('80000')
@@ -124,6 +134,18 @@ test('CP-108: se da el permiso, se manda la compra, se la sigue y se lee la bole
   await expect(page.getByTestId('encargo-renglon').filter({ hasText: sal })).toContainText('Sin responder')
   await captura(page, 'en-el-celular')
 
+  // La foto llega después del cierre: la primera vez que la PC ve la compra terminada, todavía sin fotos.
+  let sinFotos = 0
+  await page.route('**/api/pedidos/*/encargo', async (r) => {
+    const res = await r.fetch()
+    const j = (await res.json()) as { cierre: unknown; fotos: unknown[] }
+    if (j.cierre !== null && sinFotos === 0) {
+      sinFotos++
+      j.fotos = []
+    }
+    await r.fulfill({ response: res, json: j })
+  })
+
   await boton(t, 'Terminar').click()
   await boton(t, 'Marcar como «No había»').click()
   await t.getByTestId('foto-boleta').setInputFiles({ name: 'boleta.png', mimeType: 'image/png', buffer: PNG })
@@ -137,11 +159,12 @@ test('CP-108: se da el permiso, se manda la compra, se la sigue y se lee la bole
   await expect(page.getByTestId('encargo-panel')).toContainText('No mueve la caja.')
   await expect(filaAceite).toContainText('$28.920')
   await expect(filaAceite).toContainText('18 %')
-  // La foto sube después de las respuestas: se vuelve a entrar hasta verla.
-  await expect(async () => {
-    await page.reload()
-    await expect(page.getByTestId('encargo-hoja')).toHaveCount(1, { timeout: 4_000 })
-  }).toPass({ timeout: 45_000 })
+  // La foto aparece sola, sin volver a entrar.
+  await expect(page.getByTestId('encargo-hoja')).toHaveCount(1, { timeout: 45_000 })
+  expect(sinFotos).toBe(1)
+  await page.unroute('**/api/pedidos/*/encargo')
+  await expect(page.getByTestId('encargo-leer-boleta')).toHaveText('Leer la boleta')
+  expect(await enCajon()).toBe(antes)
   // En la pantalla más chica con tres columnas el nombre del producto se sigue leyendo.
   await page.setViewportSize({ width: 1366, height: 768 })
   expect((await filaAceite.getByText(aceite).boundingBox())!.width).toBeGreaterThan(110)
@@ -187,9 +210,22 @@ test('CP-108: se da el permiso, se manda la compra, se la sigue y se lee la bole
     await page.getByTestId('pasar-compra').click()
     const diferencias = page.getByTestId('encargo-diferencias')
     await expect(diferencias).toContainText(`1 diferencia con lo que anotó ${cajero}`)
-    await expect(diferencias).toContainText(aceite)
+    await expect(diferencias.getByRole('listitem')).toHaveText([`${aceite}: anotó $2.850 cada uno y la boleta dice $2.900.`])
     expect(lecturas).toBe(1)
     await captura(page, 'contra-lo-respondido')
+
+    // Recalcular los impuestos no vuelve a pedir lo que anotó.
+    let pedidas = 0
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === `/api/pedidos/${pedido}/encargo`) pedidas++
+    })
+    const calculo = page.waitForResponse((r) => r.request().method() === 'POST' && /impuestos|costo/.test(new URL(r.url()).pathname))
+    await page.getByTestId('costo-modo').selectOption('SUMAR')
+    await calculo
+    await expect(diferencias).toBeVisible()
+    // Lo que se pidiera de nuevo saldría enseguida.
+    await page.waitForTimeout(1_000)
+    expect(pedidas).toBe(0)
   } finally {
     await page.request.post('/api/ia/clave/borrar', con({ pin: PIN_E2E }))
   }
@@ -199,6 +235,24 @@ test('CP-108: se da el permiso, se manda la compra, se la sigue y se lee la bole
   await page.getByTestId('encargo-leer-boleta').click()
   await expect(page.getByTestId('encargo-error-boleta')).toContainText('Hay otra boleta sin terminar.')
   expect(lecturas).toBe(1)
+
+  // «Llegó» vuelve a consultar antes de cargar: acá la pantalla se quedó con la compra sin responder.
+  let viejas = 0
+  await page.route('**/api/pedidos/*/encargo', async (r) => {
+    const res = await r.fetch()
+    const j = (await res.json()) as { respondidos: number; cierre: unknown; renglones: { respuesta: unknown }[] }
+    if (viejas === 0) {
+      viejas++
+      Object.assign(j, { respondidos: 0, cierre: null, renglones: j.renglones.map((x) => ({ ...x, respuesta: null })) })
+    }
+    await r.fulfill({ response: res, json: j })
+  })
+  await page.reload()
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Respondió 0 de 2.')
+  await page.getByTestId('pedido-llego').click()
+  // Solo el aceite: la sal no había.
+  await expect(page.getByText(`Es lo que anotó ${cajero}`)).toBeVisible()
+  await expect(page.getByText(sal)).toHaveCount(0)
 })
 
 async function crearClave(page: Page): Promise<void> {

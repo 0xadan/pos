@@ -252,6 +252,45 @@ func TestHTTP_Cajero403_ReposicionYPedidos(t *testing.T) {
 	}
 }
 
+// RF-18 (T-AND2-03): con desde=ultima_compra, lo vendido de cada proveedor sale de su propia ventana; una compra
+// anulada no cuenta.
+func TestHTTP_ReposicionDesdeLaUltimaCompra_RF18(t *testing.T) {
+	a := nuevaAPI(t, true)
+	makro, vital := a.altaProveedor("Makro", nil), a.altaProveedor("Vital", nil)
+	yerba, azucar := a.altaProducto("Yerba 1kg", makro, 350000), a.altaProducto("Azúcar 1kg", vital, 80000)
+	dia := 24 * time.Hour
+	// inicio = 30/11. Makro: comprado el 19/11 (12 días). Vital: sin compras (7 días).
+	a.vender(yerba, 5000, 1, inicio.Add(-10*dia))
+	a.vender(yerba, 9000, 1, inicio.Add(-13*dia))
+	a.vender(azucar, 7000, 1, inicio.Add(-3*dia))
+	a.vender(azucar, 11000, 1, inicio.Add(-10*dia))
+	for clave, fecha := range map[string]string{"r-1": "2026-11-19", "r-2": "2026-11-29"} {
+		c := compra(clave, makro, nil, lineaUnidad(yerba, 1000, 350000))
+		c["fecha"] = fecha
+		nueva := id(t, a.pedir("POST", "/api/compras", c).quiere(t, http.StatusCreated).objeto(t))
+		if clave == "r-2" {
+			a.pedir("POST", fmt.Sprintf("/api/compras/%d/anular", nueva), nil).quiere(t, 200)
+		}
+	}
+	rep := a.pedir("GET", "/api/reposicion?desde=ultima_compra", nil).quiere(t, 200).objeto(t)
+	quiero := map[int64][3]any{makro: {int64(12), true, int64(5000)}, vital: {int64(7), false, int64(7000)}}
+	grupos := rep["grupos"].([]any)
+	if len(grupos) != len(quiero) {
+		t.Fatalf("grupos = %v", grupos)
+	}
+	for _, x := range grupos {
+		g := x.(map[string]any)
+		q := quiero[num(t, g, "proveedor_id")]
+		its := g["items"].([]any)
+		if len(its) != 1 {
+			t.Fatalf("items = %v", its)
+		}
+		if got := [3]any{num(t, g, "dias"), g["desde_ultima_compra"], num(t, its[0].(map[string]any), "vendido_milesimas")}; got != q {
+			t.Errorf("%v = %v; quiero %v", g["proveedor_nombre"], got, q)
+		}
+	}
+}
+
 // RF-90 (T-NUE-38): por pieza, con contacto y día de visita; la lista lleva el importe y la fecha de llegada.
 func TestHTTP_Pedido_EnvioGuardado(t *testing.T) {
 	a := nuevaAPI(t, true)

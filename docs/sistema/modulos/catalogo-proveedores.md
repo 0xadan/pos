@@ -51,10 +51,12 @@ Cambiarle el pedido a una compra sí lo resuelve el servidor: puede cerrar el nu
 
 **Compra encargada** (RF-78, RN-27, [ADR 0152](../../decisiones/0152-compra-encargada.md), `catalogo/servicio/encargo.go`):
 `EncargarPedido` manda un borrador al celular de quien compra, con un tope, el efectivo que se lleva y desde qué aumento
-consultar. El pedido queda `ENVIADO`, sin medio ni contacto. Quien compra baja lo suyo con `MisCompras` y responde por la
-cola de anotaciones (`COMPRA_RESPUESTA`, `COMPRA_TERMINADA`). Nada de eso mueve la caja, el stock, los costos ni los
-precios: eso pasa al cargar la compra. Quien compra ya tiene su pantalla en [el celular](../frontend/celular-compras.md).
-**Faltan las del Dueño**: mandar la compra y verla terminada, en el celular y en la PC, son por ahora solo API.
+consultar (1 a 100 %). El pedido queda `ENVIADO`, sin medio ni contacto. Quien compra baja lo suyo con `MisCompras` y
+responde por la cola de anotaciones (`COMPRA_RESPUESTA`, `COMPRA_TERMINADA`). «Lo llevé» es la cantidad pedida; un
+pesable admite también más, el peso real. Un reemplazo va en bultos enteros si es normal y sin bulto si es pesable.
+Nada de eso mueve la caja, el stock, los costos ni los
+precios: eso pasa al cargar la compra. Pantallas: [celular](../frontend/celular-compras.md) (hacer la compra y mandarla)
+y [PC](../frontend/gestion-compras.md) (mandarla, seguirla y ver la rendición).
 
 `Comparacion` muestra lo pedido contra la suma de todas las compras unidas al pedido.
 

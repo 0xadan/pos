@@ -226,17 +226,20 @@
   }
 
   const sinProveedor = $derived(actual?.id === SIN_PROVEEDOR)
+  // En 1024 y 1366 las columnas de números se achican: debajo del producto tiene que entrar quién lo anotó.
+  let anchoLista = $state(0)
+  const angosta = $derived(anchoLista > 0 && anchoLista < 1000)
   const columnas = $derived<ColumnaTabla[]>([
     { id: 'producto', titulo: 'Producto' },
-    { id: 'vendido', titulo: diasMirados === 1 ? 'Vendido hoy' : `Vendido en ${diasMirados} días`, ancho: 130, derecha: true },
-    { id: 'quedan', titulo: 'Quedan', ancho: 75, derecha: true },
-    { id: 'minimo', titulo: 'Mínimo', ancho: 70, derecha: true },
+    { id: 'vendido', titulo: diasMirados === 1 ? 'Vendido hoy' : angosta ? `Vendido ${diasMirados} d.` : `Vendido en ${diasMirados} días`, ancho: angosta ? 82 : 130, derecha: true },
+    { id: 'quedan', titulo: 'Quedan', ancho: angosta ? 56 : 75, derecha: true },
+    { id: 'minimo', titulo: 'Mínimo', ancho: angosta ? 56 : 70, derecha: true },
     ...(sinProveedor
-      ? [{ id: 'proveedor', titulo: 'Proveedor', ancho: 190 }]
+      ? [{ id: 'proveedor', titulo: 'Proveedor', ancho: angosta ? 160 : 190 }]
       : [
-          { id: 'viene', titulo: 'Viene en', ancho: 90 },
-          { id: 'sugerido', titulo: 'Sugerido', ancho: 80, derecha: true },
-          { id: 'pedir', titulo: 'Pedir', ancho: 118 },
+          { id: 'viene', titulo: 'Viene en', ancho: angosta ? 66 : 90 },
+          { id: 'sugerido', titulo: 'Sugerido', ancho: angosta ? 68 : 80, derecha: true },
+          { id: 'pedir', titulo: 'Pedir', ancho: angosta ? 108 : 118 },
         ]),
   ])
 
@@ -344,7 +347,7 @@
         </Panel>
 
         {#if actual}
-          <section class="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" data-testid="reposicion-grupo" data-proveedor={actual.nombre} aria-label="Para pedir a {actual.nombre}">
+          <section bind:clientWidth={anchoLista} class="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" data-testid="reposicion-grupo" data-proveedor={actual.nombre} aria-label="Para pedir a {actual.nombre}">
             <header class="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-linea px-3 py-1">
               <!-- Con el aviso del borrador, lo marcado baja debajo del título para que todo entre en una línea. -->
               <div class="min-w-0 flex-auto">
@@ -393,8 +396,11 @@
                           {@const m = motivoPC(i.anotado.nivel === 'POCO' ? 'QUEDA_POCO' : 'SE_ACABO')!}
                           <span class="-mt-0.5 flex items-center gap-1.5" data-testid="reposicion-anotado">
                             <span class="shrink-0"><Estado tono={m.tono} texto={m.texto} icono={m.icono} /></span>
-                            <span class="truncate text-detalle font-normal text-tinta-suave" title="{i.anotado.usuarioNombre} · {diaAnotado(i.anotado.anotadoEn)}">{i.anotado.usuarioNombre} · {diaAnotado(i.anotado.anotadoEn)}</span>
-                            <Boton tamano="renglon" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
+                            <!-- Se corta el nombre; el día, nunca. -->
+                            <span class="flex min-w-0 text-detalle font-normal text-tinta-suave" title="{i.anotado.usuarioNombre} · {diaAnotado(i.anotado.anotadoEn)}"
+                              ><span class="truncate">{i.anotado.usuarioNombre}</span><span class="shrink-0 whitespace-pre">{` · ${diaAnotado(i.anotado.anotadoEn)}`}</span></span
+                            >
+                            <Boton tamano="renglon" class="mr-1.5 shrink-0" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
                           </span>
                         {/if}
                       </span>

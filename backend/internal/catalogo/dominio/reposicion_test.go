@@ -42,6 +42,7 @@ func TestPedidoProveedor_Validaciones(t *testing.T) {
 		{"sugerida", con(func(d *dominio.DatosPedido) { d.Items[0].Sugerida = milesimas(24000) }), true},
 		{"sugerida 0", con(func(d *dominio.DatosPedido) { d.Items[0].Sugerida = milesimas(0) }), false},
 		{"sugerida sobre el tope", con(func(d *dominio.DatosPedido) { d.Items[0].Sugerida = milesimas(1_000_000_000) }), false},
+		{"motivo que no existe", con(func(d *dominio.DatosPedido) { d.Items[0].Motivo = "OTRO" }), false},
 	}
 	for _, c := range casos {
 		err := dominio.ValidarPedido(c.d)

@@ -99,7 +99,8 @@ func (s *Servicio) faltanteDeAntesTx(ctx context.Context, tx db.Ejecutor, produc
 		return err
 	}
 	if len(vigentes) > 0 {
-		if err := s.repo.QuitarFaltante(ctx, tx, productoID, usuarioID, s.ahora()); err != nil {
+		// El reemplazo quita a la hora en que se vio: con la hora de subida, lo que se vio después se daría por resuelto.
+		if err := s.repo.QuitarFaltante(ctx, tx, productoID, usuarioID, cuando); err != nil {
 			return err
 		}
 	}

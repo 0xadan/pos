@@ -184,9 +184,10 @@
       </div>
     {/if}
 
-    {#if calculo.fase === 'inactivo'}
+    <!-- Mientras recalcula se tapa sin desmontar: desmontado volvería a pedir lo anotado cada vez. -->
+    <div class={calculo.fase === 'inactivo' ? 'contents' : 'hidden'}>
       <DiferenciasEncargo proveedorId={estado.proveedorId} pedidoId={estado.pedidoId} renglones={renglonesBoleta} {reposicionApi} encargoApi={clienteEncargo} />
-    {/if}
+    </div>
 
     <div class="grid shrink-0 grid-cols-[1.6fr_1fr_1fr_1.2fr] items-start gap-2 max-[1535px]:grid-cols-2">
       <ListaElegir

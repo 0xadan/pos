@@ -88,9 +88,11 @@ export function crearCompras(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Alma
 
     /** Al abrir la app, después de leer la cola. */
     abrir(cola_: Promise<void>): Promise<void> {
-      const mia = generacion
       lectura = Promise.all([op.almacen.leer().catch(() => []), cola_]).then(([l]) => {
-        if (mia === generacion && l.length > 0) lista = combinar(l, l, cola())
+        // Lo que haga salir o cambiar de persona mientras se lee corre después de esto.
+        if (l.length > 0) lista = combinar(l, l, cola())
+        // Ya se sabía quién está antes de empezar a leer.
+        if (quien !== null && lista.some((c) => c.compradorId !== quien)) poner(lista.filter((c) => c.compradorId === quien))
         leida = true
       })
       return lectura
@@ -113,9 +115,8 @@ export function crearCompras(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Alma
       quien = null
       generacion++
       enVuelo = null
-      void lectura.then(() => {
-        if (lista.length > 0) poner([])
-      })
+      // Aunque no haya nada a la vista: puede haber quedado guardado.
+      void lectura.then(() => poner([]))
     },
     /** No tira: si no se puede, queda lo que había. `minimo`: ms desde la anterior. */
     actualizar(minimo = 0): Promise<void> {

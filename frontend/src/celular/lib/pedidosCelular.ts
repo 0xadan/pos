@@ -1,6 +1,6 @@
 // Los pedidos del celular (RF-78, RF-90, RF-99; láminas 04b, 04f §7 y 04n). Mandarlos es del Dueño.
 import { ErrorApi } from '../../lib/api'
-import { formatearKg } from '../../lib/dinero'
+import { formatearKg, parsearPuntosBasicos } from '../../lib/dinero'
 import type { MotivoPedido } from '../../lib/reposicionApi'
 import type { ApiCelular } from './apiCelular'
 import { crearSolicitud } from './solicitud'
@@ -130,6 +130,18 @@ interface OpcionesCrudas {
   ultimo: { comprador_id: number; tope_centavos: number; efectivo_centavos: number; consultar_desde_pb: number; incluye_costos: boolean } | null
   consultar_desde_pb: number
 }
+
+/** El «consultar desde» en puntos básicos, de 1 % a 100 %, como lo pide la PC; null si no. */
+export function consultarDesdePb(texto: string): number | null {
+  const pb = parsearPuntosBasicos(texto)
+  return pb !== null && pb >= 100 && pb <= 10_000 ? pb : null
+}
+
+/** Con «Voy yo» se habla de uno mismo, con las palabras de la PC. */
+export const rotulosMandar = (voyYo: boolean) =>
+  voyYo
+    ? { tope: 'No gastar más de', efectivo: 'Efectivo que llevás', aclaraEfectivo: 'El retiro de la caja se anota en la PC.', consultar: 'Avisarte si algo sube', costos: 'Ver el último costo', notaCostos: 'En el celular, al lado de cada producto.' }
+    : { tope: 'Que no gaste más de', efectivo: 'Efectivo que le das', aclaraEfectivo: 'Para decirle cuánto vuelto devolver. El retiro de la caja se anota en la PC.', consultar: 'Que te consulte si algo sube', costos: 'Que vea el último costo', notaCostos: 'Nunca ve precios de venta ni ganancias.' }
 
 export function crearClientePedidos(api: Pick<ApiCelular, 'pedir'>, nuevaClave: () => string) {
   const delAlta = crearSolicitud(nuevaClave)

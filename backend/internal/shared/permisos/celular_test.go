@@ -68,8 +68,12 @@ func TestCelular_LaCopiaNoCuentaComoUso(t *testing.T) {
 	if w := p.pedir(t, d, "POST", "/api/celular/anotaciones", "", true); w.Code != 200 || d.sinUso != 2 || d.llamadas != 0 {
 		t.Errorf("anotaciones: %d, sin uso %d, con uso %d", w.Code, d.sinUso, d.llamadas)
 	}
+	// T-AND2-03: las fotos de la boleta también.
+	if w := p.pedir(t, d, "POST", "/api/celular/compras/7/fotos", "", true); w.Code != 200 || d.sinUso != 3 || d.llamadas != 0 {
+		t.Errorf("foto: %d, sin uso %d, con uso %d", w.Code, d.sinUso, d.llamadas)
+	}
 	p.pedir(t, d, "GET", "/api/prueba/dueno", "", true)
-	if d.sinUso != 2 || d.llamadas != 1 {
+	if d.sinUso != 3 || d.llamadas != 1 {
 		t.Errorf("otra ruta: sin uso %d, con uso %d", d.sinUso, d.llamadas)
 	}
 }
@@ -85,6 +89,8 @@ var rutasPrueba = map[string]permisos.Acceso{
 
 	"GET /api/celular/copia/catalogo": permisos.ConOperador,
 	"POST /api/celular/anotaciones":   permisos.ConOperador,
+
+	"POST /api/celular/compras/{id}/fotos": permisos.ConOperador,
 }
 
 type celPrueba struct {

@@ -188,6 +188,19 @@ export function combinar(bajadas: readonly Compra[], locales: readonly Compra[],
 
 // ── La cuenta ──
 
+/** Lo pesable casi nunca pesa lo pedido: con menos es «menos»; con lo mismo o más, llevado. */
+export const resultadoPorPeso = (pedida: number, pesada: number): Resultado => (pesada < pedida ? 'MENOS' : 'LLEVADO')
+/** Los kilos anotados de un pesable, si no son los pedidos. */
+export function otroPeso(r: RenglonCompra): number | null {
+  const x = r.respuesta
+  return r.pesable && (x?.resultado === 'LLEVADO' || x?.resultado === 'MENOS') && x.cantidad !== r.cantidad ? x.cantidad : null
+}
+/** «Lo llevé»: lo pedido. En un pesable ya pesado queda ese peso, para corregir solo el precio. */
+export function loLlevado(r: RenglonCompra): { resultado: Resultado; cantidad: number } {
+  const cantidad = otroPeso(r) ?? r.cantidad
+  return { resultado: resultadoPorPeso(r.cantidad, cantidad), cantidad }
+}
+
 export const importeDe = (r: Respuesta): number => (r.cantidad === 0 || r.precioBulto === null ? 0 : importeDeBultos(r.precioBulto, r.cantidad, r.porBulto))
 export const gastado = (c: Compra): number => c.renglones.reduce((s, r) => s + (r.respuesta ? importeDe(r.respuesta) : 0), 0)
 export const respondidos = (c: Compra): number => c.renglones.filter((r) => r.respuesta !== null).length
@@ -238,8 +251,9 @@ export function textoRespuesta(r: RenglonCompra): string {
   if (x === null) return ''
   switch (x.resultado) {
     case 'LLEVADO':
-      return `Lo llevaste · ${plata(importeDe(x))}`
     case 'MENOS':
+      // Lo que se llevó entero no repite la cantidad.
+      if (x.resultado === 'LLEVADO' && otroPeso(r) === null) return `Lo llevaste · ${plata(importeDe(x))}`
       return `Llevaste ${textoCantidad({ pesable: r.pesable, cantidad: x.cantidad, porBulto: x.porBulto })} · ${plata(importeDe(x))}`
     case 'NO_HABIA':
       return 'No había'

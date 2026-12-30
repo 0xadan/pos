@@ -162,6 +162,18 @@ describe('reposicion (RF-18)', () => {
     expect(b.fetch.mock.calls[0][0]).toBe('/api/reposicion')
   })
 
+  it('RF-18: desde la última compra va como desde=ultima_compra', async () => {
+    const a = clienteCon(() => json(200, repo))
+    await a.cliente.reposicion({ desdeUltimaCompra: true })
+    expect(a.fetch.mock.calls[0][0]).toBe('/api/reposicion?desde=ultima_compra')
+  })
+
+  it('RF-78: el motivo de cada renglón viaja al crear el pedido', async () => {
+    const { cliente, fetch } = clienteCon(() => json(201, { id: 1, items: [] }))
+    await cliente.crear({ proveedorId: 4, incluyeCostos: false, items: [{ productoId: 7, cantidadMilesimas: 1000, unidadesPorPack: 1, cantidadSugeridaMilesimas: null, motivo: 'SE_ACABO' }] }).catch(() => undefined)
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).items[0].motivo).toBe('SE_ACABO')
+  })
+
   it('un 400 trae el código y el mensaje del backend', async () => {
     const { cliente } = clienteCon(() => json(400, { error: { codigo: 'datos_invalidos', mensaje: 'Elegí entre 1 y 90 días.' } }))
     await expect(cliente.reposicion({ dias: 91 })).rejects.toMatchObject({ codigo: 'datos_invalidos', message: 'Elegí entre 1 y 90 días.', estado: 400 })

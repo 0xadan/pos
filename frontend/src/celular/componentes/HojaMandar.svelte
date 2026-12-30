@@ -1,10 +1,10 @@
 <script lang="ts">
   // «Mandar la compra» (láminas 04b y 04n §2): a quién, hasta cuánto, con cuánto efectivo y desde qué aumento consultar.
   import { onMount } from 'svelte'
-  import { centavosAEntrada, parsearPuntosBasicos, porcentajeSinCeros } from '../../lib/dinero'
+  import { centavosAEntrada, porcentajeSinCeros } from '../../lib/dinero'
   import { textoFallo } from '../lib/avisos'
   import { leerMonto } from '../lib/montoCampo'
-  import type { Comprador, DatosEncargo, EncargoInicial } from '../lib/pedidosCelular'
+  import { consultarDesdePb, rotulosMandar, type Comprador, type DatosEncargo, type EncargoInicial } from '../lib/pedidosCelular'
   import CampoMonto from './CampoMonto.svelte'
   import Esqueleto from './Esqueleto.svelte'
   import Hoja from './Hoja.svelte'
@@ -33,7 +33,8 @@
   const elegido = $derived(compradores?.find((c) => c.id === quien) ?? null)
   const topeCentavos = $derived(leerMonto(tope))
   const efectivoCentavos = $derived(efectivo.trim() === '' ? 0 : leerMonto(efectivo))
-  const consultarPb = $derived(parsearPuntosBasicos(consultar))
+  const consultarPb = $derived(consultarDesdePb(consultar))
+  const rotulos = $derived(rotulosMandar(elegido?.dueno === true))
   const listo = $derived(elegido !== null && topeCentavos !== null && topeCentavos > 0 && efectivoCentavos !== null && efectivoCentavos >= 0 && consultarPb !== null)
 
   async function cargar(): Promise<void> {
@@ -77,24 +78,25 @@
       {/each}
     </div>
     {#if compradores.every((c) => c.dueno)}
-      <p class="nota">Para que compre otra persona, prendele «Hace las compras» en Usuarios, en la PC.</p>
+      <p class="nota">Para que compre otra persona, prendele «Hacer las compras» en Usuarios, en la PC.</p>
     {/if}
     <label class="campo importe">
-      <span>Que no gaste más de</span>
+      <span>{rotulos.tope}</span>
       <span class="caja"><span class="u" aria-hidden="true">$</span><CampoMonto name="tope" bind:value={tope} /></span>
     </label>
     <label class="campo importe">
-      <span>Efectivo que le das</span>
+      <span>{rotulos.efectivo}</span>
       <span class="caja"><span class="u" aria-hidden="true">$</span><CampoMonto name="efectivo" bind:value={efectivo} /></span>
-      <span class="aclara">Para decirle cuánto vuelto devolver. El retiro de la caja se anota en la PC.</span>
+      <span class="aclara">{rotulos.aclaraEfectivo}</span>
     </label>
-    <label class="campo">
-      <span>Que te consulte si algo sube</span>
+    <label class="campo" class:mal={consultarPb === null}>
+      <span>{rotulos.consultar}</span>
       <span class="caja"><input type="text" inputmode="decimal" name="consultar" autocomplete="off" maxlength="6" bind:value={consultar} /><span class="u">% o más</span></span>
+      {#if consultarPb === null}<span class="ayuda"><Icono nombre="error" />El porcentaje va de 1 a 100.</span>{/if}
     </label>
     <div>
-      <Llave texto="Que vea el último costo" bind:puesta={conCostos} />
-      <p class="nota">Nunca ve precios de venta ni ganancias.</p>
+      <Llave texto={rotulos.costos} bind:puesta={conCostos} />
+      <p class="nota">{rotulos.notaCostos}</p>
     </div>
   {/if}
   {#if error}

@@ -88,7 +88,7 @@
       <span class="caja"><span class="u" aria-hidden="true">$</span><CampoMonto name="precio-bulto" bind:value={texto} /></span>
     </label>
   </div>
-  <div class="panel datos"><div class="dato"><span>Suma a la compra</span><b>{plata(listo && precio !== null ? importeDeBultos(precio, cantidad, porBulto) : 0)}</b></div></div>
+  <div class="panel datos"><div class="dato"><span>Suma a la compra</span><b class="entero">{plata(listo && precio !== null ? importeDeBultos(precio, cantidad, porBulto) : 0)}</b></div></div>
   {#if error}<p class="fallo" role="alert"><Icono nombre="error" />{error}</p>{/if}
   {#snippet pie()}
     <button type="button" class="btn texto" disabled={ocupado} onclick={otro}><Icono nombre="escanear" />Escanear otro</button>

@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Mandar la compra» (láminas Q-Mandar-la-compra; RF-78, RF-94, RN-27): quién va, hasta cuánto, con cuánto efectivo y
   // desde qué aumento consultar. Vienen puestos los valores de la última vez. No pide PIN: queda en la auditoría.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { ErrorApi, mensajeError } from '../../../lib/api'
   import { centavosAEntrada, porcentajeSinCeros } from '../../../lib/dinero'
   import { datosDeEncargo, type CampoEncargo, type ClienteEncargo, type Comprador } from '../../../lib/encargo'
@@ -38,6 +38,7 @@
   let ocupado = $state(false)
   let falloCarga = $state<string | null>(null)
   let error = $state<{ campo: CampoEncargo | null; texto: string } | null>(null)
+  let dialogo = $state<HTMLDivElement>()
 
   const elegido = $derived(compradores?.find((c) => c.id === quien) ?? null)
   const soloDueno = $derived(compradores !== null && compradores.every((c) => c.dueno))
@@ -53,6 +54,9 @@
       consultar = porcentajeSinCeros(o.elegido.consultarDesde)
       conCostos = o.elegido.conCostos
       compradores = o.compradores
+      // Recién ahora hay campos: el foco pasa al primero, salvo que ya se haya ido de la ventana.
+      await tick()
+      if (dialogo?.contains(document.activeElement)) dialogo.querySelector<HTMLInputElement>('[data-testid="mandar-tope"]')?.focus()
     } catch (e) {
       falloCarga = mensajeError(e)
     }
@@ -80,7 +84,7 @@
   }
 </script>
 
-<Ventana titulo="Mandar la compra" tamano="max-w-140" onCerrar={alCerrar} cerrarDeshabilitado={ocupado} testid="modal-mandar-compra">
+<Ventana bind:dialogo titulo="Mandar la compra" tamano="max-w-140" onCerrar={alCerrar} cerrarDeshabilitado={ocupado} testid="modal-mandar-compra">
   {#if falloCarga}
     <ErrorCarga mensaje={falloCarga} onReintentar={() => void cargar()} testid="mandar-no-carga" />
   {:else if compradores === null}

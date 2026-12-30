@@ -58,8 +58,9 @@ func (it ItemReposicion) Motivo() MotivoPedido {
 const (
 	// ConsultarDesdePorDefecto es 10 %.
 	ConsultarDesdePorDefecto dinero.PuntosBasicos = 1000
-	// ConsultarDesdeMaximo es 1.000 %.
-	ConsultarDesdeMaximo dinero.PuntosBasicos = 100_000
+	// ConsultarDesdeMinimo es 1 % y ConsultarDesdeMaximo, 100 %.
+	ConsultarDesdeMinimo dinero.PuntosBasicos = 100
+	ConsultarDesdeMaximo dinero.PuntosBasicos = 10_000
 	// MaxImporteEncargo es el tope de un importe que se escribe a mano: mil millones de pesos.
 	MaxImporteEncargo dinero.Centavos = 100_000_000_000
 	// MaxFotosEncargo son las hojas de boleta de una compra.
@@ -174,6 +175,8 @@ func ImporteEncargo(precioBulto dinero.Centavos, cantidad dinero.Milesimas, unid
 
 // AumentoEncargo compara el bulto de hoy con el último costo (por unidad) y dice si hay que consultar. La variación se
 // corta hacia cero, así lo que se lee nunca pasa el límite sin avisar. Sin último costo no hay con qué comparar.
+// El aviso lo da el celular: acá el servidor no la llama, y queda para que Go y TypeScript cumplan los mismos casos
+// (testdata/compras/encargo.json).
 func AumentoEncargo(precioBulto, ultimoCosto dinero.Centavos, unidadesPorBulto int64, desde dinero.PuntosBasicos) (dinero.PuntosBasicos, bool, error) {
 	if ultimoCosto <= 0 {
 		return 0, false, nil
@@ -204,8 +207,8 @@ func ValidarEncargo(d DatosEncargo) error {
 		return DatosInvalidos("Poné hasta cuánto puede gastar.")
 	case d.Efectivo < 0 || d.Efectivo > MaxImporteEncargo:
 		return DatosInvalidos("El efectivo que le das no es válido.")
-	case d.ConsultarDesde < 1 || d.ConsultarDesde > ConsultarDesdeMaximo:
-		return DatosInvalidos("El porcentaje para consultarte no es válido.")
+	case d.ConsultarDesde < ConsultarDesdeMinimo || d.ConsultarDesde > ConsultarDesdeMaximo:
+		return DatosInvalidos("El porcentaje va de 1 a 100.")
 	}
 	return nil
 }
@@ -236,13 +239,24 @@ func ValidarRespuesta(it ItemPedido, r RespuestaCompra) error {
 	if r.UnidadesPorBulto != UnidadesPorBulto(it.Tipo, it.Cantidad, it.UnidadesPorPack) {
 		return malo
 	}
-	if (r.Resultado == CompraLlevado && r.Cantidad != it.Cantidad) || (r.Resultado == CompraMenos && r.Cantidad >= it.Cantidad) {
+	// Un pesable se lleva por lo que marcó la balanza: puede pesar más que lo pedido.
+	distinta := r.Cantidad != it.Cantidad && (it.Tipo != TipoPesable || r.Cantidad < it.Cantidad)
+	if (r.Resultado == CompraLlevado && distinta) || (r.Resultado == CompraMenos && r.Cantidad >= it.Cantidad) {
 		return malo
 	}
 	if it.Tipo == TipoNormal && int64(r.Cantidad)%(r.UnidadesPorBulto*1000) != 0 {
 		return malo
 	}
 	return nil
+}
+
+// ValidarReemplazo mide lo que se llevó en su lugar con el tipo de ese producto: un normal en bultos enteros y un
+// pesable sin bulto. El bulto ya lo acotó ValidarRespuesta.
+func ValidarReemplazo(tipo Tipo, r RespuestaCompra) error {
+	if (tipo == TipoNormal && int64(r.Cantidad)%(r.UnidadesPorBulto*1000) == 0) || (tipo == TipoPesable && r.UnidadesPorBulto == 1) {
+		return nil
+	}
+	return DatosInvalidos("La respuesta de ese producto no es válida.")
 }
 
 // Errores de la compra encargada.

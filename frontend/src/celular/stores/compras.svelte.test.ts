@@ -142,6 +142,95 @@ describe('de quién es (CP-107)', () => {
   })
 })
 
+describe('leer lo guardado', () => {
+  const guardada = async (): Promise<Compra[]> => {
+    await conCompra()
+    await asentar()
+    pedir.mockReset().mockRejectedValue(new ErrorApi('sin_conexion', '', 0))
+    return disco
+  }
+  const nueva = () => {
+    let soltar = () => {}
+    const c = crearCompras({
+      api: { pedir } as never,
+      almacen: { leer: () => new Promise((si) => (soltar = () => si(disco))), guardar: async (l) => void (disco = [...l]) },
+      anotaciones: { anotar: async () => 'k', todas: [] },
+    })
+    return { c, soltar: () => soltar() }
+  }
+
+  it('abrir y salir enseguida no deja las compras guardadas', async () => {
+    expect(await guardada()).toHaveLength(1)
+    const { c, soltar } = nueva()
+    const abierta = c.abrir(Promise.resolve())
+    c.salio()
+    soltar()
+    await abierta
+    await asentar()
+    expect([c.lista, disco]).toEqual([[], []])
+  })
+  it('al salir se vacía lo guardado aunque no se haya podido leer', async () => {
+    const guardar = vi.fn(async () => {})
+    const c = crearCompras({ api: { pedir } as never, almacen: { leer: () => Promise.reject(new Error('rota')), guardar }, anotaciones: { anotar: async () => 'k', todas: [] } })
+    await c.abrir(Promise.resolve())
+    c.salio()
+    await asentar()
+    expect(guardar).toHaveBeenCalledWith([])
+  })
+  it.each(['antes', 'después'])('sin red aparece aunque se sepa quién está %s de empezar a leer', async (cuando) => {
+    await guardada()
+    const { c, soltar } = nueva()
+    if (cuando === 'antes') c.fijarOperador(MARTA)
+    const abierta = c.abrir(Promise.resolve())
+    if (cuando === 'después') c.fijarOperador(MARTA)
+    soltar()
+    await abierta
+    await asentar()
+    expect(c.lista.map((x) => x.id)).toEqual([5])
+  })
+  it.each(['antes', 'después'])('y si es otra persona %s de empezar a leer, se borra', async (cuando) => {
+    await guardada()
+    const { c, soltar } = nueva()
+    if (cuando === 'antes') c.fijarOperador(LUCAS)
+    const abierta = c.abrir(Promise.resolve())
+    if (cuando === 'después') c.fijarOperador(LUCAS)
+    soltar()
+    await abierta
+    await asentar()
+    expect([c.lista, disco]).toEqual([[], []])
+  })
+  it('una bajada en vuelo no vuelve a guardar después de salir', async () => {
+    const { c } = await conCompra()
+    let contestar = () => {}
+    pedir.mockImplementationOnce(() => new Promise((si) => (contestar = () => si({ compras }))))
+    const bajada = c.actualizar()
+    await asentar()
+    c.salio()
+    await asentar()
+    contestar()
+    await bajada
+    await asentar()
+    expect([c.lista, disco]).toEqual([[], []])
+  })
+})
+
+describe('cuándo se baja', () => {
+  const bajadas = () => pedir.mock.calls.filter((x) => x[0] === 'GET').length
+  it('no antes de `minimo` desde la anterior', async () => {
+    const { c } = await conCompra()
+    await c.actualizar(60_000)
+    expect(bajadas()).toBe(1)
+    await c.actualizar()
+    expect(bajadas()).toBe(2)
+  })
+  it('con una en vuelo no sale otra', async () => {
+    const { c } = await abrir()
+    c.fijarOperador(MARTA)
+    await Promise.all([c.actualizar(), c.actualizar()])
+    expect(bajadas()).toBe(1)
+  })
+})
+
 describe('terminar', () => {
   it('marca lo que falta, manda lo gastado y sale de la lista', async () => {
     const { c } = await conCompra()

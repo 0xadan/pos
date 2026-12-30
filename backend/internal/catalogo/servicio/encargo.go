@@ -268,6 +268,9 @@ func (s *Servicio) responderCompraTx(ctx context.Context, tx db.Ejecutor, a domi
 			if err != nil {
 				return err
 			}
+			if err := dominio.ValidarReemplazo(p.Tipo, r); err != nil {
+				return err
+			}
 		}
 		return s.repo.InsertarRespuesta(ctx, tx, e.PedidoID, it.ID, yo, r, s.ahora())
 	}
@@ -303,7 +306,9 @@ func (s *Servicio) GuardarFotoCompra(ctx context.Context, pedidoID int64, datos 
 	}
 	h := sha256.Sum256(datos)
 	f.SHA256 = hex.EncodeToString(h[:])
-	// Se controla antes de escribir el archivo y otra vez adentro de la transacción.
+	// Una hoja a la vez: así el tope se mira antes de escribir el archivo.
+	s.muBoleta.Lock()
+	defer s.muBoleta.Unlock()
 	falta := func(q db.Ejecutor) (bool, int64, error) {
 		e, yo, err := s.miCompra(ctx, q, pedidoID)
 		if err != nil {
@@ -319,11 +324,16 @@ func (s *Servicio) GuardarFotoCompra(ctx context.Context, pedidoID int64, datos 
 		}
 		return true, yo, nil
 	}
-	if f, _, err := falta(s.base.Lector()); err != nil || !f {
+	hace, _, err := falta(s.base.Lector())
+	if err != nil {
 		return false, err
 	}
+	// El nombre es el sha256: escribirlo de nuevo recupera un archivo perdido.
 	if err := s.fotosEncargo.Escribir(ctx, nombreFotoEncargo(f), datos); err != nil {
 		return false, errors.Join(ErrFotoNoGuardada, err)
+	}
+	if !hace {
+		return false, nil
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		nueva = false

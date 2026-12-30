@@ -36,7 +36,7 @@
   const hoja = $derived(hojas[i] ?? null)
   const final = $derived(rendicionPC(encargo))
   const yo = $derived(voyYo(encargo))
-  const nombre = (n: number): string => (hojas.length === 1 ? 'la boleta' : `la hoja ${n + 1}`)
+  const nombre = (n: number): string => (hojas.length <= 1 ? 'la boleta' : `la hoja ${n + 1}`)
 
   async function leer(): Promise<void> {
     if (ocupado || hoja === null) return
@@ -62,7 +62,9 @@
   </div>
 {/snippet}
 
-<Panel titulo={!encargo.terminada ? 'La compra' : yo ? 'Rendición' : `Rendición de ${encargo.comprador}`} class="shrink-0 xl:w-62.5 2xl:w-75" claseCuerpo="flex min-h-0 flex-col gap-3 overflow-y-auto p-3" testid="encargo-panel">
+<Panel titulo={!encargo.terminada ? 'La compra' : yo ? 'Rendición' : `Rendición de ${encargo.comprador}`} class="shrink-0 xl:w-62.5 2xl:w-75" claseCuerpo="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 {encargo.terminada ? 'max-xl:flex-row max-xl:items-start' : ''}" testid="encargo-panel">
+  <!-- Debajo de la tabla (1024), la rendición y la boleta van lado a lado: la tabla se queda con el alto. -->
+  <div class="flex shrink-0 flex-col gap-3 max-xl:min-w-0 max-xl:flex-1">
   <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
     {#if encargo.terminada}
       {@render dato('Gastó', formatearPantalla(encargo.gastado), false, 'encargo-gastado')}
@@ -80,17 +82,19 @@
       {@render dato('Lleva', formatearPantalla(encargo.gastado), true, 'encargo-lleva')}
     {/if}
   </dl>
+  {#if encargo.terminada}<p class="m-0 text-detalle text-tinta-suave">No mueve la caja.</p>{/if}
+  </div>
   {#if encargo.terminada}
-    <p class="m-0 text-detalle text-tinta-suave">No mueve la caja.</p>
+    <div class="flex shrink-0 flex-col gap-3 max-xl:min-w-0 max-xl:flex-1">
     <h3 class="m-0 border-b border-linea pb-1 text-detalle font-bold text-azul">Boleta{hojas.length === 0 ? '' : hojas.length === 1 ? ' · 1 foto' : ` · ${hojas.length} fotos`}</h3>
     {#if hojas.length === 0}
-      <p class="m-0 text-control text-tinta-suave" data-testid="encargo-sin-fotos">{encargo.comprador} no sacó la foto de la boleta.</p>
+      <p class="m-0 text-control text-tinta-suave" data-testid="encargo-sin-fotos">{yo ? 'No sacaste' : `${encargo.comprador} no sacó`} la foto de la boleta.</p>
     {:else}
-      <div class="grid shrink-0 grid-cols-2 gap-2" role="group" aria-label="Fotos de la boleta">
+      <div class="flex shrink-0 gap-2" role="group" aria-label="Fotos de la boleta">
         {#each hojas as h, n (h.id)}
           <button
             type="button"
-            class="h-36 cursor-pointer overflow-hidden rounded-control border bg-fondo p-0 {n === i ? 'border-azul shadow-[inset_0_0_0_1px_var(--color-azul)]' : 'border-linea'}"
+            class="h-20 min-w-0 flex-1 cursor-pointer xl:h-28 overflow-hidden rounded-control border bg-fondo p-0 {n === i ? 'border-azul shadow-[inset_0_0_0_1px_var(--color-azul)]' : 'border-linea'}"
             aria-pressed={n === i}
             aria-label="Hoja {n + 1}"
             data-testid="encargo-hoja"
@@ -112,6 +116,7 @@
     <div class="flex shrink-0 flex-wrap gap-2">
       {#if hoja}<Boton tamano="codigo" data-testid="encargo-ver-hoja" disabled={sinArchivo[hoja.id]} onclick={() => (grande = true)}>Ver grande</Boton>{/if}
       <Boton variante="principal" tamano="codigo" icono="imagen" class="flex-1" data-testid="encargo-leer-boleta" {ocupado} disabled={!abierto || hoja === null || sinArchivo[hoja.id]} onclick={() => void leer()}>Leer {nombre(i)}</Boton>
+    </div>
     </div>
   {/if}
 </Panel>

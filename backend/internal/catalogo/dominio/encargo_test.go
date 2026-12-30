@@ -91,10 +91,78 @@ func TestEncargo_ValidarRespuesta_RF78(t *testing.T) {
 		"llevé otro, sin cantidad":   {aceite, r(dominio.CompraReemplazo, 0, 12, 2_900_000, 9), false},
 		"reemplazo donde no va":      {aceite, r(dominio.CompraLlevado, 24_000, 12, 3_420_000, 9), false},
 		"respuesta que no se conoce": {aceite, r("OTRA", 0, 12, 0, 0), false},
+		"lo llevé con más":           {aceite, r(dominio.CompraLlevado, 36_000, 12, 3_420_000, 0), false},
+		"pesable que pesó más":       {queso, r(dominio.CompraLlevado, 4_700, 1, 900_000, 0), true},
+		"pesable que pesó justo":     {queso, r(dominio.CompraLlevado, 4_500, 1, 900_000, 0), true},
+		"pesable que pesó menos":     {queso, r(dominio.CompraLlevado, 4_499, 1, 900_000, 0), false},
+		"menos kilos, pesó más":      {queso, r(dominio.CompraMenos, 4_700, 1, 900_000, 0), false},
+		"cantidad máxima":            {queso, r(dominio.CompraLlevado, int64(dominio.MaxCantidadPedido), 1, 1, 0), true},
+		"cantidad pasada":            {queso, r(dominio.CompraLlevado, int64(dominio.MaxCantidadPedido)+1, 1, 1, 0), false},
+		"precio máximo":              {aceite, r(dominio.CompraCaro, 0, 12, int64(dominio.MaxImporteEncargo), 0), true},
+		"precio pasado":              {aceite, r(dominio.CompraCaro, 0, 12, int64(dominio.MaxImporteEncargo)+1, 0), false},
+		"otro, pack máximo":          {aceite, r(dominio.CompraReemplazo, dominio.MaxPackPedido*1000, dominio.MaxPackPedido, 1, 9), true},
+		"otro, pack pasado":          {aceite, r(dominio.CompraReemplazo, (dominio.MaxPackPedido+1)*1000, dominio.MaxPackPedido+1, 1, 9), false},
 	} {
 		if err := dominio.ValidarRespuesta(c.item, c.r); (err == nil) != c.bien {
 			t.Errorf("%s: %v", nombre, err)
 		}
+	}
+}
+
+// El reemplazo se mide con su propio tipo: un normal en bultos enteros y un pesable sin bulto.
+func TestEncargo_ValidarReemplazo_RF78(t *testing.T) {
+	for nombre, c := range map[string]struct {
+		tipo            dominio.Tipo
+		cantidad, bulto int64
+		bien            bool
+	}{
+		"normal en bultos":   {dominio.TipoNormal, 30_000, 15, true},
+		"normal suelto":      {dominio.TipoNormal, 3_000, 1, true},
+		"normal medio bulto": {dominio.TipoNormal, 18_000, 12, false},
+		"normal con gramos":  {dominio.TipoNormal, 1_500, 1, false},
+		"pesable":            {dominio.TipoPesable, 4_235, 1, true},
+		"pesable con bulto":  {dominio.TipoPesable, 4_000, 2, false},
+		"precio libre":       {dominio.TipoPrecioLibre, 1_000, 1, false},
+	} {
+		r := dominio.RespuestaCompra{Resultado: dominio.CompraReemplazo, Cantidad: dinero.Milesimas(c.cantidad), UnidadesPorBulto: c.bulto}
+		if err := dominio.ValidarReemplazo(c.tipo, r); (err == nil) != c.bien {
+			t.Errorf("%s: %v", nombre, err)
+		}
+	}
+}
+
+func TestEncargo_ValidarEncargo_RF78(t *testing.T) {
+	const maximo = dominio.MaxImporteEncargo
+	for nombre, c := range map[string]struct {
+		cambiar func(*dominio.DatosEncargo)
+		bien    bool
+	}{
+		"tope máximo":     {func(d *dominio.DatosEncargo) { d.Tope = maximo }, true},
+		"tope pasado":     {func(d *dominio.DatosEncargo) { d.Tope = maximo + 1 }, false},
+		"tope cero":       {func(d *dominio.DatosEncargo) { d.Tope = 0 }, false},
+		"sin efectivo":    {func(d *dominio.DatosEncargo) { d.Efectivo = 0 }, true},
+		"efectivo máximo": {func(d *dominio.DatosEncargo) { d.Efectivo = maximo }, true},
+		"efectivo pasado": {func(d *dominio.DatosEncargo) { d.Efectivo = maximo + 1 }, false},
+		"1 %":             {func(d *dominio.DatosEncargo) { d.ConsultarDesde = 100 }, true},
+		"menos de 1 %":    {func(d *dominio.DatosEncargo) { d.ConsultarDesde = 99 }, false},
+		"100 %":           {func(d *dominio.DatosEncargo) { d.ConsultarDesde = 10_000 }, true},
+		"más de 100 %":    {func(d *dominio.DatosEncargo) { d.ConsultarDesde = 10_001 }, false},
+	} {
+		d := dominio.DatosEncargo{CompradorID: 1, Tope: 1000, Efectivo: 500, ConsultarDesde: 1000}
+		c.cambiar(&d)
+		if err := dominio.ValidarEncargo(d); (err == nil) != c.bien {
+			t.Errorf("%s: %v", nombre, err)
+		}
+	}
+}
+
+// RF-78: el pesable que pesó más se paga por lo que pesó.
+func TestEncargo_PesoReal_RF78(t *testing.T) {
+	e := dominio.Encargo{Efectivo: 15_000_000, Renglones: []dominio.RenglonEncargo{
+		{Respuesta: &dominio.RespuestaCompra{Resultado: dominio.CompraLlevado, Cantidad: 12_350, UnidadesPorBulto: 1, PrecioBulto: 900_000}},
+	}}
+	if gastado, err := e.Gastado(); err != nil || gastado != 11_115_000 || e.Efectivo-gastado != 3_885_000 {
+		t.Errorf("gastado = %d, %v", gastado, err)
 	}
 }
 
@@ -120,6 +188,7 @@ func TestMotivoReposicion_RF18(t *testing.T) {
 	}{
 		"anotado se acabó":     {dominio.ItemReposicion{Anotado: &dominio.Faltante{Nivel: dominio.NivelAcabado}, StockMilesimas: m(9000)}, dominio.MotivoSeAcabo},
 		"anotado queda poco":   {dominio.ItemReposicion{Anotado: &dominio.Faltante{Nivel: dominio.NivelPoco}, StockMilesimas: m(0)}, dominio.MotivoQuedaPoco},
+		"stock en negativo":    {dominio.ItemReposicion{StockMilesimas: m(-1)}, dominio.MotivoSeAcabo},
 		"sin stock":            {dominio.ItemReposicion{StockMilesimas: m(0), StockMinimoMilesimas: m(5000)}, dominio.MotivoSeAcabo},
 		"en el mínimo":         {dominio.ItemReposicion{StockMilesimas: m(5000), StockMinimoMilesimas: m(5000)}, dominio.MotivoQuedaPoco},
 		"sobre el mínimo":      {dominio.ItemReposicion{StockMilesimas: m(5001), StockMinimoMilesimas: m(5000)}, dominio.MotivoSeVende},

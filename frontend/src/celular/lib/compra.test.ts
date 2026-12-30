@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { importeDeBultos } from '../../lib/dinero'
 import type { Anotacion, DatosAnotacion, TipoAnotacion } from './anotaciones'
-import { combinar, gastado, olvidarAnotacion, rendicion, respondidos, sinResponder, textoAumento, textoAvisarle, textoCantidad, textoOferta, aumento, enlaceWhatsApp, importeDe, type Compra, type RenglonCompra, type Respuesta } from './compra'
+import { combinar, gastado, olvidarAnotacion, rendicion, respondidos, sinResponder, textoRespuesta, aplicarAnotacion, leerCompra, loLlevado, otroPeso, resultadoPorPeso, type CompraCruda, textoAumento, textoAvisarle, textoCantidad, textoOferta, aumento, enlaceWhatsApp, importeDe, type Compra, type RenglonCompra, type Respuesta } from './compra'
 
 interface Vectores {
   renglones: { nombre: string; precio_bulto_centavos: number; unidades_por_bulto: number; cantidad_milesimas: number; importe_centavos: number }[]
@@ -23,7 +23,7 @@ const resp = (hora: string, mas: Partial<Respuesta> = {}): Respuesta => ({ resul
 const anotacion = (clave: string, tipo: TipoAnotacion, datos: DatosAnotacion, hora = '2026-12-30T12:00:00.000Z'): Anotacion => ({ clave, tipo, hora, quien: { id: 2, nombre: 'Marta' }, nombre: 'x', datos: { pedido_id: 5, ...datos } })
 
 describe('la cuenta, igual que en Go', () => {
-  it('hay vectores', () => expect([v.renglones.length, v.aumentos.length]).toEqual([4, 6]))
+  it('hay vectores', () => expect([v.renglones.length, v.aumentos.length]).toEqual([5, 6]))
   it.each(v.renglones)('importe: $nombre', (x) => {
     expect(importeDeBultos(x.precio_bulto_centavos, x.cantidad_milesimas, x.unidades_por_bulto)).toBe(x.importe_centavos)
   })
@@ -98,4 +98,63 @@ it('los mensajes para el Dueño van sin número y sin precio de venta', () => {
   expect(textoOferta('Maxiconsumo', 'Puré Arcor', { pesable: false, unidades: 12, packCentavos: 1_020_000, cadaUnoCentavos: 85_000 })).toBe('Oferta en Maxiconsumo: Puré Arcor, 12 u a $10.200,00 ($850,00 c/u)')
   expect(enlaceWhatsApp('a & b')).toBe('https://wa.me/?text=a%20%26%20b')
   expect(importeDe(resp('h', { precioBulto: null }))).toBe(0)
+})
+
+describe('lo que baja de la PC', () => {
+  const cruda: CompraCruda = {
+    pedido_id: 5, proveedor_nombre: 'Maxiconsumo', comprador_id: 2, comprador_nombre: 'Marta', mandado_por: 'Adán', mandado_en: 'h', incluye_costos: true, tope_centavos: 1, efectivo_centavos: 0, consultar_desde_pb: 1000, fotos_subidas: 2,
+    renglones: [{
+      id: 1, producto_id: 10, descripcion: 'Aceite', tipo: 'NORMAL', rubro_nombre: 'Almacén', motivo: null, cantidad_milesimas: 1000, unidades_por_bulto: 1, piezas: null, ultimo_costo_centavos: null,
+      respuesta: { resultado: 'REEMPLAZO', cantidad_milesimas: 1000, unidades_por_bulto: 1, precio_bulto_centavos: 100, reemplazo_producto_id: 55, reemplazo_nombre: 'Aceite Cocinero', anotada_en: 'h' },
+    }],
+  }
+  it('trae el reemplazo y las fotos ya subidas', () => {
+    const c = leerCompra(cruda)
+    expect([c.fotos, c.renglones[0].respuesta?.reemplazo]).toEqual([2, { id: 55, nombre: 'Aceite Cocinero' }])
+  })
+})
+
+describe('lo anotado de otro pedido o descartado', () => {
+  const ajena = (tipo: TipoAnotacion) => anotacion('z', tipo, { pedido_id: 9, item_id: 1, resultado: 'CARO' })
+  it.each(['COMPRA_RESPUESTA', 'COMPRA_TERMINADA', 'COMPRA_FOTO'] as const)('%s de otro pedido no la cambia', (tipo) => {
+    const c = compra({ fotos: 1, renglones: [renglon(1, { respuesta: resp('h', { clave: 'z' }) })] })
+    expect(aplicarAnotacion(c, ajena(tipo))).toEqual(c)
+    expect(olvidarAnotacion(c, ajena(tipo))).toEqual(c)
+  })
+  it('las fotos en cola de otro pedido no se cuentan', () => expect(combinar([compra({ fotos: 1 })], [], [ajena('COMPRA_FOTO')])[0].fotos).toBe(1))
+  it('un «Terminé» rechazado que se descarta deja la compra sin terminar', () => {
+    expect(olvidarAnotacion(compra({ terminada: true }), anotacion('t', 'COMPRA_TERMINADA', {})).terminada).toBe(false)
+  })
+  it('a la misma hora vale la de este celular', () => {
+    const local = compra({ renglones: [renglon(1, { respuesta: resp('2026-12-30T12:00:00.000Z', { clave: 'mia' }) })] })
+    const pc = compra({ renglones: [renglon(1, { respuesta: resp('2026-12-30T12:00:00.000Z', { resultado: 'CARO' }) })] })
+    expect(combinar([pc], [local], [])[0].renglones[0].respuesta?.clave).toBe('mia')
+  })
+})
+
+describe('lo pesable, con el peso real', () => {
+  const queso = (respuesta: Respuesta | null = null) => renglon(1, { pesable: true, porBulto: 1, cantidad: 12_000, respuesta })
+  const pesado = (cantidad: number, resultado: Respuesta['resultado'] = 'LLEVADO') => queso(resp('h', { resultado, cantidad, porBulto: 1, precioBulto: 900_000 }))
+  it('menos que lo pedido es «menos»; igual o más, llevado', () => {
+    expect([11_999, 12_000, 12_350].map((n) => resultadoPorPeso(12_000, n))).toEqual(['MENOS', 'LLEVADO', 'LLEVADO'])
+  })
+  it('la lista y la cuenta usan los kilos reales: 12,350 kg a $9.000,00 son $111.150,00', () => {
+    const r = pesado(12_350)
+    expect(textoRespuesta(r)).toBe('Llevaste 12,35 kg · $111.150,00')
+    expect(gastado(compra({ renglones: [r] }))).toBe(11_115_000)
+    expect(textoRespuesta(pesado(12_000))).toBe('Lo llevaste · $108.000,00')
+  })
+  it('«Lo llevé» es lo pedido; con un peso ya anotado, ese peso', () => {
+    expect([queso(), pesado(12_350), pesado(11_000, 'MENOS'), pesado(0, 'NO_HABIA'), renglon(1, { respuesta: resp('h', { resultado: 'MENOS', cantidad: 12_000 }) })].map(loLlevado)).toEqual([
+      { resultado: 'LLEVADO', cantidad: 12_000 },
+      { resultado: 'LLEVADO', cantidad: 12_350 },
+      { resultado: 'MENOS', cantidad: 11_000 },
+      { resultado: 'LLEVADO', cantidad: 12_000 },
+      { resultado: 'LLEVADO', cantidad: 24_000 },
+    ])
+  })
+  it('al reabrir se precarga el peso solo si difiere de lo pedido', () => {
+    expect([pesado(12_350), pesado(11_000, 'MENOS'), pesado(12_000), pesado(500, 'REEMPLAZO'), pesado(0, 'NO_HABIA'), queso()].map(otroPeso)).toEqual([12_350, 11_000, null, null, null, null])
+    expect(otroPeso(renglon(1, { respuesta: resp('h', { cantidad: 12_000 }) }))).toBeNull()
+  })
 })

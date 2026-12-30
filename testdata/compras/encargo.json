@@ -3,6 +3,7 @@
     { "nombre": "2 bultos de 12", "precio_bulto_centavos": 3420000, "unidades_por_bulto": 12, "cantidad_milesimas": 24000, "importe_centavos": 6840000 },
     { "nombre": "3 unidades sueltas", "precio_bulto_centavos": 125050, "unidades_por_bulto": 1, "cantidad_milesimas": 3000, "importe_centavos": 375150 },
     { "nombre": "queso, 4,235 kg", "precio_bulto_centavos": 900010, "unidades_por_bulto": 1, "cantidad_milesimas": 4235, "importe_centavos": 3811542 },
+    { "nombre": "pesó más que lo pedido, 12,350 kg", "precio_bulto_centavos": 900000, "unidades_por_bulto": 1, "cantidad_milesimas": 12350, "importe_centavos": 11115000 },
     { "nombre": "mitad exacta, para arriba", "precio_bulto_centavos": 1001, "unidades_por_bulto": 1, "cantidad_milesimas": 500, "importe_centavos": 501 }
   ],
   "aumentos": [

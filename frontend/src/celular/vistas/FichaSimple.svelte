@@ -88,7 +88,7 @@
     ocupado = true
     try {
       const esta = tipo === 'FALTANTE' ? anotaciones.nivelAnotado(producto) === nivel : anotaciones.tiene(tipo, producto)
-      if (!esta) await anotarProducto(anotaciones, tipo, ficha!, nivel)
+      if (!esta) await anotarProducto(anotaciones, tipo, ficha!, tipo === 'FALTANTE' ? nivel : undefined)
       hecho = tipo === 'FALTANTE' ? 'Anotado en el celular' : 'Etiqueta pedida'
       enCola = tipo
       paso = 'listo'

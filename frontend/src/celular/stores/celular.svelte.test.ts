@@ -456,3 +456,29 @@ describe('lo anotado sin conexión (RN-29)', () => {
     expect(t.celular.anotaciones.porSubir).toHaveLength(0)
   })
 })
+
+describe('las compras de quien compra (RF-78)', () => {
+  const COMPRAS = 'GET /api/celular/copia/compras'
+  const COMPRADOR = { ...CAJERO, compras: true }
+  const armada = async (quien: typeof CAJERO) => {
+    const t = armar()
+    t.rutas.set(COMPRAS, () => respuesta(200, { compras: [] }))
+    await t.abrir()
+    await t.entrar(quien)
+    return t
+  }
+
+  it('se preguntan cada minuto con la app a la vista', async () => {
+    const t = await armada(COMPRADOR)
+    const n = t.cuantos(COMPRAS)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(t.cuantos(COMPRAS)).toBe(n + 1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(t.cuantos(COMPRAS)).toBe(n + 2)
+  })
+  it('sin el permiso no se preguntan', async () => {
+    const t = await armada(CAJERO)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(t.cuantos(COMPRAS)).toBe(0)
+  })
+})

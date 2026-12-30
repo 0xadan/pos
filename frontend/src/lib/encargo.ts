@@ -3,7 +3,7 @@
 import { leerCompra, ultimoBulto, voyYo, type Compra, type CompraCruda, type RenglonCompra } from '../celular/lib/compra'
 import { crearClientePedidos, type DatosEncargo } from '../celular/lib/pedidosCelular'
 import { ErrorApi, MENSAJE_SIN_CONEXION, type Api } from './api'
-import { costoUnitarioDePack, formatearPantalla, multiplicarDividirHaciaCero, parsearPuntosBasicosNoNegativo } from './dinero'
+import { costoUnitarioDePack, formatearPantalla, importeDeBultos, multiplicarDividirHaciaCero, parsearPuntosBasicosNoNegativo } from './dinero'
 import { centavosDeCampo } from './formProducto'
 import type { EstadoPedido, MotivoPedido, ResumenEncargo } from './reposicionApi'
 import { textoBultos, textoCantidad } from './reposicionVista'
@@ -124,7 +124,8 @@ export function respuestaPC(r: RenglonCompra): EstadoTexto | null {
     case undefined:
       return null
     case 'LLEVADO':
-      return { tono: 'listo', texto: 'Lo llevó' }
+      // Un pesable puede venir con otros kilos que los pedidos.
+      return { tono: 'listo', texto: r.pesable && x!.cantidad !== r.cantidad ? `Llevó ${textoCantidad(x!.cantidad, 'PESABLE')}` : 'Lo llevó' }
     case 'MENOS':
       return { tono: 'atencion', texto: `Llevó menos: ${cuanto(x!.cantidad, x!.porBulto, r.pesable)}` }
     case 'NO_HABIA':
@@ -173,18 +174,41 @@ export interface RenglonRespondido {
 
 const loQueTrajo = (r: RenglonCompra): { id: number; nombre: string } => r.respuesta?.reemplazo ?? { id: r.productoId, nombre: r.nombre }
 
-/** Lo que se llevó, con el precio de hoy, para cargar la compra a mano. */
-export function compraDeLoRespondido(e: Compra): { renglones: RenglonRespondido[]; sinResponder: number } {
-  const renglones: RenglonRespondido[] = []
+/**
+ * Lo que se llevó, con el precio de hoy, para cargar la compra a mano. Va un renglón por producto (la compra no admite
+ * repetidos): con el mismo bulto, el precio del pack promediado por lo que se llevó; con bultos distintos, por unidad,
+ * importe total sobre cantidad. `promediados`: los que se llevaron a más de un precio.
+ */
+export function compraDeLoRespondido(e: Compra): { renglones: RenglonRespondido[]; sinResponder: number; promediados: string[] } {
+  interface Parte {
+    cantidad: number
+    porBulto: number
+    precio: number
+  }
+  const porProducto = new Map<number, { nombre: string; partes: Parte[] }>()
   for (const r of e.renglones) {
     const x = r.respuesta
     if (x === null || x.cantidad === 0 || x.precioBulto === null) continue
-    const nuevo = { productoId: loQueTrajo(r).id, cantidadMilesimas: x.cantidad, unidadesPorPack: x.porBulto, costoPackCentavos: x.precioBulto }
-    const igual = renglones.find((y) => y.productoId === nuevo.productoId && y.unidadesPorPack === nuevo.unidadesPorPack && y.costoPackCentavos === nuevo.costoPackCentavos)
-    if (igual) igual.cantidadMilesimas += nuevo.cantidadMilesimas
-    else renglones.push(nuevo)
+    const { id, nombre } = loQueTrajo(r)
+    const p = porProducto.get(id) ?? { nombre, partes: [] }
+    p.partes.push({ cantidad: x.cantidad, porBulto: x.porBulto, precio: x.precioBulto })
+    porProducto.set(id, p)
   }
-  return { renglones, sinResponder: e.renglones.filter((r) => r.respuesta === null).length }
+  const promediados: string[] = []
+  const renglones = [...porProducto].map(([productoId, { nombre, partes }]): RenglonRespondido => {
+    const uno = partes[0]!
+    const cantidadMilesimas = partes.reduce((s, p) => s + p.cantidad, 0)
+    // El precio por unidad, comparado sin dividir.
+    if (partes.some((p) => p.precio * uno.porBulto !== uno.precio * p.porBulto)) promediados.push(nombre)
+    if (partes.every((p) => p.porBulto === uno.porBulto)) {
+      if (partes.every((p) => p.precio === uno.precio)) return { productoId, cantidadMilesimas, unidadesPorPack: uno.porBulto, costoPackCentavos: uno.precio }
+      const pesado = partes.reduce((s, p) => s + p.precio * p.cantidad, 0)
+      return { productoId, cantidadMilesimas, unidadesPorPack: uno.porBulto, costoPackCentavos: costoUnitarioDePack(pesado, cantidadMilesimas) }
+    }
+    const total = partes.reduce((s, p) => s + importeDeBultos(p.precio, p.cantidad, p.porBulto), 0)
+    return { productoId, cantidadMilesimas, unidadesPorPack: 1, costoPackCentavos: costoUnitarioDePack(total * 1000, cantidadMilesimas) }
+  })
+  return { renglones, sinResponder: e.renglones.filter((r) => r.respuesta === null).length, promediados }
 }
 
 export interface RenglonBoleta {
@@ -220,7 +244,9 @@ export function diferenciasConBoleta(e: Compra, boleta: readonly RenglonBoleta[]
     if (anoto !== dice) out.push({ producto: nombre, texto: `anotó ${texto(anoto)} y la boleta dice ${texto(dice)}${r.pesable ? '.' : ''}` })
     // El costo por unidad de la boleta ya viene redondeado: hasta un centavo no es una diferencia.
     const unidad = costoUnitarioDePack(x.precioBulto, x.porBulto)
-    const otro = suyos.find((b) => Math.abs(b.costoUnitarioCentavos - unidad) > 1)
+    // Si lo anotó a más de un precio, vale cualquiera de ellos.
+    const anotadas = mios.flatMap((y) => (y.respuesta!.precioBulto === null ? [] : [costoUnitarioDePack(y.respuesta!.precioBulto, y.respuesta!.porBulto)]))
+    const otro = suyos.find((b) => anotadas.every((a) => Math.abs(b.costoUnitarioCentavos - a) > 1))
     if (otro) out.push({ producto: nombre, texto: `anotó ${formatearPantalla(unidad)} ${r.pesable ? 'el kilo' : 'cada uno'} y la boleta dice ${formatearPantalla(otro.costoUnitarioCentavos)}.` })
   }
   for (const b of boleta) {

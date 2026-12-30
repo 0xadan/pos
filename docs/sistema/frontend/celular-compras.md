@@ -10,13 +10,14 @@ respuestas pero no mueve caja, stock, costos ni precios.
 
 - **La ve** quien trae `operador.compras` en la sesión: el Dueño («Voy yo») y un Cajero con «Hace las compras».
 - **La lista** (`celular/stores/compras.svelte.ts`) se guarda en la base `pos-compras` (`celular/lib/comprasIDB.ts`) y se
-  actualiza al entrar y cada 5 minutos. Lo que se ve es la última bajada más lo que falta subir (`combinar` en
+  actualiza al entrar y cada minuto con la app a la vista. Lo que se ve es la última bajada más lo que falta subir (`combinar` en
   `celular/lib/compra.ts`): vale la respuesta más nueva.
 - **Cada respuesta va primero a la cola** (`COMPRA_RESPUESTA`, `COMPRA_TERMINADA`, `COMPRA_FOTO`) y la sube solo la misma
   persona (`leToca` en `celular/lib/anotaciones.ts`), porque la PC la anota a su nombre. Las fotos suben al final, de a una,
   achicadas a 2200 px.
 - **Sin conexión y sin nadie adentro**, la compra sigue a la vista hasta que entre otra persona. Al entrar otra se borra del
   celular; lo respondido queda en la cola hasta que vuelva quien la hizo.
+- **Lo pesable** se anota con el peso real («Otro peso»): menos que lo pedido queda como `MENOS`; igual o más, `LLEVADO`.
 - **La cuenta** (total, aumento, vuelto) es en centavos y usa los mismos casos que Go: `testdata/compras/encargo.json`.
 - **«Avisarle» y «Vi una oferta»** abren WhatsApp con el texto armado y sin número. No aparecen cuando la hace el Dueño.
 - Sin costos, el último costo no llega al celular: no hay aviso de aumento y el precio es obligatorio.

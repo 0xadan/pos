@@ -8,6 +8,9 @@
     aumento,
     cadaCuanto,
     enlaceWhatsApp,
+    loLlevado,
+    otroPeso,
+    resultadoPorPeso,
     textoAumento,
     textoAvisarle,
     textoCantidad,
@@ -62,9 +65,10 @@
   // svelte-ignore state_referenced_locally
   let llevo = $state(elegida === 'MENOS' && !r.pesable ? previa!.cantidad / (r.porBulto * 1000) : Math.max(1, Math.ceil(r.cantidad / (r.porBulto * 1000)) - 1))
   // svelte-ignore state_referenced_locally
-  let kilos = $state(elegida === 'MENOS' && r.pesable ? String(previa!.cantidad / 1000).replace('.', ',') : '')
-  const cantidadMenos = $derived(r.pesable ? parsearCantidadMilesimas(kilos, true) : llevo * r.porBulto * 1000)
-  const demas = $derived(cantidadMenos !== null && cantidadMenos >= r.cantidad)
+  const anotado = otroPeso(r)
+  let kilos = $state(anotado === null ? '' : String(anotado / 1000).replace('.', ','))
+  /** Milésimas: en lo pesable, lo que dio la balanza; en lo demás, menos que lo pedido. */
+  const otra = $derived(r.pesable ? parsearCantidadMilesimas(kilos, true) : llevo * r.porBulto * 1000)
 
   // Después de la hoja, que al abrirse toma el foco.
   onMount(() => campo?.querySelector('input')?.focus())
@@ -81,17 +85,17 @@
       ocupado = false
     }
   }
-  const lleve = () => void mandar({ resultado: 'LLEVADO', cantidad: r.cantidad, precioBulto: precio })
+  const lleve = () => void mandar({ ...loLlevado(r), precioBulto: precio })
   const noHabia = () => void mandar({ resultado: 'NO_HABIA' })
   const caro = () => void mandar({ resultado: 'CARO', precioBulto: mal ? null : escrito })
-  function guardarMenos(): void {
-    if (cantidadMenos !== null && cantidadMenos > 0 && !demas) void mandar({ resultado: 'MENOS', cantidad: cantidadMenos, precioBulto: precio })
+  function guardarOtra(): void {
+    if (otra !== null && otra > 0) void mandar({ resultado: resultadoPorPeso(r.cantidad, otra), cantidad: otra, precioBulto: precio })
   }
 </script>
 
-{#snippet opcion(que: Resultado, rotulo: string, tocar: () => void)}
-  <button type="button" class="btn borde" class:elegida={elegida === que} aria-pressed={elegida === que} disabled={ocupado} onclick={tocar}>
-    {#if elegida === que}<Icono nombre="tilde" />{/if}{rotulo}
+{#snippet opcion(que: Resultado, rotulo: string, tocar: () => void, puesta = elegida === que)}
+  <button type="button" class="btn borde" class:elegida={puesta} aria-pressed={puesta} disabled={ocupado} onclick={tocar}>
+    {#if puesta}<Icono nombre="tilde" />{/if}{rotulo}
   </button>
 {/snippet}
 
@@ -99,10 +103,9 @@
   <Hoja titulo={r.nombre} {cerrar}>
     <p class="nota">Pedido: {textoCantidad(r)}, a {plata(precio)} {cada}.</p>
     {#if r.pesable}
-      <label class="campo" class:mal={demas}>
+      <label class="campo">
         <span>¿Cuántos kilos llevaste?</span>
         <span class="caja"><input type="text" inputmode="decimal" name="kilos" autocomplete="off" bind:value={kilos} /><span class="u" aria-hidden="true">kg</span></span>
-        {#if demas}<span class="ayuda"><Icono nombre="error" />Tiene que ser menos que lo pedido.</span>{/if}
       </label>
     {:else}
       <div class="renglon suelto">
@@ -115,12 +118,12 @@
       </div>
     {/if}
     <div class="panel datos">
-      <div class="dato"><span>Suma a la compra</span><b>{plata(cantidadMenos === null || demas ? 0 : importeDeBultos(precio, cantidadMenos, r.porBulto))}</b></div>
+      <div class="dato"><span>Suma a la compra</span><b class="entero">{plata(otra === null ? 0 : importeDeBultos(precio, otra, r.porBulto))}</b></div>
     </div>
     {#if error}<p class="fallo" role="alert"><Icono nombre="error" />{error}</p>{/if}
     {#snippet pie()}
       <button type="button" class="btn texto" disabled={ocupado} onclick={() => (paso = 'responder')}>Volver</button>
-      <button type="button" class="btn lleno principal" disabled={ocupado || cantidadMenos === null || cantidadMenos <= 0 || demas} onclick={guardarMenos}>Guardar</button>
+      <button type="button" class="btn lleno principal" disabled={ocupado || otra === null || otra <= 0} onclick={guardarOtra}>Guardar</button>
     {/snippet}
   </Hoja>
 {:else}
@@ -155,7 +158,9 @@
     {/if}
     <div class="opciones" class:tres={puedeMenos && !conAviso}>
       {#if conAviso}{@render opcion('LLEVADO', 'Lo llevo igual', lleve)}{/if}
-      {#if puedeMenos}{@render opcion('MENOS', conAviso ? 'Llevo menos' : 'Llevé menos', () => (paso = 'menos'))}{/if}
+      {#if puedeMenos}
+        {@render opcion('MENOS', r.pesable ? 'Otro peso' : conAviso ? 'Llevo menos' : 'Llevé menos', () => (paso = 'menos'), r.pesable ? anotado !== null : elegida === 'MENOS')}
+      {/if}
       {@render opcion('NO_HABIA', 'No había', noHabia)}
       {@render opcion('CARO', conAviso ? 'No lo llevo' : 'Estaba caro', caro)}
     </div>
