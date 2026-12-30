@@ -27,6 +27,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Pasar a la caja | Volvió la conexión y hay ventas guardadas, o cargadas por error sin informar (`#/mas/pasar`) | `PasarCaja.svelte`, `frontend/src/celular/componentes/HojaCliente.svelte`, `HojaPin.svelte` |
 | Datos en el celular | Tocando la franja: qué hay guardado, qué falta subir y qué no se pudo | `celular/vistas/Datos.svelte` |
 | Compras | Sección Compras: lo que falta | `celular/vistas/PantallaFaltantes.svelte`, `Faltantes.svelte` |
+| Compra encargada | `#/compra/{id}` y `#/compra/{id}/terminar`, desde Inicio, quien tiene una compra mandada. También sin conexión | `CompraEncargada.svelte`, `TerminarCompra.svelte`, `frontend/src/celular/componentes/ComprasEnInicio.svelte`, `HojaResponder.svelte`, `HojaReemplazo.svelte`, `HojaOferta.svelte` |
 | Más | Sección Más: clientes, cobros recibidos, avisos | `celular/vistas/Mas.svelte` |
 | Clientes y deuda | Clientes, cuenta, cobro de deuda | `Clientes.svelte`, `CuentaCliente.svelte`, `CobrarDeuda.svelte`, `DeudaHecha.svelte` |
 | Cobros recibidos y avisos | Solo lectura; avisos, solo el Dueño | `PantallaCobros.svelte`, `CobrosRecibidos.svelte`, `Avisos.svelte` |
@@ -83,6 +84,24 @@ Se acabó, etiqueta, costo visto y nota del turno (RN-29). Nada de eso mueve pla
 - **«Deshacer»** vale hasta que sale el envío. Después no se sabe si llegó.
 - Ni la baja ni el cambio de persona borran la cola.
 
+## Compra encargada (T-AND2-03, ADR 0152)
+
+Lo que ve quien va a comprar: la lista mandada, cuánto lleva, qué respondió y la rendición (RF-78). La PC guarda las
+respuestas pero no mueve caja, stock, costos ni precios.
+
+- **La ve** quien trae `operador.compras` en la sesión: el Dueño («Voy yo») y un Cajero con «Hace las compras».
+- **La lista** (`celular/stores/compras.svelte.ts`) se guarda en la base `pos-compras` (`celular/lib/comprasIDB.ts`) y se
+  actualiza al entrar y cada 5 minutos. Lo que se ve es la última bajada más lo que falta subir (`combinar` en
+  `celular/lib/compra.ts`): vale la respuesta más nueva.
+- **Cada respuesta va primero a la cola** (`COMPRA_RESPUESTA`, `COMPRA_TERMINADA`, `COMPRA_FOTO`) y la sube solo la misma
+  persona (`leToca` en `celular/lib/anotaciones.ts`), porque la PC la anota a su nombre. Las fotos suben al final, de a una,
+  achicadas a 2200 px.
+- **Sin conexión y sin nadie adentro**, la compra sigue a la vista hasta que entre otra persona. Al entrar otra se borra del
+  celular; lo respondido queda en la cola hasta que vuelva quien la hizo.
+- **La cuenta** (total, aumento, vuelto) es en centavos y usa los mismos casos que Go: `testdata/compras/encargo.json`.
+- **«Avisarle» y «Vi una oferta»** abren WhatsApp con el texto armado y sin número. No aparecen cuando la hace el Dueño.
+- Sin costos, el último costo no llega al celular: no hay aviso de aumento y el precio es obligatorio.
+
 ## Vender sin sistema (T-AND2-04, ADR 0149)
 
 - **Store:** `celular/stores/sinSistema.svelte.ts` lleva el ticket, lo guardado, revisar y pasar. La app crea uno solo
@@ -137,7 +156,7 @@ Se acabó, etiqueta, costo visto y nota del turno (RN-29). Nada de eso mueve pla
   `04e-pantallas.html` para vender, cobrar, clientes, cobros y avisos. Las tres están aprobadas el 2026-12-29.
   `04g-pantallas.html`, para la copia de datos, el 2026-12-30; `04h-pantallas.html` y `04i-pantallas.html`, para vender sin
   sistema, el 2026-12-30. El asistente está en `04b-pantallas.html` y `04j-pantallas.html`, y lo anotado
-  sin conexión en `04l-pantallas.html` (2026-12-30).
+  sin conexión en `04l-pantallas.html` (2026-12-30). La compra encargada, en `04-pantallas.html` y `04m-pantallas.html` (2026-12-30).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -160,7 +179,7 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-compra.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

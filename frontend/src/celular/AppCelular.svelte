@@ -32,6 +32,7 @@
   import Pedidos from './vistas/Pedidos.svelte'
   import { crearClienteOfertas } from './lib/ofertasCelular'
   import { crearClientePedidos } from './lib/pedidosCelular'
+  import CompraEncargada from './vistas/CompraEncargada.svelte'
   import VerPrecio from './vistas/VerPrecio.svelte'
   import Asistente from './vistas/Asistente.svelte'
   import Avisos from './vistas/Avisos.svelte'
@@ -70,6 +71,8 @@
   const pedidosApi = crearClientePedidos(app.api, () => crypto.randomUUID())
   // svelte-ignore state_referenced_locally
   const anotaciones = app.anotaciones
+  // svelte-ignore state_referenced_locally
+  const compras = app.compras
   // svelte-ignore state_referenced_locally
   const guardarCostoVisto = crearCostosVistos({ api: app.api, nuevaClave: () => crypto.randomUUID(), sinRed: () => sinRed, anotar: anotaciones.anotar })
   // svelte-ignore state_referenced_locally
@@ -114,6 +117,11 @@
   // «¿Quién sos?», con su botón.
   let quiereConsultar = $state(false)
   const puedeConsultar = $derived(sinRed && app.copia.hay)
+  /** La compra encargada: también al abrir la app sin conexión, aunque la copia de datos todavía no se haya leído. */
+  const enCompra = $derived.by(() => {
+    const [a, id] = hash.replace(/^#\//, '').split('/')
+    return a === 'compra' && Number(id) > 0 && (consultando || vista.pantalla === 'sin_conexion' || (vista.pantalla === 'secciones' && conMas(rol)))
+  })
   const consultando = $derived(
     puedeConsultar && (vista.pantalla === 'sin_conexion' || (quiereConsultar && (vista.pantalla === 'pin' || vista.pantalla === 'quien_sos'))),
   )
@@ -162,7 +170,7 @@
     cuando: app.copia.cuando,
     ahora: app.copia.cuando !== null && app.copia.cuando > ahora ? app.copia.cuando : ahora,
     // Solo en la portada de cada sección: adentro se podría perder lo que se está cargando.
-    tocable: !partes[1] && !escaner && !verSinSistema && (consultando || (vista.pantalla === 'secciones' && (!simple || partes[0] === '' || partes[0] === 'inicio'))),
+    tocable: !partes[1] && !escaner && !enCompra && !verSinSistema && (consultando || (vista.pantalla === 'secciones' && (!simple || partes[0] === '' || partes[0] === 'inicio'))),
   }))
   // Lo que esa persona no puede ver vuelve a Inicio.
   const partes = $derived(puedeVer(rol, pedidas) ? pedidas : ['inicio'])
@@ -200,7 +208,7 @@
   const flotante = crearAvisoFlotante((a) => (aviso = a))
   const avisar = flotante.avisar
   // Donde hay botones abajo (vender, la cámara, el alta) los avisos van arriba.
-  const avisoArriba = $derived(simple || escaner || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
+  const avisoArriba = $derived(simple || escaner || enCompra || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
 
   function alNavegar(): void {
     // Al salir del alta se olvida con qué se había empezado.
@@ -211,7 +219,7 @@
 
   // Al entrar otra persona se arranca en Inicio.
   $effect(() => {
-    if (vista.pantalla !== 'secciones' && vista.pantalla !== 'cargando' && !consultando && !verSinSistema) {
+    if (vista.pantalla !== 'secciones' && vista.pantalla !== 'cargando' && !consultando && !enCompra && !verSinSistema) {
       if (location.hash.startsWith('#/')) history.replaceState(null, '', location.pathname)
       hash = ''
     }
@@ -247,17 +255,29 @@
         elegirVendedor={(v) => app.elegirVendedor(v)}
         salir={salirDeSinSistema}
       />
+    {:else if enCompra}
+      {#key partes[1]}
+        <CompraEncargada
+          id={Number(partes[1])}
+          terminando={partes[2] === 'terminar'}
+          {compras}
+          {catalogo}
+          franja={vista.franja}
+          {avisar}
+          inicio={vista.operador ? '#/inicio' : '#/productos'}
+        />
+      {/key}
     {:else if consultando}
       {#if escaner}
         <Escaner {anotaciones} modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
-        <Datos {anotaciones} rol={vista.operador?.rol ?? null} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
+        <Datos {anotaciones} operador={vista.operador} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if partes[0] === 'productos' && Number(partes[1]) > 0}
         {#key partes[1]}
           <Ficha {anotaciones} id={Number(partes[1])} rol="CAJERO" {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
         {/key}
       {:else}
-        <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} vender={() => (location.hash = SIN_SISTEMA)} enDuda={hayPendiente} />
+        <Productos compras={compras.lista} {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} vender={() => (location.hash = SIN_SISTEMA)} enDuda={hayPendiente} />
       {/if}
     {:else if vista.pantalla === 'sin_conexion'}
       <SinConexion probando={app.probando} probar={() => void app.probar()} />
@@ -291,7 +311,7 @@
       {:else if verNotas}
         <PantallaInicio {anotaciones} api={app.api} franja={vista.franja} {avisar} soloNotas />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
-        <Datos {anotaciones} rol={vista.operador?.rol ?? null} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
+        <Datos {anotaciones} operador={vista.operador} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if deOfertas && enBorrador}
         {#key partes[1]}
           <OfertaBorrador
@@ -341,7 +361,7 @@
       {:else if simple && partes[0] === 'imprimir' && partes[1] !== 'carteles'}
         <EtiquetasSimple {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if simple && (seccion.id === 'inicio' || seccion.id === 'compras' || (seccion.id === 'mas' && !conMas(rol)))}
-        <InicioSimple operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} {sinPasar} vendeSinRed={app.copia.hay} {hayPendiente} {volverAlTicket} />
+        <InicioSimple compras={compras.lista} operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} {sinPasar} vendeSinRed={app.copia.hay} {hayPendiente} {volverAlTicket} />
       {:else if seccion.id === 'productos' && partes[1] === 'nuevo'}
         <Alta api={app.api} {rol} {previo} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if seccion.id === 'productos' && Number(partes[1]) > 0}
@@ -402,13 +422,13 @@
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio {anotaciones} api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
+        <PantallaInicio compras={compras.lista} {anotaciones} api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
       {/if}
       {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !enAsistente && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
-  {#if aviso && (vista.operador || consultando)}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if aviso && (vista.operador || consultando || enCompra)}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>
       {#if aviso.deshacer}

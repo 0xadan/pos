@@ -1,5 +1,6 @@
 <script lang="ts">
   // Lámina 04d «Productos»: busca por nombre o código mientras se escribe.
+  import ComprasEnInicio from '../componentes/ComprasEnInicio.svelte'
   import Barra from '../componentes/Barra.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fab from '../componentes/Fab.svelte'
@@ -7,6 +8,7 @@
   import AvisoDuda from '../componentes/AvisoDuda.svelte'
   import Icono from '../componentes/Icono.svelte'
   import { textoFallo } from '../lib/avisos'
+  import type { Compra } from '../lib/compra'
   import type { Catalogo, Renglon } from '../lib/fichaCelular'
   import { preciosDeCopia } from '../lib/textoCopia'
 
@@ -17,6 +19,7 @@
     volver = undefined,
     vender = undefined,
     enDuda = false,
+    compras = [],
   }: {
     catalogo: Catalogo
     franja: 'conectado' | 'sin_red'
@@ -27,6 +30,8 @@
     vender?: () => void
     /** Un cobro en línea del que no se sabe (lámina 04i). */
     enDuda?: boolean
+    /** Consultando sin nadie adentro: la compra encargada sigue (RF-78). */
+    compras?: readonly Compra[]
   } = $props()
 
   const TANDA = 100
@@ -79,6 +84,7 @@
   </div>
 </div>
 <main class="cuerpo con-fab">
+  <ComprasEnInicio {compras} />
   {#if enDuda}<AvisoDuda />{/if}
   {#if vender && !enDuda}<button type="button" class="btn tonal ancho" onclick={vender}><Icono nombre="cobro" />Vender</button>{/if}
   {#if error}

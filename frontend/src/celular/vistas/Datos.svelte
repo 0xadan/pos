@@ -5,14 +5,14 @@
   import Franja from '../componentes/Franja.svelte'
   import Hoja from '../componentes/Hoja.svelte'
   import Icono from '../componentes/Icono.svelte'
-  import { ICONO, aQuienEspera, detalle, puedeSubir, quienLaResuelve, titulo, type Anotacion } from '../lib/anotaciones'
-  import type { Rol } from '../lib/apiCelular'
+  import { ICONO, aQuienEspera, detalle, leToca, quienLaResuelve, titulo, type Anotacion } from '../lib/anotaciones'
+  import type { Operador } from '../lib/apiCelular'
   import type { Anotaciones } from '../stores/anotaciones.svelte'
   import type { CopiaCelular } from '../stores/copia.svelte'
 
   let {
     anotaciones,
-    rol,
+    operador,
     copia,
     franja,
     probando,
@@ -20,7 +20,7 @@
   }: {
     anotaciones: Pick<Anotaciones, 'porSubir' | 'rechazadas' | 'enviando' | 'reintentar' | 'descartar'>
     /** null: nadie adentro. */
-    rol: Rol | null
+    operador: Operador | null
     copia: Pick<CopiaCelular, 'cuando' | 'productos' | 'actualizando' | 'fallo' | 'actualizar'>
     franja: 'conectado' | 'sin_red'
     probando: boolean
@@ -34,8 +34,7 @@
     return new Date()
   })
   let descartando = $state.raw<Anotacion | null>(null)
-  /** Lo que no le toca a quien está adentro lo reintenta o lo descarta otra persona. */
-  const leToca = (a: Anotacion): boolean => rol !== null && puedeSubir(a.tipo, rol)
+  const rol = $derived(operador?.rol ?? null)
 
   function descartar(): void {
     const a = descartando
@@ -68,12 +67,12 @@
         <div class="renglon largo">
           <Icono nombre="error" /><span class="t"
             ><b>{titulo(a, rol)}</b><small>{a.motivo}</small><small>{detalle(a, ahora)}</small>
-            {#if leToca(a)}
+            {#if leToca(a, operador)}
               <span class="acciones-cola">
                 <button type="button" class="btn texto" onclick={() => (descartando = a)}>Descartar</button>
                 <button type="button" class="btn texto" disabled={sinRed || anotaciones.enviando > 0} onclick={() => void anotaciones.reintentar(a.clave)}>Reintentar</button>
               </span>
-            {:else}<small>{quienLaResuelve(a.tipo)}</small>{/if}
+            {:else}<small>{quienLaResuelve(a)}</small>{/if}
           </span>
         </div>
       {/each}
@@ -85,7 +84,7 @@
       {#each anotaciones.porSubir as a (a.clave)}
         <div class="renglon largo">
           <Icono nombre={ICONO[a.tipo]} /><span class="t"
-            ><b>{titulo(a, rol)}</b><small>{detalle(a, ahora)}</small>{#if !sinRed && !leToca(a)}<small>{aQuienEspera(a.tipo)}</small>{/if}</span
+            ><b>{titulo(a, rol)}</b><small>{detalle(a, ahora)}</small>{#if !sinRed && !leToca(a, operador)}<small>{aQuienEspera(a)}</small>{/if}</span
           >
         </div>
       {/each}

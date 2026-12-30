@@ -93,6 +93,7 @@ function armar(op: { hash?: string; guardado?: boolean; anotado?: Anotacion[] } 
     copia: { leer: async () => null, escribir: async () => {}, borrar: async () => {} },
     ventas: { leer: async () => [], guardar: async () => {}, sacar: async () => {}, borrador: async () => null, guardarBorrador: async () => {}, celular: async () => 'c-1' },
     anotaciones: { leer: async () => anotado, guardar: async (a) => void anotado.push(a), sacar: async (cs) => void (anotado = anotado.filter((a) => !cs.includes(a.clave))) },
+    compras: { leer: async () => [], guardar: async () => {} },
     crearSocket: () => {
       registro.push('socket abre')
       const s: SocketMinimo = {

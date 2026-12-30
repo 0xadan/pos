@@ -493,3 +493,19 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 
 /* ───────── Lo que no se pudo subir (lámina 04l) ───────── */
 .acciones-cola { display: flex; gap: var(--e-1); margin: 6px 0 0 -12px; }
+
+/* ───────── Compra encargada (láminas 04 y 04m) ───────── */
+.cuenta-fija.pasada { background: var(--cont-aten); }
+.cuenta-fija.pasada .n, .cuenta-fija.pasada .n b, .cuenta-fija.pasada .estado { color: var(--sobre-cont-aten); }
+.cuenta-fija.pasada progress.avance::-webkit-progress-value { background: var(--aten); }
+.cuenta-fija.pasada progress.avance::-moz-progress-bar { background: var(--aten); }
+.casilla.puesta { background: var(--primario); border-color: var(--primario); color: var(--sobre-primario); }
+.renglon.de-compra { min-height: 72px; }
+.renglon.suelto { padding: 0; min-height: 0; }
+.renglon.bajo { min-height: 44px; }
+.tarjeta-compra .btn { margin: 0 14px 14px; width: calc(100% - 28px); }
+.tarjeta-compra .t b { font-size: var(--l-16); font-weight: 700; }
+.opciones.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.app .opciones.tres .btn { padding: 0 4px; gap: 4px; }
+.app .btn.borde.elegida { background: var(--cont-primario); border-color: var(--primario); color: var(--sobre-cont-primario); }
+.app .dato b.mayor { font-size: var(--l-19); }

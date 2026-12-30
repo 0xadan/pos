@@ -25,6 +25,7 @@ type OperadoresCelular interface {
 	SesionCelular(ctx context.Context, dispositivoID int64, llave registro.Secreto) (operador.Operador, error)
 	SalirCelular(ctx context.Context, dispositivoID int64) error
 	PersonaDe(ctx context.Context, usuarioID int64) (string, bool, error)
+	HaceCompras(ctx context.Context, usuarioID int64) (bool, error)
 	ResponderErrorPINCelular(ctx context.Context, w http.ResponseWriter, err error, usuarioID int64) bool
 }
 
@@ -138,6 +139,7 @@ type operadorCelularJSON struct {
 	Nombre      string `json:"nombre"`
 	Rol         string `json:"rol"`
 	VistaSimple bool   `json:"vista_simple"`
+	Compras     bool   `json:"compras"` // RF-94: puede recibir una compra encargada
 }
 
 func (m *celular) operadorJSON(ctx context.Context, op operador.Operador) (*operadorCelularJSON, error) {
@@ -145,7 +147,11 @@ func (m *celular) operadorJSON(ctx context.Context, op operador.Operador) (*oper
 	if err != nil {
 		return nil, err
 	}
-	return &operadorCelularJSON{UsuarioID: op.UsuarioID, Nombre: nombre, Rol: op.Rol, VistaSimple: simple}, nil
+	compras, err := m.ops.HaceCompras(ctx, op.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	return &operadorCelularJSON{UsuarioID: op.UsuarioID, Nombre: nombre, Rol: op.Rol, VistaSimple: simple, Compras: compras}, nil
 }
 
 // sesion dice qué celular es y quién lo opera, y renueva la cookie. No reinicia los 15 minutos del Dueño.

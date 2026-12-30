@@ -1,9 +1,19 @@
 // Lo que se anota sin conexión con el local (RN-29): qué es, cómo se muestra y cómo viaja. Nada mueve plata ni precios.
 import type { NombreIcono } from '../iconos'
 import type { Rol } from './apiCelular'
+import type { Resultado } from './compra'
 import { momento } from './textoCopia'
 
-export type TipoAnotacion = 'FALTANTE' | 'ETIQUETA' | 'COSTO_VISTO' | 'NOTA'
+export type TipoAnotacion =
+  | 'FALTANTE'
+  | 'ETIQUETA'
+  | 'COSTO_VISTO'
+  | 'NOTA'
+  // De una compra encargada (RF-78). La foto de la boleta va sola, por su propia ruta.
+  | 'COMPRA_RESPUESTA'
+  | 'COMPRA_TERMINADA'
+  | 'COMPRA_FOTO'
+export const deCompra = (tipo: TipoAnotacion): boolean => tipo.startsWith('COMPRA_')
 
 export interface DatosAnotacion {
   producto_id?: number
@@ -11,6 +21,14 @@ export interface DatosAnotacion {
   unidades_por_pack?: number
   precio_pack_centavos?: number
   texto?: string
+  pedido_id?: number
+  item_id?: number
+  resultado?: Resultado
+  cantidad_milesimas?: number
+  unidades_por_bulto?: number
+  precio_bulto_centavos?: number
+  reemplazo_producto_id?: number
+  gastado_centavos?: number
 }
 
 export interface Anotacion {
@@ -23,6 +41,10 @@ export interface Anotacion {
   /** El producto, o el texto de la nota. */
   nombre: string
   datos: DatosAnotacion
+  /** El nombre de lo que se llevó en su lugar: no viaja. */
+  reemplazo?: string
+  /** La hoja de la boleta. */
+  foto?: Blob
   /** Por qué no la aceptó la PC (CP-115). No se vuelve a mandar sola. */
   motivo?: string
 }
@@ -45,10 +67,15 @@ export function puedeSubir(tipo: TipoAnotacion, rol: Rol): boolean {
   return tipo !== 'NOTA' || rol !== 'ENCARGADO'
 }
 const quienes = (tipo: TipoAnotacion): string => (tipo === 'COSTO_VISTO' ? 'el Dueño' : tipo === 'NOTA' ? 'el Dueño o un Cajero' : 'alguien')
-export const aQuienEspera = (tipo: TipoAnotacion): string => `Sube cuando entre ${quienes(tipo)}`
-export const quienLaResuelve = (tipo: TipoAnotacion): string => `Para reintentar o descartar tiene que entrar ${quienes(tipo)}`
+/** Quién la sube y la resuelve. Lo de una compra encargada, solo quien la hace (CP-107). */
+export const leToca = (a: Pick<Anotacion, 'tipo' | 'quien'>, yo: { usuarioId: number; rol: Rol } | null): boolean =>
+  yo !== null && (deCompra(a.tipo) ? a.quien?.id === yo.usuarioId : puedeSubir(a.tipo, yo.rol))
 
-export const ICONO: Record<TipoAnotacion, NombreIcono> = { FALTANTE: 'falta', ETIQUETA: 'etiqueta', COSTO_VISTO: 'camion', NOTA: 'lapiz' }
+const quienesDe = (a: Pick<Anotacion, 'tipo' | 'quien'>): string => (deCompra(a.tipo) && a.quien ? a.quien.nombre : quienes(a.tipo))
+export const aQuienEspera = (a: Pick<Anotacion, 'tipo' | 'quien'>): string => `Sube cuando entre ${quienesDe(a)}`
+export const quienLaResuelve = (a: Pick<Anotacion, 'tipo' | 'quien'>): string => `Para reintentar o descartar tiene que entrar ${quienesDe(a)}`
+
+export const ICONO: Record<TipoAnotacion, NombreIcono> = { FALTANTE: 'falta', ETIQUETA: 'etiqueta', COSTO_VISTO: 'camion', NOTA: 'lapiz', COMPRA_RESPUESTA: 'carro', COMPRA_TERMINADA: 'carro', COMPRA_FOTO: 'camara' }
 
 /** Sin importes: lo puede mirar cualquiera. El texto de una nota, solo quien ve las notas del turno. */
 export function titulo(a: Anotacion, rol: Rol | null): string {
@@ -61,6 +88,12 @@ export function titulo(a: Anotacion, rol: Rol | null): string {
       return `Costo visto de ${a.nombre}`
     case 'NOTA':
       return rol !== null && puedeSubir('NOTA', rol) ? `Nota: ${a.nombre}` : 'Nota del turno'
+    case 'COMPRA_RESPUESTA':
+      return `Compra: ${a.nombre}`
+    case 'COMPRA_TERMINADA':
+      return `Compra terminada en ${a.nombre}`
+    case 'COMPRA_FOTO':
+      return `Foto de la boleta de ${a.nombre}`
   }
 }
 export const detalle = (a: Anotacion, ahora: Date): string => [a.quien?.nombre, momento(new Date(a.hora), ahora)].filter(Boolean).join(' · ')

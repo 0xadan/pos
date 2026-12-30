@@ -7,12 +7,21 @@
 - Error encontrado por las pruebas y corregido: las rutas del Dueño no estaban en la PC. Otro: sin permiso, una foto inválida daba 400 en vez de 403.
 - 2026-12-30: `make test` y `make lint` en verde. Sin revisores todavía (F4 va al final, sobre toda la tarea).
 
-## Láminas dibujadas, sin aprobar
-- `docs/diseno/android/04m-pantallas.html` (17) y `docs/diseno/desde-cero/propuestas-2026-12-30-compra-encargada/` (7).
-- Al aprobarlas, corregir dos notas: «Terminé la compra» se puede tocar sin foto, y el permiso se puede apagar con una compra en curso (ver DELEGADO).
+## Tanda 2: celular de quien compra (hecha)
+- Backend: la sesión del celular trae `compras` (`HaceCompras` en `shared/usuarios/operador.go`) y la compra, `fotos_subidas`. La prueba de `compras` se escribió primero y falló; `fotos_subidas` no tiene una prueba propia en Go.
+- Celular: `lib/compra.ts`, `lib/comprasIDB.ts`, `stores/compras.svelte.ts`, vistas `CompraEncargada` y `TerminarCompra`, y las hojas de responder, reemplazo y oferta. Las respuestas y las fotos van por la cola de anotaciones. Detalle en `docs/sistema/frontend/celular.md`.
+- **Las pruebas del frontend se escribieron después del código, no antes.** El revisor de pruebas tiene que mirar que fallen de verdad.
+- Error encontrado por la e2e y corregido: al recargar sin conexión se perdía la compra abierta.
+- `e2e/celular-copia.spec.ts` falló una vez al correr con las demás: miraba el precio antes de que se abriera la ficha y encontraba otro producto con el mismo precio. Ahora espera la ficha; no se sacó ninguna comprobación.
+- Capturas comparadas con las láminas (inicio, lista, más caro, pasado del tope, terminar, sin costos, reemplazo), a 360×800 y en claro. **Sin mirar:** tema oscuro, 412×915, vista simple, «Vi una oferta» y «gastó más de lo que le dieron».
+- Controles del 2026-12-30: `make test` y `make lint` en verde. Las 10 specs e2e del celular: 42 pasaron y 1 falló (la de arriba); corregida, se corrió de nuevo junto con `celular-anotar`. La suite e2e entera falta: `specs_afectadas.py` pide `TODAS` y va al cierre.
 
-## Para las tandas de pantalla
-- Hoy la pantalla muestra cualquier marca como «Se acabó»: hay que mirar `anotado.nivel` en Reposición (PC) y en el celular.
-- `puedeSubir` (`frontend/src/celular/lib/anotaciones.ts`) decide por rol; las respuestas de compra las sube solo la misma persona.
-- «Vi una oferta» y «Avisarle» arman el texto de WhatsApp con `wa.me` sin número. «Lo llevé» sin precio usa el último costo.
-- Vectores comunes: `testdata/compras/encargo.json` (falta la prueba de Vitest).
+## Láminas
+- Las 17 de `docs/diseno/android/04m-pantallas.html`, aprobadas por delegación; ya dice que se puede terminar sin foto.
+- Las 7 de `docs/diseno/desde-cero/propuestas-2026-12-30-compra-encargada/` siguen **sin mirar ni aprobar**. Antes de aprobarlas, corregir en `gen.py` la nota de `H-Usuarios-hace-las-compras`: dice que no se puede apagar el permiso con una compra en curso, y sí se puede (DELEGADO). Después, volver a generarlas.
+
+## Para las tandas 3 y 4
+- Hoy la pantalla muestra cualquier marca como «Se acabó»: hay que mirar `anotado.nivel` en Reposición (PC) y en el celular. En Inicio el botón pasa a «Se acabó o queda poco».
+- Tanda 3, celular del Dueño: lista sugerida con motivo y «Mandar la compra» (láminas `04b` y `04m`), y «Queda poco». «Voy yo» ya se puede hacer con la pantalla de la tanda 2.
+- Tanda 4, PC: permiso «Hace las compras», mandar la compra, «Queda poco», ver la compra terminada y leer la boleta desde sus fotos.
+- F6: propuesta 0182 (maestro 7.2, v3.58), CHANGELOG y reglas.

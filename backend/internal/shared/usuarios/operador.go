@@ -112,6 +112,17 @@ func (s *Servicio) PersonaDe(ctx context.Context, usuarioID int64) (string, bool
 	return nombre, simple, nil
 }
 
+// HaceCompras dice si puede recibir una compra encargada (RF-94): el Dueño siempre; un Cajero, con el permiso.
+func (s *Servicio) HaceCompras(ctx context.Context, usuarioID int64) (bool, error) {
+	var hace bool
+	err := s.base.Lector().QueryRowContext(ctx, "SELECT rol = 'DUENO' OR (rol = 'CAJERO' AND puede_comprar = 1) FROM usuario WHERE id = ?",
+		usuarioID).Scan(&hace)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("leer si hace las compras: %w", err)
+	}
+	return hace, nil
+}
+
 // CambiarOperador pone como operador del dispositivo al usuario elegido, con SU
 // PIN. Inexistente, inactivo, sin PIN o Encargado (no opera la caja, CP-127) dan ErrPINIncorrecto. No se audita el éxito
 // (los rechazos sí). Pasar al Dueño lo deja verificado; pasar a un Cajero, no.

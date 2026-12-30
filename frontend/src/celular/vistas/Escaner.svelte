@@ -54,7 +54,15 @@
     /** Sin nadie adentro. */
     soloConsultar?: boolean
     /** Vista simple (lámina 04f): la cámara hace una sola cosa; cada lectura la resuelve quien la abrió. */
-    simple?: { titulo: string; leido: (codigos: string[], origen: 'lector' | 'teclado') => Promise<void> }
+    simple?: {
+      titulo: string
+      leido: (codigos: string[], origen: 'lector' | 'teclado') => Promise<void>
+      /** En la compra encargada (láminas 04m): con la cruz arriba, en la vista simple y en la común. */
+      cerrar?: () => void
+      pista?: string
+      /** Hay una hoja encima: no se lee otro. */
+      pausa?: boolean
+    }
     /** Vendiendo (lámina 04e): un solo modo, cada lectura suma al ticket. */
     venta?: TicketCelular
     /** Dónde está ese ticket. */
@@ -67,6 +75,10 @@
     avisar?: Avisar
     nuevo?: (previo: { codigo: string; fijo: boolean; nombre?: string; sugerido?: boolean }) => void
   } = $props()
+
+  /** La cámara de la vista simple: título arriba, y «Volver» e «Inicio» abajo. */
+  const conPie = $derived(simple !== undefined && simple.cerrar === undefined)
+  const salir = () => (simple?.cerrar ?? (() => history.back()))()
 
   const CADA_MS = 150
   // svelte-ignore state_referenced_locally
@@ -157,7 +169,7 @@
 
   async function mirar(lienzo: HTMLCanvasElement): Promise<void> {
     const v = video
-    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !pesar && !venta?.ocupado && Date.now() >= pausaHasta) {
+    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !pesar && !simple?.pausa && !venta?.ocupado && Date.now() >= pausaHasta) {
       lienzo.width = v.videoWidth
       lienzo.height = v.videoHeight
       const ctx = lienzo.getContext('2d', { willReadFrequently: true })
@@ -381,10 +393,10 @@
     <div class="visor">
       <video bind:this={video} autoplay muted playsinline></video>
       <div class="arriba">
-        {#if simple}
-          <h1>{simple.titulo}</h1>
+        {#if conPie}
+          <h1>{simple?.titulo}</h1>
         {:else}
-          <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={() => history.back()}><Icono nombre="cerrar" /></button>
+          <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={salir}><Icono nombre="cerrar" /></button>
           <span class="sep"></span>
         {/if}
         {#if venta}<span class="cuenta">{cuantosProductos(enTicket)}</span>{/if}
@@ -396,12 +408,12 @@
           disabled={linterna === 'no'}
           onclick={() => void alternarLinterna()}><Icono nombre="linterna" /></button
         >
-        {#if !simple}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
+        {#if !conPie}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
       </div>
       {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
       <div class="marco"></div>
-      <p class="pista">{modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : 'Apuntá al código de barras'}</p>
-      {#if simple}
+      <p class="pista">{modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : simple?.pista ?? 'Apuntá al código de barras'}</p>
+      {#if conPie}
         <div class="pie-fijo">
           <button type="button" class="btn borde ancho" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
         </div>
@@ -435,7 +447,7 @@
       {/if}
     </div>
   {:else if pantalla === 'negado'}
-    <Barra titulo="Sin permiso de cámara" atras={simple ? undefined : () => history.back()} />
+    <Barra titulo="Sin permiso de cámara" atras={conPie ? undefined : salir} />
     <main class="cuerpo amplio">
       <h2 class="rotulo primero">Cómo darlo</h2>
       <ol class="pasos">
@@ -451,7 +463,7 @@
       <button type="button" class="btn lleno principal crece" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
     </div>
   {:else}
-    <Barra titulo={simple?.titulo ?? 'Escanear'} atras={simple ? undefined : () => history.back()} />
+    <Barra titulo={simple?.titulo ?? 'Escanear'} atras={conPie ? undefined : salir} />
     <main class="cuerpo">
       {#if pantalla === 'cargando'}
         <Esqueleto texto="Abriendo la cámara…" />
@@ -573,7 +585,7 @@
     </Hoja>
   {/if}
 
-  {#if simple && enSimple?.() !== false}<PieSimple />{/if}
+  {#if conPie && enSimple?.() !== false}<PieSimple />{/if}
 
   {#if toast}
     <div class="aviso arriba" role="status">

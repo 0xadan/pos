@@ -11,6 +11,7 @@ type Enviada = { clave: string; tipo: string; hora: string }
 
 let disco: Map<string, Anotacion>
 let rol: Rol | null
+let yo: number
 let pedir: ReturnType<typeof vi.fn>
 let n: number
 let discoLleno: boolean
@@ -29,7 +30,7 @@ const abrir = async () => {
     },
     nuevaClave: () => `k-${++n}`,
     autor: () => MARTA,
-    sube: () => rol,
+    sube: () => (rol === null ? null : { usuarioId: yo, rol }),
     alCortar,
     ahora: () => new Date(HORA),
   })
@@ -44,6 +45,7 @@ const corte = new ErrorApi('sin_conexion', 'x', 0)
 beforeEach(() => {
   disco = new Map()
   rol = 'CAJERO'
+  yo = 2
   n = 0
   discoLleno = false
   pedir = vi.fn(todas('APLICADA'))
@@ -194,7 +196,7 @@ describe('subir', () => {
       almacen: { leer: () => new Promise((si) => (soltar = () => si([vieja]))), guardar: async () => {}, sacar: async () => {} },
       nuevaClave: () => 'n-1',
       autor: () => MARTA,
-      sube: () => rol,
+      sube: () => (rol === null ? null : { usuarioId: yo, rol }),
     })
     void q.abrir()
     await q.anotar(etiqueta(2))

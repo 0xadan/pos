@@ -1,9 +1,11 @@
 <script lang="ts">
   // Lámina 04d «Inicio»: notas del turno, etiquetas y lo que se anota. Sin plata, para los dos roles.
   import { cuandoVisible } from '../../lib/fechaAR'
+  import type { Compra } from '../lib/compra'
   import type { NotaTurno } from '../../lib/notasTurnoApi'
   import AvisoAMedias from '../componentes/AvisoAMedias.svelte'
   import AvisoPasar from '../componentes/AvisoPasar.svelte'
+  import ComprasEnInicio from '../componentes/ComprasEnInicio.svelte'
   import Barra from '../componentes/Barra.svelte'
   import Fab from '../componentes/Fab.svelte'
   import Franja from '../componentes/Franja.svelte'
@@ -11,6 +13,7 @@
   import Icono from '../componentes/Icono.svelte'
 
   let {
+    compras = [],
     notas,
     etiquetas,
     franja,
@@ -23,6 +26,8 @@
     sinPasar = undefined,
     volverAlTicket = undefined,
   }: {
+    /** Las que le encargaron (RF-78). */
+    compras?: readonly Compra[]
     /** Ventas hechas sin sistema, para pasarlas a la caja (lámina 04h). */
     sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }
     volverAlTicket?: () => void
@@ -67,6 +72,7 @@
 <Barra titulo={soloNotas ? 'Notas del turno' : 'El Molino'} />
 <Franja estado={franja} />
 <main class="cuerpo" class:con-fab={!soloNotas}>
+  {#if !soloNotas}<ComprasEnInicio {compras} />{/if}
   {#if volverAlTicket && !soloNotas}<AvisoAMedias volver={volverAlTicket} />{/if}
   {#if sinPasar && !soloNotas}<AvisoPasar {...sinPasar} />{/if}
   {#if notas.length > 0}

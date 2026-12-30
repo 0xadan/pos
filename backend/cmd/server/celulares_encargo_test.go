@@ -114,6 +114,16 @@ func TestEncargo_LaRecibeQuienCompra_CP107(t *testing.T) {
 		t.Errorf("trae el precio de venta: %s", crudo)
 	}
 
+	// La app sabe quién hace las compras sin probar: RF-94.
+	if ana, dueno := p.anaTel.operador()["compras"], p.duenoTel.operador()["compras"]; ana != true || dueno != true {
+		t.Errorf("compras de la sesión: Ana %v, Dueño %v", ana, dueno)
+	}
+	p.hacerCompras(t, p.anaID, false)
+	if v := p.anaTel.operador()["compras"]; v != false {
+		t.Errorf("sin el permiso, compras = %v", v)
+	}
+	p.hacerCompras(t, p.anaID, true)
+
 	// El Dueño no es quien compra: su lista está vacía y no puede responder por Ana.
 	r, _ = p.duenoTel.pide("GET", rutaCompras, nil, http.StatusOK)
 	if len(lista(t, r, "compras")) != 0 {

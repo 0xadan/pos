@@ -36,5 +36,5 @@ it('la lista dice qué, quién y cuándo, sin importes', () => {
   const nota: Anotacion = { ...a, tipo: 'NOTA', nombre: 'Hola' }
   // El texto lo ve solo quien ve las notas del turno (RN-30).
   expect((['DUENO', 'CAJERO', 'ENCARGADO', null] as const).map((r) => titulo(nota, r))).toEqual(['Nota: Hola', 'Nota: Hola', 'Nota del turno', 'Nota del turno'])
-  expect((['COSTO_VISTO', 'NOTA', 'ETIQUETA'] as const).map(aQuienEspera)).toEqual(['Sube cuando entre el Dueño', 'Sube cuando entre el Dueño o un Cajero', 'Sube cuando entre alguien'])
+  expect((['COSTO_VISTO', 'NOTA', 'ETIQUETA'] as const).map((tipo) => aQuienEspera({ tipo, quien: null }))).toEqual(['Sube cuando entre el Dueño', 'Sube cuando entre el Dueño o un Cajero', 'Sube cuando entre alguien'])
 })

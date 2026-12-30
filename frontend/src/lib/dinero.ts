@@ -366,6 +366,20 @@ export function precioDesdeCosto(costoCentavos: number, margenPb: number, multip
   return aEnteroSeguro(cercano < costo ? haciaArriba(costo) : cercano, 'precioDesdeCosto')
 }
 
+/**
+ * Lo que cuesta esa cantidad con el bulto a ese precio (RF-78), como dominio.ImporteEncargo en Go
+ * (testdata/compras/encargo.json): mitad lejos de cero.
+ */
+export function importeDeBultos(precioBultoCentavos: number, cantidadMilesimas: number, unidadesPorBulto: number): number {
+  exigirEnteroSeguro(precioBultoCentavos, 'precioBultoCentavos')
+  exigirEnteroSeguro(cantidadMilesimas, 'cantidadMilesimas')
+  exigirEnteroSeguro(unidadesPorBulto, 'unidadesPorBulto')
+  if (precioBultoCentavos < 0 || cantidadMilesimas < 0) throw new RangeError('precio o cantidad negativos')
+  if (unidadesPorBulto < 1) throw new RangeError(`unidades por bulto inválidas: ${unidadesPorBulto}`)
+  const res = dividirRedondeandoBig(BigInt(precioBultoCentavos) * BigInt(cantidadMilesimas), BigInt(unidadesPorBulto) * 1000n)
+  return aEnteroSeguro(res, 'importeDeBultos')
+}
+
 /** a×b/d truncado hacia cero, con el producto en BigInt (RN-08, RN-25): como dinero.MultiplicarDividirHaciaCero. */
 export function multiplicarDividirHaciaCero(a: number, b: number, d: number): number {
   exigirEnteroSeguro(a, 'a')

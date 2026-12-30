@@ -4,11 +4,13 @@
   import { crearClienteNotasTurno, type NotaTurno } from '../../lib/notasTurnoApi'
   import type { ApiCelular } from '../lib/apiCelular'
   import { textoFallo, type Avisar } from '../lib/avisos'
+  import type { Compra } from '../lib/compra'
   import { cargarInicio, cargarInicioEncargado } from '../lib/inicioCelular'
   import type { Anotaciones } from '../stores/anotaciones.svelte'
   import Inicio from './Inicio.svelte'
 
   let {
+    compras = [],
     anotaciones,
     api,
     franja,
@@ -18,7 +20,7 @@
     asistente = false,
     sinPasar = undefined,
     volverAlTicket = undefined,
-  }: { anotaciones: Pick<Anotaciones, 'anotar' | 'subir' | 'buscar' | 'descartar' | 'porSubir'>; sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }; volverAlTicket?: () => void; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; asistente?: boolean; soloNotas?: boolean } = $props()
+  }: { compras?: readonly Compra[]; anotaciones: Pick<Anotaciones, 'anotar' | 'subir' | 'buscar' | 'descartar' | 'porSubir'>; sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }; volverAlTicket?: () => void; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; asistente?: boolean; soloNotas?: boolean } = $props()
 
   let esperan = $state.raw<{ ofertas: number; pedidos: number } | undefined>(undefined)
 
@@ -83,4 +85,4 @@
   }
 </script>
 
-<Inicio {notas} {etiquetas} {franja} {encargado} {soloNotas} {asistente} {sinPasar} {volverAlTicket} {esperan} hecha={(id) => void hecha(id)} {guardarNota} />
+<Inicio {compras} {notas} {etiquetas} {franja} {encargado} {soloNotas} {asistente} {sinPasar} {volverAlTicket} {esperan} hecha={(id) => void hecha(id)} {guardarNota} />

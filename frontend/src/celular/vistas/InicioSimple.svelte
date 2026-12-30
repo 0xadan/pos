@@ -2,11 +2,13 @@
   // Lámina 04f §1: solo botones grandes, según lo que la persona puede. Quién está, abajo. Sin plata.
   import AvisoAMedias from '../componentes/AvisoAMedias.svelte'
   import AvisoDuda from '../componentes/AvisoDuda.svelte'
+  import ComprasEnInicio from '../componentes/ComprasEnInicio.svelte'
   import BotonGrande from '../componentes/BotonGrande.svelte'
   import Icono from '../componentes/Icono.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
   import { botonesDe, conMas, rotuloRol } from '../lib/accesoCelular'
   import type { Operador } from '../lib/apiCelular'
+  import type { Compra } from '../lib/compra'
   import type { Avisar } from '../lib/avisos'
   import { plata } from '../lib/fichaCelular'
   import { SIN_SISTEMA } from '../lib/rutaSinSistema'
@@ -21,8 +23,11 @@
     vendeSinRed = false,
     hayPendiente = false,
     volverAlTicket = undefined,
+    compras = [],
   }: {
     operador: Operador
+    /** Las que le encargaron (RF-78). */
+    compras?: readonly Compra[]
     franja: 'conectado' | 'sin_red'
     cambiar: () => void
     avisar: Avisar
@@ -49,6 +54,7 @@
   {#if conMas(operador.rol) && volverAlTicket}<AvisoAMedias volver={volverAlTicket} />{/if}
   {#if conMas(operador.rol) && franja === 'sin_red' && hayPendiente}<AvisoDuda />{/if}
   <div class="botones-grandes llena">
+    <ComprasEnInicio {compras} simple />
     {#if conMas(operador.rol) && franja === 'conectado' && sinPasar.cantidad > 0}
       <BotonGrande texto={`Pasar ${cuantasVentas(sinPasar.cantidad)} a la caja`} detalle={plata(sinPasar.totalCentavos)} icono="alerta" onclick={() => (location.hash = '#/mas/pasar')} />
     {:else if conMas(operador.rol) && franja === 'conectado' && (sinPasar.porError ?? 0) > 0}

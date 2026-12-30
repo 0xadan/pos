@@ -90,12 +90,13 @@ type encargoJSON struct {
 	Efectivo        int64                `json:"efectivo_centavos"`
 	ConsultarDesde  int64                `json:"consultar_desde_pb"`
 	Renglones       []renglonEncargoJSON `json:"renglones"`
+	FotosSubidas    int                  `json:"fotos_subidas"`
 }
 
 func salidaEncargo(e dominio.Encargo) encargoJSON {
 	out := encargoJSON{PedidoID: e.PedidoID, ProveedorNombre: e.ProveedorNombre, CompradorID: e.CompradorID, CompradorNombre: e.CompradorNombre,
 		MandadoPor: e.MandadoPor, MandadoEn: fecha(e.CreatedAt), IncluyeCostos: e.ConCostos, Tope: int64(e.Tope), Efectivo: int64(e.Efectivo),
-		ConsultarDesde: int64(e.ConsultarDesde), Renglones: make([]renglonEncargoJSON, 0, len(e.Renglones))}
+		ConsultarDesde: int64(e.ConsultarDesde), FotosSubidas: len(e.Fotos), Renglones: make([]renglonEncargoJSON, 0, len(e.Renglones))}
 	for _, x := range e.Renglones {
 		j := renglonEncargoJSON{ID: x.ID, ProductoID: x.ProductoID, Descripcion: x.Descripcion, Tipo: string(x.Tipo), Rubro: x.RubroNombre,
 			Motivo: motivoSalida(x.Motivo), Cantidad: int64(x.Cantidad), UnidadesPorBulto: dominio.UnidadesPorBulto(x.Tipo, x.Cantidad, x.UnidadesPorPack),

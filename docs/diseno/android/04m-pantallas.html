@@ -189,7 +189,7 @@ const finCero = fin(`<div class="panel" style="padding:8px 14px"><div class="dat
 pon('f-terminar',
   lamina('Terminar · quedan sin marcar', faltan, [['Sale', 'Al tocar «Terminar» con renglones sin responder'], ['Verlos', 'Vuelve a la lista con «Falta comprar» puesto'], ['Marcar', 'Los deja en «No había» y sigue a la rendición; se pueden cambiar ahí mismo'], ['Uno solo', '«Falta 1 producto sin marcar»']])
   + lamina('Rendición · gastó más de lo que le dieron', finMas, [['Cambia', '«Tenés que devolver» por «Pusiste de tu plata», y el aviso'], ['Justo', 'Gastó lo mismo: «No hay vuelto»'], ['No mueve', 'La caja: el Dueño anota el retiro en la PC']])
-  + lamina('Rendición · sin efectivo', finCero, [['Efectivo 0', 'Solo lo gastado: no hay «Te dieron» ni vuelto'], ['Sin foto', '«Terminé la compra» apagado y «Sacá la foto de la boleta»']]));
+  + lamina('Rendición · sin efectivo', finCero, [['Efectivo 0', 'Solo lo gastado: no hay «Te dieron» ni vuelto'], ['Sin foto', '«Sacá la foto de la boleta»; «Terminé la compra» se puede tocar igual']]));
 
 /* ───────── 4 · Tope y oferta ───────── */
 const pasada = listaDe(cuenta('$256.300,00', 100, '36 de 38 productos', '$6.300,00'), true).replace('Falta comprar · 24', 'Falta comprar · 2');

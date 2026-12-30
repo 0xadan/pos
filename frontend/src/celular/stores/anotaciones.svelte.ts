@@ -4,7 +4,7 @@
 // 2. Viaja siempre con la misma clave; la PC la aplica una sola vez (CP-114).
 // 3. Sale de acá solo cuando la PC contestó que está, o cuando alguien la descarta (CP-115).
 import { ErrorApi } from '../../lib/api'
-import { POR_ENVIO, paraEnviar, puedeSubir, type AlmacenAnotaciones, type Anotacion, type DatosAnotacion, type TipoAnotacion } from '../lib/anotaciones'
+import { POR_ENVIO, leToca, paraEnviar, type AlmacenAnotaciones, type Anotacion, type DatosAnotacion, type TipoAnotacion } from '../lib/anotaciones'
 import type { ApiCelular, Rol } from '../lib/apiCelular'
 
 /** Un lote de 50 por una conexión lenta. */
@@ -16,18 +16,35 @@ interface Resultado {
   motivo?: string
 }
 
+export interface Nueva {
+  tipo: TipoAnotacion
+  nombre: string
+  datos: DatosAnotacion
+  clave?: string
+  /** Si no es el que está adentro: en una compra, quien la hace. */
+  quien?: { id: number; nombre: string } | null
+  reemplazo?: string
+  foto?: Blob
+  /** Vienen más atrás: se avisa con la última. */
+  siguen?: boolean
+}
+
 export function crearAnotaciones(op: {
   api: Pick<ApiCelular, 'pedir'>
   almacen: AlmacenAnotaciones
   nuevaClave: () => string
   /** Quién anota: el que está adentro o el Dueño con la app bloqueada. */
   autor: () => { id: number; nombre: string } | null
-  /** Con qué rol se sube; null: nadie adentro o sin conexión. */
-  sube: () => Rol | null
+  /** Quién sube; null: nadie adentro o sin conexión. */
+  sube: () => { usuarioId: number; rol: Rol } | null
+  /** Manda la foto de una boleta. */
+  subirFoto?: (a: Anotacion) => Promise<void>
   /** Se cortó al mandar. */
   alCortar?: () => void
   /** Hay una nueva guardada. */
   alAnotar?: () => void
+  /** Una rechazada que se descartó. */
+  alDescartar?: (a: Anotacion) => void
   ahora?: () => Date
 }) {
   const ahora = op.ahora ?? (() => new Date())
@@ -56,27 +73,53 @@ export function crearAnotaciones(op: {
       if (a === undefined) continue
       if (r.estado === 'APLICADA' || r.estado === 'REPETIDA') listas.push(a.clave)
       else if (r.estado === 'RECHAZADA') {
-        const mala = { ...a, motivo: r.motivo ?? 'La PC no la aceptó.' }
-        poner(mala)
-        await op.almacen.guardar(mala).catch(() => {})
+        await rechazar(a, r.motivo ?? 'La PC no la aceptó.')
       }
     }
     await sacarla(listas)
   }
 
+  async function rechazar(a: Anotacion, motivo: string): Promise<void> {
+    const mala = { ...a, motivo }
+    poner(mala)
+    await op.almacen.guardar(mala).catch(() => {})
+  }
+
+  /** Las fotos van de a una y después de lo demás: tardan. */
+  async function mandarFoto(a: Anotacion): Promise<void> {
+    mandadas.add(a.clave)
+    try {
+      await op.subirFoto!(a)
+    } catch (e) {
+      if (!(e instanceof ErrorApi) || e.codigo === 'sin_conexion') throw e
+      // Un error de la PC (5xx) se vuelve a probar; lo demás no va a cambiar solo.
+      if (e.estado >= 400 && e.estado < 500 && e.estado !== 401) await rechazar(a, e.message)
+      return
+    }
+    await sacarla([a.clave])
+  }
+
   async function subirTodas(): Promise<void> {
     await lectura
-    const rol = op.sube()
-    if (rol === null) return
-    const van = pendientes().filter((a) => puedeSubir(a.tipo, rol))
+    const yo = op.sube()
+    if (yo === null) return
+    const mias = pendientes().filter((a) => leToca(a, yo))
+    const van = mias.filter((a) => a.tipo !== 'COMPRA_FOTO')
+    const fotos = op.subirFoto ? mias.filter((a) => a.tipo === 'COMPRA_FOTO') : []
+    // Cambió la persona o se cortó mientras subían.
+    const sigue = () => op.sube()?.usuarioId === yo.usuarioId && op.sube()?.rol === yo.rol
     try {
       for (let i = 0; i < van.length; i += POR_ENVIO) {
-        // Cambió la persona o se cortó mientras subían.
-        if (op.sube() !== rol) return
-        enviando = van.length - i
+        if (!sigue()) return
+        enviando = van.length + fotos.length - i
         // Alguna pudo deshacerse mientras salían las anteriores.
         const lote = van.slice(i, i + POR_ENVIO).filter((a) => lista.includes(a))
         if (lote.length > 0) await mandar(lote)
+      }
+      for (const [i, f] of fotos.entries()) {
+        if (!sigue()) return
+        enviando = fotos.length - i
+        if (lista.includes(f)) await mandarFoto(f)
       }
     } catch (e) {
       // Quedan guardadas y se mandan en la próxima.
@@ -101,6 +144,9 @@ export function crearAnotaciones(op: {
       ).then(() => {})
       return lectura
     },
+    get todas(): Anotacion[] {
+      return lista
+    },
     get porSubir(): Anotacion[] {
       return pendientes()
     },
@@ -116,15 +162,24 @@ export function crearAnotaciones(op: {
     tiene: (tipo: TipoAnotacion, productoId: number): boolean => pendientes().some((a) => a.tipo === tipo && a.datos.producto_id === productoId),
 
     /** Devuelve la clave. Falla si el celular no la pudo guardar. */
-    async anotar(n: { tipo: TipoAnotacion; nombre: string; datos: DatosAnotacion; clave?: string }): Promise<string> {
-      const a: Anotacion = { clave: n.clave ?? op.nuevaClave(), tipo: n.tipo, hora: ahora().toISOString(), quien: op.autor(), nombre: n.nombre, datos: n.datos }
+    async anotar(n: Nueva): Promise<string> {
+      const a: Anotacion = {
+        clave: n.clave ?? op.nuevaClave(),
+        tipo: n.tipo,
+        hora: ahora().toISOString(),
+        quien: n.quien ?? op.autor(),
+        nombre: n.nombre,
+        datos: n.datos,
+        ...(n.reemplazo === undefined ? {} : { reemplazo: n.reemplazo }),
+        ...(n.foto === undefined ? {} : { foto: n.foto }),
+      }
       try {
         await op.almacen.guardar(a)
       } catch {
         throw new ErrorApi('sin_lugar', 'Este celular no la pudo guardar. No quedó anotado.', 0)
       }
       poner(a)
-      op.alAnotar?.()
+      if (!n.siguen) op.alAnotar?.()
       return a.clave
     },
     subir,
@@ -145,7 +200,10 @@ export function crearAnotaciones(op: {
     },
     /** Solo una rechazada. */
     async descartar(clave: string): Promise<void> {
-      if (lista.find((a) => a.clave === clave)?.motivo !== undefined) await sacarla([clave])
+      const a = lista.find((x) => x.clave === clave)
+      if (a?.motivo === undefined) return
+      await sacarla([clave])
+      op.alDescartar?.(a)
     },
   }
 }

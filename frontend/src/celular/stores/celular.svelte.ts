@@ -13,13 +13,18 @@ import type { AlmacenCopia } from '../lib/copia'
 import type { AlmacenVentas } from '../lib/ventasIDB'
 import type { VendedorCopia } from '../lib/copia'
 import type { AlmacenAnotaciones } from '../lib/anotaciones'
+import type { AlmacenCompras } from '../lib/comprasIDB'
 import { crearAnotaciones } from './anotaciones.svelte'
+import { crearCompras } from './compras.svelte'
 import { crearCopia } from './copia.svelte'
 import { crearSinSistema } from './sinSistema.svelte'
 
 /** Cada cuánto se actualiza la copia con la app a la vista, y lo mínimo entre dos seguidas. */
 export const CADA_COPIA_MS = 5 * 60_000
 const ENTRE_COPIAS_MS = 60_000
+const ENTRE_COMPRAS_MS = 20_000
+/** La foto de una boleta con los datos del teléfono. */
+const ESPERA_FOTO_MS = 75_000
 
 /** El evento de Chrome para instalar con un botón. */
 export interface PedidoInstalar extends Event {
@@ -43,6 +48,8 @@ export interface Entorno {
   ventas: AlmacenVentas
   /** Dónde se guarda lo que se anotó sin conexión (RN-29). */
   anotaciones: AlmacenAnotaciones
+  /** Dónde se guardan las compras encargadas (RF-78). */
+  compras: AlmacenCompras
 }
 
 export function crearCelular(en: Entorno) {
@@ -79,6 +86,7 @@ export function crearCelular(en: Entorno) {
       vencido = false
       cerrarGuia()
       void copia.borrar()
+      compras.salio()
       publicar()
     },
   })
@@ -98,7 +106,9 @@ export function crearCelular(en: Entorno) {
       const o = vista.operador ?? estado.dueno()
       return o === null ? null : { id: o.usuarioId, nombre: o.nombre }
     },
-    sube: () => (vista.franja === 'sin_red' ? null : (vista.operador?.rol ?? null)),
+    sube: () => (vista.franja === 'sin_red' ? null : vista.operador),
+    subirFoto: (a) => api.pedir('POST', `/api/celular/compras/${a.datos.pedido_id}/fotos`, a.foto, { esperaMs: ESPERA_FOTO_MS }),
+    alDescartar: (a) => compras.alDescartar(a),
     // Si la PC contesta la sesión pero el envío se corta, se espera cada vez más: si no, sería un bucle.
     alCortar: () => {
       resubir ??= setTimeout(() => {
@@ -112,6 +122,7 @@ export function crearCelular(en: Entorno) {
       if (vista.franja !== 'sin_red') void consultar().catch(() => {})
     },
   })
+  const compras = crearCompras({ api: { pedir: api.pedir }, almacen: en.compras, anotaciones })
   const esperaSubir = crearEspera()
   let resubir: ReturnType<typeof setTimeout> | null = null
   let adentro: number | null = null
@@ -146,6 +157,7 @@ export function crearCelular(en: Entorno) {
     vista = estado.vista()
     avisarCopia()
     sinSistema.fijarOperador(vista.operador)
+    compras.fijarOperador(vista.operador)
     const esDueno = vista.operador?.rol === 'DUENO'
     if (esDueno === vigilando) return
     vigilando = esDueno
@@ -169,12 +181,16 @@ export function crearCelular(en: Entorno) {
     if (copia.cuando !== null && Date.now() - copia.cuando.getTime() < minimo) return
     void copia.actualizar()
   }
+  function actualizarCompras(minimo: number): void {
+    if (vista.operador !== null && vista.franja !== 'sin_red' && aLaVista()) void compras.actualizar(minimo)
+  }
   function subirAnotado(): void {
     if (anotaciones.porSubir.length === 0) esperaSubir.reiniciar()
     if (vista.operador !== null && vista.franja !== 'sin_red') void anotaciones.subir()
   }
   setInterval(() => {
     actualizarCopia(ENTRE_COPIAS_MS)
+    actualizarCompras(ENTRE_COMPRAS_MS)
     if (aLaVista()) subirAnotado()
   }, CADA_COPIA_MS)
 
@@ -214,6 +230,7 @@ export function crearCelular(en: Entorno) {
       aplicar(s)
       conexion.iniciar()
       actualizarCopia(ENTRE_COPIAS_MS)
+      actualizarCompras(ENTRE_COMPRAS_MS)
       if (subiendo) subirAnotado()
       void sinSistema.avisar()
       if (vista.pantalla === 'quien_sos' && errorPersonas !== null) void cargarPersonas()
@@ -307,6 +324,7 @@ export function crearCelular(en: Entorno) {
     copia,
     sinSistema,
     anotaciones,
+    compras,
     api: pedidos,
     /** Para lo que no es JSON (la imagen de un cartel): lleva la llave del Dueño. */
     fetch: api.fetch,
@@ -343,10 +361,12 @@ export function crearCelular(en: Entorno) {
 
     abrir(): void {
       void sinSistema.abrir()
-      void anotaciones.abrir()
+      void compras.abrir(anotaciones.abrir())
       // Sin vínculo no es de nadie: puede haber quedado de una baja que se cortó en el medio (RN-28).
-      if (vista.nombre === null) void copia.borrar()
-      else void copia.abrir(estado.esDelDueno())
+      if (vista.nombre === null) {
+        void copia.borrar()
+        compras.salio()
+      } else void copia.abrir(estado.esDelDueno())
       void consultar().catch(() => {})
     },
     /** Sin conexión se elige quién vende, sin PIN. Si no es el Dueño que estaba, deja de ver los costos (RF-95, CP-120). */
@@ -359,6 +379,7 @@ export function crearCelular(en: Entorno) {
         personas = null
         estado.alSalir()
         copia.salio()
+        compras.salio()
         publicar()
       }
       sinSistema.elegirVendedor(v)
@@ -423,6 +444,7 @@ export function crearCelular(en: Entorno) {
         estado.alEntrar(op)
         publicar()
         actualizarCopia(0)
+        actualizarCompras(0)
         subirAnotado()
       })
     },
@@ -440,6 +462,7 @@ export function crearCelular(en: Entorno) {
       estado.alSalir()
       // Desde «Poné tu PIN de nuevo» no había nadie adentro.
       copia.salio()
+      compras.salio()
       publicar()
     },
 

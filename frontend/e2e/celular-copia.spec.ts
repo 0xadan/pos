@@ -103,8 +103,9 @@ test('celular: RF-24 en modo avión se abre la app y se consulta un producto; el
   await buscador(t).fill(String(n))
   await expect(t.getByText(sale)).toBeVisible()
   await t.getByText(queda).click()
-  await expect(t.getByText('$4.850,00')).toBeVisible()
+  // Primero lo que solo tiene la ficha: en la lista puede haber otro producto con el mismo precio.
   await expect(t.getByText(/^Precio de la copia de hoy /)).toBeVisible()
+  await expect(t.getByText('$4.850,00')).toBeVisible()
   await expect(boton(t, 'Cambiar precio')).toBeDisabled()
   await expect(boton(t, 'Imprimir etiqueta')).toHaveCount(0)
   await expect(t.getByText(/costo|gana/i)).toHaveCount(0)

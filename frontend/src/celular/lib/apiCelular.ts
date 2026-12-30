@@ -20,6 +20,8 @@ export interface Operador {
   rol: Rol
   /** RF-99: solo viene cuando está prendida. */
   vistaSimple?: boolean
+  /** RF-94: puede recibir una compra encargada. Solo viene cuando es así. */
+  compras?: boolean
 }
 
 export interface Sesion {
@@ -32,6 +34,7 @@ interface OperadorCrudo {
   nombre: string
   rol: Rol
   vista_simple?: boolean
+  compras?: boolean
 }
 
 export interface OpcionesCelular {
@@ -47,6 +50,7 @@ const operador = (o: OperadorCrudo): Operador => ({
   nombre: o.nombre,
   rol: o.rol,
   ...(o.vista_simple === true ? { vistaSimple: true } : {}),
+  ...(o.compras === true ? { compras: true } : {}),
 })
 
 export function crearApiCelular(op: { fetch: typeof fetch; alNoVinculado: () => void }) {
