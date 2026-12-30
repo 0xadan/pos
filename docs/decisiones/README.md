@@ -132,3 +132,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0145 | Lector de códigos de la cámara con `zxing-wasm` 3.1.9 embebido, y `'wasm-unsafe-eval'` solo en la CSP de la app del celular (amplía el 0142) | aceptada (2026-12-29, Dueño, Parada 1) | T-AND1-02 |
 | 0146 | Una transferencia no confirma dos ventas: preguntar si es la misma | aceptada (2026-12-30) |
 | 0147 | Encargado: lista propia cerrada en `permisos/encargado.go`, caja que falla cerrada, borradores del celular con autor y clave en la fila, y vista simple por persona (migración 0137 con `defer_foreign_keys`) | aceptada (2026-12-30, por delegación del Dueño) | T-AND1-04 |
+| 0148 | Copia de datos del celular: una ruta por módulo, diferencias por `updated_at` con control y copia entera diaria, costos solo del Dueño, y sin contar como uso | aceptada (2026-12-30, por delegación del Dueño) | T-AND2-01 |

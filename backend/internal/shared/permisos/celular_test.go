@@ -31,6 +31,7 @@ type celularFalso struct {
 	op       operador.Operador
 	err      error
 	llamadas int
+	sinUso   int
 	llave    registro.Secreto
 }
 
@@ -44,6 +45,31 @@ func (c *celularFalso) OperadorCelular(_ context.Context, disp int64, llave regi
 	return op, c.err
 }
 
+func (c *celularFalso) OperadorCelularSinUso(_ context.Context, disp int64, llave registro.Secreto) (operador.Operador, error) {
+	c.sinUso++
+	c.llave = llave
+	op := c.op
+	op.DispositivoID = disp
+	return op, c.err
+}
+
+// T-AND2-01: la app pide la copia sola. No le estira los 15 minutos al Dueño y no queda en la caché del navegador.
+func TestCelular_LaCopiaNoCuentaComoUso(t *testing.T) {
+	p := nuevoCelPrueba()
+	d := &celularFalso{op: operador.Operador{UsuarioID: 1, Rol: "DUENO", DuenoVerificado: true}}
+	w := p.pedir(t, d, "GET", "/api/celular/copia/catalogo", "", true)
+	if w.Code != 200 || !p.corrio || d.sinUso != 1 || d.llamadas != 0 {
+		t.Errorf("copia: %d, corrió %v, sin uso %d, con uso %d", w.Code, p.corrio, d.sinUso, d.llamadas)
+	}
+	if c := w.Header().Get("Cache-Control"); c != "no-store" {
+		t.Errorf("Cache-Control = %q", c)
+	}
+	p.pedir(t, d, "GET", "/api/prueba/dueno", "", true)
+	if d.sinUso != 1 || d.llamadas != 1 {
+		t.Errorf("otra ruta: sin uso %d, con uso %d", d.sinUso, d.llamadas)
+	}
+}
+
 var rutasPrueba = map[string]permisos.Acceso{
 	"GET /{$}":                 permisos.Publica,
 	"GET /api/prueba/publica":  permisos.Publica,
@@ -52,6 +78,8 @@ var rutasPrueba = map[string]permisos.Acceso{
 	"GET /api/prueba/operador": permisos.ConOperador, "POST /api/prueba/operador": permisos.ConOperador,
 	"GET /api/prueba/dueno": permisos.SoloDueno, "POST /api/prueba/dueno": permisos.SoloDueno,
 	"GET /api/cuits": permisos.ConOperador, // vedada al Cajero
+
+	"GET /api/celular/copia/catalogo": permisos.ConOperador,
 }
 
 type celPrueba struct {
@@ -284,6 +312,10 @@ func TestCelular_ListaExacta(t *testing.T) {
 		"GET /api/celular/pagos-cuenta/{clave_solicitud}":         permisos.ConOperador,
 
 		// T-AND1-04: ofertas, pedidos y costos del Encargado y del Dueño.
+		"GET /api/celular/copia/catalogo":          permisos.ConOperador,
+		"GET /api/celular/copia/ofertas":           permisos.ConOperador,
+		"GET /api/celular/copia/cuentas":           permisos.ConOperador,
+		"GET /api/celular/copia/clientes":          permisos.ConOperador,
 		"GET /api/celular/ofertas":                 permisos.DuenoOEncargado,
 		"GET /api/celular/ofertas/{id}":            permisos.DuenoOEncargado,
 		"POST /api/celular/ofertas/simular":        permisos.DuenoOEncargado,

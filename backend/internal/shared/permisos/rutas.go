@@ -234,6 +234,10 @@ var Permitidas = map[string]bool{
 	"POST /api/celular/productos/{id}/precio":        true,
 	"POST /api/celular/productos/{id}/precio-subido": true,
 	// T-AND1-04: borradores y costos, solo Dueño y Encargado.
+	"GET /api/celular/copia/catalogo":          true,
+	"GET /api/celular/copia/ofertas":           true,
+	"GET /api/celular/copia/cuentas":           true,
+	"GET /api/celular/copia/clientes":          true,
 	"GET /api/celular/ofertas":                 true,
 	"GET /api/celular/ofertas/{id}":            true,
 	"POST /api/celular/ofertas/simular":        true,

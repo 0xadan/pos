@@ -146,3 +146,10 @@ En la pantalla: `frontend/src/components/productos/FormProducto.test.ts`, `Rubro
 - Con el costo final resuelto, si el costo supera el precio, 409 `precio_bajo_costo` y se hace rollback. Vale también para el Dueño en el celular.
 - El cajero que manda costo recibe 403 `sin_permiso_costos`, como antes.
 - `POST /api/catalogo/costo-con-impuestos` queda abierta a Dueño y Encargado: es la cuenta del costo del alta (RF-92); el celular no redondea plata.
+
+## Copia para el celular (T-AND2-01, ADR 0148)
+
+- `GET /api/celular/copia/catalogo?desde=<cursor>` (`catalogo/servicio/copia.go`, `catalogo/adaptadores/sqlite/copia.go`): los productos con `updated_at` del producto o de un código desde el cursor, los dados de baja en `borrados` y un `control` para comprobar que quedó igual. Sin cursor, todo.
+- El costo va solo al Dueño; el proveedor, al Dueño y al Encargado.
+- **Un cambio que se ve en la ficha tiene que marcar `updated_at`**: si no, el celular no se entera hasta la copia entera del día. Quitar o mover un código marca al producto del que salió (`MarcarCambioProducto`).
+- Pruebas: `backend/cmd/server/celulares_copia_test.go`.

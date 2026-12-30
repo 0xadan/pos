@@ -153,6 +153,23 @@ func TestCelular_SoloElPedidoConLlaveReinicia(t *testing.T) {
 	e.sinOperador("los pedidos sin llave no reinician", op, err)
 }
 
+// T-AND2-01: lo que la app pide sola vale con la llave, pero no reinicia los 15 minutos.
+func TestCelular_SinUsoNoReinicia(t *testing.T) {
+	e := nuevoEntorno(t)
+	dueno := e.duenoConPIN()
+	cel := e.celular("Celu")
+	llave := e.entrarDueno(cel, dueno)
+	for range 2 {
+		e.reloj.Avanzar(7 * time.Minute)
+		if op, err := e.svc.OperadorCelularSinUso(t.Context(), cel, llave); err != nil || op.UsuarioID != dueno || op.Rol != "DUENO" {
+			t.Fatalf("con la llave = %+v, %v", op, err)
+		}
+	}
+	e.reloj.Avanzar(time.Minute)
+	op, err := e.svc.OperadorCelularSinUso(t.Context(), cel, llave)
+	e.sinOperador("a los 15 minutos", op, err)
+}
+
 // H4: GET sesión con la llave no reinicia; sin la llave borra la verificación.
 func TestCelular_Sesion(t *testing.T) {
 	e := nuevoEntorno(t)

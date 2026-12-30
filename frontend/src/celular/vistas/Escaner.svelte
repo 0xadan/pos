@@ -4,6 +4,7 @@
   import { SvelteMap } from 'svelte/reactivity'
   import Barra from '../componentes/Barra.svelte'
   import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
+  import Franja from '../componentes/Franja.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Hoja from '../componentes/Hoja.svelte'
   import HojaPeso from '../componentes/HojaPeso.svelte'
@@ -16,10 +17,16 @@
   import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Aviso, type Avisar } from '../lib/avisos'
   import { crearCamara, leerCuadro } from '../lib/camara'
   import { cuando, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
+  import { precioDeCopia } from '../lib/textoCopia'
   import { crearLecturas } from '../lib/lecturas'
   import type { Encolada, ProductosCelular } from '../lib/productosCelular'
 
   type Modo = 'Consultar' | 'Etiqueta'
+
+  const conexion = getContext<(() => { sinRed: boolean; cuando: Date | null }) | undefined>('celular-copia')
+  const sinRed = $derived(conexion?.().sinRed === true)
+  /** Contesta la copia: un código que no está puede haberse cargado después. */
+  const deCopia = $derived(sinRed && conexion?.().cuando !== null)
 
   const enSimple = getContext<(() => boolean) | undefined>('celular-simple')
 
@@ -32,7 +39,10 @@
     nuevo = () => {},
     venta = undefined,
     simple = undefined,
+    soloConsultar = false,
   }: {
+    /** Sin nadie adentro no se piden etiquetas. */
+    soloConsultar?: boolean
     /** Vista simple (lámina 04f): la cámara hace una sola cosa; cada lectura la resuelve quien la abrió. */
     simple?: { titulo: string; leido: (codigos: string[], origen: 'lector' | 'teclado') => Promise<void> }
     /** Vendiendo (lámina 04e): un solo modo, cada lectura suma al ticket. */
@@ -48,7 +58,9 @@
 
   const CADA_MS = 150
   // svelte-ignore state_referenced_locally
-  let modo = $state<Modo>(modoInicial)
+  let elegido = $state<Modo>(modoInicial)
+  // La etiqueta la imprime la PC: sin conexión solo se consulta.
+  const modo = $derived<Modo>(sinRed ? 'Consultar' : elegido)
   let pantalla = $state<'cargando' | 'pedir' | 'negado' | 'visor' | 'sin_camara'>('cargando')
   let video = $state<HTMLVideoElement>()
   let linterna = $state<'no' | 'apagada' | 'prendida'>('no')
@@ -333,6 +345,7 @@
         >
         {#if !simple}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
       </div>
+      {#if sinRed}<Franja estado="sin_red" />{/if}
       <div class="marco"></div>
       <p class="pista">{modo === 'Consultar' ? 'Apuntá al código de barras' : 'Cada lectura suma una etiqueta'}</p>
       {#if simple}
@@ -352,7 +365,7 @@
           </button>
         </div>
       {/if}
-      {#if !venta && !simple}
+      {#if !venta && !simple && !soloConsultar && !sinRed}
         <div class="modos" role="group" aria-label="Modo de la cámara">
           {#each ['Consultar', 'Etiqueta'] as const as m (m)}
             <button
@@ -360,7 +373,7 @@
               class="chip"
               aria-pressed={modo === m}
               onclick={() => {
-                modo = m
+                elegido = m
                 seguir()
               }}>{m}</button
             >
@@ -427,12 +440,12 @@
       {/snippet}
     </Hoja>
   {:else if noEsta !== null}
-    <Hoja titulo="Este producto no está cargado" cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+    <Hoja titulo={deCopia ? 'No está en los datos de este celular' : 'Este producto no está cargado'} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
       <p class="nota">Código {noEsta}.{propuesto === null ? '' : ` Por el código parece ser «${propuesto}».`}</p>
-      <button
+      {#if !deCopia}<button
         type="button"
         class="btn lleno principal ancho"
-        onclick={() => nuevo({ codigo: noEsta!, fijo: true, ...(propuesto === null ? {} : { nombre: propuesto, sugerido: true }) })}><Icono nombre="sumar" />Cargarlo ahora</button>
+        onclick={() => nuevo({ codigo: noEsta!, fijo: true, ...(propuesto === null ? {} : { nombre: propuesto, sugerido: true }) })}><Icono nombre="sumar" />Cargarlo ahora</button>{/if}
       <button type="button" class="btn texto ancho" onclick={seguir}>Seguir escaneando</button>
     </Hoja>
   {:else if pesar && venta}
@@ -477,15 +490,16 @@
             .filter(Boolean)
             .join(' · ')}
         </em>
+        {#if consulta.deCopia}<em>{precioDeCopia(consulta.deCopia)}</em>{/if}
       </div>
-      <button type="button" class="btn lleno principal ancho" disabled={imprimiendo} onclick={() => void imprimirUna(consulta!)}>
+      {#if !consulta.deCopia}<button type="button" class="btn lleno principal ancho" disabled={imprimiendo} onclick={() => void imprimirUna(consulta!)}>
         <Icono nombre="imprimir" />Imprimir etiqueta
-      </button>
+      </button>{/if}
       <div class="opciones">
-        {#if !consulta.sinPrecioFijo && consulta.precio !== null && (rol === 'DUENO' || consulta.grupo === null)}
+        {#if !consulta.deCopia && !consulta.sinPrecioFijo && consulta.precio !== null && (rol === 'DUENO' || consulta.grupo === null)}
           <button type="button" class="btn borde" onclick={() => (cambiando = true)}><Icono nombre="lapiz" />Cambiar precio</button>
         {/if}
-        <button type="button" class="btn borde" onclick={() => (location.hash = `#/productos/${consulta!.id}`)}>Abrir la ficha</button>
+        <button type="button" class="btn borde" class:ancho={consulta.deCopia !== undefined} onclick={() => (location.hash = `#/productos/${consulta!.id}`)}>Abrir la ficha</button>
       </div>
     </Hoja>
   {/if}

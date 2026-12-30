@@ -123,3 +123,7 @@ ventana responde `deuda_inicial_cambio`. Al bajarla, descuenta primero la deuda 
 | Qué se guarda al cobrar una deuda | `cobrarEnTx` |
 | Qué frena una anulación | `FacturaParaAnular` (`contabilidad/adaptadores/sqlite/anulacion_cobro.go`) y `Bloqueo` (`contabilidad/dominio/anulacion_cobro.go`) |
 | La ficha y la lista de clientes | `frontend/src/components/clientes/` y `frontend/src/lib/clientesVista.ts` |
+
+## Copia para el celular (T-AND2-01, ADR 0148)
+
+`GET /api/celular/copia/clientes` (`ClientesParaCopia`) da de cada cliente activo el nombre y cuánto le queda de límite (`null` = sin límite), sin documento ni teléfono. Con el fiado apagado va vacía. Dueño y Cajero.

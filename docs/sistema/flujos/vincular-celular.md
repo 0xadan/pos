@@ -49,7 +49,7 @@ Un celular vinculado no opera nadie por sí solo. Hasta que alguien se elige, to
 
 - La lista de personas (`GET /api/celular/personas`) trae solo id, nombre y rol.
 - **Dueño:** la llave viaja en `X-Pos-Llave` y la app la guarda solo en una variable. Cerrar la app la pierde. No
-  cuentan para los 15 minutos `/ws` ni `GET /api/celular/sesion`. La app también se bloquea sola a los 15 minutos sin
+  cuentan para los 15 minutos `/ws`, `GET /api/celular/sesion` ni la copia de datos (`/api/celular/copia/`). La app también se bloquea sola a los 15 minutos sin
   tocarla.
 - **Cambiar el PIN** saca a esa persona de todos los celulares: la llave del Dueño vale solo con el PIN con el que se
   abrió, lo cambie la PC o el guion por terminal.
@@ -78,7 +78,8 @@ En la PC, Dispositivos, «Dar de baja» en un celular. Pide el PIN como el resto
 vuelve a pedir (ADR 0133).
 
 - Queda `activo=0`, `deleted_at`, sin token ni operador. La fila sigue para la auditoría (`DISPOSITIVO_REVOCADO`).
-- Su cookie da 401 `celular_no_vinculado` en el próximo pedido, y su conexión se corta.
+- Su cookie da 401 `celular_no_vinculado` en el próximo pedido, y su conexión se corta. Ahí la app borra los datos
+  guardados (RN-28): hasta que no se conecte, los sigue teniendo.
 - El nombre se puede volver a usar. Con esa cookie vieja, el celular puede vincularse de nuevo con un código.
 
 ## Restaurar una copia

@@ -30,6 +30,10 @@ const SECCIONES = ['Inicio', 'Productos', 'Compras', 'Imprimir', 'Más']
 const TITULO_INICIO = 'El Molino'
 const TXT_CODIGO_MALO = 'Ese código no sirve o ya venció. Pedí otro en la PC.'
 const TXT_NOMBRE_REPETIDO = 'Ya hay un celular con ese nombre. Poné otro.'
+// La franja: hay conexión (con o sin datos guardados todavía), datos recién bajados, y sin conexión con datos.
+const AL_DIA = /^Al día · datos de (recién|hace \d+ min)$/
+const CONECTADO = /^(Conectado con el local|Al día · datos de (recién|hace \d+ min))$/
+const SIN_RED_CON_DATOS = /^Sin conexión · datos de hoy \d\d:\d\d$/
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 const nombreNuevo = (): string => `Celular e2e ${Math.floor(Math.random() * 1_000_000)}`
 const cajeroNuevo = (): string => {
@@ -212,7 +216,7 @@ test('celular: CP-103 vincular por el enlace, entrar y recorrer las secciones; l
       await seccion(t, s).click()
       await expect(titulo(t, s === 'Inicio' ? TITULO_INICIO : s)).toBeVisible()
       await expect(seccion(t, s)).toHaveAttribute('aria-current', 'page')
-      await expect(franja(t)).toHaveText('Conectado con el local')
+      await expect(franja(t)).toHaveText(CONECTADO)
     }
     // Más: quién está y qué celular es.
     const cuerpo = t.getByRole('main')
@@ -524,13 +528,13 @@ async function revisarSinConexion(t: Page): Promise<void> {
 }
 
 // CP-119 RF-24: la app instalada abre sin red (service worker) y entra sola cuando vuelve.
+// Acá no entró nadie, así que no hay datos guardados; con datos se consulta (celular-copia.spec.ts).
 test('celular: sin red la app abre igual, dice «Sin conexión con el local» y entra sola', async ({ page, browser }) => {
   await abrirEmparejada(page)
   const cajero = await crearCajero(page)
   const tel = await telefono(browser)
   const t = tel.page
   await vincular(page, t)
-  await entrarCajero(t, cajero)
   await serviceWorkerActivo(t)
 
   await tel.context.setOffline(true)
@@ -539,19 +543,21 @@ test('celular: sin red la app abre igual, dice «Sin conexión con el local» y 
   await boton(t, 'Probar de nuevo').click()
   await revisarSinConexion(t)
   await tel.context.setOffline(false)
-  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
-  await expect(franja(t)).toHaveText('Conectado con el local')
+  await expect(titulo(t, '¿Quién sos?')).toBeVisible()
+  await entrarCajero(t, cajero)
+  await expect(franja(t)).toHaveText(CONECTADO)
   tel.sinErrores([SIN_VINCULAR, RED_CORTADA, WS_CORTADO])
 })
 
 // CP-119 RF-24: el 502 de `tailscale serve` con el servicio detenido es lo mismo que no llegar.
-test('celular: un 502 al abrir es «Sin conexión con el local»; no borra nada y entra solo al volver', async ({ page, browser }) => {
+test('celular: un 502 al abrir es estar sin conexión: se consulta con lo guardado, no borra nada y entra solo al volver', async ({ page, browser }) => {
   await abrirEmparejada(page)
   const cajero = await crearCajero(page)
   const tel = await telefono(browser)
   const t = tel.page
   await vincular(page, t)
   await entrarCajero(t, cajero)
+  await expect(franja(t)).toHaveText(AL_DIA)
   await serviceWorkerActivo(t)
   const guardado = await t.evaluate(() => JSON.stringify(localStorage))
 
@@ -561,7 +567,9 @@ test('celular: un 502 al abrir es «Sin conexión con el local»; no borra nada 
     return r.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
   })
   await t.reload()
-  await revisarSinConexion(t)
+  await expect(titulo(t, 'Productos')).toBeVisible()
+  await expect(franja(t)).toHaveText(SIN_RED_CON_DATOS)
+  await expect(t.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0)
   expect(rechazados).toBeGreaterThan(0)
   expect(await t.evaluate(() => JSON.stringify(localStorage))).toBe(guardado)
   await tel.context.unroute('**/api/**')
@@ -584,27 +592,27 @@ test('celular: corte en uso, franja «Sin conexión con el local» y vuelve sola
   })
   await vincular(page, t)
   await entrarCajero(t, cajero)
-  await expect(franja(t)).toHaveText('Conectado con el local')
+  await expect(franja(t)).toHaveText(AL_DIA)
 
   // La PC se apaga: se corta el WebSocket y la API da 502.
   caido = true
   await tel.context.route('**/api/**', (r) => r.fulfill({ status: 502, body: '' }))
   await socket!.close()
-  await expect(franja(t)).toHaveText('Sin conexión con el local')
+  await expect(franja(t)).toHaveText(SIN_RED_CON_DATOS)
   // La app sigue donde estaba: se puede navegar.
   await seccion(t, 'Productos').click()
   await expect(titulo(t, 'Productos')).toBeVisible()
-  await expect(franja(t)).toHaveText('Sin conexión con el local')
+  await expect(franja(t)).toHaveText(SIN_RED_CON_DATOS)
   caido = false
   await tel.context.unroute('**/api/**')
-  await expect(franja(t)).toHaveText('Conectado con el local', { timeout: 40_000 })
+  await expect(franja(t)).toHaveText(CONECTADO, { timeout: 40_000 })
   await expect(titulo(t, 'Productos')).toBeVisible()
 
   // El celular se queda sin red (evento del navegador).
   await tel.context.setOffline(true)
-  await expect(franja(t)).toHaveText('Sin conexión con el local')
+  await expect(franja(t)).toHaveText(SIN_RED_CON_DATOS)
   await tel.context.setOffline(false)
-  await expect(franja(t)).toHaveText('Conectado con el local', { timeout: 40_000 })
+  await expect(franja(t)).toHaveText(CONECTADO, { timeout: 40_000 })
   tel.sinErrores([SIN_VINCULAR, RED_CORTADA, WS_CORTADO])
 })
 
@@ -748,7 +756,7 @@ async function revisarTamanos(t: Page, pantalla: string): Promise<void> {
     }),
   )
   expect(chicos, `objetivos de menos de 48 px en ${pantalla}`).toEqual([])
-  const sinEtiqueta = await t.locator('.app input').evaluateAll((els) => els.filter((el) => (el as HTMLInputElement).labels?.length !== 1).length)
+  const sinEtiqueta = await t.locator('.app input').evaluateAll((els) => els.filter((el) => (el as HTMLInputElement).labels?.length !== 1 && !el.getAttribute('aria-label')).length)
   expect(sinEtiqueta, `campos sin etiqueta en ${pantalla}`).toBe(0)
 }
 
@@ -815,6 +823,15 @@ test('celular: etiquetas, objetivos de 48 px, teclado y foco visible en cada pan
   await revisar('Instalar')
   await boton(t, 'Seguir sin instalar').focus()
   await t.keyboard.press('Enter')
+  await expect(titulo(t, '¿Quién sos?')).toBeVisible()
+
+  // Sin nadie que haya entrado no hay datos guardados.
+  await tel.context.route('**/api/**', (r) => r.fulfill({ status: 502, body: '' }))
+  await t.reload()
+  await revisarSinConexion(t)
+  await revisar('Sin conexión')
+  await tel.context.unroute('**/api/**')
+  await t.reload()
 
   await persona(t, cajero).focus()
   await t.keyboard.press('Space')
@@ -840,8 +857,13 @@ test('celular: etiquetas, objetivos de 48 px, teclado y foco visible en cada pan
 
   await tel.context.route('**/api/**', (r) => r.fulfill({ status: 502, body: '' }))
   await t.reload()
-  await revisarSinConexion(t)
-  await revisar('Sin conexión')
+  // Con datos guardados se consulta.
+  await expect(titulo(t, 'Productos')).toBeVisible()
+  await revisar('Productos sin conexión')
+  await t.locator('button.franja').focus()
+  await t.keyboard.press('Enter')
+  await expect(titulo(t, 'Datos en el celular')).toBeVisible()
+  await revisar('Datos en el celular')
   await tel.context.unroute('**/api/**')
 
   const [d] = await celulares(page)

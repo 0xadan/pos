@@ -22,9 +22,9 @@
 
 {#if codigo !== null}
   <PantallaSimple titulo="Ver un precio" {franja}>
-    <div class="vacio"><Icono nombre="buscar" /><b>Este producto no está cargado</b><p>Código {codigo}</p></div>
+    <div class="vacio"><Icono nombre="buscar" /><b>{franja === 'sin_red' ? 'No está en los datos de este celular' : 'Este producto no está cargado'}</b><p>Código {codigo}</p></div>
     {#snippet accion()}
-      <button type="button" class="btn lleno principal ancho" onclick={() => nuevo({ codigo, fijo: true })}><Icono nombre="sumar" />Cargarlo ahora</button>
+      {#if franja !== 'sin_red'}<button type="button" class="btn lleno principal ancho" onclick={() => nuevo({ codigo, fijo: true })}><Icono nombre="sumar" />Cargarlo ahora</button>{/if}
     {/snippet}
   </PantallaSimple>
 {:else}

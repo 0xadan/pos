@@ -395,7 +395,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* una venta y una deuda del mismo monto y cuenta con una sola transferencia: el cobro de la deuda no se anota sin que alguien lo decida.
 - [x] **T-AND1-04 Encargado y vista simple.** RF-26, RF-99 y RN-30 (propuesta 0172): rol que usa solo el celular, vista simple por persona, ofertas y pedidos en borrador, comparar costos. Láminas primero. Depende de T-AND1-01 y T-AND1-02.
   *Acepta:* CP-124 a CP-128.
-- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24). Incluye ofertas vigentes, cuentas de cobro y clientes (propuesta 0170); costos solo para quien puede verlos; la pantalla dice de cuándo es la copia.
+- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24). Incluye ofertas vigentes, cuentas de cobro y clientes (propuesta 0170); costos solo para quien puede verlos; la pantalla dice de cuándo es la copia. *(cerrada salvo [Persona]: probar en un celular real el modo avión y la PC apagada; ADR 0148)*
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
 - [ ] **T-AND2-04 Vender sin sistema.** RF-95 y RN-28: ventas guardadas en el celular, pasar a la caja en lote, unión con cobros recibidos, tarjeta con terminal suelta, renglón aparte en el Cierre (propuestas 0154 y 0170). Backend primero; revisores de dinero, pagos y fiscal. Depende de T-AND1-01, T-AND1-02 y T-AND2-01.
   *Acepta:* CP-109 a CP-112, CP-118, CP-120 a CP-123 y HU-24.

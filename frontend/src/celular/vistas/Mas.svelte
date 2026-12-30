@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fechaDMA4 } from '../../lib/fechaAR'
+  import { cuandoVisible, fechaDMA4 } from '../../lib/fechaAR'
   import Icono from '../componentes/Icono.svelte'
   import { conMas, rotuloRol } from '../lib/accesoCelular'
   import type { Operador } from '../lib/apiCelular'
@@ -14,6 +14,7 @@
     instalar,
     cuentas = {},
     simple = false,
+    copia = null,
   }: {
     operador: Operador
     nombre: string
@@ -24,6 +25,8 @@
     cuentas?: CuentasMas
     /** Vista simple: lo demás ya está en el Inicio (lámina 04f). */
     simple?: boolean
+    /** De cuándo son los datos guardados. */
+    copia?: Date | null
   } = $props()
 </script>
 
@@ -45,6 +48,9 @@
       {#if simple}
         <a class="renglon" href="#/mas/faltantes"><Icono nombre="falta" /><span class="t"><b>Faltantes</b></span><Icono nombre="ir" clase="ir" /></a>
         <a class="renglon" href="#/mas/notas"><Icono nombre="lapiz" /><span class="t"><b>Notas del turno</b></span><Icono nombre="ir" clase="ir" /></a>
+        <a class="renglon" href="#/mas/datos">
+          <Icono nombre="celular" /><span class="t"><b>Datos en el celular</b>{#if copia}<small>{cuandoVisible(copia)}</small>{/if}</span><Icono nombre="ir" clase="ir" />
+        </a>
         {#if !instalada}
           <button type="button" class="renglon" onclick={instalar}>
             <Icono nombre="celular" /><span class="t"><b>Instalar la app</b></span><Icono nombre="ir" clase="ir" />
@@ -66,12 +72,15 @@
       <div class="dato"><span>Nombre</span><b>{nombre}</b></div>
       {#if vinculado !== null}<div class="dato"><span>Vinculado</span><b>{fechaDMA4(new Date(vinculado))}</b></div>{/if}
     </div>
-    {#if !instalada}
-      <div class="panel">
+    <div class="panel">
+      <a class="renglon" href="#/mas/datos">
+        <Icono nombre="celular" /><span class="t"><b>Datos en el celular</b>{#if copia}<small>{cuandoVisible(copia)}</small>{/if}</span><Icono nombre="ir" clase="ir" />
+      </a>
+      {#if !instalada}
         <button type="button" class="renglon" onclick={instalar}>
           <Icono nombre="celular" /><span class="t"><b>Instalar la app</b></span><Icono nombre="ir" clase="ir" />
         </button>
-      </div>
-    {/if}
+      {/if}
+    </div>
   {/if}
 </main>

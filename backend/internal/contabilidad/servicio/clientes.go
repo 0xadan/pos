@@ -163,6 +163,14 @@ func (s *Servicio) ListarClientes(ctx context.Context, incluirBajas bool, texto 
 	return s.conAntiguedad(ctx, q, lista)
 }
 
+// ClientesParaCopia son los clientes activos que guarda el celular (RF-24); ninguno con el fiado apagado.
+func (s *Servicio) ClientesParaCopia(ctx context.Context) ([]dominio.Cliente, error) {
+	if !s.fiadoEnabled() {
+		return nil, nil
+	}
+	return s.repo.ListarClientes(ctx, s.base.Lector(), false, "")
+}
+
 // ActualizarCliente edita nombre, teléfono, documento y límite de un cliente activo.
 func (s *Servicio) ActualizarCliente(ctx context.Context, id int64, d dominio.DatosCliente) (dominio.Cliente, error) {
 	if id <= 0 {

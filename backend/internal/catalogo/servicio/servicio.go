@@ -227,6 +227,11 @@ type Repositorio interface {
 	ActualizarCodigo(ctx context.Context, q db.Ejecutor, c dominio.CodigoBarra) error
 	// BorrarCodigo es DELETE real (ADR 0007).
 	BorrarCodigo(ctx context.Context, q db.Ejecutor, codigo string) error
+	// MarcarCambioProducto deja rastro de un código que se quitó o se movió (RF-24).
+	MarcarCambioProducto(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// ProductosCambiados y ControlCopia arman la copia del celular (RF-24).
+	ProductosCambiados(ctx context.Context, q db.Ejecutor, desde time.Time) ([]ProductoCopia, error)
+	ControlCopia(ctx context.Context, q db.Ejecutor) (ControlCopia, error)
 
 	LeerProveedor(ctx context.Context, q db.Ejecutor, id int64) (dominio.Proveedor, error)
 	ListarProveedores(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Proveedor, error)

@@ -36,6 +36,26 @@ func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Ofert
 	return out, err
 }
 
+// ParaCopia son las ofertas activas que todavía no terminaron, con las que empiezan después: el celular mira la fecha y
+// el día, porque puede pasar días sin conexión (RF-24).
+func (s *Servicio) ParaCopia(ctx context.Context) ([]Guardada, error) {
+	var out []Guardada
+	err := s.enLectura(ctx, nil, func(q db.Ejecutor) error {
+		gs, err := s.repo.Listar(ctx, q, EstadoActiva)
+		if err != nil {
+			return err
+		}
+		ahora := s.ahora()
+		for _, g := range gs {
+			if !ahora.After(g.VigenciaHasta) {
+				out = append(out, g)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // MarcarAviso registra que se mostró (o aceptó) la venta cruzada en la venta (RF-84).
 // Es idempotente: una fila por venta y oferta; «aceptado» crea el «mostrado» si faltaba
 // y nunca baja. La oferta tiene que ser una cruzada vigente.

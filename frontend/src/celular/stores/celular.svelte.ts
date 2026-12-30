@@ -9,6 +9,12 @@ import { tomarCodigo } from '../lib/enlace'
 import { crearEstado, type Almacen, type Vista } from '../lib/estado'
 import { crearInactividad } from '../lib/inactividad'
 import { crearProductosCelular } from '../lib/productosCelular'
+import type { AlmacenCopia } from '../lib/copia'
+import { crearCopia } from './copia.svelte'
+
+/** Cada cuánto se actualiza la copia con la app a la vista, y lo mínimo entre dos seguidas. */
+export const CADA_COPIA_MS = 5 * 60_000
+const ENTRE_COPIAS_MS = 60_000
 
 /** El evento de Chrome para instalar con un botón. */
 export interface PedidoInstalar extends Event {
@@ -26,6 +32,8 @@ export interface Entorno {
   ventana: EventTarget
   urlWS: string
   crearSocket: (url: string) => SocketMinimo
+  /** Dónde se guarda la copia de datos (RF-24). */
+  copia: AlmacenCopia
 }
 
 export function crearCelular(en: Entorno) {
@@ -61,6 +69,7 @@ export function crearCelular(en: Entorno) {
       personas = null
       vencido = false
       cerrarGuia()
+      void copia.borrar()
       publicar()
     },
   })
@@ -68,6 +77,8 @@ export function crearCelular(en: Entorno) {
   // Uno solo mientras viva la app: la clave de un pedido sin respuesta se repite aunque se cierre la pantalla.
   const productos = crearProductosCelular(api, () => crypto.randomUUID())
   const pedidos = { pedir: api.pedir } satisfies Api
+  const copia = crearCopia({ api, almacen: en.copia })
+  let adentro: number | null = null
 
   const inactividad = crearInactividad({ objetivo: en.documento, alVencer: vencer })
 
@@ -97,12 +108,31 @@ export function crearCelular(en: Entorno) {
 
   function publicar(): void {
     vista = estado.vista()
+    avisarCopia()
     const esDueno = vista.operador?.rol === 'DUENO'
     if (esDueno === vigilando) return
     vigilando = esDueno
     if (esDueno) inactividad.empezar()
     else inactividad.detener()
   }
+
+  /** La copia es de quien está adentro. El bloqueo del Dueño (15 minutos) no cuenta como salir. */
+  function avisarCopia(): void {
+    const id = vista.operador?.usuarioId ?? null
+    if (id !== null && id !== adentro) copia.entro(vista.operador!.rol)
+    else if (id === null && adentro !== null && !estado.esDelDueno()) copia.salio()
+    adentro = id
+  }
+
+  const aLaVista = () => (en.documento as Document).visibilityState === 'visible'
+
+  /** Solo con alguien adentro, con conexión y con la app a la vista. La PC no lo cuenta para los 15 minutos del Dueño. */
+  function actualizarCopia(minimo: number): void {
+    if (vista.operador === null || vista.franja === 'sin_red' || !aLaVista()) return
+    if (copia.cuando !== null && Date.now() - copia.cuando.getTime() < minimo) return
+    void copia.actualizar()
+  }
+  setInterval(() => actualizarCopia(ENTRE_COPIAS_MS), CADA_COPIA_MS)
 
   function fallo(e: unknown): void {
     if (!(e instanceof ErrorApi) || e.codigo === 'celular_no_vinculado') return
@@ -139,6 +169,7 @@ export function crearCelular(en: Entorno) {
       espera.reiniciar()
       aplicar(s)
       conexion.iniciar()
+      actualizarCopia(ENTRE_COPIAS_MS)
       if (vista.pantalla === 'quien_sos' && errorPersonas !== null) void cargarPersonas()
     } catch (e) {
       if (mia === generacion) {
@@ -193,7 +224,7 @@ export function crearCelular(en: Entorno) {
   en.ventana.addEventListener('online', ahora)
   en.ventana.addEventListener('offline', ahora)
   en.documento.addEventListener('visibilitychange', () => {
-    if ((en.documento as Document).visibilityState === 'visible') ahora()
+    if (aLaVista()) ahora()
   })
   // Otro QR con la app abierta: solo cambia el fragmento.
   en.ventana.addEventListener('hashchange', () => {
@@ -227,6 +258,7 @@ export function crearCelular(en: Entorno) {
 
   return {
     productos,
+    copia,
     api: pedidos,
     /** Para lo que no es JSON (la imagen de un cartel): lleva la llave del Dueño. */
     fetch: api.fetch,
@@ -262,6 +294,13 @@ export function crearCelular(en: Entorno) {
     },
 
     abrir(): void {
+      // Sin vínculo no es de nadie: puede haber quedado de una baja que se cortó en el medio (RN-28).
+      if (vista.nombre === null) void copia.borrar()
+      else void copia.abrir(estado.esDelDueno())
+      void consultar().catch(() => {})
+    },
+    /** Un pedido no llegó: se mira ya si hay conexión. */
+    revisarConexion(): void {
       void consultar().catch(() => {})
     },
     async probar(): Promise<void> {
@@ -279,6 +318,8 @@ export function crearCelular(en: Entorno) {
         throw e
       }
       codigo = null
+      // Lo que haya quedado es de otra vinculación.
+      void copia.borrar()
       estado.alVincular(r.nombre)
       publicar()
       // Renueva la cookie y abre el WebSocket.
@@ -316,6 +357,7 @@ export function crearCelular(en: Entorno) {
         vencido = false
         estado.alEntrar(op)
         publicar()
+        actualizarCopia(0)
       })
     },
     async cambiarDePersona(): Promise<void> {
@@ -330,6 +372,8 @@ export function crearCelular(en: Entorno) {
       vencido = false
       personas = null
       estado.alSalir()
+      // Desde «Poné tu PIN de nuevo» no había nadie adentro.
+      copia.salio()
       publicar()
     },
 

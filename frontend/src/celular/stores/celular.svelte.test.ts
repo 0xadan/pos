@@ -86,6 +86,7 @@ function armar(op: { hash?: string; guardado?: boolean } = {}) {
     documento,
     ventana,
     urlWS: 'wss://pc.prueba.ts.net/ws',
+    copia: { leer: async () => null, escribir: async () => {}, borrar: async () => {} },
     crearSocket: () => {
       registro.push('socket abre')
       const s: SocketMinimo = {

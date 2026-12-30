@@ -11,7 +11,9 @@
   import { crearAvisoFlotante, type Aviso } from './lib/avisos'
   import { cargarCostos } from './lib/costosCelular'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
+  import { catalogoConCopia } from './lib/catalogoConCopia'
   import { crearCatalogo } from './lib/fichaCelular'
+  import Datos from './vistas/Datos.svelte'
   import { crearCobrosApp } from './stores/cobrosApp'
   import Vender from './vistas/Vender.svelte'
   import { SECCIONES, seccionDe } from './secciones'
@@ -81,12 +83,34 @@
   })
 
   let hash = $state(location.hash)
-    const vista = $derived(app.vista)
+  const vista = $derived(app.vista)
   const sinRed = $derived(vista.franja === 'sin_red')
   const rol = $derived(vista.operador?.rol ?? 'CAJERO')
+  // Sin conexión y sin nadie adentro se consulta con la copia (lámina 04g). Al abrir la app, directo; desde el PIN o
+  // «¿Quién sos?», con su botón.
+  let quiereConsultar = $state(false)
+  const puedeConsultar = $derived(sinRed && app.copia.hay)
+  const consultando = $derived(
+    puedeConsultar && (vista.pantalla === 'sin_conexion' || (quiereConsultar && (vista.pantalla === 'pin' || vista.pantalla === 'quien_sos'))),
+  )
+  $effect(() => {
+    if (!sinRed) quiereConsultar = false
+  })
   const simple = $derived(vista.pantalla === 'secciones' && vista.operador?.vistaSimple === true)
   const pedidas = $derived(hash.replace(/^#\//, '').split('/'))
   setContext('celular-simple', () => simple)
+  let ahora = $state.raw(new Date())
+  onMount(() => {
+    const reloj = setInterval(() => (ahora = new Date()), 30_000)
+    return () => clearInterval(reloj)
+  })
+  setContext('celular-copia', () => ({
+    sinRed,
+    cuando: app.copia.cuando,
+    ahora: app.copia.cuando !== null && app.copia.cuando > ahora ? app.copia.cuando : ahora,
+    // Solo en la portada de cada sección: adentro se podría perder lo que se está cargando.
+    tocable: !partes[1] && !escaner && (consultando || (vista.pantalla === 'secciones' && (!simple || partes[0] === '' || partes[0] === 'inicio'))),
+  }))
   // Lo que esa persona no puede ver vuelve a Inicio.
   const partes = $derived(puedeVer(rol, pedidas) ? pedidas : ['inicio'])
   // Ofertas y Pedidos entran por Compras en la vista común.
@@ -102,7 +126,7 @@
   const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1] && !verFaltantes)
   const listado = (que: 'ofertas' | 'pedidos') => (simple ? `#/${que}` : `#/compras/${que}`)
   // Las pantallas de «Más» que no llevan la barra de abajo.
-  const deMas = $derived(partes[0] === 'mas' && ['clientes', 'cobros', 'avisos'].includes(partes[1]))
+  const deMas = $derived(partes[0] === 'mas' && ['clientes', 'cobros', 'avisos', 'datos'].includes(partes[1]))
 
   let cuentasMas = $state.raw<CuentasMas>({})
   $effect(() => {
@@ -111,7 +135,7 @@
       untrack(() => void cargarCuentasMas(app.api, como, almacen).then((c) => (cuentasMas = c)))
     }
   })
-  const catalogo = $derived(crearCatalogo(app.api, rol))
+  const catalogo = $derived(catalogoConCopia(crearCatalogo(app.api, rol), app.copia, () => sinRed, app.revisarConexion))
 
   function nuevo(p: typeof previo): void {
     previo = p
@@ -133,7 +157,7 @@
 
   // Al entrar otra persona se arranca en Inicio.
   $effect(() => {
-    if (vista.pantalla !== 'secciones' && vista.pantalla !== 'cargando') {
+    if (vista.pantalla !== 'secciones' && vista.pantalla !== 'cargando' && !consultando) {
       if (location.hash.startsWith('#/')) history.replaceState(null, '', location.pathname)
       hash = ''
     }
@@ -155,6 +179,18 @@
       <Vincular codigoInicial={app.codigo} vincular={(c, n) => app.vincular(c, n)} />
     {:else if vista.pantalla === 'instalar'}
       <Instalar conBoton={app.puedeInstalar} reciente instalar={() => void app.instalar()} seguir={app.dejarInstalar} />
+    {:else if consultando}
+      {#if escaner}
+        <Escaner {catalogo} productos={app.productos} {avisar} soloConsultar />
+      {:else if partes[0] === 'mas' && partes[1] === 'datos'}
+        <Datos copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
+      {:else if partes[0] === 'productos' && Number(partes[1]) > 0}
+        {#key partes[1]}
+          <Ficha id={Number(partes[1])} rol="CAJERO" {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+        {/key}
+      {:else}
+        <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} />
+      {/if}
     {:else if vista.pantalla === 'sin_conexion'}
       <SinConexion probando={app.probando} probar={() => void app.probar()} />
     {:else if vista.pantalla === 'dado_de_baja'}
@@ -166,6 +202,7 @@
         {sinRed}
         cargar={() => app.cargarPersonas()}
         entrar={(id, pin) => app.entrar(id, pin)}
+        consultar={puedeConsultar ? () => (quiereConsultar = true) : undefined}
       />
     {:else if vista.pantalla === 'pin' && vista.persona}
       <PinDeNuevo
@@ -174,12 +211,15 @@
         {sinRed}
         entrar={(id, pin) => app.entrar(id, pin)}
         cambiar={() => void app.cambiarDePersona()}
+        consultar={puedeConsultar ? () => (quiereConsultar = true) : undefined}
       />
     {:else if vista.operador}
       {#if verFaltantes}
         <PantallaFaltantes api={app.api} franja={vista.franja} />
       {:else if verNotas}
         <PantallaInicio api={app.api} franja={vista.franja} {avisar} soloNotas />
+      {:else if partes[0] === 'mas' && partes[1] === 'datos'}
+        <Datos copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if deOfertas && enBorrador}
         {#key partes[1]}
           <OfertaBorrador
@@ -281,6 +321,7 @@
           cambiar={() => void app.cambiarDePersona()}
           instalar={() => void app.instalar()}
           cuentas={cuentasMas}
+          copia={app.copia.cuando}
         />
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />

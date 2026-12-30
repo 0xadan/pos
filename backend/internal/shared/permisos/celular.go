@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
@@ -94,6 +95,12 @@ var Celular = map[string]Acceso{
 	"GET /api/celular/productos/{id}/costos":   DuenoOEncargado,
 	"POST /api/catalogo/costo-con-impuestos":   DuenoOEncargado, // la cuenta del costo del alta (RF-92)
 
+	// T-AND2-01: la copia de datos para consultar sin conexión (RF-24). Los costos van solo al Dueño.
+	"GET /api/celular/copia/catalogo": ConOperador,
+	"GET /api/celular/copia/ofertas":  ConOperador,
+	"GET /api/celular/copia/cuentas":  ConOperador,
+	"GET /api/celular/copia/clientes": ConOperador,
+
 	// Tanda 4: vender, con un solo medio. Sin QR pasado a mano, Point, espera, descuentos ni cajón.
 	"GET /api/caja/busqueda":                              ConOperador,
 	"GET /api/caja/ticket":                                ConOperador,
@@ -154,7 +161,12 @@ const (
 // UsuariosCelular es lo que el middleware del celular necesita (lo cumple *usuarios.Servicio).
 type UsuariosCelular interface {
 	OperadorCelular(ctx context.Context, dispositivoID int64, llave registro.Secreto) (operador.Operador, error)
+	OperadorCelularSinUso(ctx context.Context, dispositivoID int64, llave registro.Secreto) (operador.Operador, error)
 }
+
+// deCopia dice si es la copia de datos (RF-24), que la app pide sola: no cuenta como uso y no queda en la caché del
+// navegador, donde no la alcanza el borrado del celular.
+func deCopia(patron string) bool { return strings.HasPrefix(patron, "GET /api/celular/copia/") }
 
 // AplicarCelular envuelve al mux de la entrada de celulares. Va detrás de sesion.IdentificarCelular. rutas es Celular
 // (se recibe para probar los accesos que todavía no tienen rutas). Solo los accesos con operador lo miran: así Vinculado
@@ -181,7 +193,12 @@ func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeM
 			servidor.ResponderError(w, http.StatusForbidden, "no_desde_celular", msjNoDesdeCelular)
 			return
 		}
-		op, err := u.OperadorCelular(r.Context(), d.ID, registro.Secreto(r.Header.Get(EncabezadoLlave)))
+		quienPide := u.OperadorCelular
+		if deCopia(patron) {
+			quienPide = u.OperadorCelularSinUso
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		op, err := quienPide(r.Context(), d.ID, registro.Secreto(r.Header.Get(EncabezadoLlave)))
 		switch {
 		case errors.Is(err, operador.ErrSinOperador):
 			servidor.ResponderError(w, http.StatusForbidden, "sin_operador", msjSinOperador)

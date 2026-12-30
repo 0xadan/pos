@@ -135,3 +135,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-AND1-04 Encargado y vista simple (2026-12-30)
 - **[Persona] Probar la vista simple con quien la va a usar:** prendé la vista simple a esa persona en Configuración › Usuarios (con tu PIN), abrí la app del celular con su sesión y mirá si el inicio se entiende sin explicación. Hecho por delegación no reemplaza esta prueba.
 - **[Persona] Mirar las láminas de ofertas (04f §6):** se aprobaron por delegación del Dueño (2026-12-30) y se implementaron según la lámina. Si algo no te cierra, decímelo y se cambia.
+
+## T-AND2-01 Consultar sin conexión desde el celular (2026-12-30)
+- **[Persona] Probar en un celular real:** entrá a la app, esperá que arriba diga «Al día», poné modo avión, cerrala y abrila. Tiene que abrir en Productos, encontrar un producto por nombre y con la cámara, y decir de cuándo son los datos. Repetilo con la PC apagada.
+- **[Persona] Probar una baja de producto:** dá de baja un producto en la PC, volvé a la app con conexión, tocá la franja de arriba y «Actualizar ahora». Ese producto no tiene que aparecer más.
+- **Para decidir:** si fuiste vos el último que entró con PIN, tu celular muestra los costos sin conexión y sin pedir el PIN, hasta que alguien elija otro nombre. Es lo que dice el documento (RF-95). Si preferís que a los 15 minutos dejen de verse, decímelo y se cambia.

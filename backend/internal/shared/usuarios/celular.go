@@ -82,6 +82,15 @@ func (s *Servicio) EntrarCelular(ctx context.Context, dispositivoID, usuarioID i
 // OperadorCelular es quién hace un pedido desde el celular. Con la llave vigente es el Dueño y arranca de nuevo la
 // cuenta; sin ella, el Cajero guardado o operador.ErrSinOperador.
 func (s *Servicio) OperadorCelular(ctx context.Context, dispositivoID int64, llave registro.Secreto) (operador.Operador, error) {
+	return s.operadorCelular(ctx, dispositivoID, llave, true)
+}
+
+// OperadorCelularSinUso es lo mismo para lo que la app pide sola: no arranca de nuevo los 15 minutos del Dueño.
+func (s *Servicio) OperadorCelularSinUso(ctx context.Context, dispositivoID int64, llave registro.Secreto) (operador.Operador, error) {
+	return s.operadorCelular(ctx, dispositivoID, llave, false)
+}
+
+func (s *Servicio) operadorCelular(ctx context.Context, dispositivoID int64, llave registro.Secreto, renovar bool) (operador.Operador, error) {
 	s.mu.Lock()
 	v, hay := s.verificados[dispositivoID]
 	vencio := hay && !v.vigente(s.reloj.Ahora())
@@ -92,7 +101,7 @@ func (s *Servicio) OperadorCelular(ctx context.Context, dispositivoID int64, lla
 	if vencio {
 		s.avisarCambioCelular(dispositivoID)
 	} else if hay && v.abreCon(llave) {
-		sigue, err := s.duenoSigue(ctx, dispositivoID, v, true)
+		sigue, err := s.duenoSigue(ctx, dispositivoID, v, renovar)
 		if err != nil {
 			return operador.Operador{}, err
 		}

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Láminas 04 y 04d «Ficha»: todo a la vista. El Cajero no ve costo ni ganancia (el backend no se los manda).
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { ErrorApi } from '../../lib/api'
   import { cuandoVisible } from '../../lib/fechaAR'
   import Barra from '../componentes/Barra.svelte'
   import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
@@ -10,9 +11,11 @@
   import ListaCostos from '../componentes/ListaCostos.svelte'
   import type { Rol } from '../lib/apiCelular'
   import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Avisar } from '../lib/avisos'
+  import { NO_ESTA } from '../lib/catalogoConCopia'
   import type { Cotizacion } from '../lib/costosCelular'
   import { cuando, ganancia, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
   import type { ProductosCelular } from '../lib/productosCelular'
+  import { precioDeCopia } from '../lib/textoCopia'
 
   let {
     id,
@@ -52,11 +55,21 @@
     try {
       ficha = await catalogo.ficha(producto)
     } catch (e) {
+      // La que se estaba viendo es de la PC y no se puede decir de cuándo es.
+      if (e instanceof ErrorApi && e.codigo === NO_ESTA) ficha = null
       error = textoFallo(e)
     }
   }
+  function cerrar(): void {
+    cambiando = false
+    if (franja === 'sin_red') void cargar()
+  }
+  // También al cortarse o volver la conexión. Con el cambio de precio abierto, no: se perdería lo escrito.
+  $effect(() => {
+    void franja
+    if (!untrack(() => cambiando)) untrack(() => void cargar())
+  })
   onMount(() => {
-    void cargar()
     void costos?.().then(
       (c) => (cotizaciones = c),
       () => {},
@@ -106,8 +119,17 @@
       {#if ficha.costo !== null && ficha.precio !== null}
         <em>Costo {plata(ficha.costo)}{ficha.pesable ? ' el kilo' : ''}{ficha.conGanancia ? ` · ${ganancia(ficha.precio, ficha.costo)}` : ''}</em>
       {/if}
+      {#if ficha.deCopia}<em>{precioDeCopia(ficha.deCopia)}</em>{/if}
     </div>
-    {#if puedeCambiar}
+    {#if ficha.deCopia}
+      <button type="button" class="btn lleno principal ancho" disabled><Icono nombre="lapiz" />Cambiar precio</button>
+      {#if franja === 'sin_red'}
+        <p class="nota">Para cambiar el precio hace falta conexión con el local.</p>
+      {:else}
+        <p class="nota">La PC no contestó.</p>
+        <button type="button" class="btn borde ancho" onclick={() => void cargar()}>Probar de nuevo</button>
+      {/if}
+    {:else if puedeCambiar}
       <button type="button" class="btn lleno principal ancho" onclick={() => (cambiando = true)}><Icono nombre="lapiz" />Cambiar precio</button>
     {:else if rol === 'ENCARGADO' && ficha.grupo !== null}
       <div class="caja-aviso info" role="status">
@@ -120,14 +142,16 @@
         <b><Icono nombre="apagado" />{ficha.grupo.cantidad > 1 ? `Comparte precio con otros ${ficha.grupo.cantidad - 1}` : 'Está en un grupo de precio'}</b>Lo cambia el Dueño.
       </div>
     {/if}
-    <div class="opciones acciones-ficha">
-      <button type="button" class="btn borde" disabled={ocupado} onclick={() => void imprimir()}><Icono nombre="imprimir" />Imprimir etiqueta</button>
-      {#if ficha.faltanteDesde === null}
-        <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(true)}><Icono nombre="falta" />Se acabó</button>
-      {:else}
-        <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(false)}><Icono nombre="tilde" />Ya hay</button>
-      {/if}
-    </div>
+    {#if !ficha.deCopia}
+      <div class="opciones acciones-ficha">
+        <button type="button" class="btn borde" disabled={ocupado} onclick={() => void imprimir()}><Icono nombre="imprimir" />Imprimir etiqueta</button>
+        {#if ficha.faltanteDesde === null}
+          <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(true)}><Icono nombre="falta" />Se acabó</button>
+        {:else}
+          <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(false)}><Icono nombre="tilde" />Ya hay</button>
+        {/if}
+      </div>
+    {/if}
     {#if cotizaciones}
       <h2 class="rotulo">Costo en las listas</h2>
       {#if cotizaciones.length === 0}
@@ -166,5 +190,5 @@
   {/if}
 </main>
 {#if cambiando && ficha}
-  <CambiarPrecio {ficha} {productos} {avisar} cerrar={() => (cambiando = false)} cambio={() => void cargar()} />
+  <CambiarPrecio {ficha} {productos} {avisar} {cerrar} cambio={() => void cargar()} />
 {/if}

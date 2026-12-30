@@ -1,7 +1,7 @@
 <script lang="ts">
   // Vista simple (lámina 04f §2): el precio, el costo (sin ganancia) y lo que se puede hacer. Una cosa por pantalla.
-  import { onMount } from 'svelte'
-  import type { Api } from '../../lib/api'
+  import { untrack } from 'svelte'
+  import { ErrorApi, type Api } from '../../lib/api'
   import Confirmar from '../componentes/Confirmar.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fallo from '../componentes/Fallo.svelte'
@@ -10,8 +10,10 @@
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
   import { textoFallo } from '../lib/avisos'
+  import { NO_ESTA } from '../lib/catalogoConCopia'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
+  import { precioDeCopia } from '../lib/textoCopia'
   import { atrasDe } from '../lib/pasos.svelte'
   import type { ProductosCelular } from '../lib/productosCelular'
   import CambiarPrecioSimple from './CambiarPrecioSimple.svelte'
@@ -61,10 +63,16 @@
     try {
       ficha = await catalogo.ficha(producto)
     } catch (e) {
+      // La que se estaba viendo es de la PC y no se puede decir de cuándo es.
+      if (e instanceof ErrorApi && e.codigo === NO_ESTA) ficha = null
       error = textoFallo(e)
     }
   }
-  onMount(() => void cargar())
+  // También al cortarse o volver la conexión, y al volver de otro paso.
+  $effect(() => {
+    void franja
+    if (paso === 'ficha') untrack(() => void cargar())
+  })
 
   async function faltante(anotar: boolean): Promise<void> {
     if (ocupado) return
@@ -126,19 +134,22 @@
 {:else}
   <PantallaSimple titulo="Producto" {franja}>
     {#if ficha}
-      <div class="cab-prod">
+      <div class="cab-prod al-lado">
         <b>{ficha.nombre}</b>{#if ficha.codigo}<small>{ficha.codigo}</small>{/if}
       </div>
       <div class="placa grande">
         <small>{ficha.pesable ? 'Precio por kilo' : 'Precio'}</small>
         <strong>{ficha.precio === null ? 'Sin precio fijo' : plata(ficha.precio)}</strong>
+        {#if ficha.deCopia}<em>{precioDeCopia(ficha.deCopia)}</em>{/if}
       </div>
-      {#if rol !== 'CAJERO'}
+      {#if ficha.deCopia ? ficha.costo !== null : rol !== 'CAJERO'}
         <div class="panel datos">
           <div class="dato grande"><span>Costo</span><b>{ficha.costo === null ? 'Sin cargar' : plata(ficha.costo)}</b></div>
         </div>
       {/if}
-      {#if puedeCambiar}
+      {#if ficha.deCopia}
+        <!-- Sin conexión, el precio y nada más. -->
+      {:else if puedeCambiar}
         <button type="button" class="btn lleno principal ancho" onclick={() => (paso = 'precio')}><Icono nombre="lapiz" />Cambiar precio</button>
       {:else if delGrupo && ficha.grupo}
         <div class="caja-aviso info" role="status">
@@ -147,12 +158,14 @@
             : 'Está en un grupo de precio.'}
         </div>
       {/if}
-      <div class="opciones">
-        <button type="button" class="btn borde" onclick={() => (paso = 'etiqueta')}><Icono nombre="imprimir" />Etiqueta</button>
-        <button type="button" class="btn borde" onclick={() => (paso = 'faltante')}><Icono nombre="falta" />Se acabó</button>
-      </div>
-      {#if rol !== 'CAJERO'}
-        <button type="button" class="btn borde ancho" onclick={() => (paso = 'costos')}><Icono nombre="lista" />Comparar costos</button>
+      {#if !ficha.deCopia}
+        <div class="opciones">
+          <button type="button" class="btn borde" onclick={() => (paso = 'etiqueta')}><Icono nombre="imprimir" />Etiqueta</button>
+          <button type="button" class="btn borde" onclick={() => (paso = 'faltante')}><Icono nombre="falta" />Se acabó</button>
+        </div>
+        {#if rol !== 'CAJERO'}
+          <button type="button" class="btn borde ancho" onclick={() => (paso = 'costos')}><Icono nombre="lista" />Comparar costos</button>
+        {/if}
       {/if}
     {:else if error}
       <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 7 · copia de datos · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Las de la vista simple están en sistema.css, debajo de «.app.simple». Estas son las de tandas anteriores que se usan acá. */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja.es-foco { border-color: var(--foco); outline: 2px solid var(--foco); outline-offset: 0; }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.app .vacio .hecho svg { color: inherit; }
+.app .hecho.mal { color: var(--tinta-2); }
+.vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 7 · copia de datos</h1>
+  <p>Lo que necesita T-AND2-01 (RF-24): de cuándo son los datos, consultar sin conexión y «Datos en el celular». Reemplaza a «Ficha sin conexión» (tanda 1) y a «Datos en el celular» (tanda 2) hasta que exista la cola de anotaciones (T-AND2-05). Mismas piezas que las tandas 1 a 6.</p>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND2-01).</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#consultar">Consultar sin conexión</a></li><li><a href="#entrar">Entrar sin conexión</a></li><li><a href="#datos">Datos en el celular</a></li></ul>
+  </div>
+
+  <h2 id="consultar">1 · Consultar sin conexión</h2>
+  <p>La franja dice siempre si hay conexión y de cuándo son los datos.</p>
+  <div class="fila" id="f-consultar"></div>
+
+  <h2 id="entrar">2 · Entrar sin conexión</h2>
+  <p>El PIN lo comprueba la PC: sin ella no se entra, pero se consulta.</p>
+  <div class="fila" id="f-entrar"></div>
+
+  <h2 id="datos">3 · Datos en el celular</h2>
+  <p>Se llega desde Más o tocando la franja en las cinco secciones.</p>
+  <div class="fila" id="f-datos"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const franja = (clase, i, t) => `<div class="franja ${clase}" role="status">${ico(i)}<span class="t">${t}</span></div>`;
+const alDia = franja('', 'aldia', 'Al día · datos de hace 2 min');
+const sinRed = franja('sin-red', 'sinred', 'Sin conexión · datos de hoy 08:10');
+const vieja = franja('aten', 'alerta', 'Sin conexión. Datos de ayer 08:10: los precios pueden haber cambiado.');
+const r = (i, t, s, n) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const quieto = (i, t, s) => `<div class="renglon">${ico(i)}<span class="t"><b>${t}</b><small>${s}</small></span></div>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const datos = (...xs) => `<div class="panel" style="padding:4px 14px">${xs.join('')}</div>`;
+const buscador = (val) => `<div class="buscador"><label class="caja">${ico('buscar')}<span class="sr">Buscar por nombre o código</span><input type="search" name="buscar" autocomplete="off" placeholder="Nombre o código" value="${val}"></label></div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+const lamina = (titulo, cuerpo, notas, clase = 'app') => `<article class="lamina"><h3>${titulo}</h3><div class="${clase}" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const consultar = `<button type="button" class="btn borde ancho">${ico('buscar')}Consultar precios</button>`;
+
+const lista = `<main class="cuerpo"><h2 class="rotulo" style="padding-top:0">3 productos</h2><div class="panel">${r('', 'Yerba Amanda 1 kg', '7790387000211 · Almacén', '$4.300,00')}${r('', 'Yerba Playadito 1 kg', '7790387000129 · Almacén', '$4.850,00')}${r('', 'Yerba Rosamonte 500 g', '7790387000334 · Almacén', '$2.650,00')}</div></main>`;
+const productos = (f) => sis() + barra('Productos', false) + f + buscador('yerba') + lista + fab;
+const placa = (costo) => `<div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong>${costo ? '<em>Costo $3.620,00 · gana 34 %</em>' : ''}<em>Precio de la copia de hoy 08:10</em></div>`;
+const ficha = (costo) => sis() + barra('Producto', true) + sinRed + `<main class="cuerpo"><div class="cab-prod"><div><b>Yerba Playadito 1 kg</b><small>7790387000129 · Almacén</small></div></div>${placa(costo)}<button type="button" class="btn lleno principal ancho" disabled>${ico('lapiz')}Cambiar precio</button><p class="nota" style="color:var(--tinta-2);font-style:normal">Para cambiar el precio hace falta conexión con el local.</p>${datos(dato('Oferta', '2 × $9.000,00'))}</main>`;
+const fichaS = sis() + barra('Producto', false) + sinRed + `<main class="cuerpo"><div class="cab-prod"><b>Yerba Playadito 1 kg</b><small>7790387000129</small></div><div class="placa grande"><small>Precio</small><strong>$4.850,00</strong><em>Precio de la copia de hoy 08:10</em></div></main><nav class="pie-simple" aria-label="Volver e Inicio"><button type="button" class="btn borde">${ico('atras')}Volver</button><button type="button" class="btn borde">${ico('inicio')}Inicio</button></nav>`;
+const visor = (hoja) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep" style="flex:1"></span><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div>${sinRed}<div class="marco"></div></div>${hoja}`;
+const hoja = (t, c) => `<div class="hoja baja" role="dialog" aria-label="${t}"><div class="asa"></div><div class="cabeza"><h2>${t}</h2><button type="button" class="btn-icono" aria-label="Cerrar y seguir escaneando">${ico('cerrar')}</button></div><div class="contenido">${c}</div></div>`;
+pon('f-consultar',
+  lamina('Productos · sin conexión', productos(sinRed), [['Cuándo', 'La PC está apagada o el celular no tiene internet'], ['Al abrir la app', 'Es la primera pantalla si hay datos guardados; sin la barra de abajo, porque no se sabe quién es'], ['Con alguien adentro', 'La misma, con la barra de abajo'], ['«+»', 'No está: el alta pide conexión'], ['Franja', 'Donde se toca para ver los datos mide 48 px y lleva una flecha; acá está dibujada la de 28, que no se toca'], ['La PC no contestó', 'Con conexión pero sin respuesta a tiempo: «La PC no contestó. Precios de hoy 08:10.» y «Probar de nuevo» arriba de la lista']])
+  + lamina('Datos de más de 24 horas', productos(vieja), [['Franja', 'En ámbar. El texto baja de renglón, no se corta. Con conexión dice «Conectado. Los datos guardados son de ayer 08:10.»']])
+  + lamina('Ficha · sin conexión', ficha(false), [['Dice', 'De cuándo es el precio'], ['No está', 'Stock, etiqueta, último precio ni vendido: no van en la copia'], ['Etiqueta y «Se acabó»', 'Llegan con la cola de anotaciones (T-AND2-05)']])
+  + lamina('Ficha · sin conexión, el Dueño', ficha(true), [['Costo', 'Solo si el último que entró con PIN fue el Dueño y nadie eligió otro nombre (RF-95)']])
+  + lamina('Ficha simple · sin conexión', fichaS, [['Vista simple', 'El precio y nada más; al Dueño, también el costo']], 'app simple')
+  + lamina('Escáner · sin conexión', visor(hoja('Yerba Playadito 1 kg', `<div class="placa"><small>Precio de venta</small><strong>$4.850,00</strong><em>Precio de la copia de hoy 08:10</em></div><button type="button" class="btn borde ancho">Abrir la ficha</button>`)), [['Franja', 'Aparece en la cámara solo sin conexión'], ['No hay', '«Imprimir etiqueta» ni «Cambiar precio»']])
+  + lamina('Escáner · el código no está', visor(hoja('No está en los datos de este celular', `<p style="margin:0">Código 7790000000017.</p><button type="button" class="btn texto ancho">Seguir escaneando</button>`)), [['Distinto de «no está cargado»', 'Puede haberse cargado después de la copia'], ['No hay', '«Cargarlo ahora»']]));
+
+const persona = `<div class="panel">${quieto('persona', 'Adán', 'Dueño')}</div>`;
+pon('f-entrar',
+  lamina('Poné tu PIN de nuevo · sin conexión', sis() + barra('Poné tu PIN de nuevo', false) + sinRed + `<main class="cuerpo" style="gap:16px">${persona}<label class="campo"><span>PIN de Adán</span><span class="caja"><input type="password" name="pin" autocomplete="off"></span></label>${consultar}</main><div class="pie-fijo-app"><button type="button" class="btn texto">Cambiar de persona</button><button type="button" class="btn lleno principal" style="flex:1">Seguir</button></div>`, [['«Consultar precios»', 'Aparece sin conexión y con datos guardados. Lleva a Productos; «Volver» trae acá']])
+  + lamina('¿Quién sos? · sin conexión', sis() + barra('¿Quién sos?', false) + sinRed + `<main class="cuerpo" style="gap:16px"><p role="alert" style="margin:0;font-weight:600;color:var(--error)">Sin conexión con el local.</p><button type="button" class="btn borde ancho">${ico('subir')}Probar de nuevo</button>${consultar}</main>`, [['Lo mismo', 'El botón aparece debajo de «Probar de nuevo»']]));
+
+const pantallaDatos = (f, filas, boton, extra = '') => sis() + barra('Datos en el celular', true) + f + `<main class="cuerpo">${datos(...filas)}${extra}<button type="button" class="btn borde ancho">${ico('subir')}${boton}</button></main>`;
+pon('f-datos',
+  lamina('Datos en el celular', pantallaDatos(alDia, [dato('Productos guardados', '4.126'), dato('Última copia', 'Hoy 10:22'), dato('Conexión con el local', 'Sí')], 'Actualizar ahora'), [['«Actualizar ahora»', 'Mientras baja dice «Actualizando…» con la rueda'], ['Se actualiza sola', 'Al conectarse, al volver a la app y cada 5 minutos con la app a la vista']])
+  + lamina('Datos en el celular · sin conexión', pantallaDatos(sinRed, [dato('Productos guardados', '4.126'), dato('Última copia', 'Hoy 08:10'), dato('Conexión con el local', 'No')], 'Probar de nuevo'), [['«Probar de nuevo»', 'Busca la conexión y, si vuelve, actualiza']])
+  + lamina('Datos en el celular · no se pudo', pantallaDatos(franja('', 'aldia', 'Conectado · datos de hoy 08:10'), [dato('Productos guardados', '4.126'), dato('Última copia', 'Hoy 08:10'), dato('Conexión con el local', 'Sí')], 'Actualizar ahora', `<p role="alert" style="margin:0;font-weight:600;color:var(--error)">No se pudo actualizar. Siguen los datos de antes.</p>`), [['Franja', 'Con conexión y datos de más de 15 minutos dice la hora, no «Al día»'], ['Sin lugar', '«Este celular no puede guardar los datos. Sin conexión no se va a poder consultar.»']])
+  + lamina('Más · este celular', sis() + barra('Más', false) + alDia + `<main class="cuerpo"><h2 class="rotulo">Este celular</h2>${datos(dato('Nombre', 'Celular de Marta'), dato('Vinculado', '29/12/2026'))}<div class="panel">${r('celular', 'Datos en el celular', 'Hoy 10:22')}</div></main>`, [['Renglón nuevo', 'Dice de cuándo es la copia. Para todos, también en la vista simple']]));
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

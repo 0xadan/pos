@@ -43,6 +43,8 @@ export interface Renglon {
   nombre: string
   detalle: string
   precio: string
+  /** Salió de la copia guardada (RF-24). */
+  deCopia?: Date
 }
 
 export interface Ficha {
@@ -67,6 +69,8 @@ export interface Ficha {
   /** Los dos, solo para el Dueño; si no, null. */
   proveedor: string | null
   vendido7: string | null
+  /** Salió de la copia guardada, de cuándo es (RF-24): no se puede cambiar nada. */
+  deCopia?: Date
 }
 
 const precioDe = (p: Producto): number | null => (p.tipo === 'PESABLE' ? p.precioKgCentavos : p.tipo === 'NORMAL' ? p.precioVentaCentavos : null)

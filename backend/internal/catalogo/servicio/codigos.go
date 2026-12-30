@@ -179,6 +179,11 @@ func (s *Servicio) ModificarCodigo(ctx context.Context, codigo string, productoI
 		if err := s.repo.ActualizarCodigo(ctx, tx, nuevo); err != nil {
 			return err
 		}
+		if productoID != actual.ProductoID {
+			if err := s.repo.MarcarCambioProducto(ctx, tx, actual.ProductoID, nuevo.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		if err := s.auditarPack(ctx, tx, codigo, cambios); err != nil {
 			return err
 		}
@@ -207,6 +212,9 @@ func (s *Servicio) QuitarCodigo(ctx context.Context, codigo string) error {
 			cambios = append(cambios, cambioPack{actual.ProductoID, actual.PrecioPackCentavos, nil, &actual.UnidadesPorPack, nil})
 		}
 		if err := s.repo.BorrarCodigo(ctx, tx, codigo); err != nil {
+			return err
+		}
+		if err := s.repo.MarcarCambioProducto(ctx, tx, actual.ProductoID, s.ahora()); err != nil {
 			return err
 		}
 		return s.auditarPack(ctx, tx, codigo, cambios)

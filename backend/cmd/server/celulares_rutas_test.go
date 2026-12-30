@@ -153,6 +153,11 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 		"GET /api/celular/ventas/{id}":                        permisos.ConOperador,
 		"POST /api/celular/ventas/{id}/imprimir":              permisos.ConOperador,
 
+		// T-AND2-01: la copia de datos.
+		"GET /api/celular/copia/catalogo": permisos.ConOperador,
+		"GET /api/celular/copia/ofertas":  permisos.ConOperador,
+		"GET /api/celular/copia/cuentas":  permisos.ConOperador,
+		"GET /api/celular/copia/clientes": permisos.ConOperador,
 		// T-AND1-04: ofertas, pedidos y costos del Encargado y del Dueño.
 		"GET /api/celular/ofertas":                 permisos.DuenoOEncargado,
 		"GET /api/celular/ofertas/{id}":            permisos.DuenoOEncargado,

@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-467 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+471 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -133,6 +133,10 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/categorias/{id}/baja | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaCategoria |
 | /api/categorias/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarCategoria |
 | /api/celular/caja | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go cajaCelular |
+| /api/celular/copia/catalogo | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/copia.go copiaCatalogo |
+| /api/celular/copia/clientes | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/celular.go copiaClientes |
+| /api/celular/copia/cuentas | GET | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/celular.go copiaCuentas |
+| /api/celular/copia/ofertas | GET | Cajero y Dueño | con operador | ofertas | backend/internal/ofertas/adaptadores/http/copia.go copiaOfertas |
 | /api/celular/cuentas-cobro | GET | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/celular.go RutasCelular (en el registro) |
 | /api/celular/ofertas | GET | Cajero y Dueño | Dueño o Encargado | ofertas | backend/internal/ofertas/adaptadores/http/celular.go borradores |
 | /api/celular/ofertas | POST | Cajero y Dueño | Dueño o Encargado | ofertas | backend/internal/ofertas/adaptadores/http/celular.go crearBorrador |

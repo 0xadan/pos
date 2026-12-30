@@ -15,12 +15,15 @@
     sinRed,
     cargar,
     entrar,
+    consultar = undefined,
   }: {
     personas: Persona[] | null
     errorPersonas: string | null
     sinRed: boolean
     cargar: () => Promise<void>
     entrar: (usuarioId: number, pin: string) => Promise<void>
+    /** Sin conexión y con datos guardados: ver precios sin entrar (lámina 04g §2). */
+    consultar?: () => void
   } = $props()
 
   let elegida = $state<number | null>(null)
@@ -53,8 +56,8 @@
 </script>
 
 <Barra titulo="¿Quién sos?" />
-<!-- Si la lista no cargó, el error de abajo ya lo dice. -->
-{#if sinRed && (personas !== null || errorPersonas === null)}<Franja estado="sin_red" />{/if}
+<!-- Si la lista no cargó, el error de abajo ya lo dice; con datos guardados hace falta decir de cuándo son. -->
+{#if sinRed && (consultar || personas !== null || errorPersonas === null)}<Franja estado="sin_red" />{/if}
 <form class="pantalla" onsubmit={enviar}>
   <main class="cuerpo" class:amplio={personas === null && errorPersonas !== null}>
     {#if personas !== null}
@@ -75,8 +78,11 @@
     {:else}
       <Esqueleto />
     {/if}
+    {#if sinRed && consultar}<button type="button" class="btn borde ancho" onclick={consultar}><Icono nombre="buscar" />Consultar precios</button>{/if}
   </main>
-  <div class="pie-fijo-app">
-    <button type="submit" class="btn lleno principal crece" disabled={entrando || !persona || pin === ''}>Entrar</button>
-  </div>
+  {#if personas !== null || errorPersonas === null}
+    <div class="pie-fijo-app">
+      <button type="submit" class="btn lleno principal crece" disabled={entrando || !persona || pin === ''}>Entrar</button>
+    </div>
+  {/if}
 </form>

@@ -7,15 +7,19 @@
   import Icono from '../componentes/Icono.svelte'
   import { textoFallo } from '../lib/avisos'
   import type { Catalogo, Renglon } from '../lib/fichaCelular'
+  import { preciosDeCopia } from '../lib/textoCopia'
 
   let {
     catalogo,
     franja,
     nuevo,
+    volver = undefined,
   }: {
     catalogo: Catalogo
     franja: 'conectado' | 'sin_red'
     nuevo: (previo: { codigo?: string; nombre?: string }) => void
+    /** Consultando sin haber entrado: a dónde se vuelve. */
+    volver?: () => void
   } = $props()
 
   const TANDA = 100
@@ -26,6 +30,9 @@
   let cuantos = $state(TANDA)
   let pedido = 0
 
+  const sinRed = $derived(franja === 'sin_red')
+  /** Hay conexión pero la PC no contestó a tiempo: la franja dice «Al día» y la lista es la guardada. */
+  const deCopia = $derived(sinRed ? undefined : lista?.[0]?.deCopia)
   const consulta = $derived(texto.trim().length >= 2 ? texto.trim() : '')
 
   async function cargar(q: string): Promise<void> {
@@ -44,14 +51,16 @@
 
   $effect(() => {
     const q = consulta
+    // Al cortarse o volver la conexión cambia de dónde sale la lista.
+    void franja
     const espera = setTimeout(() => void cargar(q), q === '' ? 0 : 250)
     return () => clearTimeout(espera)
   })
 </script>
 
-<Barra titulo="Productos">
+<Barra titulo="Productos" atras={volver}>
   {#snippet acciones()}
-    <button type="button" class="btn-icono" aria-label="Producto nuevo" onclick={() => nuevo({})}><Icono nombre="sumar" /></button>
+    {#if !sinRed}<button type="button" class="btn-icono" aria-label="Producto nuevo" onclick={() => nuevo({})}><Icono nombre="sumar" /></button>{/if}
   {/snippet}
 </Barra>
 <Franja estado={franja} />
@@ -71,11 +80,17 @@
   {:else if lista.length === 0}
     <div class="vacio">
       <Icono nombre="buscar" /><b>{buscado === '' ? 'Todavía no hay productos' : `No hay productos con «${buscado}»`}</b>
-      <button type="button" class="btn borde" onclick={() => nuevo(/^\d+$/.test(buscado) ? { codigo: buscado } : { nombre: buscado })}>
-        <Icono nombre="sumar" />Cargarlo como nuevo
-      </button>
+      {#if !sinRed}
+        <button type="button" class="btn borde" onclick={() => nuevo(/^\d+$/.test(buscado) ? { codigo: buscado } : { nombre: buscado })}>
+          <Icono nombre="sumar" />Cargarlo como nuevo
+        </button>
+      {/if}
     </div>
   {:else}
+    {#if deCopia}
+      <p class="nota" role="status">La PC no contestó. {preciosDeCopia(deCopia)}.</p>
+      <button type="button" class="btn borde ancho" onclick={() => void cargar(consulta)}>Probar de nuevo</button>
+    {/if}
     <h2 class="rotulo primero">{lista.length === 1 ? '1 producto' : `${lista.length} productos`}</h2>
     <div class="panel">
       {#each lista.slice(0, cuantos) as p (p.id)}

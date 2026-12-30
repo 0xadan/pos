@@ -19,6 +19,7 @@ func RutasCelular(svc *servicio.Servicio, logger *slog.Logger) servidor.Registra
 	}
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api/celular/copia/ofertas", m.copiaOfertas)
 		mux.HandleFunc("GET /api/celular/ofertas", m.borradores)
 		mux.HandleFunc("GET /api/celular/ofertas/{id}", m.borrador)
 		mux.HandleFunc("POST /api/celular/ofertas/simular", m.simularBorrador)

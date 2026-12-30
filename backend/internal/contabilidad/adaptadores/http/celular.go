@@ -17,6 +17,7 @@ func RutasCelular(svc *servicio.Servicio, logger *slog.Logger) servidor.Registra
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/celular/pagos-cuenta/{clave_solicitud}", m.pagoCuentaPorClave)
+		mux.HandleFunc("GET /api/celular/copia/clientes", m.copiaClientes)
 	}
 }
 
@@ -54,4 +55,30 @@ func (m *manejador) pagoCuentaPorClave(w http.ResponseWriter, r *http.Request) {
 	}
 	servidor.ResponderJSON(w, http.StatusOK, pagoCuentaSalida{PagoID: res.Pago.ID, ClienteID: res.Movimiento.ClienteID,
 		Medio: res.Pago.Medio, MontoCentavos: int64(res.Pago.MontoCentavos), QuedaDebiendoCentavos: int64(res.SaldoActualCentavos)})
+}
+
+type clienteCopiaSalida struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+	// Queda es lo que le queda del límite; null = sin límite.
+	Queda *int64 `json:"queda_centavos"`
+}
+
+// copiaClientes es lo que el celular guarda de los clientes activos (RF-24): solo el nombre y cuánto les queda.
+func (m *manejador) copiaClientes(w http.ResponseWriter, r *http.Request) {
+	l, err := m.svc.ClientesParaCopia(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]clienteCopiaSalida, 0, len(l))
+	for _, c := range l {
+		s := clienteCopiaSalida{ID: c.ID, Nombre: c.Nombre}
+		if c.LimiteCentavos > 0 {
+			queda := int64(max(c.LimiteCentavos-c.SaldoCentavos, 0))
+			s.Queda = &queda
+		}
+		out = append(out, s)
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"clientes": out})
 }

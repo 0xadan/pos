@@ -12,7 +12,8 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | :--- | :--- | :--- |
 | Vincular | Sin cookie, o con enlace `#vincular=123456` | `celular/vistas/Vincular.svelte` |
 | ¿Quién sos? | Vinculado sin operador: lista de personas, PIN | `celular/vistas/QuienSos.svelte`, `CampoDelPin.svelte` |
-| Sin conexión | El local no responde (502, 503, 504, red caída o 8 s) | `celular/vistas/SinConexion.svelte` |
+| Sin conexión | El local no responde (502, 503, 504, red caída o 8 s) y no hay datos guardados; si hay, abre en Productos | `celular/vistas/SinConexion.svelte` |
+| Datos en el celular | Más, o tocando la franja: cuántos productos hay guardados y de cuándo | `celular/vistas/Datos.svelte` |
 | No vinculado | Se dio de baja o la cookie no sirve | `celular/vistas/NoVinculado.svelte` |
 | Instalar | Invitación a instalar la app | `celular/vistas/Instalar.svelte` |
 | Inicio | Sección Inicio: lo que hay para mirar | `celular/vistas/PantallaInicio.svelte`, `Inicio.svelte` |
@@ -28,7 +29,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 
 Las cinco secciones (`celular/secciones.ts` tiene el orden) se arman en
 `celular/AppCelular.svelte`. La barra de abajo (`celular/componentes/Barra.svelte`) y la franja de arriba
-(`celular/componentes/Franja.svelte`) dicen si hay algo para mirar. Lo que el celular no muestra (costos, ventas del día
+(`celular/componentes/Franja.svelte`) dicen si hay algo para mirar; la franja dice también de cuándo son los datos guardados. Lo que el celular no muestra (costos, ventas del día
 en plata, documento y teléfono de los clientes) no llega a la app: el backend lo quita antes (ADR 0144).
 
 ## Cómo se conecta
@@ -38,12 +39,29 @@ en plata, documento y teléfono de los clientes) no llega a la app: el backend l
   `pedir` acepta un plazo propio y `alEstado`; las llamadas de la cámara y de la espera usan el de cada una.
 - **La llave del Dueño** vive en una variable del store (`celular/stores/celular.svelte.ts`). Se pierde al cerrar la app. No
   se guarda en `localStorage` ni en una cookie propia.
-- **Inactividad:** `celular/lib/inactividad.ts` bloquea la app a los 15 minutos sin tocarla (`LIMITE_MS`). Las llamadas `/ws` y
-  la consulta de sesión no cuentan.
+- **Inactividad:** `celular/lib/inactividad.ts` bloquea la app a los 15 minutos sin tocarla (`LIMITE_MS`). Las llamadas `/ws`,
+  la consulta de sesión y la copia de datos no cuentan.
 - **Enlace de vinculación:** `celular/lib/enlace.ts` lee `#vincular=<código>`, lo borra con `history.replaceState` y recién
   después manda el POST.
 - **Versión nueva** (`celular/lib/actualizacion.ts`): si el service worker espera al abrir, se aplica sola. Si la app está en
   uso, aparece «Hay una versión nueva.» con «Actualizar». Un `hola` con otra versión dispara la búsqueda.
+
+## La copia de datos (T-AND2-01, ADR 0148)
+
+Lo que el celular guarda para consultar sin conexión (RF-24): productos con sus códigos y precios, ofertas vigentes, cuentas
+de cobro y clientes (nombre y cuánto les queda). Vender y anotar sin conexión no están todavía.
+
+- **Se actualiza** al entrar, al volver a la app y cada 5 minutos con la app a la vista (`CADA_COPIA_MS`). El catálogo va
+  por diferencias desde el cursor; si el `control` no coincide, o pasó un día desde la última entera, baja todo.
+- **Queda entera o queda la anterior** (`celular/lib/copiaIDB.ts`, base `pos-copia`, una transacción por escritura). Lo que se
+  pidió con una persona no se guarda si ya entró otra (`celular/stores/copia.svelte.ts`).
+- **Costos:** llegan solo al Dueño y se borran al salir o al entrar otra persona, aunque no haya conexión. El bloqueo de los
+  15 minutos no cuenta como salir (RF-95). El Encargado ve costos solo con conexión.
+- **Quién contesta:** `celular/lib/catalogoConCopia.ts`. Con conexión, la PC; si se corta, la copia. Si la PC no contesta a
+  tiempo pero hay conexión, la lista y la ficha lo dicen y ofrecen «Probar de nuevo». Otro error no se tapa con datos viejos.
+- **La oferta** se elige igual que en la PC (`ofertaDe` en `celular/lib/copia.ts`). Si cambia el motor de `pos/dominio/ofertas.go`,
+  cambia también acá.
+- **La borran** la baja del celular y una vinculación nueva. Si se cambia la forma de lo guardado, subir `VERSION_COPIA`.
 
 ## Cobro: qué se guarda antes de pedir
 
@@ -78,6 +96,7 @@ en plata, documento y teléfono de los clientes) no llega a la app: el backend l
 - `celular.css` toma los estilos de `docs/diseno/android/sistema.css`. Las láminas están en `docs/diseno/android/`:
   `04c-pantallas.html` para vinculación y estados, `04d-pantallas.html` para productos, escáner, Compras e Inicio, y
   `04e-pantallas.html` para vender, cobrar, clientes, cobros y avisos. Las tres están aprobadas el 2026-12-29.
+  `04g-pantallas.html`, para la copia de datos, el 2026-12-30.
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -95,10 +114,11 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 ## Pruebas que lo cuidan
 
 - Vitest: `frontend/src/celular/lib/*.test.ts` (API, estado, enlace, inactividad, actualización, manifest, cámara, lecturas,
-  venta pendiente, cobro de deuda, productos) y `celular/vistas/*.test.ts`.
+  venta pendiente, cobro de deuda, productos, copia de datos), `celular/stores/copia.svelte.test.ts` y `celular/vistas/*.test.ts`.
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
-- Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts` y `celular-vender.spec.ts`.
+- Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
+  `celular-copia.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

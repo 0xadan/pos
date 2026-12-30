@@ -12,6 +12,7 @@
     sinRed,
     entrar,
     cambiar,
+    consultar = undefined,
   }: {
     persona: Operador
     /** Pasaron los 15 minutos (no si la app se cerró y se volvió a abrir). */
@@ -19,6 +20,8 @@
     sinRed: boolean
     entrar: (usuarioId: number, pin: string) => Promise<void>
     cambiar: () => void
+    /** Sin conexión y con datos guardados: ver precios sin entrar (lámina 04g §2). */
+    consultar?: () => void
   } = $props()
 
   let pin = $state('')
@@ -48,6 +51,7 @@
     </div>
     {#if vencido}<p class="nota">Pasaron 15 minutos sin usar la app.</p>{/if}
     <CampoDelPin de={persona.nombre} bind:value={pin} {error} />
+    {#if sinRed && consultar}<button type="button" class="btn borde ancho" onclick={consultar}><Icono nombre="buscar" />Consultar precios</button>{/if}
   </main>
   <div class="pie-fijo-app">
     <button type="button" class="btn texto" onclick={cambiar}>Cambiar de persona</button>

@@ -79,6 +79,10 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"POST /api/celular/productos", "/api/celular/productos", map[string]any{"nombre": "Pan", "precio_centavos": 100_000,
 			"categoria_id": p.categoria(), "clave_solicitud": "p-2"}},
 
+		{"GET /api/celular/copia/catalogo", "/api/celular/copia/catalogo", nil},
+		{"GET /api/celular/copia/ofertas", "/api/celular/copia/ofertas", nil},
+		{"GET /api/celular/copia/cuentas", "/api/celular/copia/cuentas", nil},
+		{"GET /api/celular/copia/clientes", "/api/celular/copia/clientes", nil},
 		{"GET /api/celular/caja", "/api/celular/caja", nil},
 		{"GET /api/celular/cuentas-cobro", "/api/celular/cuentas-cobro", nil},
 		{"GET /api/clientes", "/api/clientes", nil},

@@ -163,3 +163,7 @@ En `backend/cmd/server/`: `ofertas_test.go`, `combos_test.go` y `asistente_ofert
 - Bajo el piso de margen se rechaza siempre (409 `bajo_piso`, sin porcentaje). El celular no puede forzarlo.
 - Activar y mandar siguen en la PC. Una oferta convertida en combo o de grupo se edita y descarta solo en la PC (409 `solo_en_pc`).
 - Auditoría `OFERTA_BORRADOR` en la misma transacción, solo si opera un encargado.
+
+## Copia para el celular (T-AND2-01, ADR 0148)
+
+`GET /api/celular/copia/ofertas` (`ParaCopia` en `ofertas/servicio/caja.go`) da las ofertas vigentes con sus días y productos, sin margen ni quién la armó. El celular elige cuál rige con las mismas reglas que la caja (`frontend/src/celular/lib/copia.ts`).

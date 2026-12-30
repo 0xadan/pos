@@ -114,3 +114,7 @@ En la pantalla, `frontend/src/lib/configuracionQR.test.ts`.
 | Qué frena un cambio de conexión | `sinCobroAbierto` y `sinPlataPendiente` (`backend/internal/pagos/servicio/intentos.go`) |
 | Cuándo avisa por una comisión distinta | `config/rentabilidad.json`; la cuenta, en `CompararComisiones` |
 | Por qué se decidió así | `docs/decisiones/0029-cuentas-cobro-mercado-pago.md`, `0127-comision-informada.md` y `0130-control-lotes-tarjeta.md` |
+
+## Copia para el celular (T-AND2-01, ADR 0148)
+
+`GET /api/celular/copia/cuentas` da las cuentas activas con nombre, rubro y medios, sin claves ni alias. Dueño y Cajero.

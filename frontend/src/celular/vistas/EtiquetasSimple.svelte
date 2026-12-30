@@ -45,7 +45,7 @@
   async function leido(codigos: string[], origen: 'lector' | 'teclado'): Promise<void> {
     const p = await catalogo.porCodigo(codigos, origen)
     if (p === null) {
-      avisar('Este producto no está cargado')
+      avisar(franja === 'sin_red' ? 'No está en los datos de este celular' : 'Este producto no está cargado')
       return
     }
     await productos.encolarEtiqueta(p.id)

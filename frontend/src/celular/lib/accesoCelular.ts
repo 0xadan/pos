@@ -33,6 +33,7 @@ export function puedeVer(rol: Rol, partes: readonly string[]): boolean {
   if (a === 'compras' && (b === 'ofertas' || b === 'pedidos')) return arma(rol)
   if (a === 'imprimir' && b === 'carteles') return arma(rol)
   if (a === 'mas' && b === 'avisos') return rol === 'DUENO'
+  if (a === 'mas' && b === 'datos') return true
   if (a === 'mas' && b !== undefined && b !== '') return conMas(rol)
   return true
 }

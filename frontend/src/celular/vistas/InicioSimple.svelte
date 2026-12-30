@@ -9,8 +9,11 @@
 
   let { operador, franja, cambiar, avisar }: { operador: Operador; franja: 'conectado' | 'sin_red'; cambiar: () => void; avisar: Avisar } = $props()
 
+  // Andan con los datos guardados.
+  const SIN_RED = ['#/precio', '#/mas']
+
   function ir(ruta: string): void {
-    if (franja === 'sin_red') avisar('No hay conexión con el local')
+    if (franja === 'sin_red' && !SIN_RED.includes(ruta)) avisar('No hay conexión con el local')
     else location.hash = ruta
   }
 </script>

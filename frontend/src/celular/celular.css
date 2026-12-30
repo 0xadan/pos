@@ -92,6 +92,10 @@ html, body { margin: 0; background: var(--fondo); overscroll-behavior: none; }
 .franja { flex: none; display: flex; align-items: center; gap: var(--e-2); width: 100%; min-height: 28px; padding: 4px var(--e-4); font-size: var(--l-12); font-weight: 600; background: var(--cont-primario); color: var(--sobre-cont-primario); }
 .app .franja svg { width: 16px; height: 16px; }
 .franja .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.franja-tocable { flex: none; }
+.app button.franja { min-height: 48px; border: 0; text-align: left; font-family: inherit; cursor: pointer; }
+.franja.aten { background: var(--cont-aten); color: var(--sobre-cont-aten); }
+.franja.aten .t { white-space: normal; }
 .franja.sin-red { background: var(--cont-apagado); color: var(--sobre-cont-apagado); }
 
 /* ───────── Cuerpo y textos ───────── */
@@ -225,6 +229,7 @@ html, body { margin: 0; background: var(--fondo); overscroll-behavior: none; }
 .placa.grande { padding: var(--e-4) 18px 18px; }
 .placa.grande strong { font-size: var(--l-40); }
 .cab-prod b { display: block; font-size: var(--l-19); font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+.cab-prod.al-lado { display: flex; gap: var(--e-3); align-items: center; }
 .cab-prod small { font-size: var(--l-12); color: var(--tinta-2); }
 .opciones { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-2); }
 .app .opciones .btn { padding: 0 8px; white-space: normal; text-align: center; }

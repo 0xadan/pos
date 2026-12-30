@@ -72,6 +72,8 @@ export function crearEstado(op: { almacen: Almacen; instalada: boolean }) {
 
   return {
     vista: (): Vista => v,
+    /** El último que entró con PIN fue el Dueño y nadie eligió otro nombre después (RF-95). */
+    esDelDueno: (): boolean => guardado?.dueno !== undefined,
 
     alSesion(s: Sesion): void {
       v = { ...v, franja: 'conectado', nombre: s.nombre }
