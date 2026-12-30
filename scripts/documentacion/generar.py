@@ -123,7 +123,8 @@ def leer_permisos(repo: Repo) -> dict[str, str]:
 
 
 # Los accesos de permisos.Acceso, como se muestran.
-ACCESOS = {"Publica": "sin vincular", "Vinculado": "vinculado", "ConOperador": "con operador", "SoloDueno": "solo Dueño"}
+ACCESOS = {"Publica": "sin vincular", "Vinculado": "vinculado", "ConOperador": "con operador", "SoloDueno": "solo Dueño",
+           "DuenoOEncargado": "Dueño o Encargado"}
 
 
 def cuerpo_de_mapa(repo: Repo, archivo: str, nombre: str, tipo: str) -> list[str]:

@@ -99,3 +99,11 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts` y `celular-vender.spec.ts`.
+
+## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
+
+- **Vista simple** (RF-99): inicio con botones grandes (Ver un precio, Producto nuevo, Etiquetas, Ofertas, Pedidos, según lo que la persona puede hacer), pie fijo con «Volver» e «Inicio», sin barra de secciones. Antes de guardar o imprimir muestra qué va a pasar y pide confirmar. «Se acabó» y las etiquetas también confirman.
+- En la vista simple, «Más» del Cajero y del Dueño lleva también a Faltantes y Notas del turno, y en Pedidos hay «Ver los faltantes».
+- **Vista común del Encargado**: Compras con Faltantes, Pedidos y Ofertas. El Dueño ve lo mismo.
+- Lo activado, mandado o descartado sale de la lista sin aviso.
+- Láminas aprobadas: `docs/diseno/android/04f-pantallas.html` y `docs/diseno/desde-cero/propuestas-2026-12-30-encargado/`. Donde el plan y la lámina difieren, gana la lámina.

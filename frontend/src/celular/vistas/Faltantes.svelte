@@ -1,5 +1,6 @@
 <script lang="ts">
   // Lámina 04d «Compras»: los faltantes anotados. Sin costos ni importes.
+  import { getContext } from 'svelte'
   import Barra from '../componentes/Barra.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fab from '../componentes/Fab.svelte'
@@ -23,12 +24,16 @@
     reintentar?: () => void
   } = $props()
 
+  // En la vista simple no es «Compras» y no hay botón flotante: abajo están «Volver» e «Inicio».
+  const enSimple = getContext<(() => boolean) | undefined>('celular-simple')
+  const simple = $derived(enSimple?.() ?? false)
+
   const anotar = () => (location.hash = '#/productos')
 </script>
 
-<Barra titulo="Compras" />
+<Barra titulo={simple ? 'Faltantes' : 'Compras'} />
 <Franja estado={franja} />
-<main class="cuerpo con-fab">
+<main class="cuerpo" class:con-fab={!simple}>
   {#if conPestanas}<PestanasCompras actual="Faltantes" cuantos={faltantes?.length} />{/if}
   {#if error}
     <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>
@@ -50,4 +55,4 @@
     <button type="button" class="btn borde ancho" onclick={anotar}><Icono nombre="sumar" />Anotar un faltante</button>
   {/if}
 </main>
-<Fab />
+{#if !simple}<Fab />{/if}

@@ -256,7 +256,7 @@
     <p class="m-0 text-detalle text-tinta-suave">El PIN tiene de 4 a 8 números.</p>
     {#if usuarios !== null && !error}
       <h3 class="m-0 mt-1 border-b border-linea pb-1 text-detalle font-bold text-azul">Vista simple del celular</h3>
-      <div role="group" aria-label="Vista simple del celular" class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-2">
+      <div role="group" aria-label="Vista simple del celular" class="flex flex-wrap gap-x-8 gap-y-2">
         {#each activos as u (u.id)}
           <!-- La llave no cambia sola: abre la ventana que dice qué va a pasar y pide el PIN. -->
           <AjusteLlave

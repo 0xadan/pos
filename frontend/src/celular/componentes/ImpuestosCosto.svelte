@@ -3,6 +3,7 @@
   import type { Api } from '../../lib/api'
   import { crearCalculo, crearClienteCostoImpuestos, mensajeSinLinea, otrosPbDeTexto, OPCIONES_IVA, type EstadoCalculo } from '../../lib/costoImpuestos'
   import { plata } from '../lib/fichaCelular'
+  import ErrorReintento from './ErrorReintento.svelte'
   import Icono from './Icono.svelte'
 
   let {
@@ -28,10 +29,11 @@
   })
   const otrosPb = $derived(otrosPbDeTexto(otros))
 
-  $effect(() => {
+  function calcular(): void {
     if (neto === null || otrosPb === null) calculo.limpiar()
     else void calculo.pedir({ netoCentavos: neto, ivaPb, otrosImpuestosPb: otrosPb })
-  })
+  }
+  $effect(calcular)
 </script>
 
 <div>
@@ -51,5 +53,5 @@
 {#if final !== null}
   <div class="panel datos"><div class="dato grande"><span>Costo final</span><b>{plata(final)}</b></div></div>
 {:else if estado.fase === 'error'}
-  <p class="fallo" role="alert"><Icono nombre="error" />{mensajeSinLinea(estado.mensaje)}</p>
+  <ErrorReintento mensaje={mensajeSinLinea(estado.mensaje)} probar={calcular} />
 {/if}

@@ -116,3 +116,7 @@ conserve la sesión; el WebSocket por `tailscale serve`; abrir con la PC apagada
   `celulares_restaurar_test.go`, `celulares_arranque_test.go`.
 - Frontend: `frontend/e2e/dispositivos.spec.ts` (la PC) y `frontend/e2e/celular.spec.ts` (el celular).
 - Nunca Tailscale real: ver [pruebas](../../../.claude/rules/pruebas.md).
+
+## Código de vinculación y PIN del Dueño (T-AND1-04, ADR 0147)
+
+Emparejar un celular pide el PIN del Dueño siempre (`SiemprePIN`), aunque esté verificado en la caja. Al entrar con el celular, la sesión trae `vista_simple` para que la app muestre la vista simple o la común.

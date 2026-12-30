@@ -99,7 +99,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | nota_credito_cc | fiscal | solo agregado | nunca | nunca | 0103 | 0103 | 3 |
 | nota_credito_venta | fiscal | solo agregado | nunca | nunca | 0082 | 0082 | 3 |
 | nota_turno | contabilidad | no se borra | con límites | nunca | 0037 | 0040 | 3 |
-| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0128 | 5 |
+| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0137 | 5 |
 | oferta_aviso | ofertas | no se borra | con límites | nunca | 0039 | 0039 | 3 |
 | oferta_cartel | ofertas | no se borra | sí | nunca | 0114 | 0114 | 1 |
 | oferta_item | ofertas | - | sí | sí | 0039 | 0039 | 0 |
@@ -107,7 +107,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago | contabilidad | no se borra | con límites | nunca | 0007 | 0046 | 7 |
 | pago_celular | contabilidad | solo agregado | nunca | nunca | 0135 | 0135 | 3 |
 | pago_pendiente_proveedor | catalogo | no se borra | con límites | nunca | 0051 | 0078 | 7 |
-| pedido_proveedor | catalogo | - | con límites | con límites | 0047 | 0093 | 5 |
+| pedido_proveedor | catalogo | - | con límites | con límites | 0047 | 0137 | 5 |
 | pedido_proveedor_item | catalogo | - | con límites | con límites | 0047 | 0093 | 4 |
 | primer_uso_dato | shared | - | sí | sí | 0097 | 0097 | 0 |
 | producto | catalogo | no se borra | con límites | nunca | 0002 | 0127 | 11 |
@@ -118,7 +118,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | solicitud_celular | catalogo | solo agregado | nunca | nunca | 0134 | 0134 | 3 |
 | tope_monotributo | fiscal | - | sí | sí | 0029 | 0029 | 0 |
 | transferencia_a_elegir | pagos | no se borra | con límites | nunca | 0068 | 0068 | 3 |
-| usuario | shared | - | sí | sí | 0001 | 0099 | 0 |
+| usuario | shared | - | sí | sí | 0001 | 0137 | 0 |
 | venta | pos | no se borra | con límites | nunca | 0006 | 0116 | 13 |
 | venta_refacturable | fiscal | vista | - | - | 0103 | 0125 | 0 |
 
@@ -523,6 +523,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | nota_credito_cc | nota_credito_id | - | en la tabla |
 | nota_credito_venta | clave_solicitud | - | en la tabla |
 | nota_credito_venta | nota_credito_id | - | en la tabla |
+| oferta | clave_solicitud | clave_solicitud IS NOT NULL | oferta_clave_solicitud |
 | oferta_aviso | venta_id, oferta_id | - | en la tabla |
 | pago | clave_solicitud | clave_solicitud IS NOT NULL | pago_clave_solicitud |
 | pago | id_externo | id_externo IS NOT NULL | pago_id_externo |
@@ -531,6 +532,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago_pendiente_proveedor | compra_id | compra_id IS NOT NULL AND reabre_pago_id IS NULL | pago_pendiente_proveedor_compra |
 | pago_pendiente_proveedor | origen_id | origen_id IS NOT NULL | pago_pendiente_proveedor_origen |
 | pago_pendiente_proveedor | reabre_pago_id | reabre_pago_id IS NOT NULL | pago_pendiente_proveedor_reabre |
+| pedido_proveedor | clave_solicitud | clave_solicitud IS NOT NULL | pedido_proveedor_clave_solicitud |
 | pedido_proveedor_item | pedido_id, producto_id | - | en la tabla |
 | producto | codigo_generico | codigo_generico IS NOT NULL AND activo = 1 | producto_generico_activo |
 | producto | plu | plu IS NOT NULL AND activo = 1 | producto_plu_activo |

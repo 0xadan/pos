@@ -1,4 +1,5 @@
 // T-AND1-04, contrato «Celular»: GET /api/celular/productos/{id}/costos.
+// RF-99 RN-30 CP-124: el costo lo ven el Dueño y el Encargado.
 import { describe, expect, it } from 'vitest'
 import type { Api } from '../../lib/api'
 import { cargarCostos } from './costosCelular'

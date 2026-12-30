@@ -393,7 +393,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* dos ventas del mismo monto y cuenta con una sola transferencia: la segunda no queda pagada sin que alguien lo decida.
 - [x] **T-NUE-155 Una transferencia no paga una venta y una deuda.** RN-03 y RN-12 (hallazgo de pagos en T-NUE-154, visto en el código y sin probar): al cobrar una deuda por transferencia, a mano o en la espera, la caja no pregunta si ya hay una venta cobrada a mano por el mismo monto y cuenta. Reproducirlo primero con una prueba. *(cerrada salvo [Persona]: probar con transferencias reales; ADR 0146, propuesta 0176)*
   *Acepta:* una venta y una deuda del mismo monto y cuenta con una sola transferencia: el cobro de la deuda no se anota sin que alguien lo decida.
-- [ ] **T-AND1-04 Encargado y vista simple.** RF-26, RF-99 y RN-30 (propuesta 0172): rol que usa solo el celular, vista simple por persona, ofertas y pedidos en borrador, comparar costos. Láminas primero. Depende de T-AND1-01 y T-AND1-02.
+- [x] **T-AND1-04 Encargado y vista simple.** RF-26, RF-99 y RN-30 (propuesta 0172): rol que usa solo el celular, vista simple por persona, ofertas y pedidos en borrador, comparar costos. Láminas primero. Depende de T-AND1-01 y T-AND1-02.
   *Acepta:* CP-124 a CP-128.
 - [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24). Incluye ofertas vigentes, cuentas de cobro y clientes (propuesta 0170); costos solo para quien puede verlos; la pantalla dice de cuándo es la copia.
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.

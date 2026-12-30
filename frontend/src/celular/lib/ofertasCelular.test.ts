@@ -1,7 +1,7 @@
 // T-AND1-04 tanda 4b, RF-99, RN-25, CP-126: las ofertas en borrador del celular (lámina 04f §6).
 import { describe, expect, it } from 'vitest'
 import { ErrorApi } from '../../lib/api'
-import { crearClienteOfertas, fechasOferta, nombreOferta, porDefecto, type DatosOferta } from './ofertasCelular'
+import { crearClienteOfertas, fechasOferta, huellaPrecio, nombreOferta, porDefecto, precioTrasElegir, type DatosOferta } from './ofertasCelular'
 import { falloSimple } from './falloSimple'
 
 const cruda = {
@@ -77,5 +77,16 @@ describe('cómo se muestra', () => {
   it('si el Dueño ya la activó o mandó, se dice así y no se reintenta', () => {
     expect(falloSimple(new ErrorApi('ya_no_es_borrador', 'x', 409))).toMatchObject({ texto: 'El Dueño ya la activó. No se puede cambiar.', probar: false })
     expect(falloSimple(new ErrorApi('pedido_no_editable', 'x', 409))).toMatchObject({ texto: 'El Dueño ya lo mandó. No se puede cambiar.', probar: false })
+  })
+})
+
+// RF-99 CP-126: el precio escrito y lo que contestó el servidor son de un producto.
+describe('precio de oferta y producto', () => {
+  it('la huella cambia con el producto', () => {
+    expect(huellaPrecio(1, 'PRECIO', 100, null)).not.toBe(huellaPrecio(2, 'PRECIO', 100, null))
+  })
+  it('al cambiar de producto el precio se vacía; el mismo lo conserva', () => {
+    expect(precioTrasElegir(1, 2, '1700')).toBe('')
+    expect(precioTrasElegir(1, 1, '1700')).toBe('1700')
   })
 })

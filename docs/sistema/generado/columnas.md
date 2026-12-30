@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-957 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+963 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -748,6 +748,9 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | oferta.deleted_at | TEXT | - | - |
 | oferta.dias_semana | INTEGER | obligatoria, por defecto 0 | - |
 | oferta.grupo_precio_id | INTEGER | - | - |
+| oferta.armada_por_usuario_id | INTEGER | - | usuario.id |
+| oferta.clave_solicitud | TEXT | - | - |
+| oferta.huella_solicitud | TEXT | - | - |
 | oferta_aviso.id | INTEGER | clave primaria | - |
 | oferta_aviso.oferta_id | INTEGER | obligatoria | oferta.id |
 | oferta_aviso.venta_id | INTEGER | obligatoria | venta.id |
@@ -825,6 +828,8 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | pedido_proveedor.contacto_envio | TEXT | - | - |
 | pedido_proveedor.medio_envio | TEXT | - | - |
 | pedido_proveedor.llega | TEXT | - | - |
+| pedido_proveedor.clave_solicitud | TEXT | - | - |
+| pedido_proveedor.huella_solicitud | TEXT | - | - |
 | pedido_proveedor_item.id | INTEGER | clave primaria | - |
 | pedido_proveedor_item.pedido_id | INTEGER | obligatoria | pedido_proveedor.id |
 | pedido_proveedor_item.producto_id | INTEGER | obligatoria | producto.id |
@@ -942,6 +947,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | usuario.puede_abrir_cajon | INTEGER | obligatoria, por defecto 0 | - |
 | usuario.puede_devoluciones | INTEGER | obligatoria, por defecto 0 | - |
 | usuario.ultimo_ingreso | TEXT | - | - |
+| usuario.vista_simple | INTEGER | obligatoria, por defecto 0 | - |
 | venta.id | INTEGER | clave primaria | - |
 | venta.numero_ticket | INTEGER | obligatoria | - |
 | venta.turno_id | INTEGER | obligatoria | caja_turno.id |

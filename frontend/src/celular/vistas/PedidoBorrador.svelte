@@ -1,6 +1,6 @@
 <script lang="ts">
   // Lámina 04f §7: armar un pedido, verlo, cambiarlo y descartarlo. Lo manda el Dueño, en la PC.
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import type { Api } from '../../lib/api'
   import { crearClienteFaltantes } from '../../lib/faltantesApi'
@@ -13,10 +13,12 @@
   import Icono from '../componentes/Icono.svelte'
   import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
+  import { salvoOcupado } from '../lib/atras'
   import { textoFallo, type Avisar } from '../lib/avisos'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { plata, type Catalogo } from '../lib/fichaCelular'
   import { atrasDe } from '../lib/pasos.svelte'
+  import { crearUnoPorVez } from '../lib/unoPorVez'
   import {
     cambiarCantidad,
     nuevoRenglon,
@@ -84,7 +86,7 @@
     fallo = null
     error = null
   }
-  atrasDe(() => antes.length > 0 && !guardado, atras)
+  atrasDe(() => ocupado || (antes.length > 0 && !guardado), salvoOcupado(() => ocupado, atras))
 
   function ir(p: Paso): void {
     antes = [...antes, paso]
@@ -128,26 +130,33 @@
     void cargarFaltantes()
   })
 
+  const eleccion = crearUnoPorVez()
+  onDestroy(() => eleccion.anular())
+
   async function elegirProveedor(p: Proveedor): Promise<void> {
     error = null
-    try {
-      // Ya hay uno en espera para ese proveedor: se sigue cargando ese.
-      const hay = (await pedidos.listar()).find((x) => x.proveedorId === p.id)
-      if (hay) {
-        previo = await pedidos.ver(hay.id)
-        id = hay.id
-        renglones = previo.renglones
-        avisar('Ya había un pedido en espera: seguí cargándolo')
-      } else if (previo !== null) {
-        previo = null
-        id = null
-        renglones = []
-      }
-      proveedor = p
-      ir('productos')
-    } catch (e) {
-      error = textoFallo(e)
-    }
+    await eleccion.correr(
+      async () => {
+        // Ya hay uno en espera para ese proveedor: se sigue cargando ese.
+        const hay = (await pedidos.listar()).find((x) => x.proveedorId === p.id)
+        return hay ? await pedidos.ver(hay.id) : null
+      },
+      (hay) => {
+        if (hay) {
+          previo = hay
+          id = hay.id
+          renglones = hay.renglones
+          avisar('Ya había un pedido en espera: seguí cargándolo')
+        } else if (previo !== null) {
+          previo = null
+          id = null
+          renglones = []
+        }
+        proveedor = p
+        ir('productos')
+      },
+      (e) => (error = textoFallo(e)),
+    )
   }
 
   function sumar(n: { id: number; nombre: string; pesable: boolean }): void {
@@ -187,8 +196,19 @@
     }
   }
 
+  let enviadoA = $state('')
   const guardar = () => {
-    if (proveedor !== null) void hacer(() => pedidos.guardar(proveedor!.id, renglones, id), () => (guardado = true))
+    if (proveedor === null) return
+    // «Pedido guardado» nombra a quien se mandó guardar.
+    const a = proveedor
+    const lineas = renglones
+    void hacer(
+      () => pedidos.guardar(a.id, lineas, id),
+      () => {
+        enviadoA = a.nombre
+        guardado = true
+      },
+    )
   }
   const salir = () => location.replace(listado)
   const descartar = () => void hacer(() => pedidos.descartar(id!), salir)
@@ -203,7 +223,7 @@
 {/snippet}
 
 {#if guardado}
-  <Listo {titulo} {franja} texto="Pedido guardado" detalle="Espera al Dueño, que lo manda a {proveedor?.nombre}." volver={salir} />
+  <Listo {titulo} {franja} texto="Pedido guardado" detalle="Espera al Dueño, que lo manda a {enviadoA}." volver={salir} />
 {:else if fallo}
   <Fallo {titulo} {franja} {fallo} probar={() => pendiente?.()} volver={() => (fallo = null)} />
 {:else if paso === 'proveedor'}

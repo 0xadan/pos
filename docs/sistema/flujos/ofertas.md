@@ -106,3 +106,12 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 - `backend/cmd/server/ofertas_test.go` (también las ideas de combo), `ofertas_publicacion_test.go` y
   `ofertas_aviso_simultaneo_test.go`.
 - `backend/internal/pos/dominio/ofertas_test.go` y `ofertas_competencia_test.go`: el descuento en el ticket.
+
+## Armar una oferta en el celular (T-AND1-04, ADR 0147)
+
+1. El celular muestra las ofertas en borrador (`GET /api/celular/ofertas`), la más nueva primero, con «La armó <nombre>» si no es de quien mira.
+2. Al guardar, `POST /api/celular/ofertas/simular` calcula precio normal, costo estimado y si queda `bajo_minimo`; `se_pisa_con` lista las ofertas que se pisan. El precio mínimo no viaja.
+3. Crear o editar guarda el borrador; descartar la pasa a `FINALIZADA`.
+4. Activar la oferta y mandarla a caja siguen en la PC. Un celular que intente activar recibe 403 `no_desde_celular`.
+
+Los carteles de una oferta activa se imprimen desde el celular (ver [ofertas-carteles](../modulos/ofertas-carteles.md#encargado-carteles-t-and1-04-adr-0147)).

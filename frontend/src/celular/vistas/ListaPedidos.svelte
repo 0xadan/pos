@@ -65,7 +65,10 @@
   </main>
 {:else}
   <PantallaSimple titulo="Pedidos" {franja}>
-    <div class="botones-grandes"><BotonGrande icono="sumar" texto="Armar un pedido" onclick={armar} /></div>
+    <div class="botones-grandes">
+      <BotonGrande icono="sumar" texto="Armar un pedido" onclick={armar} />
+      <BotonGrande icono="falta" texto="Ver los faltantes" onclick={() => (location.hash = '#/pedidos/faltantes')} />
+    </div>
     {@render renglones()}
   </PantallaSimple>
 {/if}

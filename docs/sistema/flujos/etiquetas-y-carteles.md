@@ -128,3 +128,7 @@ entrar un ticket.
   `carteles.spec.ts`, `carteles-cola.spec.ts`, `carteles-modelos.spec.ts` y `carteles-raster.spec.ts`.
 - `frontend/src/components/etiquetas/etiquetas.test.ts` y `frontend/src/components/carteles/moldes.test.ts`.
 - `backend/internal/ofertas/servicio/cola_cartel_test.go` y `backend/internal/catalogo/servicio/etiquetas_test.go`.
+
+## Carteles desde el celular del Encargado (T-AND1-04, ADR 0147)
+
+El Encargado imprime carteles de ofertas activas desde el celular, dentro de Ofertas (no es una sección aparte). Las reglas de permiso y los errores están en [ofertas-carteles](../modulos/ofertas-carteles.md#encargado-carteles-t-and1-04-adr-0147).

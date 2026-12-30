@@ -15,6 +15,7 @@
   import Icono from '../componentes/Icono.svelte'
   import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
+  import { salvoOcupado } from '../lib/atras'
   import { textoFallo, type Avisar } from '../lib/avisos'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { plata, type Catalogo } from '../lib/fichaCelular'
@@ -22,8 +23,10 @@
   import {
     diaDe,
     fechasOferta,
+    huellaPrecio,
     nombreOferta,
     porDefecto,
+    precioTrasElegir,
     vigencia,
     type ClienteOfertas,
     type DatosOferta,
@@ -92,7 +95,7 @@
   // Lo que dice el servidor del precio escrito: solo vale para lo que se consultó.
   let evaluado = $state.raw<{ de: string; precioNormal: number; bajoMinimo: boolean } | null>(null)
   let sinEvaluar = $state<string | null>(null)
-  const huella = $derived(JSON.stringify([tipo, precio, llevando]))
+  const huella = $derived(huellaPrecio(producto?.id ?? null, tipo, precio, llevando))
   const actual = $derived(evaluado?.de === huella ? evaluado : null)
   const mal = $derived(
     actual === null
@@ -132,7 +135,7 @@
     fallo = null
     error = null
   }
-  atrasDe(() => antes.length > 0 && !guardada, atras)
+  atrasDe(() => ocupado || (antes.length > 0 && !guardada), salvoOcupado(() => ocupado, atras))
 
   function ir(p: Paso): void {
     antes = [...antes, paso]
@@ -142,6 +145,7 @@
 
   async function cargarProducto(productoId: number): Promise<void> {
     const p = await crearClienteProductos(api as Api).ver(productoId)
+    textoPrecio = precioTrasElegir(producto?.id ?? null, p.id, textoPrecio)
     producto = {
       id: p.id,
       nombre: p.nombre,

@@ -160,8 +160,8 @@ test('celular: CP-125 el Encargado sube un precio y no puede bajarlo del costo',
   expect(
     await pedirDesde(t, 'POST', `/api/celular/productos/${p.id}/precio`, { precio_centavos: 140_000, precio_visto_centavos: 210_000, clave_solicitud: `e2e-${sufijo()}` }),
   ).toBe(409)
-  const historial = (await (await page.request.get(`/api/productos/${p.id}/historial-precios`)).json()) as Array<{ usuario_id: number; valor_nuevo_centavos: number | null }>
-  expect(historial.filter((h) => h.valor_nuevo_centavos === 210_000).map((h) => h.usuario_id)).toEqual([quien.id])
+  const historial = (await (await page.request.get(`/api/productos/${p.id}/historial-precios`)).json()) as Array<{ usuario: string; precio_centavos: number }>
+  expect(historial.filter((h) => h.precio_centavos === 210_000).map((h) => h.usuario)).toEqual([quien.nombre])
 })
 
 test('celular: CP-128 con la vista simple apagada cambian el inicio y el tamaño, no lo que se puede', async ({ page, browser }) => {
@@ -333,8 +333,6 @@ test('celular: RF-99 el Encargado imprime el cartel de una oferta activa', async
   expect(r.status(), await r.text()).toBe(201)
   const id = ((await r.json()) as { oferta: { id: number } }).oferta.id
   try {
-    const a = await page.request.post(`/api/ofertas/${id}/activar`, con({}))
-    expect(a.status(), await a.text()).toBe(200)
     const t = await celularDe(page, browser, await crearEncargado(page))
     await boton(t, 'Ofertas').click()
     await boton(t, 'Imprimir carteles').click()
@@ -348,3 +346,24 @@ test('celular: RF-99 el Encargado imprime el cartel de una oferta activa', async
   }
 })
 
+
+test('celular: RF-99 el Cajero en vista simple llega a Faltantes y a las notas del turno', async ({ page, browser }) => {
+  await abrirEmparejada(page)
+  const nombre = 'Cajero' + letras()
+  const r = await page.request.post('/api/usuarios', con({ nombre, rol: 'CAJERO', pin_cajero: PIN_ENCARGADO, pin: PIN_E2E }))
+  expect(r.status(), await r.text()).toBe(201)
+  const id = ((await r.json()) as { usuario: { id: number } }).usuario.id
+  try {
+    await vistaSimple(page, id, true)
+    const t = await celularDe(page, browser, { id, nombre })
+    await boton(t, 'Más').click()
+    await t.getByRole('link', { name: 'Faltantes', exact: true }).click()
+    await expect(t.getByRole('heading', { name: 'Faltantes', level: 1 })).toBeVisible()
+    await expect(t.locator('.app.simple')).toBeVisible()
+    await boton(t, 'Volver').click()
+    await t.getByRole('link', { name: 'Notas del turno', exact: true }).click()
+    await expect(boton(t, 'Dejar una nota del turno')).toBeVisible()
+  } finally {
+    await page.request.post(`/api/usuarios/${id}/baja`, con({ pin: PIN_E2E }))
+  }
+})

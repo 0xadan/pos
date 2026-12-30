@@ -127,3 +127,9 @@ En `frontend/e2e/`: `carteles.spec.ts`, `carteles-cola.spec.ts`, `carteles-model
 | Copias, tamaño o tope de la cola | Las constantes de `ofertas/servicio/cola_cartel.go`, una migración (la tabla `cola_cartel` tiene los mismos topes) y, por el tamaño, `frontend/src/lib/cartelesModelos.ts` |
 | Cuándo avisa que hay que sacarlo | `Aviso` (`ofertas/dominio/cartel_colgado.go`) |
 | Por qué se decidió así | `docs/decisiones/0061-escritor-pdf-propio.md`, `0068-carteles-como-imagen.md`, `0078-modelos-cartel.md`, `0082-modelos-del-sistema-eliminables.md` y `0119-sacar-el-cartel-y-tira-estante.md` |
+
+## Encargado: carteles (T-AND1-04, ADR 0147)
+
+- `GET /api/ofertas/carteles`, `POST /api/carteles/imprimir`, `/{id}/imprimir` y `/{id}/descartar` pasan a `DuenoOEncargado`. Los modelos (`/api/carteles/modelos*`) y `GET /api/ofertas/{id}/cartel` siguen solo del Dueño.
+- Para un encargado: `GET /api/ofertas/carteles` solo con `vigentes=1` (con `ids`, 403); imprimir pide `oferta_id`, sin `modelo_id`, con la oferta ACTIVA y dentro de la vigencia. Reintentar revisa lo mismo sobre la fila guardada. Fuera de eso, 403 `sin_permiso` «Solo se imprimen carteles de ofertas activas.».
+- El servidor controla oferta, versión y tamaño; el dibujo del cartel lo arma el celular, como hoy con el Dueño.

@@ -104,3 +104,9 @@ En `frontend/e2e/`: `compras-reposicion.spec.ts`, `compras-agenda.spec.ts`, `com
 | Cuándo avisa un vencimiento | `AvisosPagos` (`catalogo/dominio/pago_pendiente.go`) |
 | La pantalla | `frontend/src/components/compras/agenda/` y `reposicion/` |
 | Por qué se decidió así | `docs/decisiones/0064-reposicion-pedidos-proveedor.md`, `0067-listas-corredores-ia.md`, `0069-agenda-proveedores-pagos-pendientes.md`, `0091-reabrir-pago-de-la-agenda.md` y `0118-se-acabo.md` |
+
+## Pedidos y proveedores desde el celular (T-AND1-04, ADR 0147)
+
+- `GET /api/celular/proveedores` devuelve `{id, nombre}` de los activos, por nombre.
+- Pedidos en borrador desde el celular: `GET`, `POST`, `PUT` y `POST .../descartar` en `/api/celular/pedidos`. Crear pide una `clave_solicitud`. Editar conserva si incluye costos. El proveedor no cambia al editar. Sin costos en el celular del Encargado.
+- Un pedido enviado no se edita: 409 `pedido_no_editable`. Ver [stock y compras](../datos/stock-y-compras.md#borradores-de-pedidos-desde-el-celular-t-and1-04-adr-0147).

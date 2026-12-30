@@ -57,6 +57,10 @@ Se probó en una copia con `pago`, que apuntan ocho tablas: con estos pasos los 
 siguieron enteras y los triggers volvieron a cuidar. Su prueba tiene que arrancar de una base **con filas** en la
 versión anterior; el modelo es `TestMigracion0119_AnulacionCobroCC`.
 
+La **0137** (`usuario`, con 45 referencias) es la primera que usa `defer_foreign_keys`. Se rehizo con el mismo nombre, sin
+`RENAME`, y las claves de las hijas se controlan al COMMIT. Como sumó columnas en `usuario`, `esquema_test.go` fija el orden de
+las 14 columnas viejas y la prueba de migración corre desde una base con filas ([ADR 0147](../../decisiones/0147-encargado-y-vista-simple.md)).
+
 ## Lo que piden las pruebas
 
 Se agregó una migración de prueba con una tabla, una columna en `cliente` y otra en `pago`:

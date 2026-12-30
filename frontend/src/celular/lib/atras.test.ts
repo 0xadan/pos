@@ -1,6 +1,6 @@
 // T-AND1-02 (C6, C7): el «Atrás» del teléfono cierra la hoja, y no queda historial de más.
-import { describe, expect, it } from 'vitest'
-import { crearAtras } from './atras'
+import { describe, expect, it, vi } from 'vitest'
+import { crearAtras, salvoOcupado } from './atras'
 
 function armar() {
   const entradas: Array<{ href: string; state: unknown }> = [{ href: '#/mas/vender', state: null }]
@@ -126,5 +126,19 @@ describe('diálogos y cambio de sección', () => {
     expect(a.donde()).toBe(2)
     a.telefono()
     expect(a.donde()).toBe(0)
+  })
+})
+
+// RF-99: mientras se guarda, «Volver» no se va.
+describe('con algo guardándose', () => {
+  it('no vuelve; al terminar, sí', () => {
+    let ocupado = true
+    const volver = vi.fn()
+    const frenado = salvoOcupado(() => ocupado, volver)
+    frenado()
+    expect(volver).not.toHaveBeenCalled()
+    ocupado = false
+    frenado()
+    expect(volver).toHaveBeenCalledTimes(1)
   })
 })

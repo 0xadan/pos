@@ -148,3 +148,9 @@ El redondeo se prueba en `backend/internal/shared/dinero/`. En la pantalla: `Aum
 | Un filtro más en el aumento | `FiltroAumento` (`catalogo/dominio/aumento.go`), `catalogo/adaptadores/sqlite/aumento.go` y `frontend/src/lib/aumento.ts` |
 | El cálculo de la ficha | El servidor; `frontend/src/lib/precioProducto.ts` solo pide y muestra |
 | Por qué se decidió así | `docs/decisiones/0081-grupos-de-precio.md`, `0086-pendientes-de-productos.md`, `0110-redondeo-precio-al-mas-cercano.md` |
+
+## Encargado y precios desde el celular (T-AND1-04, ADR 0147)
+
+- `POST /api/celular/productos/{id}/precio` y `/precio-subido` sirven al Encargado. El piso de costo (nunca un precio bajo el costo cargado) corre también para él, que ya ve el costo.
+- `GET /api/celular/productos/{id}/costos` suma `ultima_compra` por cotización y marca `vieja` cuando la lista tiene más de 30 días.
+- Historial, `margen_estimado_pb` y ventas no salen: el Encargado no los recibe.

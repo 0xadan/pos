@@ -401,6 +401,7 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .paso { font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); }
 .app .pregunta { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
 .app .sobre { font-size: var(--l-16); font-weight: 600; }
+.app .sobre small { display: block; font-size: var(--l-12); font-weight: 400; color: var(--tinta-2); }
 .app.simple .chips.altas { padding-top: 12px; }
 .app.simple .chips.altas .chip { height: 48px; }
 .botones-grandes { display: flex; flex-direction: column; gap: var(--e-3); }

@@ -139,3 +139,10 @@ En la pantalla: `frontend/src/components/productos/FormProducto.test.ts`, `Rubro
 | Qué coincide y en qué orden | `catalogo/dominio/busqueda.go` y sus vecinos; no el SQL |
 | Que el alta no se duplique si se corta la respuesta | `frontend/src/lib/altaProducto.ts`: el alta no lleva clave, busca si la anterior entró |
 | Por qué se decidió así | `docs/decisiones/0007-modulo-catalogo.md` y `0086-pendientes-de-productos.md` |
+
+## Alta con costo desde el celular (T-AND1-04, ADR 0147)
+
+- `POST /api/celular/productos` acepta `costo_centavos` y `costo_iva_pb` (0, 1050 o 2100; 0 = ya es el final) y `costo_otros_impuestos_pb`, que se guardan en porcentajes. El Encargado puede cargar IVA e impuestos; el grupo de precio sigue solo del Dueño (`ErrExtrasSoloDueno`).
+- Con el costo final resuelto, si el costo supera el precio, 409 `precio_bajo_costo` y se hace rollback. Vale también para el Dueño en el celular.
+- El cajero que manda costo recibe 403 `sin_permiso_costos`, como antes.
+- `POST /api/catalogo/costo-con-impuestos` queda abierta a Dueño y Encargado: es la cuenta del costo del alta (RF-92); el celular no redondea plata.

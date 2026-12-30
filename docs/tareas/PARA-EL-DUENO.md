@@ -131,3 +131,7 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 
 ## T-NUE-155 Una transferencia no paga una venta y una deuda (2026-12-30)
 - **Para probar cuando tengas la caja con Mercado Pago real:** cobrá una venta con una transferencia chica cargada a mano y después cobrá una deuda del mismo importe en la misma cuenta. Tiene que preguntar «¿Es la misma transferencia?». Tocá «Es la misma: volver»: la deuda queda igual.
+
+## T-AND1-04 Encargado y vista simple (2026-12-30)
+- **[Persona] Probar la vista simple con quien la va a usar:** prendé la vista simple a esa persona en Configuración › Usuarios (con tu PIN), abrí la app del celular con su sesión y mirá si el inicio se entiende sin explicación. Hecho por delegación no reemplaza esta prueba.
+- **[Persona] Mirar las láminas de ofertas (04f §6):** se aprobaron por delegación del Dueño (2026-12-30) y se implementaron según la lámina. Si algo no te cierra, decímelo y se cambia.

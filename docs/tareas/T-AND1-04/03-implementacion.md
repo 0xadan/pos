@@ -28,3 +28,8 @@
 - 4a: vista simple (inicio, pie fijo, ver precio, costos, precio, alta por pasos, etiquetas) y vista común del Encargado.
 - 4b: ofertas, pedidos y carteles; costo e IVA en el alta común.
 - Desvíos: el resumen de un pedido nuevo no muestra el costo estimado (lo muestra guardado); los pesables se piden por kilo; el producto de una oferta no se cambia (se descarta y se hace otra); el IVA ofrece siempre 21 %, 10,5 % y sin IVA; la fecha usa el control de Android; «se pisa con» no se muestra.
+
+## Comparación con las láminas (68 capturas)
+- Corregido: aclaración pegada en «Llevando varios», «Se acabó» termina en su pantalla de hecho, «Ver los faltantes» en lugar fijo, nombre y estado de la llave en un renglón.
+- Desvíos que quedan: el importe toma los puntos al salir del campo, como en el resto de la app; el aviso de error va a 14 px, más legible; «Más» del Cajero suma Faltantes, Notas del turno e Instalar, y no muestra Avisos, que son solo del Dueño; Pedidos suma «Ver los faltantes».
+- No comparado a ojo: cámara, estados sin conexión y listas de costos cargadas.

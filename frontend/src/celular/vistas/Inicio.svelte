@@ -16,9 +16,12 @@
     guardarNota,
     encargado = false,
     esperan = undefined,
+    soloNotas = false,
   }: {
     /** Lámina 04f: sin notas del turno, con lo que espera al Dueño. */
     encargado?: boolean
+    /** «Más» de la vista simple: solo las notas del turno. */
+    soloNotas?: boolean
     esperan?: { ofertas: number; pedidos: number }
     notas: NotaTurno[]
     etiquetas: number
@@ -45,9 +48,15 @@
   }
 </script>
 
-<Barra titulo="El Molino" />
+{#snippet dejarNota()}
+  <button type="button" class="renglon" onclick={() => (escribiendo = true)}>
+    <Icono nombre="lapiz" /><span class="t"><b>Dejar una nota del turno</b></span><Icono nombre="ir" clase="ir" />
+  </button>
+{/snippet}
+
+<Barra titulo={soloNotas ? 'Notas del turno' : 'El Molino'} />
 <Franja estado={franja} />
-<main class="cuerpo con-fab">
+<main class="cuerpo" class:con-fab={!soloNotas}>
   {#if notas.length > 0}
     <h2 class="rotulo primero">Notas del turno · {notas.length}</h2>
     <div class="panel">
@@ -59,6 +68,10 @@
       {/each}
     </div>
   {/if}
+  {#if soloNotas}
+    {#if notas.length === 0}<div class="vacio"><Icono nombre="lapiz" /><b>No hay notas</b></div>{/if}
+    <div class="panel">{@render dejarNota()}</div>
+  {:else}
   {#if etiquetas > 0}
     <div class="panel">
       <a class="renglon" href="#/imprimir">
@@ -85,14 +98,11 @@
   <h2 class="rotulo" class:primero={notas.length === 0 && etiquetas === 0 && !(esperan && esperan.ofertas + esperan.pedidos > 0)}>Anotar</h2>
   <div class="panel">
     <a class="renglon" href="#/productos"><Icono nombre="falta" /><span class="t"><b>Se acabó un producto</b></span><Icono nombre="ir" clase="ir" /></a>
-    {#if !encargado}
-      <button type="button" class="renglon" onclick={() => (escribiendo = true)}>
-        <Icono nombre="lapiz" /><span class="t"><b>Dejar una nota del turno</b></span><Icono nombre="ir" clase="ir" />
-      </button>
-    {/if}
+    {#if !encargado}{@render dejarNota()}{/if}
   </div>
+  {/if}
 </main>
-<Fab />
+{#if !soloNotas}<Fab />{/if}
 
 {#if escribiendo}
   <Hoja titulo="Nota del turno" cerrar={() => (escribiendo = false)}>

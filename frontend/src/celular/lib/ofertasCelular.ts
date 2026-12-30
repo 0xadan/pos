@@ -149,3 +149,10 @@ export function crearClienteOfertas(api: Pick<ApiCelular, 'pedir'>, nuevaClave: 
 }
 
 export type ClienteOfertas = ReturnType<typeof crearClienteOfertas>
+
+/** Lo que el servidor dijo de un precio vale solo para ese producto, tipo y cantidad. */
+export const huellaPrecio = (productoId: number | null, tipo: TipoBorrador, precio: number | null, llevando: number | null): string =>
+  JSON.stringify([productoId, tipo, precio, llevando])
+
+/** El precio escrito es de un producto: con otro se empieza de cero. */
+export const precioTrasElegir = (antes: number | null, ahora: number, texto: string): string => (antes === ahora ? texto : '')

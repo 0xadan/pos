@@ -154,3 +154,12 @@ En `backend/cmd/server/`: `ofertas_test.go`, `combos_test.go` y `asistente_ofert
 | Cuántas ideas y con qué mínimo | `config/combos.json`; un valor inválido usa los de fábrica y no frena el arranque |
 | El texto para WhatsApp | `TextoMensaje` (`ofertas/dominio/publicacion.go`) |
 | Por qué se decidió así | `docs/decisiones/0054-ofertas-en-la-linea.md`, `0060-combos-sugeridos-resultado-ofertas.md`, `0098-ofertas-que-se-pisan.md`, `0125-ofertas-por-kilo.md` y `0134-oferta-de-un-grupo-de-precio.md` |
+
+## Borradores desde el celular (T-AND1-04, ADR 0147)
+
+- `ofertas/servicio/borrador_celular.go`: el Dueño y el Encargado arman ofertas en borrador desde el celular. Solo se editan las de tipo PRECIO o CANTIDAD, sin grupo y con un solo producto.
+- Alcance: el Encargado ve y toca solo las suyas (`armada_por_usuario_id`); lo ajeno da 404. El Dueño ve todos los borradores.
+- Crear: `Estado=BORRADOR`. Editar y descartar revisan autor y estado otra vez dentro de la transacción, por si el Dueño la activó en el medio (409 `ya_no_es_borrador`).
+- Bajo el piso de margen se rechaza siempre (409 `bajo_piso`, sin porcentaje). El celular no puede forzarlo.
+- Activar y mandar siguen en la PC. Una oferta convertida en combo o de grupo se edita y descarta solo en la PC (409 `solo_en_pc`).
+- Auditoría `OFERTA_BORRADOR` en la misma transacción, solo si opera un encargado.

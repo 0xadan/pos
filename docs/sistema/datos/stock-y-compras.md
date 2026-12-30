@@ -102,3 +102,9 @@ stateDiagram-v2
 El stock, en `backend/internal/catalogo/servicio/stock.go`; `stock_pendientes.go` y `compras_anular.go` también
 crean ajustes. Lo demás, en `servicio/` y `adaptadores/sqlite/` de catálogo: `compras.go`, `agenda.go` (pagos),
 `reposicion.go` (pedidos), `listas.go` y `faltantes.go`.
+
+## Borradores de pedidos desde el celular (T-AND1-04, ADR 0147)
+
+- `pedido_proveedor.usuario_id` es el autor. Al enviar, pasa a quien envía.
+- `pedido_proveedor.clave_solicitud` y `huella_solicitud`: iguales que en las ofertas. Un alta repetida devuelve el pedido existente (200).
+- Un pedido ajeno en borrador da 404; uno ajeno ya enviado da 409 `pedido_no_editable` (el estado se mira antes que el autor).

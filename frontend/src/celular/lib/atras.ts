@@ -60,6 +60,11 @@ export function crearAtras(v: VentanaAtras, luego: (f: () => void) => void = (f)
   }
 }
 
+/** Mientras se guarda, «atrás» no hace nada: la entrada del historial se vuelve a poner sola. */
+export const salvoOcupado = (ocupado: () => boolean, volver: () => void) => (): void => {
+  if (!ocupado()) volver()
+}
+
 let unico: ReturnType<typeof crearAtras> | undefined
 
 export function atraparAtras(alVolver: () => void): () => void {

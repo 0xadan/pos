@@ -78,3 +78,10 @@ verdad se ofreció. Lo controla el servicio, no la base.
 `backend/internal/ofertas/adaptadores/sqlite/` (`repositorio.go`, `cola_cartel.go`, `cartel_colgado.go`,
 `modelos_fijos.go`, `diseno.go`, `publicacion.go`). Etiquetas y modelos subidos, en
 `backend/internal/catalogo/adaptadores/sqlite/` (`etiquetas.go`, `modelos_etiqueta.go`, `modelos_cartel.go`).
+
+## Autor y clave de los borradores del celular (T-AND1-04, ADR 0147)
+
+- `oferta.armada_por_usuario_id` (FK a `usuario`): quién la armó. NULL en las ofertas anteriores a la migración 0137. Se guarda en toda alta, también desde la PC.
+- `oferta.clave_solicitud` (única si no es NULL, 1 a 100 caracteres) y `oferta.huella_solicitud` (SHA-256 de 64): un alta repetida con la misma clave y huella devuelve la oferta existente sin escribir; con otra huella da 409 `clave_repetida`.
+- No se usa `solicitud_celular` para esto (ver ADR 0147).
+- Descartar un borrador es pasarlo a `FINALIZADA`, la misma transición de `Finalizar`.

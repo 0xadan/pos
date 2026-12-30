@@ -29,7 +29,10 @@ Los archivos cuelgan de `backend/internal/<módulo>/`.
    no es del dominio da 500, con un texto genérico. La pantalla muestra el texto y, si tiene que hacer otra cosa, mira
    el código (`ErrorApi`).
 4. **El permiso, en `backend/internal/shared/permisos/rutas.go`**: `Vedadas` si es solo del Dueño, `Permitidas` si la
-   usa un Cajero. En una de las dos, nunca en ninguna.
+   usa un Cajero. En una de las dos, nunca en ninguna. Si la ruta la abre el celular, se decide también en
+   `backend/internal/shared/permisos/celular.go` (el nivel: `Publica`, `Vinculado`, `ConOperador`, `DuenoOEncargado` o `SoloDueno`) y, si un Encargado la puede usar,
+   en `backend/internal/shared/permisos/encargado.go` (la lista exacta del Encargado; lo que no está ahí da 403). Son tres lugares: lo cuidan las listas exactas
+   y el recorrido de todos los patrones ([ADR 0147](../../decisiones/0147-encargado-y-vista-simple.md)).
 5. **Si la función `Rutas…` es nueva**, sumarla a `servidor.NuevoMux`, en `run` (`backend/cmd/server/main.go`).
 6. **El cliente de la pantalla**, en `frontend/src/lib/<tema>Api.ts`: traduce los nombres (`limite_centavos` a
    `limiteCentavos`) y controla lo que llega.

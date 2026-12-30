@@ -436,6 +436,10 @@ func (s *Servicio) DescartarCartel(ctx context.Context, id int64) error {
 		if !ok {
 			return errCartelNoExiste()
 		}
+		// RN-30: el Encargado saca solo carteles de los que él puede mandar, no la lista ni los de modelo propio.
+		if esEncargado(ctx) && (f.OfertaID == nil || f.ModeloCartelID != nil) {
+			return errSoloActivas()
+		}
 		if f.Estado != CartelPendiente {
 			return errCartelNoPendiente()
 		}

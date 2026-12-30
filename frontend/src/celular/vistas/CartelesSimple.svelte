@@ -16,6 +16,7 @@
   import Icono from '../componentes/Icono.svelte'
   import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
+  import { salvoOcupado } from '../lib/atras'
   import { textoFallo } from '../lib/avisos'
   import { crearImpresionCarteles, medioDe, modeloPara, SOLO_A4, textoImprimir, vigenciaDe } from '../lib/cartelesCelular'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
@@ -64,11 +65,14 @@
   onMount(() => void cargar())
 
   atrasDe(
-    () => paso === 'confirmar' && listo === null,
-    () => {
-      paso = 'lista'
-      fallo = null
-    },
+    () => ocupado || (paso === 'confirmar' && listo === null),
+    salvoOcupado(
+      () => ocupado,
+      () => {
+        if (fallo !== null) volverALista()
+        else paso = 'lista'
+      },
+    ),
   )
 
   async function imprimir(): Promise<void> {

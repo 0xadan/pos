@@ -1,4 +1,5 @@
 // T-AND1-04, lámina 04f §9: los estados al guardar o imprimir.
+// RF-99 RN-30 CP-125 CP-128: si no se guardó, se dice y lo cargado queda.
 import { describe, expect, it } from 'vitest'
 import { ErrorApi } from '../../lib/api'
 import { falloSimple } from './falloSimple'

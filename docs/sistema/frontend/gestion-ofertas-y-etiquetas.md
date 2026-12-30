@@ -94,3 +94,7 @@ pasa directo de Modelos a Carteles.
   `components/etiquetas/etiquetas.test.ts` y `components/publicar/ModalPublicar.test.ts`.
 - `frontend/e2e/`: `ofertas.spec.ts`, `ofertas-kilo.spec.ts`, `combos.spec.ts`, `publicar.spec.ts`,
   `etiquetas-y-carteles.spec.ts`, `etiquetas-modelos.spec.ts`, `carteles*.spec.ts` y `sacar-cartel.spec.ts`.
+
+## Ofertas armadas desde el celular (T-AND1-04, ADR 0147)
+
+Un borrador armado por otra persona muestra «La armó <nombre>» en la lista y en la ficha, para que el Dueño sepa qué revisar. Activar y mandar siguen en la PC. Las ofertas del asistente siguen con «La armó el asistente».

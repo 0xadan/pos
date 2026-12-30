@@ -7,6 +7,7 @@
   import { otrosPbDeTexto, IVA_PB_DEFECTO } from '../../lib/costoImpuestos'
   import BotonGrande from '../componentes/BotonGrande.svelte'
   import CampoMonto from '../componentes/CampoMonto.svelte'
+  import ElegirRubro from '../componentes/ElegirRubro.svelte'
   import Confirmar from '../componentes/Confirmar.svelte'
   import Fallo from '../componentes/Fallo.svelte'
   import Icono from '../componentes/Icono.svelte'
@@ -14,6 +15,7 @@
   import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
+  import { salvoOcupado } from '../lib/atras'
   import { textoFallo } from '../lib/avisos'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { plata, type Catalogo } from '../lib/fichaCelular'
@@ -66,9 +68,11 @@
   let categoria = $state<number | null>(null)
   let repetido = $state.raw<{ id: number; nombre: string } | null>(null)
   let error = $state<string | null>(null)
+  // Aparte: cambiar de paso no lo borra.
+  let errorRubros = $state<string | null>(null)
   let ocupado = $state(false)
   let fallo = $state<FalloSimple | null>(null)
-  let creado = $state.raw<{ etiquetaId: number | null; productoId?: number } | null>(null)
+  let creado = $state.raw<{ etiquetaId: number | null; productoId?: number; nombre: string; precio: number } | null>(null)
   let imprimiendo = $state(false)
 
   const precio = $derived(leerMonto(textoPrecio))
@@ -85,14 +89,18 @@
   )
 
   function atras(): void {
+    // Desde el fallo se vuelve al resumen.
+    if (fallo !== null) {
+      fallo = null
+      return
+    }
     const previoPaso = antes.at(-1)
     if (previoPaso === undefined) return
     antes = antes.slice(0, -1)
     paso = previoPaso
     error = null
-    fallo = null
   }
-  atrasDe(() => antes.length > 0 && creado === null, atras)
+  atrasDe(() => ocupado || (antes.length > 0 && creado === null), salvoOcupado(() => ocupado, atras))
 
   function ir(p: Paso): void {
     antes = [...antes, paso]
@@ -105,9 +113,9 @@
       const r = await catalogo.rubros()
       rubros = r.rubros
       categorias = r.categorias
-      error = null
+      errorRubros = null
     } catch (e) {
-      error = textoFallo(e)
+      errorRubros = textoFallo(e)
     }
   }
   async function sugerirNombre(): Promise<void> {
@@ -181,7 +189,10 @@
         !conCosto || neto === null
           ? {}
           : { costoCentavos: neto, costoIvaPb: sumar ? ivaPb : 0, costoOtrosImpuestosPb: sumar ? (otrosPb ?? 0) : 0 }
-      creado = await productos.crearProducto({ codigo: codigo || undefined, nombre: nombre.trim(), precioCentavos: precio, categoriaId: categoria, ...costo })
+      // «Producto creado» muestra lo que se mandó.
+      const enviado = { nombre: nombre.trim(), precio }
+      const r = await productos.crearProducto({ codigo: codigo || undefined, nombre: enviado.nombre, precioCentavos: enviado.precio, categoriaId: categoria, ...costo })
+      creado = { ...r, ...enviado }
     } catch (e) {
       fallo = falloSimple(e)
     } finally {
@@ -205,12 +216,12 @@
   <ImprimirEtiquetas
     {franja}
     {productos}
-    renglones={[{ nombre: nombre.trim(), precio: plata(precio ?? 0) }]}
+    renglones={[{ nombre: creado.nombre, precio: plata(creado.precio) }]}
     ids={async () => (creado!.etiquetaId === null ? [] : [creado!.etiquetaId])}
     volver={verProducto}
   />
 {:else if creado}
-  <Listo titulo="Producto nuevo" {franja} texto="Producto creado" detalle="{nombre.trim()} · {plata(precio ?? 0)}" volver={verProducto}>
+  <Listo titulo="Producto nuevo" {franja} texto="Producto creado" detalle="{creado.nombre} · {plata(creado.precio)}" volver={verProducto}>
     {#snippet accion()}
       {#if creado?.etiquetaId !== null}
         <button type="button" class="btn lleno principal ancho" onclick={() => (imprimiendo = true)}><Icono nombre="imprimir" />Imprimir la etiqueta</button>
@@ -218,7 +229,7 @@
     {/snippet}
   </Listo>
 {:else if fallo}
-  <Fallo titulo="Producto nuevo" {franja} {fallo} probar={() => void crear()} />
+  <Fallo titulo="Producto nuevo" {franja} {fallo} probar={() => void crear()} volver={() => (fallo = null)} />
 {:else if paso === 'camara'}
   <Escaner {catalogo} simple={{ titulo: 'Producto nuevo', leido: conCodigo }} />
 {:else if paso === 'codigo'}
@@ -280,16 +291,7 @@
 {:else if paso === 'rubro'}
   <PantallaSimple titulo="Producto nuevo" {franja}>
     {@render numero()}
-    <h2 class="pregunta">¿De qué rubro es?</h2>
-    <div class="botones-grandes" role="radiogroup" aria-label="Rubro">
-      {#each rubros as r (r.id)}
-        <BotonGrande texto={r.nombre} marcado={r.id === rubro} onclick={() => elegirRubro(r.id)} />
-      {/each}
-    </div>
-    {#if error}
-      <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>
-      <button type="button" class="btn borde ancho" onclick={() => void cargarRubros()}>Probar de nuevo</button>
-    {/if}
+    <ElegirRubro {rubros} {rubro} error={errorRubros} elegir={elegirRubro} reintentar={() => void cargarRubros()} />
     {#snippet accion()}{@render seguir(rubro !== null && delRubro.length > 0, seguirRubro)}{/snippet}
   </PantallaSimple>
 {:else if paso === 'categoria'}

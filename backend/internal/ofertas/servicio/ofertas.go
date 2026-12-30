@@ -388,6 +388,10 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 			if err := control(actual, &pedido); err != nil {
 				return err
 			}
+			// El piso se evaluó con el margen leído antes: si mientras tanto subió, hay que volver a mirarlo (RN-25).
+			if pedido.MargenMinimoPB != nil && *pedido.MargenMinimoPB > o.MargenMinimoPB {
+				return dominio.NuevoError("oferta_cambio", "El Dueño cambió esa oferta. Abrila de nuevo.")
+			}
 		}
 		if actual.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")

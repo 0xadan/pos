@@ -137,4 +137,9 @@ func TestCelular_EncargadoReintentaCartel(t *testing.T) {
 		t.Fatalf("cartel de la lista = %d %s", s, b)
 	}
 	tel.rechazo("POST", "/api/carteles/"+itoa(deLista.ID)+"/imprimir", nil, http.StatusForbidden, "sin_permiso", txtSoloActivas)
+	// Ni lo saca de la cola; el de una oferta, sí.
+	tel.rechazo("POST", "/api/carteles/"+itoa(deLista.ID)+"/descartar", nil, http.StatusForbidden, "sin_permiso", txtSoloActivas)
+	if s, b := tel.pedir("POST", "/api/carteles/"+itoa(c.ID)+"/descartar", nil); s >= 300 {
+		t.Errorf("descartar el de una oferta = %d %s", s, b)
+	}
 }

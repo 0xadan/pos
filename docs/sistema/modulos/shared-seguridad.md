@@ -173,3 +173,11 @@ cinco módulos con adaptador digan lo mismo ante un PIN vacío o mal formado.
 | Un nombre más que el registro tiene que tachar | `segmentosSensibles`, en `shared/registro/registro.go` |
 | Un costo con nombre nuevo | `ClavesCosto`, en `shared/permisos/filtro.go` |
 | Tope o duración de los bloqueos | `shared/usuarios/bloqueo.go` (cambia el ADR 0052); los del celular, `pin_celular.go` (ADR 0143) |
+
+## Permisos del Encargado (T-AND1-04, ADR 0147)
+
+- `backend/internal/shared/permisos/encargado.go`: mapa `Encargado` (lista exacta de patrones). `permisos.Celular` suma el nivel `DuenoOEncargado`, y `Vedadas` cierra las rutas que son solo del Dueño (la vista simple y las de carteles de modelos).
+- `permisos.Aplicar` (caja): Dueño y Cajero pasan; otro rol recibe 403 también en `/ws`.
+- `shared/operador`: `RolEncargado = "ENCARGADO"`. `usuarios.OperadorDe` en la caja acepta solo cajeros guardados; en el celular, cajeros y encargados.
+- `usuarios.CrearUsuario` reemplaza a `CrearCajero`; `FijarVistaSimple` y `PersonaDe` (nombre y vista simple) sirven a `sesion.OperadoresCelular`.
+- `GET /api/usuarios` sin `?incluir_bajas=1` no trae encargados; con él, solo los ve el Dueño.

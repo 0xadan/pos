@@ -58,12 +58,16 @@
   const ofertas = crearClienteOfertas(app.api, () => crypto.randomUUID())
   // svelte-ignore state_referenced_locally
   const pedidosApi = crearClientePedidos(app.api, () => crypto.randomUUID())
+  // Lo que ya se sabe del producto que se va a cargar.
+  let previo = $state.raw<{ codigo?: string; nombre?: string; fijo?: boolean; sugerido?: boolean }>({})
   let quien: number | null = null
   $effect(() => {
     const id = app.vista.pantalla === 'secciones' ? (app.vista.operador?.usuarioId ?? null) : null
     if (id === quien) return
     quien = id
     untrack(() => {
+      // Lo que se empezó a cargar es de quien lo empezó.
+      previo = {}
       if (id === null) {
         venta.reiniciar()
         deuda.reiniciar()
@@ -91,8 +95,11 @@
   const vendiendo = $derived(partes[0] === 'mas' && partes[1] === 'vender')
   const deOfertas = $derived(partes[0] === 'ofertas' || partes[1] === 'ofertas')
   const dePedidos = $derived(partes[0] === 'pedidos' || partes[1] === 'pedidos')
+  // Lo que en la vista simple entra por «Más» o por Pedidos, con las pantallas de la vista común.
+  const verFaltantes = $derived((partes[0] === 'pedidos' || partes[0] === 'mas') && partes[1] === 'faltantes')
+  const verNotas = $derived(partes[0] === 'mas' && partes[1] === 'notas')
   // Adentro de una oferta o un pedido no está la barra de abajo.
-  const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1])
+  const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1] && !verFaltantes)
   const listado = (que: 'ofertas' | 'pedidos') => (simple ? `#/${que}` : `#/compras/${que}`)
   // Las pantallas de «Más» que no llevan la barra de abajo.
   const deMas = $derived(partes[0] === 'mas' && ['clientes', 'cobros', 'avisos'].includes(partes[1]))
@@ -106,8 +113,6 @@
   })
   const catalogo = $derived(crearCatalogo(app.api, rol))
 
-  // Lo que ya se sabe del producto que se va a cargar.
-  let previo = $state.raw<{ codigo?: string; nombre?: string; fijo?: boolean; sugerido?: boolean }>({})
   function nuevo(p: typeof previo): void {
     previo = p
     location.hash = '#/productos/nuevo'
@@ -171,7 +176,11 @@
         cambiar={() => void app.cambiarDePersona()}
       />
     {:else if vista.operador}
-      {#if deOfertas && enBorrador}
+      {#if verFaltantes}
+        <PantallaFaltantes api={app.api} franja={vista.franja} />
+      {:else if verNotas}
+        <PantallaInicio api={app.api} franja={vista.franja} {avisar} soloNotas />
+      {:else if deOfertas && enBorrador}
         {#key partes[1]}
           <OfertaBorrador
             id={Number(partes[1]) > 0 ? Number(partes[1]) : null}
@@ -213,7 +222,7 @@
         <AltaSimple api={app.api} {previo} {rol} {catalogo} productos={app.productos} franja={vista.franja} />
       {:else if simple && partes[0] === 'productos' && Number(partes[1]) > 0}
         {#key partes[1]}
-          <FichaSimple api={app.api} id={Number(partes[1])} {rol} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+          <FichaSimple api={app.api} id={Number(partes[1])} {rol} {catalogo} productos={app.productos} franja={vista.franja} />
         {/key}
       {:else if simple && partes[0] === 'productos'}
         <VerPrecio partes={['precio', 'buscar']} franja={vista.franja} {catalogo} {nuevo} />
@@ -278,7 +287,7 @@
       {:else}
         <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} />
       {/if}
-      {#if simple && seccion.id === 'mas' && conMas(rol) && !vendiendo}<PieSimple />{/if}
+      {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo))}<PieSimple />{/if}
     {/if}
   </div>
   {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}

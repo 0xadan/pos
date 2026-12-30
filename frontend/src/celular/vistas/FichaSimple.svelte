@@ -6,9 +6,10 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fallo from '../componentes/Fallo.svelte'
   import Icono from '../componentes/Icono.svelte'
+  import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
-  import { textoFallo, type Avisar } from '../lib/avisos'
+  import { textoFallo } from '../lib/avisos'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
   import { atrasDe } from '../lib/pasos.svelte'
@@ -24,7 +25,6 @@
     catalogo,
     productos,
     franja,
-    avisar,
   }: {
     api: Pick<Api, 'pedir'>
     id: number
@@ -32,7 +32,6 @@
     catalogo: Catalogo
     productos: ProductosCelular
     franja: 'conectado' | 'sin_red'
-    avisar: Avisar
   } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -40,7 +39,8 @@
 
   let ficha = $state.raw<Ficha | null>(null)
   let error = $state<string | null>(null)
-  let paso = $state<'ficha' | 'precio' | 'faltante' | 'etiqueta' | 'costos'>('ficha')
+  let paso = $state<'ficha' | 'precio' | 'faltante' | 'etiqueta' | 'costos' | 'listo'>('ficha')
+  let hecho = $state('')
   let ocupado = $state(false)
   let fallo = $state<FalloSimple | null>(null)
 
@@ -74,8 +74,8 @@
       if (anotar) await catalogo.anotarFaltante(producto)
       else await catalogo.quitarFaltante(producto)
       await cargar()
-      paso = 'ficha'
-      avisar(anotar ? 'Anotado' : 'Quitado de Faltantes')
+      hecho = anotar ? 'Anotado en faltantes' : 'Quitado de faltantes'
+      paso = 'listo'
     } catch (e) {
       fallo = falloSimple(e)
     } finally {
@@ -95,6 +95,8 @@
   />
 {:else if ficha && paso === 'costos'}
   <CompararCostos {api} id={producto} nombre={ficha.nombre} {franja} />
+{:else if ficha && paso === 'listo'}
+  <Listo titulo="Se acabó" {franja} texto={hecho} detalle={ficha.nombre} />
 {:else if ficha && paso === 'faltante'}
   {#if fallo}
     <Fallo titulo="Se acabó" {franja} {fallo} probar={() => void faltante(ficha!.faltanteDesde === null)} />

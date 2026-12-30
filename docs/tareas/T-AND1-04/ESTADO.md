@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | e2e de las pantallas nuevas y F4 (revisores) |
+| Fase actual | cerrada |
+| Próximo paso | ninguno |
 | Plan aprobado | sí, por delegación (2026-12-30) |
 | Commit base | 8435790d2a5a21ed6db89f0ca51b0c8937263403 |
 | Etapa | AND-1 |
@@ -24,3 +24,4 @@
 | 2026-12-30 | Claude Code | F0 | Inicio |
 | 2026-12-30 | Claude Code | F1 | Análisis (01) y mapa del código (01b) |
 | 2026-12-30 | Claude Code | F2 | Plan y láminas aprobados por delegación |
+| 2026-12-30 | Claude Code | F3–F7 | Implementada, revisada, suites completas en verde; cierre aprobado por delegación |

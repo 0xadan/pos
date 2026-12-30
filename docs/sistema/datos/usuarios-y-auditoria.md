@@ -62,3 +62,10 @@ No todos los secretos están en `secreto`: los de Mercado Pago están en `cuenta
 
 `backend/internal/shared/usuarios/`, `shared/sesion/` y `shared/auditoria/`. `secreto` lo escriben
 `backend/internal/backups/adaptadores/sqlite/` y `backend/internal/compras_ia/adaptadores/sqlite/clave.go`.
+
+## Encargado y vista simple (T-AND1-04, migración 0137, ADR 0147)
+
+- `usuario.rol` admite `ENCARGADO`. Un encargado no puede tener `puede_descuentos`, `puede_abrir_cajon` ni `puede_devoluciones` (CHECK).
+- `usuario.vista_simple` (0/1, por defecto 0; 1 para el encargado al darlo de alta).
+- La migración rehace `usuario` con el mismo nombre y `defer_foreign_keys` (ver [la receta de migraciones](../recetas/migracion.md#rehacer-una-tabla)).
+- Auditoría nueva: `USUARIO_VISTA_SIMPLE` (`{antes, despues}`; sin cambio no audita), `OFERTA_BORRADOR` y `PEDIDO_BORRADOR` (solo cuando opera un encargado; detalle `{accion, ...}`). `USUARIO_CREADO` suma `rol`.

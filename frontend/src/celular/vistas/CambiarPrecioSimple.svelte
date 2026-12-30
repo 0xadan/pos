@@ -7,6 +7,7 @@
   import Icono from '../componentes/Icono.svelte'
   import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
+  import { salvoOcupado } from '../lib/atras'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { plata, type Ficha } from '../lib/fichaCelular'
   import { leerMonto } from '../lib/montoCampo'
@@ -33,6 +34,7 @@
   let texto = $state('')
   let paso = $state<'precio' | 'confirmar' | 'listo'>('precio')
   let nuevo = $state(0)
+  let guardado = $state(0)
   let ocupado = $state(false)
   let otro = $state<{ usuario: string } | null>(null)
   let fallo = $state<FalloSimple | null>(null)
@@ -45,11 +47,15 @@
   const grupo = $derived(ficha.grupo !== null && ficha.grupo.cantidad > 1 ? ficha.grupo : null)
 
   atrasDe(
-    () => paso === 'confirmar',
-    () => {
-      paso = 'precio'
-      fallo = null
-    },
+    () => ocupado || paso === 'confirmar',
+    salvoOcupado(
+      () => ocupado,
+      () => {
+        // Desde el fallo se vuelve al resumen.
+        if (fallo !== null) fallo = null
+        else paso = 'precio'
+      },
+    ),
   )
 
   function seguir(): void {
@@ -63,8 +69,11 @@
     if (ocupado) return
     ocupado = true
     fallo = null
+    const enviado = nuevo
     try {
-      await productos.cambiarPrecio({ productoId: ficha.id, precioCentavos: nuevo, precioVistoCentavos: visto, confirmarGrupo: ficha.grupo !== null })
+      await productos.cambiarPrecio({ productoId: ficha.id, precioCentavos: enviado, precioVistoCentavos: visto, confirmarGrupo: ficha.grupo !== null })
+      // «Precio cambiado» muestra lo que se mandó.
+      guardado = enviado
       paso = 'listo'
       cambio()
     } catch (e) {
@@ -86,13 +95,13 @@
 </script>
 
 {#if paso === 'listo'}
-  <Listo titulo="Cambiar precio" {franja} texto="Precio cambiado" detalle="{ficha.nombre} sale {plata(nuevo)}{ficha.pesable ? ' el kilo' : ''}.">
+  <Listo titulo="Cambiar precio" {franja} texto="Precio cambiado" detalle="{ficha.nombre} sale {plata(guardado)}{ficha.pesable ? ' el kilo' : ''}.">
     {#snippet accion()}
       <button type="button" class="btn lleno principal ancho" onclick={imprimir}><Icono nombre="imprimir" />Imprimir la etiqueta</button>
     {/snippet}
   </Listo>
 {:else if fallo}
-  <Fallo titulo="Cambiar precio" {franja} {fallo} probar={() => void guardar()} />
+  <Fallo titulo="Cambiar precio" {franja} {fallo} probar={() => void guardar()} volver={() => (fallo = null)} />
 {:else if paso === 'confirmar'}
   <Confirmar
     titulo="Cambiar precio"

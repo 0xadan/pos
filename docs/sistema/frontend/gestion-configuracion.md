@@ -110,3 +110,9 @@ C-Visor y C-Visor-factura.
 - `frontend/e2e/`: `configuracion*.spec.ts`, `usuarios.spec.ts`, `cuentas-mp.spec.ts`, `comisiones.spec.ts`,
   `fiscal-cuits.spec.ts`, `fiscal-tope.spec.ts`, `equipos-prueba-diagnostico.spec.ts`, `emparejar.spec.ts`, `dispositivos.spec.ts`,
   `pin-olvidado.spec.ts`, `visor-cliente.spec.ts` y `gestion-diseno-c.spec.ts`.
+
+## Usuarios: Encargado y vista simple (T-AND1-04, ADR 0147)
+
+- El alta tiene «Qué es»: Cajero (usa la caja y el celular) o Encargado (usa solo el celular).
+- Cada persona tiene su llave de vista simple, que se cambia con PIN del Dueño. Los permisos de caja no aparecen para un encargado.
+- La lista de Usuarios trae los encargados solo al pedir bajas (Configuración lo usa para el Dueño).

@@ -42,6 +42,15 @@
           <Icono nombre="campana" /><span class="t"><b>Avisos</b>{#if cuentas.sinVer}<small>{cuentas.sinVer} sin ver</small>{/if}</span><Icono nombre="ir" clase="ir" />
         </a>
       {/if}
+      {#if simple}
+        <a class="renglon" href="#/mas/faltantes"><Icono nombre="falta" /><span class="t"><b>Faltantes</b></span><Icono nombre="ir" clase="ir" /></a>
+        <a class="renglon" href="#/mas/notas"><Icono nombre="lapiz" /><span class="t"><b>Notas del turno</b></span><Icono nombre="ir" clase="ir" /></a>
+        {#if !instalada}
+          <button type="button" class="renglon" onclick={instalar}>
+            <Icono nombre="celular" /><span class="t"><b>Instalar la app</b></span><Icono nombre="ir" clase="ir" />
+          </button>
+        {/if}
+      {/if}
     </div>
   {/if}
   {#if !simple}

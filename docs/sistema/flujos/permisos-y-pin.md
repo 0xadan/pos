@@ -170,3 +170,14 @@ dueno-pin`. Después se empareja.
 - `frontend/src/lib/ventanaPin.test.ts` y `pinGestion.test.ts`.
 - `frontend/e2e/`: `operador.spec.ts`, `operador-cajero.spec.ts`, `usuarios.spec.ts`, `lector-pin.spec.ts`,
   `emparejar.spec.ts` y `pin-olvidado.spec.ts`.
+
+## Encargado y vista simple (AND-1, ADR 0147)
+
+- **Rol `ENCARGADO`**: usa solo el celular (RF-99, RN-30). Lo da de alta el Dueño en la PC, con su PIN (`POST /api/usuarios`, `rol: "ENCARGADO"`, PIN propio de 4 a 8 números). No aparece en la caja.
+- **Lista propia y cerrada**: `backend/internal/shared/permisos/encargado.go`, mapa `Encargado`. Para ese rol manda solo el mapa, sea cual sea el nivel de la ruta; lo que no está ahí da 403 `sin_permiso` «Un encargado no puede hacer esto.». Nunca se deriva de lo del Cajero.
+- **La caja falla cerrada**: `Aplicar` deja pasar al Dueño y al Cajero; cualquier otro rol, también en `/ws`, recibe 403. Un PIN de encargado en la caja se rechaza antes de verificar (sin intento ni auditoría).
+- **Vista simple**: `usuario.vista_simple`, fijada por el Dueño con su PIN (`PUT /api/usuarios/{id}/vista-simple`), auditada como `USUARIO_VISTA_SIMPLE`. Al encargado viene prendida. Rige en el próximo `GET /api/celular/sesion`.
+- **Permisos de cajero**: `GET` y `PUT /api/usuarios/{id}/permisos` solo para cajeros; a un encargado responden 409 `solo_cajero`.
+- **Código de vinculación**: el PIN del Dueño se pide siempre, aunque esté verificado (`SiemprePIN`).
+
+Detalle de qué no ve el Encargado: `.claude/rules/seguridad.md`, sección Auditoría y PIN.
