@@ -142,6 +142,16 @@ func TestSinSistema_VariosSinElegir(t *testing.T) {
 	if !dos[0].Unida || dos[1].Unida || !dos[1].Esperando {
 		t.Errorf("el mismo cobro elegido dos veces = %+v; quiero solo la primera unida", dos)
 	}
+	if n := consultar(t, v.dir, `SELECT count(*) FROM log_auditoria WHERE accion = 'TRANSFERENCIA_ELEGIDA' AND json_extract(detalle_json, '$.no_disponible') = 1
+			AND json_extract(detalle_json, '$.cobro_recibido_id') = ?`, c); n != 1 {
+		t.Errorf("elecciones no disponibles auditadas = %d; quiero 1", n)
+	}
+	// Después llega otro cobro igual, y es el único posible: la que no pudo usar el suyo tampoco se une sola.
+	v.cobroRecibido(cuenta, "mp-4", otro, hora.Add(2*time.Minute), "OTRO_INGRESO", "ARevisar")
+	quiereEstados(t, v.duenoTel.pasar(lote(v.ventaCel("k-f", haceHoras(1), 66_600, digital("QR", cuenta)))), "pasada")
+	if v.unidaA(dos[1].VentaID, "mp-4") {
+		t.Error("se unió sola una venta cuyo cobro elegido ya no estaba")
+	}
 }
 
 // RN-28.5: un cobro que puede ser de otro no se une solo, ni se promete al revisar.
@@ -164,6 +174,12 @@ func TestSinSistema_CobroDisputado(t *testing.T) {
 		une    bool
 	}{
 		{"nadie más", func(int64) {}, true},
+		{"el celular ya la había avisado", func(m int64) {
+			if s, b := v.duenoTel.pedir("PUT", rutaPendientes, map[string]any{"celular": "cel-dueno", "ventas": []map[string]any{
+				{"clave": "k-1", "hora": db.Fecha(hora), "total_centavos": m, "cuenta_cobro_id": cuenta}}}); s != http.StatusOK {
+				t.Fatalf("avisar = %d %s", s, b)
+			}
+		}, true},
 		{"un ticket en espera", func(m int64) { otraVenta("Pausada", m) }, false},
 		{"un pago anotado a mano en la caja", func(m int64) {
 			id := otraVenta("Confirmada", m)
@@ -486,5 +502,11 @@ func TestSinSistema_AvisosPorDispositivo(t *testing.T) {
 	ejecutar(t, v.dir, "UPDATE dispositivo SET activo = 0 WHERE nombre = 'Celu de Ana'")
 	if n := baja(); n != 10 {
 		t.Errorf("dados de baja = %d; quiero los 10 avisos de ese celular", n)
+	}
+	ejecutar(t, v.dir, "UPDATE dispositivo SET activo = 1 WHERE nombre = 'Celu de Ana'")
+	// Una vez pasada, esa venta deja de ocupar lugar aunque la instalación vieja no haya vuelto a avisar.
+	quiereEstados(t, v.duenoTel.pasar(lote(v.ventaCel("p-1", haceHoras(1), 5_500, nil))), "pasada")
+	if s := avisar("lleno-10", map[string]any{"clave": "p-2", "hora": db.Fecha(haceHoras(1)), "total_centavos": 700}); s != http.StatusOK {
+		t.Errorf("avisar con las viejas ya pasadas = %d", s)
 	}
 }

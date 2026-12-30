@@ -306,6 +306,14 @@ describe('pasar a la caja', () => {
     expect(b.cobro_recibido_id).toBeNull()
     expect(b).not.toHaveProperty('ningun_cobro')
   })
+  it('RN-28.5: «Ninguno de estos» sigue elegido si se vuelve a revisar', async () => {
+    const { s, vender, de } = armar()
+    const clave = await vender()
+    s.elegirCobro(clave, null)
+    await s.revisar()
+    await s.pasar('1234')
+    expect(de(PASAR)[0].ventas[0]).toMatchObject({ clave, cobro_recibido_id: null, ningun_cobro: true })
+  })
 })
 
 describe('cargadas por error (RN-28.8)', () => {
@@ -354,6 +362,15 @@ describe('cargadas por error (RN-28.8)', () => {
     expect(t.de(PASAR).map((l) => l.anuladas.length)).toEqual([1000])
     expect(t.m.ventas.size).toBe(1)
   })
+  it('van solo en la primera tanda, aunque la caja no las registre', async () => {
+    const t = armar()
+    await porError(t)
+    const base = t.m.ventas.get(await t.vender(2))!
+    for (let i = 0; i < POR_TANDA; i++) t.m.ventas.set(`y-${i}`, { ...base, clave: `y-${i}`, lote: { ...base.lote, clave: `y-${i}` } })
+    t.contesta.pasar = (l) => ({ anuladas_registradas: [], ventas: l.ventas.map((v) => ({ clave: v.clave, estado: 'pasada', unida: false, esperando: false })) })
+    await t.s.pasar('1234')
+    expect(t.de(PASAR).map((l) => l.anuladas.length)).toEqual([1, 0])
+  })
 })
 
 describe('el cliente de una venta grande (RN-09)', () => {
@@ -386,12 +403,25 @@ describe('la venta a medias sobrevive a cerrar la app (RF-95)', () => {
     s.empezarACobrar()
     await vi.waitFor(() => expect(m.borrador?.hora).toBe(HORA.toISOString()))
     const otra = armar(mem)
+    otra.reloj.t = new Date('2026-12-30T15:00:00.000Z') // se reabre más tarde: vale la hora de «Cobrar»
     await otra.s.abrir()
     expect(otra.s.ticket?.totalFinalCentavos).toBe(485_000)
     expect(otra.s.vendedor).toEqual({ id: 2, nombre: 'Marta', sinComprobar: true })
     await otra.s.guardar({ medio: 'EFECTIVO', recibidoCentavos: 485_000 })
     expect([...m.ventas.values()][0]).toMatchObject({ clave: expect.stringMatching(/^k-1-/), lote: { hora: HORA.toISOString() } })
     expect(m.borrador).toBeNull()
+  })
+  it('recuerda el ticket sin abrir «Cobrar», y a quién se eligió después de empezarlo', async () => {
+    const mem = memoria()
+    const { s, m } = armar(mem)
+    s.elegirVendedor(COPIA.partes.vendedores[0])
+    await s.agregar(1)
+    await vi.waitFor(() => expect(m.borrador?.renglones).toHaveLength(1))
+    s.elegirVendedor(COPIA.partes.vendedores[1])
+    await vi.waitFor(() => expect(m.borrador?.vendedor?.id).toBe(2))
+    const otra = armar(mem)
+    await otra.s.abrir()
+    expect(otra.s.vendedor).toEqual({ id: 2, nombre: 'Marta', sinComprobar: true })
   })
   it('guardada la venta no queda borrador, y uno con la clave de una guardada se descarta', async () => {
     const mem = memoria()
@@ -424,9 +454,11 @@ describe('la vista previa de un pesable', () => {
     const oferta = { id: 4, titulo: 'Jamón', tipo: 'PRECIO' as const, precio_centavos: 1_200_000, cantidad_minima: 0, descuento_centavos: 0, descuento_pb: 0, vigencia_desde: '2026-12-01T00:00:00Z', vigencia_hasta: '2027-01-31T00:00:00Z', dias_semana: [], items: [{ producto_id: 9, cantidad_milesimas: 0, rol: '' }] }
     const copia: Copia = { ...COPIA, productos: new Map([[9, jamon]]), partes: { ...COPIA.partes, ofertas: [oferta] } }
     const s = crearSinSistema({ api: { pedir: sinRed } as unknown as Pick<ApiCelular, 'pedir'>, copia: { datos: copia }, almacen: memoria().almacen, nuevaClave: () => 'k', ahora: () => HORA })
-    expect(s.vistaPesable(9, 500)).toBe(600_000)
+    expect(s.vistaPesable(9, { gramos: 500 })).toEqual({ gramos: 500, importeCentavos: 600_000 })
+    expect(s.vistaPesable(9, { importeCentavos: 600_000 })).toEqual({ gramos: 500, importeCentavos: 600_000 })
     await s.pesar(9, 500)
     expect(s.ticket?.totalFinalCentavos).toBe(600_000)
+    expect(s.vistaPesable(9, { gramos: 250 })).toEqual({ gramos: 250, importeCentavos: 300_000 })
     expect(s.preciosDe).toBe(1000)
   })
 })

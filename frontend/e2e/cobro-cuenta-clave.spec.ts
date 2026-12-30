@@ -18,7 +18,8 @@ test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
 
 const PAGOS = '**/api/clientes/*/pagos'
-const SUF = Date.now()
+// En letras: con los dígitos de la hora, el nombre podía contener el PIN que se busca en lo guardado.
+const SUF = [...String(Date.now())].map((d) => 'abcdefghij'[Number(d)]).join('')
 const json = (r: Route, status: number, body: unknown) =>
   r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const err = (codigo: string, mensaje: string) => ({ error: { codigo, mensaje } })

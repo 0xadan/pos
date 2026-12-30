@@ -533,14 +533,15 @@ export function crearSinSistema(op: {
     get preciosDe() {
       return preciosDe
     },
-    /** Lo que sumaría pesar eso, con las ofertas: la vista previa (misma cuenta que el ticket). */
-    vistaPesable(id: number, gramos: number): number | null {
+    /** El renglón que saldría de pesar eso, con la oferta por kilo: la vista previa (misma cuenta que el ticket). */
+    vistaPesable(id: number, cuanto: { gramos: number } | { importeCentavos: number }): { gramos: number; importeCentavos: number } | null {
       const c = op.copia.datos
       const producto = c?.productos.get(id)
       if (!c || !producto) return null
       try {
-        const antes = ticket?.totalFinalCentavos ?? 0
-        return sumarProducto(renglones, { producto, gramos }, datosDe(c), ahora()).renglones.reduce((s, r) => s + r.importe_centavos, 0) - antes
+        // Solo ese renglón: lo que ya está en el ticket no cambia lo que vale.
+        const t = sumarProducto([], { producto, ...cuanto }, datosDe(c), ahora())
+        return { gramos: t.renglones[0].cantidad_milesimas, importeCentavos: t.totalCentavos }
       } catch (e) {
         if (!(e instanceof ErrorTicket)) throw e
         return null

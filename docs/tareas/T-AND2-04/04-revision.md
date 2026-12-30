@@ -2,7 +2,7 @@
 
 Revisores: alcance, dinero, pagos, fiscal, datos, seguridad, caja (con diseño), pruebas
 
-Ronda 1, sobre `5a9f3394`: los ocho piden cambios. **Nada corregido todavía.** Ronda 2: cada revisor mira solo `git diff 5a9f3394 -- <sus rutas>`. Rutas: `B/` = `backend/internal/`, `C/` = `frontend/src/celular/`.
+Ronda 1, sobre `5a9f3394`: los ocho piden cambios. Todo corregido en `f95b12d4`, salvo lo anotado como desvío. La ronda 2 está al final. Rutas: `B/` = `backend/internal/`, `C/` = `frontend/src/celular/`.
 
 ## Bloqueantes
 1. **pagos** `B/pagos/servicio/contingencia.go` (`aplicarElegidos`), `C/lib/pasarSinSistema.ts`: «Ninguno de estos» viaja como `null` y `AplicarVinculos` puede unir después el cobro descartado (RN-28.5). → Mandar un «ninguno» explícito y guardar una marca que saque ese pago de la unión sola sin soltar su factura (no sirve `ninguna_en`). La misma marca si había varios candidatos y no se eligió. Migración nueva 0139. Prueba: A y B iguales, C1 y C2; A «ninguno», B elige C1; A sigue esperando.
@@ -40,3 +40,9 @@ Ronda 1, sobre `5a9f3394`: los ocho piden cambios. **Nada corregido todavía.** 
 
 ## Menores que se anotan como desvío
 - Precio distinto no avisado en packs y ofertas; el recordatorio del Point sale solo en «Listo»; cancelar sin motivo (falta en `03-implementacion.md`).
+
+## Ronda 2 (la última), sobre `06dc3bff..f95b12d4`
+Aprueban alcance, dinero, pagos, fiscal, datos, seguridad y caja. **Pruebas** pidió cambios: 10 de 46 mutaciones sobrevivían. Se agregaron pruebas y 9 mutaciones repetidas a mano mueren. Sin repetir como mutación: `AppCelular.svelte` (cobro en duda) y `ventasIDB.ts` (borrador), que ahora cubre la e2e.
+- Corregido: vista previa del peso, cuotas también en Go, auditoría del cobro elegido que ya no estaba, avisos viejos ya pasados, texto «Elegí la cuenta».
+- Desvío: una marcada por error que la caja todavía no registró puede dejar otra venta igual esperando al Dueño (del lado seguro).
+- Desvío: en `PasarCaja`, con varios cobros y sin cliente, la hoja del cliente se abre con un botón que no está en 04i.

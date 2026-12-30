@@ -215,6 +215,7 @@ test('celular: CP-120 CP-122 sin nadie adentro se elige el nombre y se borran lo
   await t.getByPlaceholder('Nombre o código').fill(producto)
   await boton(t, `Sumar ${producto} al ticket`).click()
   await expect.poll(() => enIDB(t, 'pos-ventas')).toContain(producto)
+  expect(await enIDB(t, 'pos-ventas')).toContain('"precios":')
   await t.reload()
   await expect(t.getByRole('main')).toContainText(producto)
   await expect(t.getByRole('main')).toContainText(`Vende ${cajero}`)
@@ -222,7 +223,24 @@ test('celular: CP-120 CP-122 sin nadie adentro se elige el nombre y se borran lo
   await t.getByRole('alertdialog').getByRole('button', { name: 'Cancelar la venta' }).click()
   await expect.poll(() => enIDB(t, 'pos-ventas')).not.toContain(producto)
 
+  // Con un cobro del que no se sabe, ni reabriendo la app en esa dirección se puede cargar otra venta.
+  const PENDIENTE = 'pos.celular.venta_pendiente'
+  await t.evaluate((k) => localStorage.setItem(k, JSON.stringify({ ventaId: 999_999, totalCentavos: 180_000, medio: 'EFECTIVO' })), PENDIENTE)
+  await t.evaluate(() => (location.hash = '#/sin-sistema'))
+  await t.reload()
+  await expect(t.getByRole('main')).toBeVisible()
+  await expect(t.getByRole('main')).toContainText('No sabemos si una venta quedó hecha')
+  await expect(boton(t, 'Vender')).toHaveCount(0)
+  await expect(titulo(t, '¿Quién vende?')).toHaveCount(0)
+  await t.evaluate((k) => localStorage.removeItem(k), PENDIENTE)
+  await t.evaluate(() => (location.hash = '#/sin-sistema'))
+  await t.reload()
+  await expect(titulo(t, '¿Quién vende?')).toBeVisible()
+  await boton(t, `${cajero} Cajero`).click()
+
   await venderEnEfectivo(t, producto)
+  // El borrador se fue en la misma escritura que la venta.
+  expect(await enIDB(t, 'pos-ventas')).not.toContain('"precios":')
   await boton(t, 'Otra venta').click()
   await venderEnEfectivo(t, producto)
 

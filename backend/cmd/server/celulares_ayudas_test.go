@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"strings"
@@ -28,14 +30,20 @@ const (
 )
 
 // puertoLibre devuelve una dirección de 127.0.0.1 que estaba libre: run solo informa la de la caja.
+// Lo busca debajo de los puertos que el sistema reparte solo (32768): si no, otra conexión de las pruebas que corren a la vez lo
+// puede tomar antes de que arranque el servidor.
 func puertoLibre(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 50 {
+		ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", 20_000+rand.IntN(12_000)))
+		if err != nil {
+			continue
+		}
+		defer ln.Close()
+		return ln.Addr().String()
 	}
-	defer ln.Close()
-	return ln.Addr().String()
+	t.Fatal("no hay un puerto libre")
+	return ""
 }
 
 func envCelulares(t *testing.T) (map[string]string, string) {

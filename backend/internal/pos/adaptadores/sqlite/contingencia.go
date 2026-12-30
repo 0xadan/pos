@@ -126,7 +126,7 @@ type pendienteJSON struct {
 }
 
 // GuardarVentasEnCelular pisa lo que ese celular había avisado. Saca las instalaciones viejas del mismo dispositivo que ya no
-// tienen nada; false si igual quedan demasiadas.
+// tienen nada por pasar; false si igual quedan demasiadas.
 func (*Repositorio) GuardarVentasEnCelular(ctx context.Context, tx db.Ejecutor, celular string, dispositivoID int64, ventas []servicio.VentaPendiente, ahora time.Time) (bool, error) {
 	lista := make([]pendienteJSON, 0, len(ventas))
 	for _, v := range ventas {
@@ -136,7 +136,9 @@ func (*Repositorio) GuardarVentasEnCelular(ctx context.Context, tx db.Ejecutor, 
 	if err != nil {
 		return false, err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM ventas_en_celular WHERE dispositivo_id = ? AND celular <> ? AND json_array_length(ventas_json) = 0", dispositivoID, celular); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ventas_en_celular WHERE dispositivo_id = ? AND celular <> ?
+			AND NOT EXISTS (SELECT 1 FROM json_each(ventas_json) j
+				WHERE NOT EXISTS (SELECT 1 FROM venta v WHERE v.clave_contingencia = json_extract(j.value, '$.clave')))`, dispositivoID, celular); err != nil {
 		return false, fmt.Errorf("sacar avisos viejos de un celular: %w", err)
 	}
 	var otros int

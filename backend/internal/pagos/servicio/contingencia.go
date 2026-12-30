@@ -126,7 +126,7 @@ func (s *Servicio) aplicarElegidos(ctx context.Context, tx db.Ejecutor, pagos []
 			if err := marcar(p, motivoNinguno); err != nil {
 				return err
 			}
-			if err := s.auditarElegido(ctx, tx, p, nil, nil, quien); err != nil {
+			if err := s.auditarElegido(ctx, tx, p, nil, nil, false, quien); err != nil {
 				return err
 			}
 			continue
@@ -150,21 +150,28 @@ func (s *Servicio) aplicarElegidos(ctx context.Context, tx db.Ejecutor, pagos []
 			if err := marcar(p, motivoNoDisponible); err != nil {
 				return err
 			}
+			if err := s.auditarElegido(ctx, tx, p, &id, otros, true, quien); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := s.repo.VincularCobroRecibido(ctx, tx, p.PagoID, id, cobro.IDExterno); err != nil {
 			return err
 		}
 		usados[id] = true
-		if err := s.auditarElegido(ctx, tx, p, &id, otros, quien); err != nil {
+		if err := s.auditarElegido(ctx, tx, p, &id, otros, false, quien); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Servicio) auditarElegido(ctx context.Context, tx db.Ejecutor, p PagoDeVentaSinSistema, cobro *int64, otros []int64, quien QuienPasa) error {
+// auditarElegido anota la decisión. noDisponible: ese cobro ya no estaba y el pago quedó sin unir.
+func (s *Servicio) auditarElegido(ctx context.Context, tx db.Ejecutor, p PagoDeVentaSinSistema, cobro *int64, otros []int64, noDisponible bool, quien QuienPasa) error {
 	detalle := map[string]any{"pago_id": p.PagoID, "monto_centavos": int64(p.Monto), "cuenta_cobro_id": p.CuentaCobroID, "cobro_recibido_id": cobro, "sin_sistema": true}
+	if noDisponible {
+		detalle["no_disponible"] = true
+	}
 	if len(otros) > 0 {
 		detalle["pagos_que_lo_esperaban"] = otros
 	}

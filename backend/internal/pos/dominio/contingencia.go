@@ -193,7 +193,7 @@ func (v VentaContingencia) validarPago() error {
 		if v.CuentaCobroID == nil {
 			return DatosInvalidos("Falta la cuenta de cobro.")
 		}
-		if v.Medio == MedioTarjeta && (vacio(v.Marca) || v.Cuotas == nil || *v.Cuotas < 1 || vacio(v.Lote) != vacio(v.Cupon)) {
+		if v.Medio == MedioTarjeta && (vacio(v.Marca) || v.Cuotas == nil || *v.Cuotas != 1 || vacio(v.Lote) != vacio(v.Cupon)) {
 			return DatosInvalidos("Faltan datos de la tarjeta.")
 		}
 	default:

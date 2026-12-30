@@ -88,6 +88,9 @@ func TestVentaContingencia_Validar(t *testing.T) {
 		{"tarjeta", func(v *VentaContingencia) {
 			v.Medio, v.Recibido, v.CuentaCobroID, v.Cuotas, v.Marca = MedioTarjeta, nil, ptr(int64(1)), ptr(1), ptr("Visa")
 		}, true},
+		{"tarjeta en 3 cuotas: el recargo lo pone la caja", func(v *VentaContingencia) {
+			v.Medio, v.Recibido, v.CuentaCobroID, v.Cuotas, v.Marca = MedioTarjeta, nil, ptr(int64(1)), ptr(3), ptr("Visa")
+		}, false},
 		{"tarjeta con lote y sin cupón", func(v *VentaContingencia) {
 			v.Medio, v.Recibido, v.CuentaCobroID, v.Cuotas, v.Marca, v.Lote = MedioTarjeta, nil, ptr(int64(1)), ptr(1), ptr("Visa"), ptr("12")
 		}, false},

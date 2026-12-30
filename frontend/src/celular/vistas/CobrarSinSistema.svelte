@@ -166,7 +166,7 @@
           </label>
         </div>
       {/if}
-      {#if falta}<p class="fallo" role="alert"><Icono nombre="error" />{marca === null ? 'Elegí la marca' : falta}</p>{/if}
+      {#if falta}<p class="fallo" role="alert"><Icono nombre="error" />{cuenta && marca === null ? 'Elegí la marca' : falta}</p>{/if}
     {/if}
   {/if}
 

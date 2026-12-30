@@ -30,12 +30,12 @@
   // Sin sistema la cuenta es la del ticket, con la oferta por kilo.
   const importe = $derived(
     enPeso && valor !== null && valor > 0 && producto.precioKgCentavos !== null
-      ? (venta.vistaPesable?.(producto.productoId, valor) ?? importeLinea(producto.precioKgCentavos, valor))
+      ? (venta.vistaPesable?.(producto.productoId, { gramos: valor })?.importeCentavos ?? importeLinea(producto.precioKgCentavos, valor))
       : null,
   )
   const gramos = $derived(
     pesable && porImporte && valor !== null && valor > 0 && producto.precioKgCentavos !== null && producto.precioKgCentavos > 0
-      ? gramosPorImporte(valor, producto.precioKgCentavos)
+      ? (venta.vistaPesable?.(producto.productoId, { importeCentavos: valor })?.gramos ?? gramosPorImporte(valor, producto.precioKgCentavos))
       : null,
   )
 

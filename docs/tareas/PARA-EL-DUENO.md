@@ -147,5 +147,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Celular real:** poné modo avión, vendé en efectivo, por transferencia y fiado, cerrá la app y abrila. Con conexión, pasá las ventas a la caja y mirá el renglón «Ventas sin sistema» del Cierre.
 - **Miralo vos primero:** las láminas de cobro y de Cierre (`docs/diseno/android/04h-pantallas.html`, `04i-pantallas.html` y `docs/diseno/desde-cero/propuestas-2026-12-30-sin-sistema/`). Las aprobé yo por delegación.
 - **Miralo vos:** si las ventas se pasan después de un Cierre que ya contó ese efectivo, el turno nuevo va a marcar un faltante por ese importe. El renglón del Cierre dice cuánto es. RN-22 no se cambió.
+- **Miralo vos:** si la conexión se corta justo al cobrar y no se sabe si esa venta quedó hecha, ese celular no vende sin sistema hasta que la caja conteste. Otro celular sí. Evita cobrar dos veces la misma venta.
 - **Para decidir:** si anotaste una transferencia sin sistema y la plata nunca entró, la venta queda en Facturas esperando. Hoy solo se puede facturar o dejar ahí. ¿Querés poder darla por perdida o pasarla a fiado? Hay que sumarlo al documento.
 - **Para decidir:** sin sistema la tarjeta va en 1 cuota y no se muestra el alias de la cuenta. Las dos cosas se pueden sumar si las necesitás.
