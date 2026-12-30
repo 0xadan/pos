@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-101 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+103 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -62,7 +62,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | dispositivo | shared | - | sí | sí | 0001 | 0035 | 0 |
 | drive_conexion | backups | - | sí | sí | 0033 | 0033 | 0 |
 | entorno_arca | fiscal | - | sí | sí | 0048 | 0048 | 0 |
-| espera_transferencia_cc | contabilidad | no se borra | con límites | nunca | 0085 | 0085 | 3 |
+| espera_transferencia_cc | contabilidad | no se borra | con límites | nunca | 0085 | 0135 | 3 |
 | facturado_externo | fiscal | - | sí | sí | 0107 | 0107 | 0 |
 | faltante_anotado | catalogo | no se borra | con límites | nunca | 0117 | 0117 | 3 |
 | foto_quitar_fondo_uso | compras_ia | solo agregado | nunca | nunca | 0050 | 0050 | 3 |
@@ -105,6 +105,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | oferta_item | ofertas | - | sí | sí | 0039 | 0039 | 0 |
 | outbox | shared | no se borra | con límites | nunca | 0001 | 0001 | 4 |
 | pago | contabilidad | no se borra | con límites | nunca | 0007 | 0046 | 7 |
+| pago_celular | contabilidad | solo agregado | nunca | nunca | 0135 | 0135 | 3 |
 | pago_pendiente_proveedor | catalogo | no se borra | con límites | nunca | 0051 | 0078 | 7 |
 | pedido_proveedor | catalogo | - | con límites | con límites | 0047 | 0093 | 5 |
 | pedido_proveedor_item | catalogo | - | con límites | con límites | 0047 | 0093 | 4 |
@@ -114,6 +115,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | rubro | catalogo | no se borra | sí | nunca | 0002 | 0069 | 2 |
 | secreto | shared | - | sí | sí | 0004 | 0004 | 0 |
 | sinonimo | catalogo | - | sí | sí | 0042 | 0088 | 0 |
+| solicitud_celular | catalogo | solo agregado | nunca | nunca | 0134 | 0134 | 3 |
 | tope_monotributo | fiscal | - | sí | sí | 0029 | 0029 | 0 |
 | transferencia_a_elegir | pagos | no se borra | con límites | nunca | 0068 | 0068 | 3 |
 | usuario | shared | - | sí | sí | 0001 | 0099 | 0 |
@@ -396,6 +398,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago | pago_intento_de_su_venta | BEFORE INSERT | impide a veces: pago: el intento de cobro es de otra venta o ya tiene pago |
 | pago | pago_sin_delete | BEFORE DELETE | impide siempre: pago es de solo agregado |
 | pago | pago_sin_reemplazo | BEFORE INSERT | impide a veces: pago es de solo agregado |
+| pago_celular | pago_celular_alta | BEFORE INSERT | impide a veces: pago_celular es de solo agregado |
+| pago_celular | pago_celular_sin_delete | BEFORE DELETE | impide siempre: pago_celular es de solo agregado |
+| pago_celular | pago_celular_sin_update | BEFORE UPDATE | impide siempre: pago_celular es de solo agregado |
 | pago_pendiente_proveedor | pago_pendiente_proveedor_compra_fija | BEFORE UPDATE | impide a veces: pago_pendiente_proveedor: la compra ligada no cambia |
 | pago_pendiente_proveedor | pago_pendiente_proveedor_reabre_fijo | BEFORE UPDATE | impide a veces: pago_pendiente_proveedor: la reapertura no cambia |
 | pago_pendiente_proveedor | pago_pendiente_proveedor_reabre_valido | BEFORE INSERT | impide a veces: pago_pendiente_proveedor: solo se reabre un pagado, con sus mismos datos |
@@ -427,6 +432,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | proveedor | proveedor_sin_reemplazo | BEFORE INSERT | impide a veces: proveedor: baja lógica, no se reemplaza |
 | rubro | rubro_sin_delete | BEFORE DELETE | impide siempre: rubro: baja lógica, no se borra |
 | rubro | rubro_sin_reemplazo | BEFORE INSERT | impide a veces: rubro: baja lógica, no se reemplaza |
+| solicitud_celular | solicitud_celular_alta | BEFORE INSERT | impide a veces: solicitud_celular es de solo agregado |
+| solicitud_celular | solicitud_celular_sin_delete | BEFORE DELETE | impide siempre: solicitud_celular es de solo agregado |
+| solicitud_celular | solicitud_celular_sin_update | BEFORE UPDATE | impide siempre: solicitud_celular es de solo agregado |
 | transferencia_a_elegir | transferencia_a_elegir_alta | BEFORE INSERT | impide a veces: transferencia_a_elegir es de solo agregado |
 | transferencia_a_elegir | transferencia_a_elegir_cambio | BEFORE UPDATE | impide a veces: transferencia_a_elegir: solo se resuelve una vez |
 | transferencia_a_elegir | transferencia_a_elegir_sin_delete | BEFORE DELETE | impide siempre: transferencia_a_elegir es de solo agregado |
@@ -530,6 +538,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | proveedor | nombre | activo = 1 | proveedor_nombre_activo |
 | rubro | nombre | deleted_at IS NULL | rubro_nombre_activo |
 | sinonimo | termino, tipo, (expresión), (expresión) | deleted_at IS NULL | sinonimo_unico |
+| solicitud_celular | clave_solicitud | - | en la tabla |
 | tope_monotributo | categoria, vigencia_desde | - | en la tabla |
 | venta | dispositivo_id | estado = 'EnCurso' | venta_en_curso_dispositivo |
 | venta | numero_ticket | - | en la tabla |

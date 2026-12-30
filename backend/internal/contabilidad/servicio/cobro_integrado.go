@@ -335,6 +335,9 @@ func (s *Servicio) IniciarCobroIntegrado(ctx context.Context, clienteID int64, p
 		return VistaCobroCC{}, false, dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
 	}
 	p.EfectivoRecibidoCentavos = nil
+	if disp.Tipo == sesion.TipoPWA {
+		p.Imprimir = false
+	}
 	// Sin esperar el candado: lo tiene quien habla con Mercado Pago por el cobro abierto de esa cuenta.
 	var out dominio.IntentoCobroCC
 	repetida := false
@@ -430,6 +433,9 @@ func (s *Servicio) abrirCobroCC(ctx context.Context, tx db.Ejecutor, clienteID, 
 	cfg := s.integ.config()
 	if !cfg.QR {
 		return nada, dominio.ErrCobroQRApagado
+	}
+	if err := s.sinPagoSinAnotar(ctx, tx, clienteID); err != nil {
+		return nada, err
 	}
 	if err := s.cuentaLibre(ctx, tx, clienteID, *p.CuentaCobroID); err != nil {
 		return nada, err
@@ -548,6 +554,9 @@ func (s *Servicio) operarCobroCC(ctx context.Context, clienteID, id int64, f fun
 	}
 	if err := leer(); err != nil {
 		return VistaCobroCC{}, err
+	}
+	if deOtroEquipo(ctx, &i.DispositivoID) {
+		return VistaCobroCC{}, dominio.ErrCobroDeOtroEquipo
 	}
 	candado := s.integ.candado(i.CuentaCobroID)
 	candado.Lock()

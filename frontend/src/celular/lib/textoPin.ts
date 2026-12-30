@@ -10,3 +10,11 @@ export function textoPin(e: unknown): string {
   }
   return e.message
 }
+
+/** El PIN del Dueño que no es (lámina 04e). Cualquier otro rechazo, como lo dice el servidor. */
+export function textoPinDueno(e: ErrorApi): string {
+  if (e.codigo !== 'pin_incorrecto') return e.message
+  const quedan = e.detalle.intentos_restantes
+  if (typeof quedan !== 'number' || quedan <= 0) return 'Ese PIN no es.'
+  return `Ese PIN no es. ${quedan === 1 ? 'Queda 1 intento' : `Quedan ${quedan} intentos`}.`
+}

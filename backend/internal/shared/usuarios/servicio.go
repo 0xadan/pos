@@ -89,7 +89,7 @@ type Servicio struct {
 
 	turnoCelular chan struct{} // un solo PIN de celular a la vez
 	mc           sync.Mutex
-	cuentas      map[int64]cuentaCelular // usuario -> fallos desde celulares (ver pin_celular.go)
+	cuentas      map[claveCuenta]cuentaCelular // fallos desde celulares (ver pin_celular.go)
 
 	mm     sync.Mutex
 	marcas map[marcaBloqueo]time.Time // rechazos «bloqueado» ya auditados
@@ -100,7 +100,7 @@ type Servicio struct {
 // NuevoServicio arma el servicio. La auditoría tiene que aceptar Acciones().
 func NuevoServicio(b *db.Base, r reloj.Reloj, h *Hasheador, a *auditoria.Servicio) *Servicio {
 	return &Servicio{base: b, reloj: r, hash: h, aud: a,
-		turnoCelular: make(chan struct{}, 1), cuentas: map[int64]cuentaCelular{},
+		turnoCelular: make(chan struct{}, 1), cuentas: map[claveCuenta]cuentaCelular{},
 		verificados: map[int64]verificacion{}, marcas: map[marcaBloqueo]time.Time{}}
 }
 
@@ -385,10 +385,19 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 	if op, ok := operador.De(ctx); ok && op.Rol == rolCajero && op.UsuarioID != 0 {
 		sujeto = op.UsuarioID
 	}
-	if err := s.verificarPIN(ctx, pedido{
+	p := pedido{
 		accion: sol.Accion, actorID: sol.OperadorID, dispositivo: sol.DispositivoID, pin: sol.PIN,
 		duenoID: d.ID, phc: d.pinHash.String, sujetoID: sujeto,
-	}); err != nil {
+	}
+	celular, err := s.esCelular(ctx, sol.DispositivoID)
+	if err != nil {
+		return Autorizacion{}, err
+	}
+	verificar := s.verificarPIN
+	if celular {
+		verificar = s.autorizarCelular
+	}
+	if err := verificar(ctx, p); err != nil {
 		return Autorizacion{}, err
 	}
 	// Operando el Dueño, su PIN se pide una sola vez (propuesta 0142). El de un Cajero autoriza solo esa acción.

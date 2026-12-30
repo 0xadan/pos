@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
 )
 
 // Estados del intento de cobro (7.4), como los devuelve el puerto PagosQR.
@@ -31,6 +32,12 @@ const (
 	avisoSinVenta   = "cobro_qr_sin_venta"
 	avisoPagado     = "cobro_qr_pagado"
 	avisoCuotas     = "cobro_point_cuotas"
+)
+
+// El aviso de un pago que ya está en otra venta: no hay nada que devolver (RN-12).
+const (
+	mensajePagoEnOtraVenta = "El pago que informó Mercado Pago ya está en otra venta. Revisalo."
+	motivoPagoEnOtraVenta  = "pago_en_otra_venta"
 )
 
 const (
@@ -155,6 +162,8 @@ type PedidoCobroQR struct {
 	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
 	Receptor      *ReceptorPedido
 	ConfirmoRubro bool
+	// SoloTotal lo pone la entrada de celulares: por el total del ticket (T-AND1-02).
+	SoloTotal bool
 }
 
 // CobroQR es la vista del cobro para la pantalla (API y /ws).
@@ -209,6 +218,8 @@ type PagoQRSinVenta struct {
 	CuentaCobroID int64           `json:"cuenta_cobro_id"`
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	Mensaje       string          `json:"mensaje"`
+	// EnOtraVenta: el pago ya está registrado en otra venta o cobro; no hay nada que devolver.
+	EnOtraVenta bool `json:"en_otra_venta,omitempty"`
 }
 
 // PagoQRSinCobrar es un pago que entró cuando la venta, pasada a Manual, sigue
@@ -252,6 +263,8 @@ type respuestaIntento struct {
 	Tarjeta          *tarjetaIntento  `json:"tarjeta,omitempty"`
 	// CuotasDistintas: se pagó en otra cantidad que la elegida; aviso pendiente hasta cerrarlo (visto_en).
 	CuotasDistintas bool `json:"cuotas_distintas,omitempty"`
+	// CanceladaEnPC: la PC canceló la venta que un celular estaba cobrando (T-AND1-02).
+	CanceladaEnPC bool `json:"cancelada_en_pc,omitempty"`
 }
 
 // tarjetaIntento son los datos de la tarjeta que informó la terminal Point.
@@ -385,7 +398,7 @@ func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error
 
 func vistaSinVenta(i IntentoQR, v *dominio.Venta, monto dinero.Centavos, aviso string) PagoQRSinVenta {
 	return PagoQRSinVenta{IntentoID: i.ID, VentaID: v.ID, NumeroTicket: v.NumeroTicket, CuentaCobroID: i.CuentaCobroID,
-		MontoCentavos: monto, Mensaje: aviso}
+		MontoCentavos: monto, Mensaje: aviso, EnOtraVenta: aviso == mensajePagoEnOtraVenta}
 }
 
 // EntenderPagoQRSinVenta saca de la pantalla el aviso del intento (pago sin venta o cuotas distintas). Se puede repetir.
@@ -642,6 +655,11 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 			return err
 		}
 		tramo := dominio.TramoCobro{Medio: dominio.MedioQR, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
+		if p.SoloTotal {
+			if err := exigirSoloTotal(v, []dominio.TramoCobro{tramo}); err != nil {
+				return err
+			}
+		}
 		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
 			return err
 		}
@@ -656,7 +674,7 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 		}
 		modo, porDefecto := s.impresion()
 		intento, err = s.qr.CrearIntento(ctx, tx, v.ID, p.CuentaCobroID, p.MontoCentavos, cfg.Vencimiento,
-			dominio.ResolverImpresion(modo, porDefecto, p.Imprimir))
+			disp.Tipo != sesion.TipoPWA && dominio.ResolverImpresion(modo, porDefecto, p.Imprimir))
 		if err != nil {
 			return err
 		}

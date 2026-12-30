@@ -15,7 +15,7 @@ import (
 // nueva a la más vieja. Vigente: nadie la quitó, no venció y no hay una compra sin anular, cargada después, con ese
 // producto. Si quedaron dos (se anotó de nuevo y después se anuló la compra), vale la última.
 func (*Repositorio) ListarFaltantes(ctx context.Context, q db.Ejecutor, productoID int64, ahora time.Time) ([]dominio.Faltante, error) {
-	filas, err := q.QueryContext(ctx, `SELECT f.producto_id, f.usuario_id, u.nombre, f.created_at
+	filas, err := q.QueryContext(ctx, `SELECT f.producto_id, p.nombre, f.usuario_id, u.nombre, f.created_at
 		FROM faltante_anotado f JOIN usuario u ON u.id = f.usuario_id JOIN producto p ON p.id = f.producto_id
 		WHERE f.quitado_en IS NULL AND f.created_at > ? AND (? = 0 OR f.producto_id = ?)
 			AND p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')
@@ -34,7 +34,7 @@ func (*Repositorio) ListarFaltantes(ctx context.Context, q db.Ejecutor, producto
 			f      dominio.Faltante
 			creado string
 		)
-		if err := filas.Scan(&f.ProductoID, &f.UsuarioID, &f.UsuarioNombre, &creado); err != nil {
+		if err := filas.Scan(&f.ProductoID, &f.ProductoNombre, &f.UsuarioID, &f.UsuarioNombre, &creado); err != nil {
 			return nil, fmt.Errorf("leer faltante: %w", err)
 		}
 		if vistos[f.ProductoID] {

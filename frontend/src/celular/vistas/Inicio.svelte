@@ -1,0 +1,86 @@
+<script lang="ts">
+  // Lámina 04d «Inicio»: notas del turno, etiquetas y lo que se anota. Sin plata, para los dos roles.
+  import { cuandoVisible } from '../../lib/fechaAR'
+  import type { NotaTurno } from '../../lib/notasTurnoApi'
+  import Barra from '../componentes/Barra.svelte'
+  import Fab from '../componentes/Fab.svelte'
+  import Franja from '../componentes/Franja.svelte'
+  import Hoja from '../componentes/Hoja.svelte'
+  import Icono from '../componentes/Icono.svelte'
+
+  let {
+    notas,
+    etiquetas,
+    franja,
+    hecha,
+    guardarNota,
+  }: {
+    notas: NotaTurno[]
+    etiquetas: number
+    franja: 'conectado' | 'sin_red'
+    hecha: (id: number) => void
+    /** false: no se guardó y lo escrito queda. */
+    guardarNota: (texto: string) => void | Promise<boolean>
+  } = $props()
+
+  let escribiendo = $state(false)
+  let texto = $state('')
+  let guardando = $state(false)
+
+  const cuando = (iso: string): string => cuandoVisible(new Date(iso)).replace(/^(Hoy|Ayer)/, (d) => d.toLowerCase())
+
+  async function guardar(): Promise<void> {
+    if (texto.trim() === '' || guardando) return
+    guardando = true
+    const bien = await guardarNota(texto.trim())
+    guardando = false
+    if (bien === false) return
+    texto = ''
+    escribiendo = false
+  }
+</script>
+
+<Barra titulo="El Molino" />
+<Franja estado={franja} />
+<main class="cuerpo con-fab">
+  {#if notas.length > 0}
+    <h2 class="rotulo primero">Notas del turno · {notas.length}</h2>
+    <div class="panel">
+      {#each notas as n (n.id)}
+        <div class="renglon de-nota">
+          <Icono nombre="lapiz" /><span class="t"><b>{n.texto}</b><small>{n.creadaPor} · {cuando(n.creadaEn)}</small></span>
+          <button type="button" class="btn borde" onclick={() => hecha(n.id)}><Icono nombre="tilde" />Hecha</button>
+        </div>
+      {/each}
+    </div>
+  {/if}
+  {#if etiquetas > 0}
+    <div class="panel">
+      <a class="renglon" href="#/imprimir">
+        <Icono nombre="etiqueta" /><span class="t"><b>{etiquetas === 1 ? '1 etiqueta para imprimir' : `${etiquetas} etiquetas para imprimir`}</b></span
+        ><Icono nombre="ir" clase="ir" />
+      </a>
+    </div>
+  {/if}
+  <h2 class="rotulo" class:primero={notas.length === 0 && etiquetas === 0}>Anotar</h2>
+  <div class="panel">
+    <a class="renglon" href="#/productos"><Icono nombre="falta" /><span class="t"><b>Se acabó un producto</b></span><Icono nombre="ir" clase="ir" /></a>
+    <button type="button" class="renglon" onclick={() => (escribiendo = true)}>
+      <Icono nombre="lapiz" /><span class="t"><b>Dejar una nota del turno</b></span><Icono nombre="ir" clase="ir" />
+    </button>
+  </div>
+</main>
+<Fab />
+
+{#if escribiendo}
+  <Hoja titulo="Nota del turno" cerrar={() => (escribiendo = false)}>
+    <label class="campo">
+      <span>Para quien sigue</span>
+      <span class="caja"><textarea name="nota" maxlength="200" autocomplete="off" bind:value={texto}></textarea></span>
+    </label>
+    {#snippet pie()}
+      <button type="button" class="btn texto" onclick={() => (escribiendo = false)}>Cancelar</button>
+      <button type="button" class="btn lleno principal" disabled={guardando || texto.trim() === ''} onclick={() => void guardar()}>Guardar nota</button>
+    {/snippet}
+  </Hoja>
+{/if}

@@ -77,6 +77,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger, opciones ...Opcion) serv
 		mux.HandleFunc("GET /api/caja/ticket/aptitud-cobro", m.aptitudCobro)
 		mux.HandleFunc("POST /api/caja/ticket/cobrar", m.cobrar)
 		mux.HandleFunc("POST /api/caja/ticket/cancelar", m.cancelar)
+		mux.HandleFunc("POST /api/caja/tickets-celular/{venta_id}/cancelar", m.cancelarCelular) // solo la PC
 		mux.HandleFunc("POST /api/caja/ticket/cobro-partes/devolver", m.devolverPartes)
 		mux.HandleFunc("GET /api/caja/devoluciones-tramo", m.devolucionesPartes)
 		mux.HandleFunc("POST /api/caja/devoluciones-tramo/{id}/reintentar", m.operarDevolucionParte(svc.ReintentarDevolucionParte))
@@ -133,7 +134,7 @@ func estadoDe(codigo string) int {
 	case dominio.CodigoPINIncorrecto, "sin_permiso":
 		return http.StatusForbidden
 	case dominio.CodigoNoExiste, dominio.CodigoCodigoInexistente,
-		dominio.CodigoGenericoNoCargado, dominio.CodigoPLUNoCargado, dominio.CodigoSinTicket:
+		dominio.CodigoGenericoNoCargado, dominio.CodigoPLUNoCargado, dominio.CodigoSinTicket, "venta_no_encontrada":
 		return http.StatusNotFound
 	default:
 		return http.StatusConflict
@@ -147,6 +148,13 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	if c, ok := errors.AsType[*dominio.CuponRepetido](err); ok {
 		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
 			"codigo": dominio.ErrCuponRepetido.Codigo, "mensaje": c.Mensaje(), "venta_numero_ticket": c.VentaNumeroTicket,
+		}})
+		return
+	}
+	if c, ok := errors.AsType[*dominio.CobroDeCelularEnCurso](err); ok {
+		e := dominio.ErrCobroDeCelularEnCurso
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": e.Codigo, "mensaje": e.Mensaje, "medio": c.Medio, "monto_centavos": int64(c.MontoCentavos),
 		}})
 		return
 	}

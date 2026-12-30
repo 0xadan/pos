@@ -398,7 +398,7 @@ func (s *Servicio) publicarResolucion(i *IntentoQR, res resolucionPago, ordenID 
 		s.outbox.Despertar()
 	}
 	s.publicarQR(*i)
-	if res.confirmada {
+	if res.confirmada && !s.ventaDeUnCelular(i.VentaID) {
 		// La venta se confirmó sin pedido de caja: el visor vuelve a vacío (RF-52).
 		s.avisarVisorVacio()
 	}

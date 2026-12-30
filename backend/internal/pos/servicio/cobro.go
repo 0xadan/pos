@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/sesion"
 )
 
 const entidadVenta = "venta"
@@ -34,6 +35,8 @@ type CobrarPedido struct {
 	Receptor           *ReceptorPedido
 	RubrosConfirmados  []int64
 	RubrosConfirmadosC []string
+	// SoloTotal lo pone la entrada de celulares: un medio, por el total y sin tarjeta (T-AND1-02).
+	SoloTotal bool
 }
 
 // cambioElTotal dice si el total que mostraba la pantalla ya no es el del ticket (M6): lo cambiaron desde otra pestaña.
@@ -87,6 +90,7 @@ type detalleTicketCancelado struct {
 	Motivo             string          `json:"motivo"`
 	TotalFinalCentavos dinero.Centavos `json:"total_final_centavos"`
 	EnEspera           bool            `json:"en_espera,omitempty"` // descartado sin retomarlo
+	Celular            string          `json:"celular,omitempty"`   // cancelada desde la PC
 }
 
 func copiarInt64Ptr(p *int64) *int64 {
@@ -199,6 +203,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		// M6: tampoco uno armado con un total que ya no es el del ticket.
 		if (p.VentaID != nil && *p.VentaID != v.ID) || cambioElTotal(p.TotalVisto, v) {
 			return dominio.ErrTicketModificado
+		}
+		if p.SoloTotal {
+			if err := exigirSoloTotal(v, p.Tramos); err != nil {
+				return err
+			}
 		}
 		if v.ClienteID != nil && s.clientes != nil {
 			cli, activo, err := s.clientes.ObtenerCliente(ctx, q, *v.ClienteID)
@@ -533,7 +542,9 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		}
 
 		modo, porDefecto := s.impresion()
-		imprimir := dominio.ResolverImpresion(modo, porDefecto, p.Imprimir)
+		// Desde un celular no se imprime solo ni se abre el cajón (T-AND1-02).
+		celular := disp.Tipo == sesion.TipoPWA
+		imprimir := !celular && dominio.ResolverImpresion(modo, porDefecto, p.Imprimir)
 		confirmadaEn := v.FechaHora.UTC()
 		tope, err := s.topeCongelado(ctx, tx, v.ID)
 		if err != nil {
@@ -548,7 +559,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			TurnoID:        turnoID,
 			DispositivoID:  disp.ID,
 			Imprimir:       imprimir,
-			AbrirCajon:     res.IncluyeEfectivo,
+			AbrirCajon:     res.IncluyeEfectivo && !celular,
 			FacturarManual: v.FacturarManual,
 			ConfirmadaEn:   &confirmadaEn,
 			Politica:       s.clavePolitica,
@@ -573,7 +584,9 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 	}
 
 	s.outbox.Despertar()
-	s.avisarVentaVisor(salida)
+	if !desdeCelular(ctx) {
+		s.avisarVentaVisor(salida)
+	}
 	return salida, nil
 }
 

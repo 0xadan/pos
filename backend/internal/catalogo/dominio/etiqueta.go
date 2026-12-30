@@ -48,6 +48,8 @@ type Etiqueta struct {
 	// T-PC6-09: quién la encoló. Origen es MANUAL o ASISTENTE; AsistentePasoID solo con ASISTENTE.
 	Origen          string
 	AsistentePasoID *int64
+	// YaEstaba solo al encolar a mano: la etiqueta ya estaba pendiente, así que «Deshacer» no la descarta.
+	YaEstaba bool
 }
 
 // SinPrecioAnteriorSiNoCorresponde deja el precio anterior solo cuando la

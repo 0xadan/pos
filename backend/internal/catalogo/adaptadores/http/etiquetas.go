@@ -39,11 +39,21 @@ func salidaEtiqueta(e dominio.Etiqueta) etiquetaSalida {
 		e.Pesable, centavos(e.PrecioCentavos), centavos(e.PrecioAnteriorCentavos), e.Origen, e.AsistentePasoID}
 }
 
-// listarEtiquetas: GET /api/etiquetas?estado= (por defecto PENDIENTE). RF-15.
+// etiquetaEncolada es la respuesta de POST /api/etiquetas.
+type etiquetaEncolada struct {
+	etiquetaSalida
+	YaEstaba bool `json:"ya_estaba"`
+}
+
+// listarEtiquetas: GET /api/etiquetas?estado=&producto_id= (por defecto PENDIENTE y todos los productos). RF-15.
 func (m *manejador) listarEtiquetas(w http.ResponseWriter, r *http.Request) {
 	estado := dominio.EtiquetaPendiente
 	if v := r.URL.Query().Get("estado"); v != "" {
 		estado = dominio.EstadoEtiqueta(v)
+	}
+	producto, ok := enteroParam(w, r, "producto_id")
+	if !ok {
+		return
 	}
 	ls, err := m.svc.Etiquetas(r.Context(), estado)
 	if err != nil {
@@ -52,6 +62,9 @@ func (m *manejador) listarEtiquetas(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]etiquetaSalida, 0, len(ls))
 	for _, e := range ls {
+		if producto != 0 && e.ProductoID != producto {
+			continue
+		}
 		out = append(out, salidaEtiqueta(e))
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
@@ -91,7 +104,7 @@ func (m *manejador) encolarEtiqueta(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, salidaEtiqueta(et))
+	servidor.ResponderJSON(w, http.StatusCreated, etiquetaEncolada{salidaEtiqueta(et), et.YaEstaba})
 }
 
 func (m *manejador) descartarEtiqueta(w http.ResponseWriter, r *http.Request) {

@@ -60,8 +60,10 @@ type EsperaTransferencia struct {
 	Receptor                     *ReceptorCC
 	AFavor, Imprimir             bool
 	UsuarioID                    int64
-	Candidatas                   []TransferenciaCC
-	PagoID                       *int64
+	// DispositivoID: quien inició la espera; nil en las anteriores a la migración 0135.
+	DispositivoID *int64
+	Candidatas    []TransferenciaCC
+	PagoID        *int64
 }
 
 // EsperaDeCuenta es una espera abierta como se lista en la caja y en el Cierre Z: sin nada de quien pagó.

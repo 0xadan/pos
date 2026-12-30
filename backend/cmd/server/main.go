@@ -790,6 +790,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	codigos := sesion.NuevosCodigos(reloj.Sistema{})
 	svcCelulares := sesion.NuevoCelulares(base, reloj.Sistema{}, codigos, ini.auditoria, difusor, ini.usuarios)
+	// Las rutas que además registra la entrada de celulares (T-AND1-02): se atienden solo las de permisos.Celular.
+	rutasCatalogo := catalogohttp.RutasConRegistro(svcCatalogo, logger)
+	rutasContabilidad := contabilidadhttp.Rutas(svcContabilidad, logger)
+	rutasPagos := pagoshttp.Rutas(svcPagos, logger)
+	rutasPOS := poshttp.Rutas(svcPOS, logger, poshttp.ConRefacturable(svcFiscal))
+	rutasOfertas := ofertashttp.Rutas(svcOfertas, logger)
+	rutasCatalogoCelular := catalogohttp.RutasCelular(svcCatalogo, logger) // la caja no las registra
+	rutasHardware := hardwarehttp.Rutas(modHardware.Panel(impresoraConectada(cfg), ini.usuarios, ini.auditoria), logger)
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
 		sesion.RutasDispositivos(svcCelulares, codigos, ini.usuarios, celulares.acceso, difusor, logger),
@@ -797,19 +805,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		auditoria.Rutas(ini.auditoria, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
 		web.Rutas(web.Interfaz(), addr),
-		catalogohttp.RutasConRegistro(svcCatalogo, logger),
+		rutasCatalogo,
 		iahttp.Rutas(svcIA, logger),
 		iahttp.RutasAsistente(svcAsistente, logger), // T-PC5-10
-		contabilidadhttp.Rutas(svcContabilidad, logger),
-		pagoshttp.Rutas(svcPagos, logger),
+		rutasContabilidad,
+		rutasPagos,
 		backupshttp.Rutas(svcBackups, logger),
 		recuperador.Rutas(),
 		diagPantalla.Rutas(),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
-		poshttp.Rutas(svcPOS, logger, poshttp.ConRefacturable(svcFiscal)),
-		ofertashttp.Rutas(svcOfertas, logger),
-		hardwarehttp.Rutas(modHardware.Panel(impresoraConectada(cfg), ini.usuarios, ini.auditoria), logger),
+		rutasPOS,
+		rutasOfertas,
+		rutasHardware,
 		atajos.Rutas(func() (atajos.Mapa, int) { return *teclasVigentes.Load(), vigentes.Actual().LectorUmbralMs }, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
@@ -875,7 +883,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Sin configurar no hay nada que parar.
 	if cfg.OrigenRemoto != "" {
 		tareas.anotar("acceso desde celulares", celulares.abrir(dependenciasCelulares{
-			sesion: svcSesion, celulares: svcCelulares, usuarios: ini.usuarios, difusor: difusor}))
+			sesion: svcSesion, celulares: svcCelulares, usuarios: ini.usuarios, difusor: difusor,
+			modulos: []servidor.Registrador{rutasCatalogo, rutasPOS, rutasPagos, rutasContabilidad, rutasOfertas, rutasHardware,
+				rutasCatalogoCelular, poshttp.RutasCelular(svcPOS, logger),
+				contabilidadhttp.RutasCelular(svcContabilidad, logger),
+				pagoshttp.RutasCelular(svcPagos, func() bool { return vigentes.Actual().MPIntegracionEnabled }, logger)}}))
 	}
 
 	errServir := make(chan error, 1)

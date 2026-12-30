@@ -376,6 +376,14 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 		s := salidaAtribucion(*a)
 		out.FotoAtribucion = &s
 	}
+	if p.ProveedorID != nil && duenoEnCelular(r) {
+		prov, err := m.svc.Proveedor(r.Context(), *p.ProveedorID)
+		if err != nil {
+			m.responderFallo(w, r, err)
+			return
+		}
+		out.ProveedorNombre = prov.Nombre
+	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
@@ -383,6 +391,8 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 type productoDetalleSalida struct {
 	productoSalida
 	FotoAtribucion *atribucionSalida `json:"foto_atribucion"`
+	// ProveedorNombre va solo al Dueño desde un celular, que no tiene abierta la lista de proveedores (T-AND1-02).
+	ProveedorNombre string `json:"proveedor_nombre,omitempty"`
 }
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {

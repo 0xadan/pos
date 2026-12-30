@@ -1,0 +1,477 @@
+<script lang="ts">
+  // La cámara (láminas 04 y 04d): modos Consultar y Etiqueta. Se apaga al ocultar la app y al salir.
+  import { onMount } from 'svelte'
+  import { SvelteMap } from 'svelte/reactivity'
+  import Barra from '../componentes/Barra.svelte'
+  import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
+  import Esqueleto from '../componentes/Esqueleto.svelte'
+  import Hoja from '../componentes/Hoja.svelte'
+  import HojaPeso from '../componentes/HojaPeso.svelte'
+  import type { ProductoConsultado } from '../../lib/busqueda'
+  import type { ItemTicket } from '../../lib/ticket'
+  import type { VentaCelular } from '../stores/venta.svelte'
+  import Icono from '../componentes/Icono.svelte'
+  import type { Rol } from '../lib/apiCelular'
+  import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Aviso, type Avisar } from '../lib/avisos'
+  import { crearCamara, leerCuadro } from '../lib/camara'
+  import { cuando, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
+  import { crearLecturas } from '../lib/lecturas'
+  import type { Encolada, ProductosCelular } from '../lib/productosCelular'
+
+  type Modo = 'Consultar' | 'Etiqueta'
+
+  let {
+    modoInicial,
+    rol,
+    catalogo,
+    productos,
+    avisar,
+    nuevo,
+    venta = undefined,
+  }: {
+    /** Vendiendo (lámina 04e): un solo modo, cada lectura suma al ticket. */
+    venta?: VentaCelular
+    modoInicial: Modo
+    rol: Rol
+    catalogo: Catalogo
+    productos: ProductosCelular
+    avisar: Avisar
+    nuevo: (previo: { codigo: string; fijo: boolean; nombre?: string; sugerido?: boolean }) => void
+  } = $props()
+
+  const CADA_MS = 150
+  // svelte-ignore state_referenced_locally
+  let modo = $state<Modo>(modoInicial)
+  let pantalla = $state<'cargando' | 'pedir' | 'negado' | 'visor' | 'sin_camara'>('cargando')
+  let video = $state<HTMLVideoElement>()
+  let linterna = $state<'no' | 'apagada' | 'prendida'>('no')
+  let consulta = $state.raw<Ficha | null>(null)
+  let noEsta = $state<string | null>(null)
+  let porCodigo = $state.raw<{ codigo: string; nombre: string | null } | null>(null)
+  // Solo el del código que está a la vista: una respuesta que llega tarde no se le pega a otro.
+  const propuesto = $derived(porCodigo !== null && porCodigo.codigo === noEsta ? porCodigo.nombre : null)
+  let aMano = $state(false)
+  let codigoMano = $state('')
+  let errorMano = $state<string | null>(null)
+  let cambiando = $state(false)
+  let toast = $state.raw<Aviso | null>(null)
+  let imprimiendo = $state(false)
+  const sumadas = new SvelteMap<number, Encolada>()
+  let lectura = $state.raw<ItemTicket | null>(null)
+  let pesar = $state.raw<{ producto: ProductoConsultado; codigo: string } | null>(null)
+  const leido = $derived(venta?.ticket?.items.find((i) => i.id === lectura?.id) ?? lectura)
+  const enTicket = $derived(venta?.ticket?.items.filter((i) => i.tipo !== 'AJUSTE').length ?? 0)
+  const alTicket = () => (location.hash = '#/mas/vender')
+
+  const camara = crearCamara({
+    pedirVideo: () => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }),
+    documento: document,
+  })
+  const lecturas = crearLecturas()
+  let pausaHasta = 0
+  let reloj: ReturnType<typeof setTimeout> | undefined
+  let relojToast: ReturnType<typeof setTimeout> | undefined
+  let vivo = true
+  let sonido: AudioContext | null = null
+
+  function mostrar(texto: string, deshacer?: () => void): void {
+    toast = { texto, deshacer }
+    clearTimeout(relojToast)
+    relojToast = setTimeout(() => (toast = null), 5000)
+  }
+
+  /** Tono grave y dos vibraciones: se nota sin mirar. */
+  function alarma(): void {
+    navigator.vibrate?.([120, 80, 120])
+    try {
+      sonido ??= new AudioContext()
+      const o = sonido.createOscillator()
+      o.frequency.value = 180
+      o.connect(sonido.destination)
+      o.start()
+      o.stop(sonido.currentTime + 0.25)
+    } catch {
+      // sin audio queda la vibración
+    }
+  }
+
+  async function prender(): Promise<void> {
+    pantalla = 'cargando'
+    const r = await camara.encender()
+    if (!vivo) return
+    pantalla = r === 'encendida' ? 'visor' : r === 'sin_permiso' ? 'negado' : 'sin_camara'
+    const pista = camara.flujo()?.getVideoTracks()[0]
+    linterna = (pista?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch ? 'apagada' : 'no'
+  }
+
+  async function alternarLinterna(): Promise<void> {
+    const prendida = linterna !== 'prendida'
+    try {
+      await camara.flujo()?.getVideoTracks()[0]?.applyConstraints({ advanced: [{ torch: prendida } as object] })
+      linterna = prendida ? 'prendida' : 'apagada'
+    } catch {
+      linterna = 'no'
+    }
+  }
+
+  async function mirar(lienzo: HTMLCanvasElement): Promise<void> {
+    const v = video
+    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !pesar && !venta?.ocupado && Date.now() >= pausaHasta) {
+      lienzo.width = v.videoWidth
+      lienzo.height = v.videoHeight
+      const ctx = lienzo.getContext('2d', { willReadFrequently: true })
+      if (ctx) {
+        ctx.drawImage(v, 0, 0)
+        const leido = await leerCuadro(ctx.getImageData(0, 0, lienzo.width, lienzo.height))
+        const codigo = leido && vivo ? lecturas.ver(leido.codigo, leido.formato) : null
+        if (codigo !== null) await atender(codigo, 'lector')
+      }
+    }
+  }
+
+  async function ciclo(lienzo: HTMLCanvasElement): Promise<void> {
+    try {
+      await mirar(lienzo)
+    } catch {
+      mostrar('No se pudo leer con la cámara. Escribí el código.')
+      pausaHasta = Date.now() + 10_000
+    }
+    if (vivo) reloj = setTimeout(() => void ciclo(lienzo), CADA_MS)
+  }
+
+  /** Devuelve el mensaje si no se pudo. */
+  async function atender(codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
+    if (venta) return sumarAlTicket(venta, codigo, origen)
+    try {
+      // Un UPC-A también puede estar guardado con el cero adelante.
+      const p = await catalogo.porCodigo(codigo.length === 12 ? [codigo, `0${codigo}`] : [codigo], origen)
+      if (p === null) {
+        consulta = null
+        noEsta = codigo
+        alarma()
+        return null
+      }
+      navigator.vibrate?.(60)
+      noEsta = null
+      if (modo === 'Consultar') {
+        consulta = await catalogo.ficha(p.id)
+        return null
+      }
+      if (!sumadas.has(p.id)) sumadas.set(p.id, await productos.encolarEtiqueta(p.id))
+      mostrar(`${p.nombre} · agregada`, () => void sacar(p.id))
+      return null
+    } catch (e) {
+      // Se puede volver a leer el mismo.
+      lecturas.olvidar()
+      pausaHasta = Date.now() + 2000
+      const texto = textoFallo(e)
+      mostrar(texto)
+      return texto
+    }
+  }
+
+  async function sumarAlTicket(v: VentaCelular, codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
+    const r = await v.leer(codigo.length === 12 ? [codigo, `0${codigo}`] : [codigo], origen)
+    if (r.tipo === 'error') {
+      lecturas.olvidar()
+      pausaHasta = Date.now() + 2000
+      mostrar(r.mensaje)
+      return r.mensaje
+    }
+    lectura = null
+    noEsta = null
+    if (r.tipo === 'no_esta') {
+      noEsta = codigo
+      alarma()
+      return null
+    }
+    navigator.vibrate?.(60)
+    if (r.tipo === 'sumado') lectura = r.item
+    else pesar = { producto: r.producto, codigo: r.codigo }
+    return null
+  }
+
+  /** Saca lo que sumó esta lectura: una unidad, o el renglón si es por peso o por importe. */
+  async function quitarLectura(i: ItemTicket): Promise<void> {
+    if (!venta) return
+    const bien = i.tipo === 'PRODUCTO' ? await venta.restar(i.id) : await venta.quitar(i.id)
+    if (bien) seguir()
+  }
+
+  async function sacar(id: number): Promise<void> {
+    const et = sumadas.get(id)
+    if (!et) return
+    try {
+      await productos.deshacerEtiqueta(et)
+      sumadas.delete(id)
+      toast = null
+      lecturas.olvidar()
+      pausaHasta = Date.now() + 2000
+    } catch (e) {
+      mostrar(textoFallo(e))
+    }
+  }
+
+  async function imprimirSumadas(): Promise<void> {
+    imprimiendo = true
+    const salida = await imprimirYa(productos, [...sumadas.values()].map((e) => e.id))
+    imprimiendo = false
+    if (salida !== null) sumadas.clear()
+    mostrar(salida === null ? SIN_IMPRIMIR : salida || 'Etiquetas impresas')
+  }
+
+  async function imprimirUna(f: Ficha): Promise<void> {
+    imprimiendo = true
+    try {
+      const et = await productos.encolarEtiqueta(f.id)
+      const salida = await imprimirYa(productos, [et.id])
+      mostrar(salida === null ? SIN_IMPRIMIR : salida || 'Etiqueta impresa')
+    } catch (e) {
+      mostrar(textoFallo(e))
+    } finally {
+      imprimiendo = false
+    }
+  }
+
+  function seguir(): void {
+    cambiando = false
+    consulta = null
+    noEsta = null
+    aMano = false
+    lectura = null
+    pesar = null
+    lecturas.olvidar()
+    pausaHasta = Date.now() + 1500
+  }
+
+  async function buscarAMano(): Promise<void> {
+    const c = codigoMano.trim()
+    if (c === '') return
+    errorMano = await atender(c, 'teclado')
+    if (errorMano === null) {
+      aMano = false
+      codigoMano = ''
+    }
+  }
+
+  const abrirAMano = () => {
+    cambiando = false
+    consulta = null
+    noEsta = null
+    errorMano = null
+    aMano = true
+  }
+
+  // No frena la hoja: se muestra ya y el nombre aparece si contesta.
+  $effect(() => {
+    const codigo = noEsta
+    if (codigo === null) return
+    void catalogo.nombrePorCodigo(codigo).then((nombre) => (porCodigo = { codigo, nombre }))
+  })
+
+  $effect(() => {
+    if (!video) return
+    video.srcObject = camara.flujo()
+    void video.play().catch(() => {})
+  })
+
+  onMount(() => {
+    const volver = () => {
+      if (document.visibilityState === 'visible' && pantalla === 'visor') void prender()
+    }
+    document.addEventListener('visibilitychange', volver)
+    void (async () => {
+      const permiso = await navigator.permissions?.query({ name: 'camera' } as unknown as Parameters<Permissions['query']>[0]).catch(() => null)
+      if (!vivo) return
+      if (permiso?.state === 'granted') await prender()
+      else pantalla = permiso?.state === 'denied' ? 'negado' : 'pedir'
+    })()
+    void ciclo(document.createElement('canvas'))
+    return () => {
+      vivo = false
+      clearTimeout(reloj)
+      clearTimeout(relojToast)
+      document.removeEventListener('visibilitychange', volver)
+      camara.apagar()
+      void sonido?.close()
+    }
+  })
+</script>
+
+<div class="pantalla">
+  {#if pantalla === 'visor'}
+    <div class="visor">
+      <video bind:this={video} autoplay muted playsinline></video>
+      <div class="arriba">
+        <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={() => history.back()}><Icono nombre="cerrar" /></button>
+        <span class="sep"></span>
+        {#if venta}<span class="cuenta">{enTicket === 1 ? '1 producto' : `${enTicket} productos`}</span>{/if}
+        {#if modo === 'Etiqueta'}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
+        <button
+          type="button"
+          class="btn-icono"
+          aria-label={linterna === 'prendida' ? 'Apagar la linterna' : 'Prender la linterna'}
+          disabled={linterna === 'no'}
+          onclick={() => void alternarLinterna()}><Icono nombre="linterna" /></button
+        >
+        <button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>
+      </div>
+      <div class="marco"></div>
+      <p class="pista">{modo === 'Consultar' ? 'Apuntá al código de barras' : 'Cada lectura suma una etiqueta'}</p>
+      {#if venta && !lectura && enTicket > 0}
+        <div class="pie-fijo">
+          <button type="button" class="btn lleno principal ancho" onclick={alTicket}>Ver el ticket · {plata(venta.ticket?.totalFinalCentavos ?? 0)}</button>
+        </div>
+      {/if}
+      {#if modo === 'Etiqueta' && sumadas.size > 0}
+        <div class="pie-fijo">
+          <button type="button" class="btn lleno principal ancho" disabled={imprimiendo} onclick={() => void imprimirSumadas()}>
+            <Icono nombre="imprimir" />{sumadas.size === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${sumadas.size} etiquetas`}
+          </button>
+        </div>
+      {/if}
+      {#if !venta}
+        <div class="modos" role="group" aria-label="Modo de la cámara">
+          {#each ['Consultar', 'Etiqueta'] as const as m (m)}
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={modo === m}
+              onclick={() => {
+                modo = m
+                seguir()
+              }}>{m}</button
+            >
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {:else if pantalla === 'negado'}
+    <Barra titulo="Sin permiso de cámara" atras={() => history.back()} />
+    <main class="cuerpo amplio">
+      <h2 class="rotulo primero">Cómo darlo</h2>
+      <ol class="pasos">
+        <li>Abrí los Ajustes del teléfono.</li>
+        <li>
+          Entrá a Aplicaciones › {window.matchMedia('(display-mode: standalone)').matches ? 'El Molino' : 'Chrome'} › Permisos.
+        </li>
+        <li>En Cámara, elegí «Permitir».</li>
+      </ol>
+      <button type="button" class="btn borde ancho" onclick={() => void prender()}><Icono nombre="subir" />Probar de nuevo</button>
+    </main>
+    <div class="pie-fijo-app">
+      <button type="button" class="btn lleno principal crece" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
+    </div>
+  {:else}
+    <Barra titulo="Escanear" atras={() => history.back()} />
+    <main class="cuerpo">
+      {#if pantalla === 'cargando'}
+        <Esqueleto texto="Abriendo la cámara…" />
+      {:else}
+        <div class="vacio">
+          <Icono nombre="camara" />
+          {#if pantalla === 'pedir'}
+            <b>La cámara lee los códigos de barras</b>
+            <button type="button" class="btn lleno principal" onclick={() => void prender()}>Permitir cámara</button>
+          {:else}
+            <b>No se pudo usar la cámara</b>
+            <button type="button" class="btn borde" onclick={() => void prender()}>Probar de nuevo</button>
+          {/if}
+          <button type="button" class="btn texto" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
+        </div>
+      {/if}
+    </main>
+  {/if}
+
+  {#if aMano}
+    <Hoja titulo="Escribir el código" cerrar={seguir}>
+      <form
+        onsubmit={(e) => {
+          e.preventDefault()
+          void buscarAMano()
+        }}
+      >
+        <label class="campo">
+          <span>Código de barras</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <span class="caja"><input type="text" inputmode="numeric" name="codigo-mano" autocomplete="off" autofocus bind:value={codigoMano} /></span>
+        </label>
+      </form>
+      {#if errorMano}<p class="fallo" role="alert"><Icono nombre="error" />{errorMano}</p>{/if}
+      {#snippet pie()}
+        <button type="button" class="btn lleno principal" disabled={codigoMano.trim() === ''} onclick={() => void buscarAMano()}>
+          {venta ? 'Sumar' : modo === 'Consultar' ? 'Buscar' : 'Agregar etiqueta'}
+        </button>
+      {/snippet}
+    </Hoja>
+  {:else if noEsta !== null}
+    <Hoja titulo="Este producto no está cargado" cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+      <p class="nota">Código {noEsta}.{propuesto === null ? '' : ` Por el código parece ser «${propuesto}».`}</p>
+      <button
+        type="button"
+        class="btn lleno principal ancho"
+        onclick={() => nuevo({ codigo: noEsta!, fijo: true, ...(propuesto === null ? {} : { nombre: propuesto, sugerido: true }) })}><Icono nombre="sumar" />Cargarlo ahora</button>
+      <button type="button" class="btn texto ancho" onclick={seguir}>Seguir escaneando</button>
+    </Hoja>
+  {:else if pesar && venta}
+    <HojaPeso producto={pesar.producto} codigo={pesar.codigo} {venta} cerrar={seguir} />
+  {:else if leido && venta}
+    <Hoja titulo={leido.descripcion} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+      <div class="placa">
+        <small>{leido.tipo === 'PESABLE' ? 'Precio por kilo' : 'Precio'}</small>
+        <strong>{plata(leido.precioUnitarioCentavos)}</strong>
+        <em>{leido.tipo === 'PRODUCTO' ? `Van ${leido.cantidadMilesimas / 1000} en el ticket` : `Sumado: ${plata(leido.importeCentavos)}`}</em>
+      </div>
+      {#if venta.error}<p class="fallo" role="alert"><Icono nombre="error" />{venta.error}</p>{/if}
+      {#snippet pie()}
+        <button type="button" class="btn texto peligro-texto" disabled={venta.ocupado} onclick={() => void quitarLectura(leido)}
+          ><Icono nombre="basura" />Quitar</button
+        >
+        <button type="button" class="btn lleno principal" onclick={alTicket}>Ver el ticket · {plata(venta.ticket?.totalFinalCentavos ?? 0)}</button>
+      {/snippet}
+    </Hoja>
+  {:else if consulta && cambiando}
+    <CambiarPrecio
+      ficha={consulta}
+      {productos}
+      avisar={(texto, deshacer) => avisar(texto, deshacer)}
+      cerrar={() => (cambiando = false)}
+      cambio={() => {
+        const id = consulta?.id
+        if (id !== undefined) void catalogo.ficha(id).then((f) => (consulta &&= f), () => {})
+      }}
+    />
+  {:else if consulta}
+    <Hoja titulo={consulta.nombre} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+      <div class="placa">
+        <small>{consulta.pesable ? 'Precio por kilo' : 'Precio de venta'}</small>
+        <strong>{consulta.precio === null ? 'Sin precio fijo' : plata(consulta.precio)}</strong>
+        {#if consulta.pesable && consulta.precio !== null}<em>{los100g(consulta.precio)}</em>{/if}
+        <em>
+          {[
+            consulta.stock === null ? null : `Stock ${consulta.stock.split(' · ')[0]}`,
+            consulta.etiqueta === null ? null : consulta.etiqueta.pendiente ? 'etiqueta sin imprimir' : `etiqueta impresa ${cuando(consulta.etiqueta.impresaEn)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </em>
+      </div>
+      <button type="button" class="btn lleno principal ancho" disabled={imprimiendo} onclick={() => void imprimirUna(consulta!)}>
+        <Icono nombre="imprimir" />Imprimir etiqueta
+      </button>
+      <div class="opciones">
+        {#if !consulta.sinPrecioFijo && consulta.precio !== null && (rol === 'DUENO' || consulta.grupo === null)}
+          <button type="button" class="btn borde" onclick={() => (cambiando = true)}><Icono nombre="lapiz" />Cambiar precio</button>
+        {/if}
+        <button type="button" class="btn borde" onclick={() => (location.hash = `#/productos/${consulta!.id}`)}>Abrir la ficha</button>
+      </div>
+    </Hoja>
+  {/if}
+
+  {#if toast}
+    <div class="aviso arriba" role="status">
+      <Icono nombre="ok" /><span class="t">{toast.texto}</span>
+      {#if toast.deshacer}<button type="button" onclick={toast.deshacer}>Deshacer</button>{/if}
+    </div>
+  {/if}
+</div>

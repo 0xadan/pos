@@ -38,6 +38,7 @@ import {
   costoUnitarioDePack,
   formatearCantidadEntera,
   formatearKg,
+  formatearImpreso,
   formatearPantalla,
   gramosPorImporte,
   importeLinea,
@@ -170,6 +171,9 @@ describe('formatearPantalla: vectores de formato.json', () => {
   for (const v of vectores) {
     it(`${v.centavos} → ${v.pantalla}`, () => {
       expect(formatearPantalla(v.centavos)).toBe(v.pantalla)
+    })
+    it(`${v.centavos} → ${v.impreso}, siempre con centavos`, () => {
+      expect(formatearImpreso(v.centavos)).toBe(v.impreso)
     })
   }
 })

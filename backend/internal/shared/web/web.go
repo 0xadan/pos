@@ -33,6 +33,7 @@ const (
 	archivoIndex   = "index.html"
 	carpetaAssets  = "assets"
 	cacheIndex     = "no-cache"
+	tipoWasm       = "application/wasm"
 	cacheAssets    = "public, max-age=31536000, immutable"
 	msjSinInterfaz = "Falta compilar la interfaz. Corré make build."
 )
@@ -45,7 +46,12 @@ func Rutas(archivos fs.FS, addr string) servidor.Registrador {
 }
 
 func nuevoSitio(archivos fs.FS, inicio, conexion string) *sitio {
-	csp := "default-src 'self'; connect-src 'self' " + conexion +
+	return sitioCon(archivos, inicio, "default-src 'self'; ", conexion)
+}
+
+// sitioCon arma la CSP: base son las primeras directivas.
+func sitioCon(archivos fs.FS, inicio, base, conexion string) *sitio {
+	csp := base + "connect-src 'self' " + conexion +
 		"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	return &sitio{archivos: archivos, inicio: inicio, csp: csp}
 }
@@ -108,7 +114,10 @@ func (s *sitio) asset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tipo := mime.TypeByExtension(path.Ext(ruta))
-	if tipo == "" {
+	switch {
+	case path.Ext(ruta) == ".wasm":
+		tipo = tipoWasm // sin este tipo el navegador no lo compila
+	case tipo == "":
 		tipo = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", tipo)

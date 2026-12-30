@@ -1,4 +1,4 @@
-// Las cinco secciones de la barra. El contenido llega en T-AND1-02.
+// Las cinco secciones de la barra.
 import type { NombreIcono } from './iconos'
 
 export const SECCIONES = [
@@ -12,5 +12,5 @@ export const SECCIONES = [
 export type IdSeccion = (typeof SECCIONES)[number]['id']
 
 export function seccionDe(hash: string): IdSeccion {
-  return SECCIONES.find((s) => `#/${s.id}` === hash)?.id ?? 'inicio'
+  return SECCIONES.find((s) => hash === `#/${s.id}` || hash.startsWith(`#/${s.id}/`))?.id ?? 'inicio'
 }

@@ -111,6 +111,11 @@ export function formatearPantalla(centavos: number): string {
   return `${signo}$${miles(pesos)}${decimales}`
 }
 
+/** Como `formatearPantalla`, siempre con centavos (como `dinero.FormatearImpreso` de Go): "$8.400,00". */
+export function formatearImpreso(centavos: number): string {
+  return formatearPantalla(centavos) + (centavos % 100 === 0 ? ',00' : '')
+}
+
 /**
  * Texto del cajero → centavos enteros, o null si no se entiende o está fuera
  * de 0..MAX_IMPORTE_CENTAVOS. Acepta espacios alrededor y ',' o '.' como

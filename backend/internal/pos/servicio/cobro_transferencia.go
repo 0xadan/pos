@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
 )
 
 // Cobro por transferencia automática (RF-08, RN-03, CP-06): la caja busca la
@@ -84,6 +85,8 @@ type PedidoCobroTransferencia struct {
 	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
 	Receptor      *ReceptorPedido
 	ConfirmoRubro bool
+	// SoloTotal lo pone la entrada de celulares: por el total del ticket (T-AND1-02).
+	SoloTotal bool
 }
 
 func esTransferencia(i IntentoQR) bool { return i.Medio == MedioTransferenciaCobro }
@@ -144,6 +147,11 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 			return dominio.ErrTicketVacioCobro
 		}
 		tramo := dominio.TramoCobro{Medio: dominio.MedioTransferencia, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
+		if p.SoloTotal {
+			if err := exigirSoloTotal(v, []dominio.TramoCobro{tramo}); err != nil {
+				return err
+			}
+		}
 		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
 			return err
 		}
@@ -158,7 +166,7 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 		}
 		modo, porDefecto := s.impresion()
 		intento, err = s.qr.CrearIntentoTransferencia(ctx, tx, v.ID, p.CuentaCobroID, p.MontoCentavos, cfg.Ventana.Despues,
-			dominio.ResolverImpresion(modo, porDefecto, p.Imprimir))
+			disp.Tipo != sesion.TipoPWA && dominio.ResolverImpresion(modo, porDefecto, p.Imprimir))
 		if err != nil {
 			return err
 		}

@@ -27,6 +27,25 @@ func (*Repositorio) UltimaConfirmada(ctx context.Context, q db.Ejecutor, disposi
 	return &v, nil
 }
 
+// consultaPedidosDeImpresion lleva los eventos escritos, no como parámetros: así SQLite usa el índice parcial
+// idx_outbox_impresion_venta (migración 0136) y no recorre el outbox dentro de una escritura.
+const consultaPedidosDeImpresion = `SELECT count(*) FILTER (WHERE evento = '` + servicio.EventoTicketImpresionPedida + `'
+		AND COALESCE(json_extract(payload_json, '$.comprobante_id'), 0) = 0),
+	COALESCE(max(id) FILTER (WHERE evento = '` + servicio.EventoVentaFacturacionPedida + `'), 0)
+	FROM outbox WHERE evento IN ('TicketImpresionPedida', 'VentaFacturacionPedida')
+		AND json_extract(payload_json, '$.venta_id') = ?`
+
+// PedidosDeImpresion mira el outbox, que nunca se borra: si ya se pidió el ticket de la venta (la factura sola no
+// cuenta) y cuál es su VentaFacturacionPedida.
+func (*Repositorio) PedidosDeImpresion(ctx context.Context, q db.Ejecutor, ventaID int64) (bool, int64, error) {
+	var pedidos, facturacionID int64
+	err := q.QueryRowContext(ctx, consultaPedidosDeImpresion, ventaID).Scan(&pedidos, &facturacionID)
+	if err != nil {
+		return false, 0, fmt.Errorf("leer los pedidos de impresión de la venta %d: %w", ventaID, err)
+	}
+	return pedidos > 0, facturacionID, nil
+}
+
 // VentaParaTicket lee la venta con sus ítems activos, el nombre del operador y
 // sus pagos APROBADO en orden; nil si la venta no existe (RF-04, 11.1).
 func (r *Repositorio) VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (*servicio.VentaTicket, error) {

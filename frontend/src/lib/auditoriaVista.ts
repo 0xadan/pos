@@ -44,6 +44,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   PIN_RECHAZADO: 'PIN incorrecto',
   // Completados con el catálogo real (accionesAuditoria()).
   PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
+  PRECIO_BAJO_RECHAZADO: 'Precio bajo el costo, no se guardó',
   COMPRA_ANULADA: 'Compra anulada',
   COMPRA_CARGADA: 'Compra cargada',
   COMPRA_PEDIDO_CAMBIADO: 'Pedido de la compra cambiado',

@@ -2,8 +2,9 @@
 
 La app que se instala en el celular (PWA). Sale del mismo build de Vite que la caja, con otra entrada
 (`frontend/celular.html`), y la sirve la entrada de celulares del backend. Leelo si tocás una pantalla del celular, la
-conexión con el local, el aviso de versión nueva o el service worker. Qué hace el backend para vincular y operar, en
-[vincular un celular](../flujos/vincular-celular.md).
+conexión con el local, el cobro, la cámara, el aviso de versión nueva o el service worker. Qué hace el backend para vincular
+y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cobra y se cancela, en
+[venta desde el celular](../flujos/venta-desde-celular.md).
 
 ## Qué ve el celular
 
@@ -14,15 +15,27 @@ conexión con el local, el aviso de versión nueva o el service worker. Qué hac
 | Sin conexión | El local no responde (502, 503, 504, red caída o 8 s) | `celular/vistas/SinConexion.svelte` |
 | No vinculado | Se dio de baja o la cookie no sirve | `celular/vistas/NoVinculado.svelte` |
 | Instalar | Invitación a instalar la app | `celular/vistas/Instalar.svelte` |
-| Las cinco secciones | Inicio, Productos, Compras, Imprimir y Más | `celular/vistas/Seccion.svelte`, `secciones.ts` |
+| Inicio | Sección Inicio: lo que hay para mirar | `celular/vistas/PantallaInicio.svelte`, `Inicio.svelte` |
+| Productos | Buscador, ficha, cambiar precio y alta | `celular/vistas/Productos.svelte`, `Ficha.svelte`, `Alta.svelte` |
+| Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
+| Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
+| Carteles | Sección Imprimir, solo el Dueño | `celular/vistas/Carteles.svelte` |
+| Vender y cobrar | Vender, cobrar, espera del cobro, corte, venta hecha | `Vender.svelte`, `BuscarVender.svelte`, `Cobrar.svelte`, `EsperaCobro.svelte`, `CorteCobro.svelte`, `VentaHecha.svelte` |
+| Compras | Sección Compras: lo que falta | `celular/vistas/PantallaFaltantes.svelte`, `Faltantes.svelte` |
+| Más | Sección Más: clientes, cobros recibidos, avisos | `celular/vistas/Mas.svelte` |
+| Clientes y deuda | Clientes, cuenta, cobro de deuda | `Clientes.svelte`, `CuentaCliente.svelte`, `CobrarDeuda.svelte`, `DeudaHecha.svelte` |
+| Cobros recibidos y avisos | Solo lectura; avisos, solo el Dueño | `PantallaCobros.svelte`, `CobrosRecibidos.svelte`, `Avisos.svelte` |
 
-Las cinco secciones están vacías: su contenido llega en T-AND1-02. La barra de abajo (`celular/componentes/Barra.svelte`) ya
-está. El estado de arriba, con la franja (`celular/componentes/Franja.svelte`), dice si hay algo para mirar.
+Las cinco secciones (`celular/secciones.ts` tiene el orden) se arman en
+`celular/AppCelular.svelte`. La barra de abajo (`celular/componentes/Barra.svelte`) y la franja de arriba
+(`celular/componentes/Franja.svelte`) dicen si hay algo para mirar. Lo que el celular no muestra (costos, ventas del día
+en plata, documento y teléfono de los clientes) no llega a la app: el backend lo quita antes (ADR 0144).
 
 ## Cómo se conecta
 
 - **Sin conexión con el local:** `celular/lib/apiCelular.ts` corta a los 8 s (`ESPERA_MS`) y toma 502, 503 y 504 de `tailscale
   serve` como «Sin conexión con el local.». Nada borra lo guardado en el celular salvo un 401 `celular_no_vinculado`.
+  `pedir` acepta un plazo propio y `alEstado`; las llamadas de la cámara y de la espera usan el de cada una.
 - **La llave del Dueño** vive en una variable del store (`celular/stores/celular.svelte.ts`). Se pierde al cerrar la app. No
   se guarda en `localStorage` ni en una cookie propia.
 - **Inactividad:** `celular/lib/inactividad.ts` bloquea la app a los 15 minutos sin tocarla (`LIMITE_MS`). Las llamadas `/ws` y
@@ -32,10 +45,29 @@ está. El estado de arriba, con la franja (`celular/componentes/Franja.svelte`),
 - **Versión nueva** (`celular/lib/actualizacion.ts`): si el service worker espera al abrir, se aplica sola. Si la app está en
   uso, aparece «Hay una versión nueva.» con «Actualizar». Un `hola` con otra versión dispara la búsqueda.
 
+## Cobro: qué se guarda antes de pedir
+
+- `celular/lib/ventaPendiente.ts` guarda `venta_id`, total y medio antes de pedir un cobro, en el almacenamiento local
+  (`almacenDeCobro`, en `celular/lib/almacenCelular.ts`; la venta y la deuda se arman con él en `celular/stores/cobrosApp.ts`). Nunca guarda el PIN. Si no puede guardar, no sale el cobro: «Este celular no
+  puede guardar el cobro. Cobralo en la PC.»
+- Mientras haya algo guardado no sale otro cobro: solo se consulta `GET /api/celular/ventas/{id}`. Un solo pedido en vuelo a la
+  vez (`deAUno`).
+- Una deuda guarda su clave en `celular/lib/cobroDeuda.ts` y consulta `pagos-cuenta/{clave}` antes de dejar repetirla.
+- Las hojas (`celular/componentes/Hoja.svelte`, con `celular/lib/atras.ts`) cierran con Atrás del teléfono; la pantalla de cobro ignora los toques repetidos
+  de los primeros 400 ms (`celular/lib/toqueTemprano.ts`).
+
+## Cámara y lector de códigos
+
+- `celular/lib/camara.ts` usa `zxing-wasm` 3.1.9 (ADR 0145): el `.wasm` sale del build (`?url`) y `locateFile` lo apunta a la
+  app. Se carga la primera vez que se abre la cámara. Sin permiso, «Escribir el código».
+- `celular/lib/lecturas.ts`: EAN-13, EAN-8, UPC-A y UPC-E; dos lecturas iguales y el dígito verificador bien. UPC-A y UPC-E
+  llegan como EAN-13 del lector y se vuelven a su forma corta.
+- La cámara se apaga al ocultarse la app (`visibilitychange`).
+
 ## Service worker y lo que se guarda
 
 - Lo arma el backend (`backend/internal/shared/web/sw.js.tmpl`): lee el manifest de Vite y junta solo los archivos que
-  usa `celular.html`. El nombre de la caché es un hash de su contenido.
+  usa `celular.html`, incluido el `.wasm` del lector (ADR 0145). El nombre de la caché es un hash de su contenido.
 - Se registra solo si `isSecureContext` y solo desde `celular.html` (`src/celular/main.ts`). La caja nunca lo carga.
 - Primero la caché: la app abre al instante aunque la PC esté apagada, y dice que no hay conexión. Nunca responde desde
   la caché a `/api`, `/ws` ni a lo que no sea GET.
@@ -44,8 +76,9 @@ está. El estado de arriba, con la franja (`celular/componentes/Franja.svelte`),
 ## Estilos y láminas
 
 - `celular.css` toma los estilos de `docs/diseno/android/sistema.css`. Las láminas están en `docs/diseno/android/`:
-  `04c-pantallas.html` es la última versión de las pantallas de vinculación y estados.
-- Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9.
+  `04c-pantallas.html` para vinculación y estados, `04d-pantallas.html` para productos, escáner, Compras e Inicio, y
+  `04e-pantallas.html` para vender, cobrar, clientes, cobros y avisos. Las tres están aprobadas el 2026-12-29.
+- Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
 
@@ -55,13 +88,14 @@ está. El estado de arriba, con la franja (`celular/componentes/Franja.svelte`),
 
 ## Qué no está probado
 
-Que la app instalada en un Android real conserve la sesión, que el WebSocket funcione por `tailscale serve`, y que
-abra con la PC apagada o sin internet. Eso lo prueba el Dueño (ver el runbook).
+Que la app instalada en un Android real conserve la sesión, que el WebSocket funcione por `tailscale serve`, que abra con la
+PC apagada o sin internet, que la cámara arranque en un Android de gama baja y que una etiqueta con un modelo propio se
+imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 
 ## Pruebas que lo cuidan
 
-- Vitest: `frontend/src/celular/lib/*.test.ts` (API, estado, enlace, inactividad, actualización, manifest) y
-  `celular/vistas/vistas.test.ts`.
-- Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest,
-  CSP remota).
-- Playwright: `frontend/e2e/celular.spec.ts`.
+- Vitest: `frontend/src/celular/lib/*.test.ts` (API, estado, enlace, inactividad, actualización, manifest, cámara, lecturas,
+  venta pendiente, cobro de deuda, productos) y `celular/vistas/*.test.ts`.
+- Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
+  `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
+- Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts` y `celular-vender.spec.ts`.

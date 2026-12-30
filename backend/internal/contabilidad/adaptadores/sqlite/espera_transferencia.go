@@ -16,16 +16,17 @@ import (
 // Esperas de transferencia del cobro de cuenta (migración 0085).
 
 const columnasEspera = `id, cliente_id, cuenta_cobro_id, monto_centavos, estado, clave_solicitud, desde, vence_en, created_at,
-	nota, receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, a_favor, imprimir, usuario_id, candidatas_json, pago_id`
+	nota, receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, a_favor, imprimir, usuario_id, candidatas_json, pago_id,
+	dispositivo_id`
 
 func leerEspera(scan func(...any) error) (dominio.EsperaTransferencia, error) {
 	var e dominio.EsperaTransferencia
 	var desde, vence, creado, candidatas string
 	var nota, nro sql.NullString
-	var tipo, cond, pago sql.NullInt64
+	var tipo, cond, pago, disp sql.NullInt64
 	var monto int64
 	if err := scan(&e.ID, &e.ClienteID, &e.CuentaCobroID, &monto, &e.Estado, &e.ClaveSolicitud, &desde, &vence, &creado,
-		&nota, &tipo, &nro, &cond, &e.AFavor, &e.Imprimir, &e.UsuarioID, &candidatas, &pago); err != nil {
+		&nota, &tipo, &nro, &cond, &e.AFavor, &e.Imprimir, &e.UsuarioID, &candidatas, &pago, &disp); err != nil {
 		return e, err
 	}
 	e.MontoCentavos = dinero.Centavos(monto)
@@ -44,6 +45,9 @@ func leerEspera(scan func(...any) error) (dominio.EsperaTransferencia, error) {
 	}
 	if tipo.Valid && nro.Valid && cond.Valid {
 		e.Receptor = &dominio.ReceptorCC{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
+	}
+	if disp.Valid {
+		e.DispositivoID = &disp.Int64
 	}
 	if pago.Valid {
 		e.PagoID = &pago.Int64
@@ -73,10 +77,10 @@ func (*Repositorio) InsertarEspera(ctx context.Context, q db.Ejecutor, e dominio
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO espera_transferencia_cc
 		(cliente_id, cuenta_cobro_id, monto_centavos, estado, clave_solicitud, desde, vence_en, nota,
-		 receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, a_favor, imprimir, usuario_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, a_favor, imprimir, usuario_id, created_at, dispositivo_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.ClienteID, e.CuentaCobroID, int64(e.MontoCentavos), e.Estado, e.ClaveSolicitud, db.Fecha(e.Desde), db.Fecha(e.VenceEn),
-		textoPtr(e.Nota), tipo, nro, cond, e.AFavor, e.Imprimir, e.UsuarioID, db.Fecha(e.CreatedAt))
+		textoPtr(e.Nota), tipo, nro, cond, e.AFavor, e.Imprimir, e.UsuarioID, db.Fecha(e.CreatedAt), e.DispositivoID)
 	if err != nil {
 		return 0, fmt.Errorf("guardar la espera de transferencia: %w", err)
 	}
@@ -161,4 +165,26 @@ func (*Repositorio) CancelarEsperas(ctx context.Context, q db.Ejecutor, clienteI
 		return fmt.Errorf("cancelar la espera: %w", err)
 	}
 	return nil
+}
+
+// InsertarPagoCelular anota desde qué celular se registró ese cobro (migración 0135).
+func (*Repositorio) InsertarPagoCelular(ctx context.Context, q db.Ejecutor, pagoID, dispositivoID int64) error {
+	if _, err := q.ExecContext(ctx, `INSERT INTO pago_celular (pago_id, dispositivo_id) VALUES (?, ?)`, pagoID, dispositivoID); err != nil {
+		return fmt.Errorf("guardar el dispositivo del cobro %d: %w", pagoID, err)
+	}
+	return nil
+}
+
+// DispositivoDeCobroCC es desde dónde se pidió el cobro de ese pago: el anotado, o el que abrió el QR o la espera con
+// esa clave. 0 = no consta (lo hizo la PC).
+func (*Repositorio) DispositivoDeCobroCC(ctx context.Context, q db.Ejecutor, pagoID int64, clave string) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(
+			(SELECT dispositivo_id FROM pago_celular WHERE pago_id = ?),
+			(SELECT dispositivo_id FROM intento_cobro_cc WHERE clave_solicitud = ?),
+			(SELECT dispositivo_id FROM espera_transferencia_cc WHERE clave_solicitud = ?), 0)`, pagoID, clave, clave).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("leer el dispositivo del cobro %d: %w", pagoID, err)
+	}
+	return id, nil
 }

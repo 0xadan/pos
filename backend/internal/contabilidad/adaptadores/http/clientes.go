@@ -316,7 +316,9 @@ func (m *manejador) listarClientes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]clienteSalida, 0, len(lista))
 	for _, c := range lista {
-		out = append(out, salidaCliente(c))
+		s := salidaCliente(c)
+		sinDatosPersonales(r, &s)
+		out = append(out, s)
 	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaListaClientes{Clientes: out})
 }
@@ -378,7 +380,9 @@ func (m *manejador) obtenerCliente(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaCliente{Cliente: salidaCliente(c)})
+	s := salidaCliente(c)
+	sinDatosPersonales(r, &s)
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCliente{Cliente: s})
 }
 
 type actualizarClienteEntrada struct {
@@ -481,8 +485,10 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 			ultimo = &ultimoPagoSalida{MontoCentavos: -int64(mv.MontoCentavos), FechaHora: db.Fecha(mv.FechaHora)}
 		}
 	}
+	cliente := salidaCliente(cli)
+	sinDatosPersonales(r, &cliente)
 	servidor.ResponderJSON(w, http.StatusOK, respuestaMovimientos{
-		Cliente:     salidaCliente(cli),
+		Cliente:     cliente,
 		UltimoPago:  ultimo,
 		Movimientos: out,
 
@@ -507,8 +513,10 @@ func (m *manejador) listarDeudores(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]deudorSalida, 0, len(lista))
 	for _, d := range lista {
+		cliente := salidaCliente(d.Cliente)
+		sinDatosPersonales(r, &cliente)
 		out = append(out, deudorSalida{
-			Cliente:          salidaCliente(d.Cliente),
+			Cliente:          cliente,
 			UltimoMovimiento: db.Fecha(d.UltimoMovimiento),
 			DiasDeuda:        d.DiasDeuda,
 		})
@@ -596,7 +604,9 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 	if res.Repetido {
 		estado = http.StatusOK
 	}
-	servidor.ResponderJSON(w, estado, salidaCobroCC(res))
+	out := salidaCobroCC(res)
+	sinDatosPersonales(r, &out.Cliente)
+	servidor.ResponderJSON(w, estado, out)
 }
 
 type aptitudCobroCCSalida struct {
@@ -672,10 +682,12 @@ func (m *manejador) previaCobroCC(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	esCelularPedido := esCelular(r)
 	out := previaCobroSalida{DebeCentavos: int64(p.Debe), PagaCentavos: int64(p.Paga), VaADeberCentavos: int64(p.VaADeber),
 		AFavorCentavos: int64(p.AFavor), Filas: []filaPreviaSalida{}, FacturableCentavos: int64(p.Facturable),
 		ExigeReceptor: p.ExigeDatos, TopeCentavos: int64(p.TopeCentavo)}
-	if r := p.Receptor; r != nil {
+	// El receptor lleva el documento del cliente: a un celular no va.
+	if r := p.Receptor; r != nil && !esCelularPedido {
 		out.Receptor = &receptorPreviaSalida{Nombre: p.ReceptorNombre, DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}
 	}
 	for _, f := range p.Filas {

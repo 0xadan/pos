@@ -46,7 +46,9 @@ vez, para no llenar la memoria de la PC.
 
 Los celulares tienen su propia cookie (`__Host-pos_celular`, en `shared/sesion/entrada.go`), sus rutas (`permisos.Celular`) y
 la llave del Dueño, que vive en memoria (`shared/usuarios/celular.go`). Los PIN malos de un celular se cuentan
-aparte y no bloquean la caja (`shared/usuarios/pin_celular.go`). Detalle en [Vincular un celular](../flujos/vincular-celular.md).
+aparte y no bloquean la caja (`shared/usuarios/pin_celular.go`). Autorizar con el PIN del Dueño desde un celular tiene
+su propia cuenta (`claveCuenta` con `autoriza`) y el error trae `intentos_restantes` (ADR 0144). Detalle en
+[Vincular un celular](../flujos/vincular-celular.md).
 
 `operador` no hace nada por su cuenta: es el dato que viaja en el contexto, para que un servicio sepa quién opera sin
 recibirlo como parámetro. `operador.ID(ctx, defecto)` es la forma habitual.
@@ -62,7 +64,7 @@ defecto: un patrón que no está da 403, también al Dueño.
 ### `auditoria`
 
 `Registrar` escribe en la transacción de quien llama, así no hay acción sin rastro ni rastro sin acción. `RegistrarSolo`
-abre la suya. Las acciones válidas se juntan al arrancar, en `accionesAuditoria` (`backend/cmd/server/inicio.go`). Las de los celulares son `DISPOSITIVO_VINCULADO` y `DISPOSITIVO_REVOCADO`, con el nombre del celular; nunca el código, el token ni la llave.
+abre la suya. Las acciones válidas se juntan al arrancar, en `accionesAuditoria` (`backend/cmd/server/inicio.go`). Las de los celulares son `DISPOSITIVO_VINCULADO` y `DISPOSITIVO_REVOCADO`, con el nombre del celular; nunca el código, el token ni la llave. Desde T-AND1-02 se suman `PRECIO_BAJO_RECHAZADO` (precio del Cajero por debajo del costo, sin guardar) y `PAGO_QR_NO_COINCIDE` (pago «sin venta» con «Cancelar igual»). `TICKET_CANCELADO` ya existía para `F11`; la PC la usa también para cancelar una venta de un celular, sin PIN. Ver [venta desde el celular](../flujos/venta-desde-celular.md).
 
 La consulta de la pantalla está en `shared/auditoria/consulta.go`, y la frase corta de cada renglón, en
 `shared/auditoria/resumen.go`. `ReservarConfiguracion` esconde el valor de una llave a quien no sea el Dueño verificado.

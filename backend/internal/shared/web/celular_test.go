@@ -68,6 +68,12 @@ func csp(conexion string) string {
 		"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 
+// ADR 0145: solo la entrada de celulares suma 'wasm-unsafe-eval' (el lector de la cámara); la caja no cambia.
+func cspCelular(conexion string) string {
+	return "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' " + conexion +
+		"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+}
+
 // RNF-04: / es la app del celular, nunca la caja; CSP con wss del origen.
 func TestCelular_Inicio(t *testing.T) {
 	w := remoto(t, compilada(), "/")
@@ -75,14 +81,14 @@ func TestCelular_Inicio(t *testing.T) {
 		t.Fatalf("/ = %d %s", w.Code, w.Body)
 	}
 	h := w.Header()
-	if h.Get("Content-Security-Policy") != csp("wss://pc.prueba.ts.net") {
+	if h.Get("Content-Security-Policy") != cspCelular("wss://pc.prueba.ts.net") {
 		t.Errorf("CSP = %q", h.Get("Content-Security-Policy"))
 	}
 	if h.Get("Cache-Control") != "no-cache" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "no-referrer" {
 		t.Errorf("cabeceras = %v", h)
 	}
 	dev := pedirSitio(t, web.RutasCelular(compilada(), "http://127.0.0.1:7081"), "/")
-	if got := dev.Header().Get("Content-Security-Policy"); got != csp("ws://127.0.0.1:7081") {
+	if got := dev.Header().Get("Content-Security-Policy"); got != cspCelular("ws://127.0.0.1:7081") {
 		t.Errorf("CSP de desarrollo = %q", got)
 	}
 	for _, ruta := range []string{"/index.html", "/celular/..%2findex.html", "/celular/%2e%2e%2findex.html", "/celular/nada.png", "/.vite/manifest.json", "/assets/../index.html"} {
@@ -121,6 +127,21 @@ func TestCelular_ManifestEIconos(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), tipo) {
 			t.Errorf("%s = %d %q", ruta, w.Code, w.Header().Get("Content-Type"))
 		}
+	}
+}
+
+// ADR 0145: el .wasm del lector sale con su tipo (sin eso no compila en streaming) y queda guardado por el service worker.
+func TestCelular_WasmDelLector(t *testing.T) {
+	a := compilada()
+	a["assets/zxing-d4.wasm"] = &fstest.MapFile{Data: []byte("\x00asm")}
+	a[".vite/manifest.json"] = &fstest.MapFile{Data: []byte(strings.Replace(manifestVite,
+		`"css":["assets/celular-a1.css"]`, `"css":["assets/celular-a1.css"],"assets":["assets/zxing-d4.wasm"]`, 1))}
+	w := remoto(t, a, "/assets/zxing-d4.wasm")
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/wasm" {
+		t.Errorf("wasm = %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(sw(t, a), "/assets/zxing-d4.wasm") {
+		t.Error("el service worker no guarda el .wasm")
 	}
 }
 

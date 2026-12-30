@@ -496,8 +496,13 @@ func (*Repositorio) NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int
 // TicketsEnCurso lista las ventas que cuenta ContarBloqueosCierre, con sus renglones activos.
 func (*Repositorio) TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error) {
 	filas, err := q.QueryContext(ctx, `SELECT v.numero_ticket,
-		(SELECT count(*) FROM item_venta i WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas)
-		FROM venta v
+		(SELECT count(*) FROM item_venta i WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas),
+		v.id, d.nombre, d.tipo = 'PWA', d.activo = 0 OR d.deleted_at IS NOT NULL, v.estado, v.total_final_centavos,
+		u.nombre, v.created_at, COALESCE(c.medio, ''), COALESCE(c.monto_centavos, 0)
+		FROM venta v JOIN dispositivo d ON d.id = v.dispositivo_id JOIN usuario u ON u.id = v.usuario_id
+		LEFT JOIN intento_cobro c ON c.id = (SELECT max(e.id) FROM intento_cobro e WHERE e.venta_id = v.id
+			AND e.medio IN ('QR', 'TRANSFERENCIA') AND e.estado IN ('Creado', 'EsperandoPago', 'Timeout')
+			AND COALESCE(json_extract(e.respuesta_json, '$.pasado_manual'), 0) = 0)
 		WHERE v.estado = 'EsperandoPago'
 		   OR (v.estado = 'EnCurso' AND EXISTS (SELECT 1 FROM item_venta i
 		       WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas))
@@ -508,9 +513,16 @@ func (*Repositorio) TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]domini
 	defer filas.Close()
 	var out []dominio.TicketAbierto
 	for filas.Next() {
-		var t dominio.TicketAbierto
-		if err := filas.Scan(&t.NumeroTicket, &t.Productos); err != nil {
+		var (
+			t     dominio.TicketAbierto
+			desde string
+		)
+		if err := filas.Scan(&t.NumeroTicket, &t.Productos, &t.VentaID, &t.DispositivoNombre, &t.EsCelular,
+			&t.DadoDeBaja, &t.Estado, &t.TotalCentavos, &t.UsuarioNombre, &desde, &t.Medio, &t.MontoCentavos); err != nil {
 			return nil, fmt.Errorf("leer ticket en curso: %w", err)
+		}
+		if t.Desde, err = db.LeerFecha(desde); err != nil {
+			return nil, fmt.Errorf("leer el inicio del ticket %d: %w", t.NumeroTicket, err)
 		}
 		out = append(out, t)
 	}

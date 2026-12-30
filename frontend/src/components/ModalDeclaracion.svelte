@@ -8,7 +8,8 @@
   // «Para revisar antes de cerrar» (tickets en espera que se cancelan, transferencias de cuentas sin confirmar, lotes de tarjeta, avisos de salud), nota del
   // cierre, «Imprimir sin cerrar» (cierre X) y «Cerrar el turno» (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve
   // al conteo. Antes de cerrar se ven las facturas de cobros de Mercado Pago que salen con el cierre (RN-23, ADR
-  // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
+  // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar»
+  // (si lo traba un celular, con ModalCierreBloqueado: se cancela desde ahí y se vuelve al resumen, T-AND1-02). Al cerrar queda
   // «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
   // Si se sale del Z sin cerrar, lo escrito queda para volver en el mismo turno (stores/conteoCierre.ts).
   // Modo MODAL (el lector se ignora).
@@ -25,6 +26,7 @@
   import { avisosParaCierre, principal, textoAvisosCierre } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { crearCierreCelular, hayCelular, leerTickets, type ControlCierreCelular } from '../stores/cierreCelular.svelte'
   import { conteoCierre } from '../stores/conteoCierre'
   import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -36,6 +38,7 @@
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
   import ConteoBilletes from './cierre/ConteoBilletes.svelte'
+  import ModalCierreBloqueado from './cierre/ModalCierreBloqueado.svelte'
   import FacturasDeCobros from './cierre/FacturasDeCobros.svelte'
   import ResumenCierre from './cierre/ResumenCierre.svelte'
   import ModalAvisos from './salud/ModalAvisos.svelte'
@@ -87,6 +90,9 @@
   let nota = $state('')
   /** Qué traba el cierre en el paso «Todavía no se puede cerrar». */
   let trabado = $state<{ tipo: 'ticket'; productos: number | null } | { tipo: 'cambio'; centavos: number | null }>({ tipo: 'cambio', centavos: null })
+  /** Un celular traba el cierre: su ventana reemplaza a esta. */
+  let bloqueo = $state.raw<ControlCierreCelular | null>(null)
+  let ventanaBloqueo: ModalCierreBloqueado | undefined = $state()
   /** Lotes a los que se les abrió «Anotar el lote». */
   let lotesAbiertos = $state<Record<string, boolean>>({})
   let avisosSalud = $state<AvisoSalud[]>([])
@@ -487,10 +493,15 @@
         }
       } else if (e instanceof ErrorApi && e.codigo === 'ticket_en_curso') {
         audio.error()
-        const primero: unknown = Array.isArray(e.detalle.tickets) ? e.detalle.tickets[0] : null
-        const n = typeof primero === 'object' && primero !== null ? (primero as { productos?: unknown }).productos : null
-        trabado = { tipo: 'ticket', productos: typeof n === 'number' ? n : null }
-        paso = 'cambio'
+        const tickets = leerTickets(e.detalle.tickets)
+        if (hayCelular(tickets)) {
+          bloqueo = crearCierreCelular({ api, tickets, alResolver: () => void seguirElCierre(), alEnviar: marcarEnviando, alFallar: () => audio.error() })
+        } else {
+          const primero: unknown = Array.isArray(e.detalle.tickets) ? e.detalle.tickets[0] : null
+          const n = typeof primero === 'object' && primero !== null ? (primero as { productos?: unknown }).productos : null
+          trabado = { tipo: 'ticket', productos: typeof n === 'number' ? n : null }
+          paso = 'cambio'
+        }
       } else if (e instanceof ErrorApi && e.codigo === 'sin_turno') {
         yaEstabaCerrado()
       } else if (e instanceof ErrorApi && e.codigo === 'sin_conexion') {
@@ -500,6 +511,17 @@
         audio.error()
         error = mensajeError(e)
       }
+    } finally {
+      marcarEnviando(false)
+    }
+  }
+
+  /** Ya no traba nada: vuelve al resumen, con la previa nueva (lo que se cobró entra al turno). */
+  async function seguirElCierre(): Promise<void> {
+    bloqueo = null
+    marcarEnviando(true)
+    try {
+      await pedirPrevia(contado)
     } finally {
       marcarEnviando(false)
     }
@@ -533,6 +555,7 @@
   }
 
   export async function confirmar(): Promise<void> {
+    if (bloqueo !== null) return ventanaBloqueo?.confirmar()
     if (enviando || hijo !== null) return
     if (paso === 'cerrado') {
       listo()
@@ -577,6 +600,7 @@
 
   /** Esc / Alt+V en el resumen del Z vuelve al conteo con lo escrito; en lo demás, cierra. */
   export function volver(): boolean {
+    if (bloqueo !== null) return ventanaBloqueo?.volver() ?? false
     if (hijo !== null) {
       hijo = null
       return true
@@ -600,6 +624,9 @@
   }
 </script>
 
+{#if bloqueo !== null}
+  <ModalCierreBloqueado bind:this={ventanaBloqueo} control={bloqueo} {onCerrar} />
+{:else}
 <Ventana
   {titulo}
   {tituloSufijo}
@@ -850,6 +877,7 @@
     {/if}
   {/snippet}
 </Ventana>
+{/if}
 
 {#if hijo === 'avisos'}
   <ModalAvisos avisos={avisosSalud} ariaCerrar="Volver al cierre" enCierre onCerrar={() => (hijo = null)} />

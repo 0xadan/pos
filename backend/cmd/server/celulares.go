@@ -68,6 +68,8 @@ type dependenciasCelulares struct {
 	celulares *sesion.Celulares
 	usuarios  *usuarios.Servicio
 	difusor   *tiemporeal.Difusor
+	// modulos son las mismas rutas que sirve la caja. Cuáles se atienden lo dice permisos.Celular (cerrado por defecto).
+	modulos []servidor.Registrador
 }
 
 // manejador arma la cadena: Funnel y origen → celular → lista de rutas → mux. Sin AvisarVisor: un celular no pisa el
@@ -79,11 +81,11 @@ func (e *entradaCelulares) manejador(d dependenciasCelulares) (http.Handler, err
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	for _, registrar := range []servidor.Registrador{
+	for _, registrar := range append([]servidor.Registrador{
 		web.RutasCelular(web.Interfaz(), origen),
 		sesion.RutasCelular(d.celulares, d.usuarios, d.difusor, e.logger),
 		tiemporeal.Rutas(d.difusor, d.sesion, version, tiemporeal.Opciones{}, e.logger),
-	} {
+	}, d.modulos...) {
 		registrar(mux)
 	}
 	return servidor.ProtegerOrigenDe(u.Host, origen,

@@ -2,6 +2,7 @@
   import { fechaDMA4 } from '../../lib/fechaAR'
   import Icono from '../componentes/Icono.svelte'
   import type { Operador } from '../lib/apiCelular'
+  import type { CuentasMas } from '../lib/cuentasMas'
 
   let {
     operador,
@@ -10,6 +11,7 @@
     instalada,
     cambiar,
     instalar,
+    cuentas = {},
   }: {
     operador: Operador
     nombre: string
@@ -17,11 +19,26 @@
     instalada: boolean
     cambiar: () => void
     instalar: () => void
+    cuentas?: CuentasMas
   } = $props()
 </script>
 
 <main class="cuerpo">
-  <h2 class="rotulo primero">Quién está</h2>
+  <div class="panel">
+    <a class="renglon" href="#/mas/vender"><Icono nombre="cobro" /><span class="t"><b>Vender</b></span><Icono nombre="ir" clase="ir" /></a>
+    <a class="renglon" href="#/mas/clientes">
+      <Icono nombre="persona" /><span class="t"><b>Clientes y fiado</b>{#if cuentas.deben}<small>{cuentas.deben === 1 ? '1 debe' : `${cuentas.deben} deben`}</small>{/if}</span><Icono nombre="ir" clase="ir" />
+    </a>
+    <a class="renglon" href="#/mas/cobros">
+      <Icono nombre="lista" /><span class="t"><b>Cobros recibidos</b>{#if cuentas.aRevisar}<small>{cuentas.aRevisar} a revisar</small>{/if}</span><Icono nombre="ir" clase="ir" />
+    </a>
+    {#if operador.rol === 'DUENO'}
+      <a class="renglon" href="#/mas/avisos">
+        <Icono nombre="campana" /><span class="t"><b>Avisos</b>{#if cuentas.sinVer}<small>{cuentas.sinVer} sin ver</small>{/if}</span><Icono nombre="ir" clase="ir" />
+      </a>
+    {/if}
+  </div>
+  <h2 class="rotulo">Quién está</h2>
   <div class="panel">
     <div class="renglon">
       <Icono nombre="persona" /><span class="t"><b>{operador.nombre}</b><small>{operador.rol === 'DUENO' ? 'Dueño' : 'Cajero'}</small></span>

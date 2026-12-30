@@ -348,6 +348,10 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	if err := dominio.ValidarClaveSolicitud(p.ClaveSolicitud); err != nil {
 		return dominio.ResultadoCobroCC{}, err
 	}
+	// Como en una venta: con tarjeta, solo en la caja (T-AND1-02).
+	if _, celular := celularDe(ctx); celular && p.Medio == "TARJETA" {
+		return dominio.ResultadoCobroCC{}, dominio.ErrTarjetaEnLaCaja
+	}
 	var autorizo *int64
 	if op, ok := operador.De(ctx); ok && op.Rol == operador.RolCajero && p.Medio != "" && p.Medio != "EFECTIVO" {
 		id, err := s.autorizarCobroManual(ctx, op.UsuarioID, p.PIN)
@@ -355,6 +359,10 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			return dominio.ResultadoCobroCC{}, err
 		}
 		autorizo = &id
+	}
+	// Desde un celular el comprobante sale solo a pedido (T-AND1-02).
+	if _, celular := celularDe(ctx); celular {
+		p.Imprimir = false
 	}
 	var out dominio.ResultadoCobroCC
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) (err error) {
@@ -423,10 +431,22 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				} else if usada {
 					return dominio.ErrClaveCobroRepetida
 				}
+				// Una clave vale para una sola forma de cobrar: tampoco si la usó una espera de transferencia.
+				if _, usada, err := s.repo.EsperaPorClave(ctx, tx, *p.ClaveSolicitud); err != nil {
+					return err
+				} else if usada {
+					return dominio.ErrClaveCobroRepetida
+				}
 			}
 		}
 		if integ == nil {
+			if err := s.sinPagoSinAnotar(ctx, tx, clienteID); err != nil {
+				return err
+			}
 			if err := s.sinCobroEsperando(ctx, tx, clienteID); err != nil {
+				return err
+			}
+			if err := s.sinEsperaAjena(ctx, tx, clienteID); err != nil {
 				return err
 			}
 		}
@@ -581,6 +601,11 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			return err
 		}
 		pago.ID = pagoID
+		if celular, ok := celularDe(ctx); ok && integ == nil {
+			if err := s.repo.InsertarPagoCelular(ctx, tx, pagoID, celular); err != nil {
+				return err
+			}
+		}
 		if tardio != nil {
 			if err := s.unirTardioCC(ctx, tx, *tardio, pagoID, usuarioID, disp.ID, autorizo); err != nil {
 				return err
@@ -640,9 +665,10 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			}
 		}
 		// El pulso va primero, como en la venta (RF-39, ADR 0018).
-		if !digital {
-			d, ok := sesion.DispositivoDe(ctx)
-			if !ok {
+		// Desde un celular la plata entra igual al turno, pero no se abre el cajón (T-AND1-02).
+		d, hayDisp := sesion.DispositivoDe(ctx)
+		if !digital && (!hayDisp || d.Tipo != sesion.TipoPWA) {
+			if !hayDisp {
 				return ErrSinDispositivo
 			}
 			if s.pub == nil {

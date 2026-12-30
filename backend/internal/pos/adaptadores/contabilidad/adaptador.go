@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
 )
 
 // Adaptador implementa pos/servicio.VerificadorTurno y pos/servicio.Clientes
@@ -104,10 +105,14 @@ func (a *Adaptador) ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID
 	if err != nil {
 		return dominio.ClienteVenta{}, false, traducirError(err)
 	}
+	telefono := cli.Telefono
+	if d, ok := sesion.DispositivoDe(ctx); ok && d.Tipo == sesion.TipoPWA {
+		telefono = nil // a un celular no le va: la pantalla no lo usa (T-AND1-02)
+	}
 	return dominio.ClienteVenta{
 		ID:             cli.ID,
 		Nombre:         cli.Nombre,
-		Telefono:       cli.Telefono,
+		Telefono:       telefono,
 		LimiteCentavos: cli.LimiteCentavos,
 		SaldoCentavos:  cli.SaldoCentavos,
 		EstadoDeuda:    string(cli.EstadoDeuda),

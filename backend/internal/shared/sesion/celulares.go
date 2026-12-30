@@ -250,3 +250,17 @@ func DesvincularCelulares(ctx context.Context, q db.Ejecutor, ahora time.Time) (
 	}
 	return int(n), nil
 }
+
+// NombreDeCelular dice si el dispositivo es un celular, aunque esté dado de baja, y cómo se llama. Es para los módulos
+// que guardan un dispositivo_id.
+func NombreDeCelular(ctx context.Context, q db.Ejecutor, id int64) (string, bool, error) {
+	var nombre string
+	err := q.QueryRowContext(ctx, "SELECT nombre FROM dispositivo WHERE id = ? AND tipo = ?", id, TipoPWA).Scan(&nombre)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("leer el dispositivo %d: %w", id, err)
+	}
+	return nombre, true, nil
+}

@@ -88,7 +88,9 @@ func (s *Servicio) ConOfertasVigentes(o OfertasVigentes) { s.ofertas = o }
 // ResumenFicha es «Ventas y compras» de la ficha del Cajero.
 type ResumenFicha struct {
 	ResumenVentas
-	Oferta *OfertaDeProducto
+	// Vendido7Dias es lo vendido hoy y los 6 días anteriores (hora local), neto de devoluciones.
+	Vendido7Dias dinero.Milesimas
+	Oferta       *OfertaDeProducto
 }
 
 // ResumenFichaProducto suma a ResumenVentasProducto la oferta vigente.
@@ -98,6 +100,16 @@ func (s *Servicio) ResumenFichaProducto(ctx context.Context, productoID int64) (
 		return ResumenFicha{}, err
 	}
 	out := ResumenFicha{ResumenVentas: v}
+	hoy := s.ahora().In(zonaCompras)
+	desde := time.Date(hoy.Year(), hoy.Month(), hoy.Day()-6, 0, 0, 0, 0, zonaCompras)
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		semana, err := s.repo.ResumenVentasProducto(ctx, q, productoID, desde.UTC())
+		out.Vendido7Dias = semana.VendidoMes // el repositorio suma desde la fecha que se le pide
+		return err
+	})
+	if err != nil {
+		return ResumenFicha{}, err
+	}
 	if s.ofertas == nil {
 		return out, nil
 	}

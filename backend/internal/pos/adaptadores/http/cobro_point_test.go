@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -289,6 +290,15 @@ func TestAPICobroPoint_RF53_RN14(t *testing.T) {
 	}
 	if u := ws.ultimo("cobro_point_cuotas"); u["intento_id"] != float64(avisos[0].IntentoID) {
 		t.Fatalf("/ws = %v", u)
+	}
+	// Los avisos de cuotas son de la PC: a un celular no van (T-AND1-02, S3).
+	mux := http.NewServeMux()
+	poshttp.Rutas(svc, slog.New(slog.DiscardHandler))(mux)
+	celular := sesion.ConDispositivo(t.Context(), sesion.Dispositivo{ID: cajaPC.ID, Nombre: "Celu", Tipo: sesion.TipoPWA})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(celular, http.MethodGet, rutaQR, nil))
+	if _, ajenos := leerAvisos(rec.Body.Bytes()); rec.Code != http.StatusOK || len(ajenos) != 0 {
+		t.Fatalf("GET desde un celular = %d %s; quiero avisos_cuotas vacío", rec.Code, rec.Body)
 	}
 	s, resp = a.post(rutaQR+"/entendido", fmt.Sprintf(`{"intento_id":%d}`, avisos[0].IntentoID))
 	if _, quedan := leerAvisos(resp); s != http.StatusOK || len(quedan) != 0 {

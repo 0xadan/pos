@@ -12,6 +12,7 @@ import (
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -188,6 +189,19 @@ func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositiv
 	return r.leerVenta(ctx, q,
 		`SELECT `+columnasVenta+` FROM venta WHERE dispositivo_id = ? AND estado = 'EnCurso'`,
 		dispositivoID)
+}
+
+// CelularDeVenta dice si la venta es de un celular y cómo se llama; false si la venta no existe.
+func (*Repositorio) CelularDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (string, bool, error) {
+	var dispositivo sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT dispositivo_id FROM venta WHERE id = ?`, ventaID).Scan(&dispositivo)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !dispositivo.Valid) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("leer el dispositivo de la venta %d: %w", ventaID, err)
+	}
+	return sesion.NombreDeCelular(ctx, q, dispositivo.Int64)
 }
 
 // LeerEsperandoPago devuelve la venta del dispositivo con un cobro abierto,

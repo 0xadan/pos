@@ -33,7 +33,7 @@ Fuentes: `.claude/rules/impresion.md`, RF-04, RF-39, RF-47, RNF-05, 11.1, 13, T-
 - Importes con la función de formato de `shared/dinero`; signo negativo "-" (U+2212 no existe en PC858).
 
 ## Cajón
-Pulso **solo** cuando un cobro (de venta o de cuenta) incluye efectivo, en una devolución en efectivo, en un retiro `R`, ingreso `Alt+I` o pago a proveedor `Y`, con `G` y en la prueba del cajón (estos dos auditados; con PIN del Dueño, salvo Dueño verificado o, en `G`, cajero con el permiso). La impresora debe estar encendida aunque no se imprima ("No imprimir" igual abre el cajón).
+Pulso **solo** cuando un cobro (de venta o de cuenta) incluye efectivo, en una devolución en efectivo, en un retiro `R`, ingreso `Alt+I` o pago a proveedor `Y`, con `G` y en la prueba del cajón (estos dos auditados; con PIN del Dueño, salvo Dueño verificado o, en `G`, cajero con el permiso). **Nunca desde un celular** (ADR 0144): ni el cobro, ni la deuda en efectivo, ni el visor. La impresora debe estar encendida aunque no se imprima ("No imprimir" igual abre el cajón).
 
 ## Contenido (11.1)
 - **Ticket no fiscal:** nombre de fantasía, dirección y teléfono; fecha y hora (Buenos Aires); número de ticket; operador; ítems (descripción, cantidad o peso, unitario, importe); ajustes; total; pagos por medio y vuelto; cliente y saldo si es fiado; "Documento no válido como factura"; "Comprobante en trámite" si corresponde.

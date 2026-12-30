@@ -16,6 +16,23 @@ export const ICONOS = {
   persona: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   celular: '<path d="M7 3h10v18H7z"/><path d="M11 18h2"/>',
   pc: '<path d="M3 5h18v11H3zM9 20h6M12 16v4"/>',
+  atras: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  cerrar: '<path d="m6 6 12 12M18 6 6 18"/>',
+  escanear: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M11 9v6M14 9v6M17 9v6"/>',
+  camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  lapiz: '<path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  alerta: '<path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"/>',
+  buscar: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  linterna: '<path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7zM8 7h8M12 13v2"/>',
+  teclado: '<path d="M3 6h18v12H3z"/><path d="M7 10h.5M11 10h.5M15 10h.5M7 14h10"/>',
+  sumar: '<path d="M12 5v14M5 12h14"/>',
+  restar: '<path d="M5 12h14"/>',
+  basura: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
+  cobro: '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/>',
+  falta: '<path d="M4 5h16v14H4z"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  etiqueta: '<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/>',
+  lista: '<path d="m4 7 1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M11 7h9M11 13h9M11 19h9"/>',
+  campana: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20h4"/>',
 } as const
 
 export type NombreIcono = keyof typeof ICONOS

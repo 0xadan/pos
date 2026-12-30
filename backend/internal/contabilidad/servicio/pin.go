@@ -43,7 +43,7 @@ func (s *Servicio) autorizarConPIN(ctx context.Context, accion, faltaPIN string,
 		return aut.AutorizadoPor, nil
 	}
 	if e, ok := usuarios.TraducirErrorPIN(err); ok {
-		return 0, &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
+		return 0, usuarios.ConIntentos(&dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}, err)
 	}
 	switch {
 	case usuarios.EsBloqueo(err):

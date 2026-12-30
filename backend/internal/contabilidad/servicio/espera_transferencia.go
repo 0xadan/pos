@@ -122,6 +122,13 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		return VistaEspera{}, false, dominio.ErrTransferenciaApagada
 	}
 	p.Medio, p.EfectivoRecibidoCentavos = "TRANSFERENCIA", nil
+	var dispositivo *int64
+	if d, ok := sesion.DispositivoDe(ctx); ok {
+		dispositivo = &d.ID
+	}
+	if _, celular := celularDe(ctx); celular {
+		p.Imprimir = false
+	}
 	var out dominio.EsperaTransferencia
 	var repetida bool
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
@@ -151,6 +158,9 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		if !cfg.Integrado {
 			return dominio.ErrTransferenciaApagada
 		}
+		if err := s.sinPagoSinAnotar(ctx, tx, clienteID); err != nil {
+			return err
+		}
 		if err := s.sinCobroEsperando(ctx, tx, clienteID); err != nil {
 			return err
 		}
@@ -169,7 +179,7 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		out = dominio.EsperaTransferencia{ClienteID: clienteID, CuentaCobroID: *p.CuentaCobroID, MontoCentavos: ap.val.MontoCentavos,
 			Estado: dominio.EsperaAbierta, ClaveSolicitud: *p.ClaveSolicitud, Desde: ahora.Add(-cfg.Antes), VenceEn: ahora.Add(cfg.Despues),
 			CreatedAt: ahora, Nota: ap.val.Nota, Receptor: ap.receptor, AFavor: p.AFavor, Imprimir: p.Imprimir,
-			UsuarioID: operador.ID(ctx, usuarioID)}
+			UsuarioID: operador.ID(ctx, usuarioID), DispositivoID: dispositivo}
 		out.ID, err = s.repo.InsertarEspera(ctx, tx, out)
 		return err
 	})
@@ -237,6 +247,10 @@ func (s *Servicio) cerrarEsperaVencida(ctx context.Context, tx db.Ejecutor, clie
 	}
 	if abierta.Buscando(ahora) {
 		return dominio.ErrEsperaYaAbierta
+	}
+	// Vencida pero con una transferencia a la vista: la resuelve quien la inició.
+	if len(abierta.Candidatas) > 0 && deOtroEquipo(ctx, abierta.DispositivoID) {
+		return dominio.ErrCobroDeOtroEquipo
 	}
 	return s.repo.CancelarEsperas(ctx, tx, clienteID)
 }
@@ -321,6 +335,9 @@ func (s *Servicio) CancelarEsperaCC(ctx context.Context, clienteID, esperaID int
 		if e, err = s.esperaDe(ctx, tx, clienteID, esperaID); err != nil {
 			return err
 		}
+		if deOtroEquipo(ctx, e.DispositivoID) {
+			return dominio.ErrCobroDeOtroEquipo
+		}
 		switch e.Estado {
 		case dominio.EsperaAprobada:
 			return dominio.ErrEsperaCerrada
@@ -354,6 +371,9 @@ func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID, p
 		if err != nil {
 			return err
 		}
+		if deOtroEquipo(ctx, e.DispositivoID) {
+			return dominio.ErrCobroDeOtroEquipo
+		}
 		if e.Estado == dominio.EsperaAprobada {
 			previo, ok, err := s.repo.CobroCCPorPago(ctx, tx, *e.PagoID)
 			if err != nil {
@@ -372,6 +392,9 @@ func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID, p
 		}
 		if e.Estado != dominio.EsperaAbierta {
 			return dominio.ErrEsperaCerrada
+		}
+		if err := s.sinPagoSinAnotar(ctx, tx, clienteID); err != nil {
+			return err
 		}
 		i := slices.IndexFunc(e.Candidatas, func(c dominio.TransferenciaCC) bool { return c.ID == pagoMP })
 		if i < 0 {
@@ -437,6 +460,9 @@ func (s *Servicio) RevisarEsperaCC(ctx context.Context, clienteID, esperaID int6
 	}
 	if err := leer(); err != nil {
 		return VistaEspera{}, err
+	}
+	if deOtroEquipo(ctx, e.DispositivoID) {
+		return VistaEspera{}, dominio.ErrCobroDeOtroEquipo
 	}
 	if e.Estado != dominio.EsperaAbierta {
 		return VistaEspera{}, dominio.ErrEsperaCerrada

@@ -228,6 +228,17 @@ var Permitidas = map[string]bool{
 	"GET /api/celular/personas":        true,
 	"POST /api/celular/operador":       true,
 	"POST /api/celular/operador/salir": true,
+	// T-AND1-02, tanda 2: precio y alta desde el celular, Cajero y Dueño.
+	"POST /api/celular/productos":                    true,
+	"POST /api/celular/productos/{id}/precio":        true,
+	"POST /api/celular/productos/{id}/precio-subido": true,
+	// Tanda 4: vender desde el celular.
+	"GET /api/celular/caja":                  true,
+	"GET /api/celular/cuentas-cobro":         true,
+	"GET /api/celular/ventas/{id}":           true,
+	"POST /api/celular/ventas/{id}/imprimir": true,
+	// Tanda 5: el pago de una deuda, tras un corte.
+	"GET /api/celular/pagos-cuenta/{clave_solicitud}": true,
 	// Mermas (RF-51): el Cajero registra y ve las bajas; los costos los omite el manejador (RN-24).
 	"POST /api/mermas":                                      true,
 	"GET /api/mermas":                                       true,
@@ -276,6 +287,8 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/ticket/ajustes/previa":                  true,
 	"GET /api/caja/ticket/aptitud-cobro":                    true,
 	"POST /api/caja/ticket/cancelar":                        true,
+	"GET /api/caja/tickets-celular":                         true, // T-AND1-02: lo que traba el cierre
+	"POST /api/caja/tickets-celular/{venta_id}/cancelar":    true, // T-AND1-02: sin PIN, como F11
 	"POST /api/caja/ticket/cobro-partes/devolver":           true, // RN-21: pide el PIN del Dueño
 	"GET /api/caja/devoluciones-tramo":                      true,
 	"POST /api/caja/devoluciones-tramo/{id}/reintentar":     true,

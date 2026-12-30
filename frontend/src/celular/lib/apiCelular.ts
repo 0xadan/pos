@@ -31,27 +31,32 @@ interface OperadorCrudo {
   rol: Rol
 }
 
+export interface OpcionesCelular {
+  /** Plazo propio; sin él, ESPERA_MS. */
+  esperaMs?: number
+  alEstado?: (estado: number) => void
+}
+
 const operador = (o: OperadorCrudo): Operador => ({ usuarioId: o.usuario_id, nombre: o.nombre, rol: o.rol })
 
 export function crearApiCelular(op: { fetch: typeof fetch; alNoVinculado: () => void }) {
   let llave: string | null = null
 
-  const api = crearApi({
-    fetch: async (url, init) => {
-      const headers: Record<string, string> = { ...(init?.headers as Record<string, string>) }
-      if (llave !== null) headers['X-Pos-Llave'] = llave
-      const res = await op.fetch(url, { ...init, headers })
-      // tailscale serve contesta esto con el servicio detenido: es lo mismo que no llegar.
-      if (res.status >= 502 && res.status <= 504) throw new TypeError('sin conexión')
-      return res
-    },
-  })
+  const conLlave = async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const headers: Record<string, string> = { ...(init?.headers as Record<string, string>) }
+    if (llave !== null) headers['X-Pos-Llave'] = llave
+    const res = await op.fetch(url, { ...init, headers })
+    // tailscale serve contesta esto con el servicio detenido: es lo mismo que no llegar.
+    if (res.status >= 502 && res.status <= 504) throw new TypeError('sin conexión')
+    return res
+  }
+  const api = crearApi({ fetch: conLlave })
 
-  async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
+  async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesCelular): Promise<T> {
     const corte = new AbortController()
-    const temporizador = setTimeout(() => corte.abort(), ESPERA_MS)
+    const temporizador = setTimeout(() => corte.abort(), opciones?.esperaMs ?? ESPERA_MS)
     try {
-      return await api.pedir<T>(metodo, ruta, cuerpo, { signal: corte.signal })
+      return await api.pedir<T>(metodo, ruta, cuerpo, { signal: corte.signal, alEstado: opciones?.alEstado })
     } catch (e) {
       if (!(e instanceof ErrorApi)) throw e
       if (e.codigo === 'sin_conexion') throw new ErrorApi('sin_conexion', SIN_CONEXION_LOCAL, 0)
@@ -66,6 +71,9 @@ export function crearApiCelular(op: { fetch: typeof fetch; alNoVinculado: () => 
   }
 
   return {
+    pedir,
+    /** Para lo que no es JSON (los carteles): con la llave del Dueño. */
+    fetch: conLlave,
     async sesion(): Promise<Sesion> {
       const r = await pedir<{ nombre: string; operador: OperadorCrudo | null }>('GET', '/api/celular/sesion')
       return { nombre: r.nombre, operador: r.operador ? operador(r.operador) : null }

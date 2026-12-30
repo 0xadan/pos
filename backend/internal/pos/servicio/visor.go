@@ -119,8 +119,8 @@ func (s *Servicio) cobroParaVisor(ctx context.Context, i IntentoQR) VisorQR {
 // publicarCobroVisor manda el cobro al visor. Uno pasado a mano sigue abierto por detrás, pero ya no es del ticket en
 // pantalla: no se manda, para que el cliente siguiente no vea el monto del anterior.
 func (s *Servicio) publicarCobroVisor(i IntentoQR) {
-	if respuestaDe(i).PasadoManual {
-		return
+	if respuestaDe(i).PasadoManual || s.ventaDeUnCelular(i.VentaID) {
+		return // el visor es de la caja (RF-52)
 	}
 	s.muVisor.Lock()
 	defer s.muVisor.Unlock()
@@ -142,7 +142,7 @@ func (s *Servicio) publicarCobroVisor(i IntentoQR) {
 // AvisarVisor manda el ticket actual al visor por WebSocket. No hace nada con el flag apagado y
 // nunca falla la operación de caja que lo llama: si la vista no se puede armar, no avisa.
 func (s *Servicio) AvisarVisor(ctx context.Context) {
-	if !s.VisorActivo() || s.avisadorVisor == nil {
+	if !s.VisorActivo() || s.avisadorVisor == nil || desdeCelular(ctx) {
 		return
 	}
 	s.muVisor.Lock()

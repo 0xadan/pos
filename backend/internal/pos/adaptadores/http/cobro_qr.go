@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
 )
 
 type cobroQREntrada struct {
@@ -100,6 +101,10 @@ func (m *manejador) verCobroQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	// Los pagos sin venta y los avisos de cuotas son de la PC: a un celular no van (T-AND1-02).
+	if d, ok := sesion.DispositivoDe(r.Context()); ok && d.Tipo == sesion.TipoPWA {
+		sinVenta, cuotas = []servicio.PagoQRSinVenta{}, []servicio.AvisoCuotas{}
+	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, salidaParciales(estado), pagados, sinVenta, fallido, cuotas})
 }
 
@@ -135,7 +140,12 @@ func (m *manejador) iniciarCobroQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
 		return
 	}
-	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{VentaID: e.VentaID, TotalVisto: (*dinero.Centavos)(e.TotalCentavos),
+	soloTotal, errCel := reglasDeCelular(r, e.VentaID, e.TotalCentavos)
+	if errCel != nil {
+		m.responderFallo(w, r, errCel)
+		return
+	}
+	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{SoloTotal: soloTotal, VentaID: e.VentaID, TotalVisto: (*dinero.Centavos)(e.TotalCentavos),
 		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
 		Receptor: e.Receptor.aPedido(), ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID)})
 	m.responderCobroQR(w, r, &c, err)
@@ -155,7 +165,12 @@ func (m *manejador) iniciarCobroTransferencia(w http.ResponseWriter, r *http.Req
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
 		return
 	}
-	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{VentaID: e.VentaID, TotalVisto: (*dinero.Centavos)(e.TotalCentavos),
+	soloTotal, errCel := reglasDeCelular(r, e.VentaID, e.TotalCentavos)
+	if errCel != nil {
+		m.responderFallo(w, r, errCel)
+		return
+	}
+	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{SoloTotal: soloTotal, VentaID: e.VentaID, TotalVisto: (*dinero.Centavos)(e.TotalCentavos),
 		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
 		Receptor: e.Receptor.aPedido(), ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID)})
 	m.responderCobroQR(w, r, &c, err)

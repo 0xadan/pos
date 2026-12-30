@@ -223,3 +223,9 @@ describe('filaDe y paginación', () => {
     expect(r.map((e) => e.id)).toEqual([5, 4, 3, 2])
   })
 })
+
+describe('precio bajo el costo desde el celular (T-AND1-02)', () => {
+  it('tiene su nombre', () => {
+    expect(rotuloAccion('PRECIO_BAJO_RECHAZADO')).toBe('Precio bajo el costo, no se guardó')
+  })
+})

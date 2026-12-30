@@ -656,6 +656,16 @@ func (s *Servicio) resolverPago(ctx context.Context, tx db.Ejecutor, p pagoLlega
 	default:
 		if p.usado {
 			res.hacia = intentoCancelado
+			// En la caja se cierra callado; si la PC canceló la venta de un celular, se avisa para revisar.
+			if rec.CanceladaEnPC {
+				rec.Aviso = mensajePagoEnOtraVenta
+				aviso := vistaSinVenta(cur, v, p.monto, rec.Aviso)
+				res.sinVenta = &aviso
+				if err := s.auditarQRMotivo(ctx, tx, AccionPagoQRNoCoincide, v, cur, p.monto, p.idExterno,
+					motivoPagoEnOtraVenta); err != nil {
+					return res, err
+				}
+			}
 			break
 		}
 		vinculado := false

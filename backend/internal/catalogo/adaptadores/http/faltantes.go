@@ -17,7 +17,8 @@ type anotadoSalida struct {
 }
 
 type faltanteSalida struct {
-	ProductoID int64 `json:"producto_id"`
+	ProductoID     int64  `json:"producto_id"`
+	ProductoNombre string `json:"producto_nombre"`
 	anotadoSalida
 }
 
@@ -34,7 +35,7 @@ func (m *manejador) listarFaltantes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]faltanteSalida, 0, len(fs))
 	for _, f := range fs {
-		out = append(out, faltanteSalida{f.ProductoID, salidaAnotado(f)})
+		out = append(out, faltanteSalida{f.ProductoID, f.ProductoNombre, salidaAnotado(f)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
@@ -54,7 +55,7 @@ func (m *manejador) anotarFaltante(w http.ResponseWriter, r *http.Request) {
 	if nueva {
 		estado = http.StatusCreated
 	}
-	servidor.ResponderJSON(w, estado, faltanteSalida{f.ProductoID, salidaAnotado(f)})
+	servidor.ResponderJSON(w, estado, faltanteSalida{f.ProductoID, f.ProductoNombre, salidaAnotado(f)})
 }
 
 // quitarFaltante: DELETE /api/productos/{id}/faltante; repetirlo también da 204.

@@ -1,8 +1,10 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
@@ -106,6 +108,11 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Elegí al menos un medio de pago."))
 		return
 	}
+	soloTotal, err := reglasDeCelular(r, e.VentaID, e.TotalCentavos)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
 
 	tramos := make([]dominio.TramoCobro, 0, len(e.Pagos))
 	for _, tr := range e.Pagos {
@@ -162,6 +169,7 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		Tramos:     tramos,
 		Imprimir:   e.Imprimir,
 		PIN:        pin,
+		SoloTotal:  soloTotal,
 
 		CUITFactura:        strings.TrimSpace(e.CUITFactura),
 		Receptor:           e.Receptor.aPedido(),
@@ -185,6 +193,26 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		RecargoTarjetaCentavos:   int64(res.RecargoTarjetaCentavos),
 		Imprimir:                 res.Imprimir,
 	})
+}
+
+func (m *manejador) cancelarCelular(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		Motivo        string `json:"motivo"`
+		CancelarCobro bool   `json:"cancelar_cobro"`
+		CancelarIgual bool   `json:"cancelar_igual"`
+	}
+	id, errID := strconv.ParseInt(r.PathValue("venta_id"), 10, 64)
+	if err := servidor.LeerJSON(w, r, &e); err != nil || errID != nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la cancelación no son válidos."))
+		return
+	}
+	v, err := m.svc.CancelarTicketCelular(context.WithoutCancel(r.Context()), id,
+		servicio.PedidoCancelarCelular{Motivo: e.Motivo, CancelarCobro: e.CancelarCobro, CancelarIgual: e.CancelarIgual})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"venta_id": v.ID, "numero_ticket": v.NumeroTicket, "estado": v.Estado})
 }
 
 func (m *manejador) cancelar(w http.ResponseWriter, r *http.Request) {

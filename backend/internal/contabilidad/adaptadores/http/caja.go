@@ -247,6 +247,16 @@ type previaSalida struct {
 	Avisos        []avisoSalida        `json:"avisos"`
 }
 
+// ticketsCelular es lo que la pantalla relee mientras un celular traba el cierre: no escribe ni audita.
+func (m *manejador) ticketsCelular(w http.ResponseWriter, r *http.Request) {
+	tickets, err := m.svc.TicketsCelular(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"tickets": salidaTickets(tickets)})
+}
+
 func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	var e previaEntrada
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ContadoEfectivoCentavos == nil {

@@ -148,6 +148,22 @@ Si se agrega un camino, usar `cambiarPreciosTx` y sumarlo a esta lista.
 | **La ficha estaba abierta desde antes** | Guardar pisa el precio con el que tenía cargado, aunque otro lo haya cambiado | Nada: queda en el historial como un cambio a mano |
 | **La carpeta de la balanza no está** | El precio cambió igual. La cola reintenta el archivo sin límite | Nada al guardar. En Productos › Balanza se ve que la lista quedó vieja |
 
+## Desde un celular (T-AND1-02)
+
+`POST /api/celular/productos/{id}/precio` (`catalogo/servicio/celular.go`, `CambiarPrecioDesdeCelular`) es el segundo camino
+de escritura de precio que la lista de arriba no muestra. Lo usa el Cajero y el Dueño, con origen manual y auditado a nombre
+de quien lo cambió:
+
+- Lleva `precio_visto_centavos`: si el precio ya no es el visto, 409 `precio_cambio` con quién lo cambió y cuándo.
+- Lleva `clave_solicitud`: la misma clave con los mismos datos devuelve lo guardado; con otros datos, 409 `clave_repetida`.
+  La tabla es `solicitud_celular` (migración 0134).
+- Un producto de grupo lo cambia solo el Dueño; el Cajero recibe `sin_permiso`.
+- El Cajero no baja del costo cargado: no se guarda (409 `precio_muy_bajo`, sin nombrar el costo) y se audita
+  `PRECIO_BAJO_RECHAZADO` en una transacción aparte. El Dueño sí puede quedar por debajo.
+- Los botones de subir un precio piden `precio-subido`: el servidor calcula con el múltiplo y no guarda.
+
+Decisión: ADR 0144, punto 2. Para el Cajero, la ficha no muestra el costo.
+
 ## Dónde tocar
 
 | Cambio | Dónde |

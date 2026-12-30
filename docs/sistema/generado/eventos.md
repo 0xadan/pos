@@ -52,10 +52,11 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/balanza.go PedirExportacionPLU |
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go BajaProducto |
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go ReactivarProducto |
-| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go crearProducto |
+| PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go crearProductoTx |
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go guardar |
 | TicketImpresionPedida | pos | backend/internal/pos/servicio/reimpresion.go reimprimir |
 | TicketImpresionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
+| TicketImpresionPedida | pos | backend/internal/pos/servicio/venta_celular.go ImprimirVentaCelular |
 | VentaConfirmada | pos | backend/internal/pos/servicio/cobro.go CobrarTicket |
 | VentaConfirmada | pos | backend/internal/pos/servicio/cobro_parcial.go confirmarIntegrado |
 | VentaFacturacionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |

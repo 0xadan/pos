@@ -154,7 +154,9 @@ func (m *manejador) confirmarEspera(w http.ResponseWriter, r *http.Request) {
 	if res.Repetido {
 		estado = http.StatusOK
 	}
-	servidor.ResponderJSON(w, estado, salidaCobroCC(res))
+	out := salidaCobroCC(res)
+	sinDatosPersonales(r, &out.Cliente)
+	servidor.ResponderJSON(w, estado, out)
 }
 
 func (m *manejador) cancelarEspera(w http.ResponseWriter, r *http.Request) {

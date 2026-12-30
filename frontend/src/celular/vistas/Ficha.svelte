@@ -1,0 +1,143 @@
+<script lang="ts">
+  // Láminas 04 y 04d «Ficha»: todo a la vista. El Cajero no ve costo ni ganancia (el backend no se los manda).
+  import { onMount } from 'svelte'
+  import { cuandoVisible } from '../../lib/fechaAR'
+  import Barra from '../componentes/Barra.svelte'
+  import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
+  import Esqueleto from '../componentes/Esqueleto.svelte'
+  import Franja from '../componentes/Franja.svelte'
+  import Icono from '../componentes/Icono.svelte'
+  import type { Rol } from '../lib/apiCelular'
+  import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Avisar } from '../lib/avisos'
+  import { cuando, ganancia, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
+  import type { ProductosCelular } from '../lib/productosCelular'
+
+  let {
+    id,
+    rol,
+    catalogo,
+    productos,
+    franja,
+    avisar,
+  }: {
+    id: number
+    rol: Rol
+    catalogo: Catalogo
+    productos: ProductosCelular
+    franja: 'conectado' | 'sin_red'
+    avisar: Avisar
+  } = $props()
+
+  // Fijo: «Deshacer» puede tocarse cuando ya se salió de la ficha (la vista se rehace por producto).
+  // svelte-ignore state_referenced_locally
+  const producto = id
+
+  let ficha = $state.raw<Ficha | null>(null)
+  let error = $state<string | null>(null)
+  let cambiando = $state(false)
+  let ocupado = $state(false)
+
+  // El Cajero no cambia un precio que mueve otros productos.
+  const puedeCambiar = $derived(ficha !== null && !ficha.sinPrecioFijo && ficha.precio !== null && (rol === 'DUENO' || ficha.grupo === null))
+
+  async function cargar(): Promise<void> {
+    error = null
+    try {
+      ficha = await catalogo.ficha(producto)
+    } catch (e) {
+      error = textoFallo(e)
+    }
+  }
+  onMount(() => void cargar())
+
+  async function imprimir(): Promise<void> {
+    ocupado = true
+    try {
+      const et = await productos.encolarEtiqueta(producto)
+      const salida = await imprimirYa(productos, [et.id])
+      avisar(salida === null ? SIN_IMPRIMIR : salida || 'Etiqueta impresa')
+      await cargar()
+    } catch (e) {
+      avisar(textoFallo(e))
+    } finally {
+      ocupado = false
+    }
+  }
+
+  async function faltante(anotar: boolean, conDeshacer = true): Promise<void> {
+    ocupado = true
+    try {
+      if (anotar) await catalogo.anotarFaltante(producto)
+      else await catalogo.quitarFaltante(producto)
+      await cargar()
+      if (conDeshacer) avisar(anotar ? 'Anotado en Faltantes' : 'Quitado de Faltantes', () => void faltante(!anotar, false))
+    } catch (e) {
+      avisar(textoFallo(e))
+    } finally {
+      ocupado = false
+    }
+  }
+</script>
+
+<Barra titulo="Producto" atras={() => history.back()} />
+<Franja estado={franja} />
+<main class="cuerpo">
+  {#if ficha}
+    <div class="cab-prod">
+      <div><b>{ficha.nombre}</b><small>{[ficha.codigo, ficha.rubro].filter(Boolean).join(' · ')}</small></div>
+    </div>
+    <div class="placa grande">
+      <small>{ficha.pesable ? 'Precio por kilo' : 'Precio de venta'}</small>
+      <strong>{ficha.precio === null ? 'Sin precio fijo' : plata(ficha.precio)}</strong>
+      {#if ficha.pesable && ficha.precio !== null}<em>{los100g(ficha.precio)}</em>{/if}
+      {#if rol === 'DUENO' && ficha.costo !== null && ficha.precio !== null}
+        <em>Costo {plata(ficha.costo)}{ficha.pesable ? ' el kilo' : ''} · {ganancia(ficha.precio, ficha.costo)}</em>
+      {/if}
+    </div>
+    {#if puedeCambiar}
+      <button type="button" class="btn lleno principal ancho" onclick={() => (cambiando = true)}><Icono nombre="lapiz" />Cambiar precio</button>
+    {:else if rol === 'CAJERO' && ficha.grupo !== null}
+      <div class="caja-aviso apagado" role="status">
+        <b><Icono nombre="apagado" />{ficha.grupo.cantidad > 1 ? `Comparte precio con otros ${ficha.grupo.cantidad - 1}` : 'Está en un grupo de precio'}</b>Lo cambia el Dueño.
+      </div>
+    {/if}
+    <div class="opciones acciones-ficha">
+      <button type="button" class="btn borde" disabled={ocupado} onclick={() => void imprimir()}><Icono nombre="imprimir" />Imprimir etiqueta</button>
+      {#if ficha.faltanteDesde === null}
+        <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(true)}><Icono nombre="falta" />Se acabó</button>
+      {:else}
+        <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(false)}><Icono nombre="tilde" />Ya hay</button>
+      {/if}
+    </div>
+    <div class="panel datos">
+      {#if ficha.faltanteDesde !== null}
+        <div class="dato">
+          <span>Faltante</span><b class="estado aten"><Icono nombre="falta" />Anotado {cuandoVisible(new Date(ficha.faltanteDesde)).replace('Hoy', 'hoy')}</b>
+        </div>
+      {/if}
+      {#if ficha.stock !== null}<div class="dato"><span>Stock</span><b>{ficha.stock}</b></div>{/if}
+      {#if ficha.etiqueta}
+        <div class="dato">
+          <span>Etiqueta</span>
+          {#if ficha.etiqueta.pendiente}
+            <b class="estado aten"><Icono nombre="alerta" />Sin imprimir</b>
+          {:else}
+            <b class="estado listo"><Icono nombre="ok" />Impresa {cuando(ficha.etiqueta.impresaEn)}</b>
+          {/if}
+        </div>
+      {/if}
+      {#if ficha.oferta !== null}<div class="dato"><span>Oferta</span><b>{ficha.oferta}</b></div>{/if}
+      {#if ficha.anterior !== null}<div class="dato"><span>Último precio</span><b>{ficha.anterior}</b></div>{/if}
+      {#if ficha.proveedor !== null}<div class="dato"><span>Proveedor</span><b>{ficha.proveedor}</b></div>{/if}
+      {#if ficha.vendido7 !== null}<div class="dato"><span>Vendido en 7 días</span><b>{ficha.vendido7}</b></div>{/if}
+    </div>
+  {:else if error}
+    <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>
+    <button type="button" class="btn borde ancho" onclick={() => void cargar()}>Probar de nuevo</button>
+  {:else}
+    <Esqueleto />
+  {/if}
+</main>
+{#if cambiando && ficha}
+  <CambiarPrecio {ficha} {productos} {avisar} cerrar={() => (cambiando = false)} cambio={() => void cargar()} />
+{/if}

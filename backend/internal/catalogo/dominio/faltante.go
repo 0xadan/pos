@@ -16,10 +16,11 @@ var ErrFaltantePrecioLibre = &Error{"faltante_precio_libre", "Un producto de pre
 
 // Faltante es la marca vigente de un producto (una por producto), con quién la anotó y cuándo.
 type Faltante struct {
-	ProductoID    int64
-	UsuarioID     int64
-	UsuarioNombre string
-	AnotadoEn     time.Time
+	ProductoID     int64
+	ProductoNombre string
+	UsuarioID      int64
+	UsuarioNombre  string
+	AnotadoEn      time.Time
 }
 
 // SugeridaAnotado es lo que se sugiere pedir de un producto anotado: lo de siempre o, si no hay nada, una unidad (o un

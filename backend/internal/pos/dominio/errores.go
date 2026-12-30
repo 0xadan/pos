@@ -80,6 +80,8 @@ var (
 	ErrVentaNoReimprimible     = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
 	ErrCuponRepetido           = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 	ErrComprobanteSinCAE       = &Error{"sin_cae", "Esa factura todavía no tiene CAE."}
+	ErrUnSoloMedio             = &Error{"un_solo_medio", "Desde el celular se cobra con un solo medio."}
+	ErrTarjetaEnLaCaja         = &Error{"tarjeta_en_la_caja", "Con tarjeta se cobra en la caja de la PC."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.
@@ -125,3 +127,17 @@ func ErrIntentoSinResolver(cuenta string, numeroTicket int64, conPago bool) *Err
 	return &Error{Codigo: "intento_sin_resolver", Mensaje: "Esta venta (o la cuenta " + cuenta + ", venta " + strconv.FormatInt(numeroTicket, 10) +
 		") tiene un cobro pasado a mano que Mercado Pago todavía no cerró. Cobrá a mano o en efectivo."}
 }
+
+// ErrCobroDeCelularEnCurso: la venta del celular que se quiere cancelar espera un cobro (T-AND1-02).
+var ErrCobroDeCelularEnCurso = &Error{"cobro_en_curso", "Ese celular está esperando un cobro. Hay que cancelarlo primero."}
+
+// CobroDeCelularEnCurso es ErrCobroDeCelularEnCurso con el cobro que se está esperando.
+type CobroDeCelularEnCurso struct {
+	Medio         string
+	MontoCentavos dinero.Centavos
+}
+
+func (e *CobroDeCelularEnCurso) Error() string { return ErrCobroDeCelularEnCurso.Error() }
+
+// Unwrap permite comparar con errors.Is y leer código y mensaje.
+func (e *CobroDeCelularEnCurso) Unwrap() error { return ErrCobroDeCelularEnCurso }

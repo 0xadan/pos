@@ -65,6 +65,7 @@ func (m *manejador) resumenFicha(w http.ResponseWriter, r *http.Request) {
 			CantidadMinima: v.CantidadMinima, Hasta: fecha(v.Hasta)}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
-		"vendido_mes_milesimas": int64(res.VendidoMes), "ultima_compra": res.UltimaCompra, "oferta_vigente": o,
+		"vendido_mes_milesimas": int64(res.VendidoMes), "vendido_7_dias_milesimas": int64(res.Vendido7Dias),
+		"ultima_compra": res.UltimaCompra, "oferta_vigente": o,
 	})
 }

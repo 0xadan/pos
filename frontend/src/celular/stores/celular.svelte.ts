@@ -1,6 +1,6 @@
 // Estado de la app del celular: une la lógica de lib/ con la API y el WebSocket.
 // Al abrir: primero GET /api/celular/sesion (sin llave, borra la verificación del Dueño) y después el WebSocket.
-import { ErrorApi } from '../../lib/api'
+import { ErrorApi, type Api } from '../../lib/api'
 import { crearEspera } from '../../lib/reconexion'
 import { crearConexion, type SocketMinimo } from '../../lib/ws'
 import type { Actualizacion } from '../lib/actualizacion'
@@ -8,6 +8,7 @@ import { crearApiCelular, type Persona, type Sesion } from '../lib/apiCelular'
 import { tomarCodigo } from '../lib/enlace'
 import { crearEstado, type Almacen, type Vista } from '../lib/estado'
 import { crearInactividad } from '../lib/inactividad'
+import { crearProductosCelular } from '../lib/productosCelular'
 
 /** El evento de Chrome para instalar con un botón. */
 export interface PedidoInstalar extends Event {
@@ -63,6 +64,10 @@ export function crearCelular(en: Entorno) {
       publicar()
     },
   })
+
+  // Uno solo mientras viva la app: la clave de un pedido sin respuesta se repite aunque se cierre la pantalla.
+  const productos = crearProductosCelular(api, () => crypto.randomUUID())
+  const pedidos = { pedir: api.pedir } satisfies Api
 
   const inactividad = crearInactividad({ objetivo: en.documento, alVencer: vencer })
 
@@ -221,6 +226,10 @@ export function crearCelular(en: Entorno) {
   }
 
   return {
+    productos,
+    api: pedidos,
+    /** Para lo que no es JSON (la imagen de un cartel): lleva la llave del Dueño. */
+    fetch: api.fetch,
     get vista() {
       return vista
     },

@@ -1,0 +1,253 @@
+// T-AND1-02, tanda 2 (CP-105, RN-24, riesgo R8): lo que un Cajero recibe por cada ruta abierta al celular no trae costos.
+// Cada tanda que abra rutas las suma a recorridoCajero.
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"pos/backend/internal/shared/permisos"
+)
+
+// clavesConPlata devuelve las claves de costo, margen o ganancia que haya a cualquier nivel.
+func clavesConPlata(v any) []string {
+	var out []string
+	switch x := v.(type) {
+	case map[string]any:
+		for k, hijo := range x {
+			for _, mal := range []string{"costo", "margen", "ganancia"} {
+				if strings.Contains(strings.ToLower(k), mal) {
+					out = append(out, k)
+					break
+				}
+			}
+			out = append(out, clavesConPlata(hijo)...)
+		}
+	case []any:
+		for _, hijo := range x {
+			out = append(out, clavesConPlata(hijo)...)
+		}
+	}
+	return out
+}
+
+func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
+	p := nuevoCatalogoPC(t)
+	id := p.producto("Yerba 500g", "NORMAL", 250_000, 200_000)
+	p.cambiarPrecioPC(id, "Yerba 500g", 260_000, 210_000) // historial de precio y de costo
+	const codigo = "7799001000011"
+	if s, b := p.post("/api/productos/"+itoa(id)+"/codigos", map[string]any{"codigo": codigo, "unidades_por_pack": 1, "precio_pack_centavos": nil}); s != http.StatusCreated {
+		t.Fatalf("código = %d %s", s, b)
+	}
+	et := p.producto("Otro", "NORMAL", 100_000, 50_000)
+	n := itoa(id)
+	// La venta se cobra: turno abierto; y hay un cliente para mirar (T-AND1-02, tanda 4).
+	venderPC{catalogoPC: p}.abrirTurno()
+	// Con documento y teléfono: ninguna respuesta los puede traer (S1).
+	cli := itoa(venderPC{catalogoPC: p}.deudorConDatos("Marta Giménez"))
+	var venta ventaHTTP
+	escanear := map[string]any{"codigo": codigo, "origen": "lector", "multiplicador": 1}
+
+	recorridoCajero := []struct {
+		patron, ruta string
+		cuerpo       any
+	}{
+		{"GET /api/productos", "/api/productos", nil},
+		{"GET /api/productos/{id}", "/api/productos/" + n, nil},
+		{"GET /api/productos/{id}/codigos", "/api/productos/" + n + "/codigos", nil},
+		{"GET /api/productos/{id}/historial-precios", "/api/productos/" + n + "/historial-precios", nil},
+		{"GET /api/rubros", "/api/rubros", nil},
+		{"GET /api/catalogo/ean/{codigo}", "/api/catalogo/ean/7790000000010", nil},
+		{"GET /api/categorias", "/api/categorias", nil},
+		{"GET /api/caja/consultor/{codigo}", "/api/caja/consultor/" + codigo + "?origen=lector", nil},
+		{"POST /api/etiquetas", "/api/etiquetas", map[string]any{"producto_id": et}},
+		{"GET /api/etiquetas", "/api/etiquetas", nil},
+		{"GET /api/etiquetas/datos", "/api/etiquetas/datos?ids=1", nil},
+		{"GET /api/etiquetas/modelos", "/api/etiquetas/modelos", nil},
+		{"GET /api/etiquetas/modelos/{id}", "/api/etiquetas/modelos/1", nil},
+		{"POST /api/etiquetas/imprimir", "/api/etiquetas/imprimir", map[string]any{"ids": []int64{1}}},
+		{"POST /api/etiquetas/imprimir-modelo", "/api/etiquetas/imprimir-modelo", map[string]any{"modelo_id": 1, "etiquetas": []any{}}},
+		{"POST /api/etiquetas/{id}/descartar", "/api/etiquetas/1/descartar", nil},
+		{"POST /api/productos/{id}/faltante", "/api/productos/" + n + "/faltante", nil},
+		{"GET /api/faltantes", "/api/faltantes", nil},
+		{"DELETE /api/productos/{id}/faltante", "/api/productos/" + n + "/faltante", nil},
+		{"POST /api/celular/productos/{id}/precio", "/api/celular/productos/" + n + "/precio", pedidoPrecio(270_000, 260_000, "p-1")},
+		{"POST /api/celular/productos/{id}/precio-subido", "/api/celular/productos/" + n + "/precio-subido",
+			map[string]any{"porcentaje_pb": 500, "precio_desde_centavos": 270_000}},
+		{"POST /api/celular/productos", "/api/celular/productos", map[string]any{"nombre": "Pan", "precio_centavos": 100_000,
+			"categoria_id": p.categoria(), "clave_solicitud": "p-2"}},
+
+		{"GET /api/celular/caja", "/api/celular/caja", nil},
+		{"GET /api/celular/cuentas-cobro", "/api/celular/cuentas-cobro", nil},
+		{"GET /api/clientes", "/api/clientes", nil},
+		{"GET /api/clientes/{id}", "/api/clientes/" + cli, nil},
+		{"GET /api/caja/busqueda", "/api/caja/busqueda?tipo=nombre&texto=Yerba", nil},
+		{"POST /api/caja/ticket/escanear", "/api/caja/ticket/escanear", escanear},
+		{"POST /api/caja/ticket/productos", "/api/caja/ticket/productos", map[string]any{"producto_id": et}},
+		{"POST /api/caja/ticket/pesables", "/api/caja/ticket/pesables", map[string]any{"producto_id": et, "gramos_milesimas": 100}},
+		{"POST /api/caja/ticket/items/{id}/sumar", "/api/caja/ticket/items/1/sumar", nil},
+		{"POST /api/caja/ticket/items/{id}/quitar", "/api/caja/ticket/items/1/quitar", nil},
+		{"POST /api/caja/ticket/items/{id}/supr", "/api/caja/ticket/items/2/supr", nil},
+		{"POST /api/caja/ticket/cliente", "/api/caja/ticket/cliente", map[string]any{"cliente_id": nil}},
+		{"GET /api/caja/ticket", "/api/caja/ticket", nil},
+		{"POST /api/caja/ticket/cobro-qr", "/api/caja/ticket/cobro-qr", map[string]any{}},
+		{"GET /api/caja/ticket/cobro-qr", "/api/caja/ticket/cobro-qr", nil},
+		{"POST /api/caja/ticket/cobro-qr/verificar", "/api/caja/ticket/cobro-qr/verificar", map[string]any{}},
+		{"POST /api/caja/ticket/cobro-qr/cancelar", "/api/caja/ticket/cobro-qr/cancelar", map[string]any{}},
+		{"POST /api/caja/ticket/cobro-transferencia", "/api/caja/ticket/cobro-transferencia", map[string]any{}},
+		{"POST /api/caja/ticket/cobro-transferencia/confirmar", "/api/caja/ticket/cobro-transferencia/confirmar", map[string]any{"pago_id": 1}},
+		{"POST /api/caja/ticket/cobrar", "/api/caja/ticket/cobrar", func() any {
+			return cobro(venta, efectivo(venta.TotalFinalCentavos, venta.TotalFinalCentavos))
+		}},
+		{"GET /api/celular/ventas/{id}", "/api/celular/ventas/1", nil},
+		{"POST /api/celular/ventas/{id}/imprimir", "/api/celular/ventas/1/imprimir", nil},
+		{"POST /api/caja/ticket/cancelar", "/api/caja/ticket/cancelar", map[string]any{"motivo": "Error de carga"}},
+
+		{"GET /api/clientes/deudores", "/api/clientes/deudores", nil},
+		{"GET /api/clientes/{id}/movimientos", "/api/clientes/" + cli + "/movimientos", nil},
+		{"GET /api/clientes/{id}/cobro-previa", "/api/clientes/" + cli + "/cobro-previa?monto=100000", nil},
+		{"POST /api/clientes/{id}/pagos", "/api/clientes/" + cli + "/pagos", enEfectivo(clave1)},
+		{"POST /api/clientes/{id}/pagos/{pago_id}/imprimir", "/api/clientes/" + cli + "/pagos/1/imprimir", nil},
+		{"GET /api/clientes/{id}/cobro-integrado", "/api/clientes/" + cli + "/cobro-integrado", nil},
+		{"POST /api/clientes/{id}/cobro-integrado", "/api/clientes/" + cli + "/cobro-integrado", map[string]any{}},
+		{"POST /api/clientes/{id}/cobro-integrado/{iid}/verificar", "/api/clientes/" + cli + "/cobro-integrado/1/verificar", map[string]any{}},
+		{"POST /api/clientes/{id}/cobro-integrado/{iid}/cancelar", "/api/clientes/" + cli + "/cobro-integrado/1/cancelar", map[string]any{}},
+		{"GET /api/clientes/{id}/transferencia", "/api/clientes/" + cli + "/transferencia", nil},
+		{"POST /api/clientes/{id}/transferencia", "/api/clientes/" + cli + "/transferencia", map[string]any{}},
+		{"POST /api/clientes/{id}/transferencia/{eid}/confirmar", "/api/clientes/" + cli + "/transferencia/1/confirmar", map[string]any{"pago_mp_id": 1}},
+		{"POST /api/clientes/{id}/transferencia/{eid}/revisar", "/api/clientes/" + cli + "/transferencia/1/revisar", map[string]any{}},
+		{"POST /api/clientes/{id}/transferencia/{eid}/cancelar", "/api/clientes/" + cli + "/transferencia/1/cancelar", map[string]any{}},
+		{"GET /api/cobros-recibidos", "/api/cobros-recibidos", nil},
+		{"POST /api/cobros-recibidos/actualizar", "/api/cobros-recibidos/actualizar", map[string]any{}},
+		{"GET /api/notas-turno", "/api/notas-turno", nil},
+		{"POST /api/notas-turno", "/api/notas-turno", map[string]any{"texto": "Nota"}},
+		{"POST /api/notas-turno/{id}/hecha", "/api/notas-turno/1/hecha", nil},
+		// Después del POST de pagos, que usa clave1: así responde 200 y se revisan sus claves.
+		{"GET /api/celular/pagos-cuenta/{clave_solicitud}", "/api/celular/pagos-cuenta/" + clave1, nil},
+	}
+
+	recorridas := map[string]bool{}
+	for _, r := range recorridoCajero {
+		recorridas[r.patron] = true
+		if permisos.Celular[r.patron] != permisos.ConOperador {
+			t.Errorf("%s no está abierta para el Cajero", r.patron)
+			continue
+		}
+		metodo, _, _ := strings.Cut(r.patron, " ")
+		cuerpo := r.cuerpo
+		if armar, ok := cuerpo.(func() any); ok {
+			// Justo antes de cobrar: el ticket con un solo ítem nuevo, para que la respuesta buena también se mire.
+			venta = p.anaTel.ventaDelTicket(escanear)
+			cuerpo = armar()
+		}
+		s, b := p.anaTel.pedir(metodo, r.ruta, cuerpo)
+		if r.patron == "POST /api/caja/ticket/cobrar" && s != http.StatusOK {
+			t.Errorf("cobrar = %d %s", s, b)
+		}
+		if s == http.StatusUnauthorized || s == http.StatusForbidden || s >= 500 || (metodo == "GET" && s != http.StatusOK && s != http.StatusNotFound) {
+			t.Errorf("%s = %d %s", r.patron, s, b)
+			continue
+		}
+		if datosPersonales(b) {
+			t.Errorf("%s: trae el documento o el teléfono del cliente: %s", r.patron, b)
+		}
+		var v any
+		if json.Unmarshal(b, &v) == nil {
+			if mal := clavesConPlata(v); len(mal) != 0 {
+				t.Errorf("%s: el Cajero recibe %v: %s", r.patron, mal, b)
+			}
+		}
+	}
+	// Solo el Dueño: el Cajero recibe sin_permiso.
+	for _, r := range []struct{ patron, metodo, ruta string }{
+		{"GET /api/productos/{id}/ventas-resumen", "GET", "/api/productos/" + n + "/ventas-resumen"},
+		{"GET /api/salud/avisos", "GET", "/api/salud/avisos"},
+		{"POST /api/catalogo/precio-sugerido", "POST", "/api/catalogo/precio-sugerido"},
+		{"GET /api/ofertas/carteles", "GET", "/api/ofertas/carteles"},
+		{"GET /api/ofertas/{id}/cartel", "GET", "/api/ofertas/1/cartel"},
+		{"GET /api/carteles", "GET", "/api/carteles"},
+		{"GET /api/carteles/modelos", "GET", "/api/carteles/modelos"},
+		{"GET /api/carteles/modelos/{id}", "GET", "/api/carteles/modelos/1"},
+		{"GET /api/carteles/modelos-fijos", "GET", "/api/carteles/modelos-fijos"},
+		{"POST /api/carteles/imprimir", "POST", "/api/carteles/imprimir"},
+		{"POST /api/carteles/{id}/imprimir", "POST", "/api/carteles/1/imprimir"},
+		{"POST /api/carteles/{id}/descartar", "POST", "/api/carteles/1/descartar"},
+	} {
+		recorridas[r.patron] = true
+		s, b := p.anaTel.pedir(r.metodo, r.ruta, nil)
+		quiereError(t, r.patron, s, b, http.StatusForbidden, "sin_permiso", "")
+	}
+	for patron, acceso := range permisos.Celular {
+		if (acceso == permisos.ConOperador || acceso == permisos.SoloDueno) && !recorridas[patron] {
+			t.Errorf("%s está abierta y no está en el recorrido", patron)
+		}
+	}
+
+	for _, r := range [][2]string{
+		{"GET", "/api/productos/" + n + "/resumen-ventas"}, {"GET", "/api/proveedores"},
+		{"GET", "/api/productos/" + n + "/historial"}, {"PUT", "/api/productos/" + n}, {"GET", "/api/productos/total"},
+		{"GET", "/api/ventas"}, {"GET", "/api/cuentas-cobro"},
+		{"GET", "/api/catalogo/ean/7790000000010/foto-sugerida"},
+	} {
+		s, b := p.anaTel.pedir(r[0], r[1], nil)
+		quiereError(t, r[0]+" "+r[1], s, b, http.StatusForbidden, "no_desde_celular", "")
+	}
+	if p.precioDe(et) != 100_000 {
+		t.Errorf("cambió el precio de otro producto")
+	}
+}
+
+// La ficha del Dueño suma proveedor, «Vendido en 7 días» y «Sugerido $»; el Cajero no recibe proveedor ni costos.
+func TestCelular_FichaDelDueno(t *testing.T) {
+	p := nuevoCatalogoPC(t)
+	s, b := p.post("/api/proveedores", map[string]any{"nombre": "Lácteos del Sur", "cuit": nil, "telefono": nil,
+		"contacto": nil, "dias_visita": nil, "notas": nil})
+	if s != http.StatusCreated {
+		t.Fatalf("proveedor = %d %s", s, b)
+	}
+	ficha := p.fichaPC("Queso cremoso", "NORMAL", 250_000, 200_000)
+	ficha["proveedor_id"] = idDe(t, b, "")
+	s, b = p.post("/api/productos", ficha)
+	if s != http.StatusCreated {
+		t.Fatalf("producto = %d %s", s, b)
+	}
+	n := itoa(idDe(t, b, ""))
+
+	_, b = p.duenoTel.pedir("GET", "/api/productos/"+n, nil)
+	if !strings.Contains(string(b), `"proveedor_nombre":"Lácteos del Sur"`) {
+		t.Errorf("ficha del Dueño = %s", b)
+	}
+	s, b = p.anaTel.pedir("GET", "/api/productos/"+n, nil)
+	if s != http.StatusOK || strings.Contains(string(b), "Lácteos") || strings.Contains(string(b), "proveedor_nombre") ||
+		strings.Contains(string(b), "costo") {
+		t.Errorf("ficha del Cajero = %d %s", s, b)
+	}
+
+	s, b = p.duenoTel.pedir("GET", "/api/productos/"+n+"/ventas-resumen", nil)
+	if s != http.StatusOK || !strings.Contains(string(b), `"vendido_7_dias_milesimas":0`) {
+		t.Errorf("ventas-resumen = %d %s", s, b)
+	}
+	s, b = p.duenoTel.pedir("POST", "/api/catalogo/precio-sugerido",
+		map[string]any{"costo_centavos": 200_000, "categoria_id": p.categoria()})
+	if s != http.StatusOK || !strings.Contains(string(b), `"precio_centavos"`) {
+		t.Errorf("precio sugerido = %d %s", s, b)
+	}
+	for _, tel := range []*telefono{p.duenoTel, p.anaTel} {
+		s, b = tel.pedir("GET", "/api/catalogo/ean/7790000000010", nil)
+		if s != http.StatusOK || !strings.Contains(string(b), `"nombre"`) || strings.Contains(string(b), "costo") {
+			t.Errorf("ean = %d %s", s, b)
+		}
+	}
+}
+
+// ventaDelTicket escanea y devuelve el ticket como quedó.
+func (c *telefono) ventaDelTicket(escanear map[string]any) ventaHTTP {
+	c.t.Helper()
+	s, b := c.pedir("POST", "/api/caja/ticket/escanear", escanear)
+	if s != http.StatusOK {
+		c.t.Fatalf("escanear = %d %s", s, b)
+	}
+	return ventaDe(c.t, b)
+}

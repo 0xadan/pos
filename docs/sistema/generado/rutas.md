@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-443 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+453 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -32,13 +32,13 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/backups/{id}/restaurar/preparar | POST | solo Dueño | - | cmd | backend/cmd/server/restaurarpantalla.go preparar |
 | /api/balanza/plu/estado | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/balanza.go estadoPLU |
 | /api/balanza/plu/exportar | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/balanza.go exportarPLU |
-| /api/caja/busqueda | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/busqueda.go buscar |
+| /api/caja/busqueda | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/busqueda.go buscar |
 | /api/caja/cajon/abrir | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ajustes.go abrirCajon |
 | /api/caja/cierres | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go listarCierres |
 | /api/caja/cierres/{id}/reimprimir | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go reimprimirCierre |
 | /api/caja/cierres/{id}/resumen-diario | GET | solo Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/salud.go resumenDiario |
 | /api/caja/consultor | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/busqueda.go consultorPorNombre |
-| /api/caja/consultor/{codigo} | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/busqueda.go consultor |
+| /api/caja/consultor/{codigo} | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/busqueda.go consultor |
 | /api/caja/consultor/{codigo}/extra | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/busqueda.go consultorExtra |
 | /api/caja/devoluciones-tramo | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/devolver_partes.go devolucionesPartes |
 | /api/caja/devoluciones-tramo/{id}/hecha | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/devolver_partes.go operarDevolucionParte |
@@ -55,35 +55,37 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/caja/recargos-cuotas | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/rutas.go recargosCuotas |
 | /api/caja/senas-envases/devolucion | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/devoluciones.go devolverSenaEnvase |
 | /api/caja/teclado | GET | Cajero y Dueño | - | shared | backend/internal/shared/atajos/http.go Rutas (en el registro) |
-| /api/caja/ticket | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go verTicket |
+| /api/caja/ticket | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go verTicket |
 | /api/caja/ticket/ajustes | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ajustes.go agregarAjuste |
 | /api/caja/ticket/ajustes/previa | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ajustes.go previaAjuste |
 | /api/caja/ticket/aptitud-cobro | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/aptitud_cobro.go aptitudCobro |
-| /api/caja/ticket/cancelar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro.go cancelar |
-| /api/caja/ticket/cliente | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go asignarCliente |
-| /api/caja/ticket/cobrar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro.go cobrar |
+| /api/caja/ticket/cancelar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro.go cancelar |
+| /api/caja/ticket/cliente | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go asignarCliente |
+| /api/caja/ticket/cobrar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro.go cobrar |
 | /api/caja/ticket/cobro-partes/devolver | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/devolver_partes.go devolverPartes |
 | /api/caja/ticket/cobro-point | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go iniciarCobroPoint |
-| /api/caja/ticket/cobro-qr | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go verCobroQR |
-| /api/caja/ticket/cobro-qr | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go iniciarCobroQR |
-| /api/caja/ticket/cobro-qr/cancelar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go operarCobroQR |
+| /api/caja/ticket/cobro-qr | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro_qr.go verCobroQR |
+| /api/caja/ticket/cobro-qr | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro_qr.go iniciarCobroQR |
+| /api/caja/ticket/cobro-qr/cancelar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro_qr.go operarCobroQR |
 | /api/caja/ticket/cobro-qr/entendido | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go entenderPagoQR |
 | /api/caja/ticket/cobro-qr/manual | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go operarCobroQR |
-| /api/caja/ticket/cobro-qr/verificar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go operarCobroQR |
-| /api/caja/ticket/cobro-transferencia | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go iniciarCobroTransferencia |
-| /api/caja/ticket/cobro-transferencia/confirmar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro_qr.go confirmarTransferencia |
+| /api/caja/ticket/cobro-qr/verificar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro_qr.go operarCobroQR |
+| /api/caja/ticket/cobro-transferencia | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro_qr.go iniciarCobroTransferencia |
+| /api/caja/ticket/cobro-transferencia/confirmar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/cobro_qr.go confirmarTransferencia |
 | /api/caja/ticket/codigo/{codigo} | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go consultarCodigo |
-| /api/caja/ticket/escanear | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go escanear |
+| /api/caja/ticket/escanear | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go escanear |
 | /api/caja/ticket/espera | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/espera.go pausarTicket |
 | /api/caja/ticket/factura | PUT | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go alternarFactura |
-| /api/caja/ticket/items/{id}/quitar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go quitarItem |
-| /api/caja/ticket/items/{id}/sumar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go sumarItem |
-| /api/caja/ticket/items/{id}/supr | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go suprimirItem |
-| /api/caja/ticket/pesables | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go agregarPesable |
+| /api/caja/ticket/items/{id}/quitar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go quitarItem |
+| /api/caja/ticket/items/{id}/sumar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go sumarItem |
+| /api/caja/ticket/items/{id}/supr | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go suprimirItem |
+| /api/caja/ticket/pesables | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go agregarPesable |
 | /api/caja/ticket/producto-rapido | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go productoRapido |
-| /api/caja/ticket/productos | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go agregarProducto |
+| /api/caja/ticket/productos | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/ticket.go agregarProducto |
 | /api/caja/ticket/reimprimir-ultimo | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/reimpresion.go reimprimirUltimo |
 | /api/caja/ticket/senas-envases | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ajustes.go agregarSenaOEnvase |
+| /api/caja/tickets-celular | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go ticketsCelular |
+| /api/caja/tickets-celular/{venta_id}/cancelar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/cobro.go cancelarCelular |
 | /api/caja/turno | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go verTurno |
 | /api/caja/turno/apertura | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go abrirTurno |
 | /api/caja/turno/aviso-retiro | GET | solo Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go avisoRetiro |
@@ -93,28 +95,28 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/caja/turno/efectivo-en-cajon | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go efectivoEnCajon |
 | /api/caja/turno/mas-usados | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go masUsados |
 | /api/caja/ultimo-cierre | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go ultimoCierre |
-| /api/carteles | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go listarCarteles |
-| /api/carteles/imprimir | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go imprimirCartel |
+| /api/carteles | GET | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go listarCarteles |
+| /api/carteles/imprimir | POST | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go imprimirCartel |
 | /api/carteles/modelo-predeterminado | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go predeterminarModeloCartel |
-| /api/carteles/modelos | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go listarModelosCartel |
+| /api/carteles/modelos | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go listarModelosCartel |
 | /api/carteles/modelos | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go subirModeloCartel |
-| /api/carteles/modelos-fijos | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go modelosFijos |
+| /api/carteles/modelos-fijos | GET | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go modelosFijos |
 | /api/carteles/modelos-fijos/prueba | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go pruebaCartelFijo |
 | /api/carteles/modelos-fijos/{clave}/baja | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go eliminarModeloFijo |
 | /api/carteles/modelos-fijos/{clave}/restaurar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go restaurarModeloFijo |
 | /api/carteles/modelos/prueba | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go pruebaCartelSVG |
 | /api/carteles/modelos/validar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go validarModeloCartel |
-| /api/carteles/modelos/{id} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go verModeloCartel |
+| /api/carteles/modelos/{id} | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go verModeloCartel |
 | /api/carteles/modelos/{id}/baja | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go bajaModeloCartel |
 | /api/carteles/modelos/{id}/prueba | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_cartel.go pruebaModeloCartel |
 | /api/carteles/pdf | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go cartelesPDF |
-| /api/carteles/{id}/descartar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go descartarCartel |
-| /api/carteles/{id}/imprimir | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go reintentarCartel |
+| /api/carteles/{id}/descartar | POST | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go descartarCartel |
+| /api/carteles/{id}/imprimir | POST | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go reintentarCartel |
 | /api/catalogo/aumento | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/aumento.go aplicarAumento |
 | /api/catalogo/aumento/previsualizar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/aumento.go previsualizarAumento |
 | /api/catalogo/categorizacion/aplicar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/categorizacion.go aplicarCategorizacion |
 | /api/catalogo/costo-con-impuestos | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/impuestos.go costoConImpuestos |
-| /api/catalogo/ean/{codigo} | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ean.go consultarEAN |
+| /api/catalogo/ean/{codigo} | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/ean.go consultarEAN |
 | /api/catalogo/ean/{codigo}/foto-sugerida | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ean.go verFotoSugerida |
 | /api/catalogo/importar/starpos | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/importador.go importarStarPOS |
 | /api/catalogo/importar/starpos/analizar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/importador.go analizarImportacionStarPOS |
@@ -123,52 +125,60 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/catalogo/importar/starpos/previsualizar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/importador.go previsualizarImportacionStarPOS |
 | /api/catalogo/impuestos-compra | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/impuestos_compra.go RutasImpuestosCompra (en el registro) |
 | /api/catalogo/impuestos-compra | PUT | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/impuestos_compra.go RutasImpuestosCompra (en el registro) |
-| /api/catalogo/precio-sugerido | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/aumento.go precioSugerido |
-| /api/categorias | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go listarCategorias |
+| /api/catalogo/precio-sugerido | POST | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/aumento.go precioSugerido |
+| /api/categorias | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go listarCategorias |
 | /api/categorias | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go crearCategoria |
 | /api/categorias/{id} | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go verCategoria |
 | /api/categorias/{id} | PUT | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go modificarCategoria |
 | /api/categorias/{id}/baja | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaCategoria |
 | /api/categorias/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarCategoria |
+| /api/celular/caja | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go cajaCelular |
+| /api/celular/cuentas-cobro | GET | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/celular.go RutasCelular (en el registro) |
 | /api/celular/operador | POST | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go entrar |
 | /api/celular/operador/salir | POST | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go salir |
+| /api/celular/pagos-cuenta/{clave_solicitud} | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/celular.go pagoCuentaPorClave |
 | /api/celular/personas | GET | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go personas |
+| /api/celular/productos | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go altaCelular |
+| /api/celular/productos/{id}/precio | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go precioCelular |
+| /api/celular/productos/{id}/precio-subido | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go precioSubido |
 | /api/celular/sesion | GET | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go sesion |
+| /api/celular/ventas/{id} | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go ventaCelular |
+| /api/celular/ventas/{id}/imprimir | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go imprimirVentaCelular |
 | /api/celular/vincular | POST | Cajero y Dueño | sin vincular | shared | backend/internal/shared/sesion/celular_http.go vincular |
-| /api/clientes | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go listarClientes |
+| /api/clientes | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go listarClientes |
 | /api/clientes | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go crearCliente |
 | /api/clientes/cobros-integrados | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go listarCobrosIntegrados |
-| /api/clientes/deudores | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go listarDeudores |
+| /api/clientes/deudores | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go listarDeudores |
 | /api/clientes/deudores/imprimir | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go imprimirDeudores |
 | /api/clientes/transferencias | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go listarEsperas |
-| /api/clientes/{id} | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go obtenerCliente |
+| /api/clientes/{id} | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go obtenerCliente |
 | /api/clientes/{id} | PUT | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go actualizarCliente |
 | /api/clientes/{id}/aptitud-cobro-cc | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go aptitudCobroCC |
 | /api/clientes/{id}/baja | POST | solo Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go darDeBajaCliente |
-| /api/clientes/{id}/cobro-integrado | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go verCobroIntegrado |
-| /api/clientes/{id}/cobro-integrado | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go iniciarCobroIntegrado |
+| /api/clientes/{id}/cobro-integrado | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go verCobroIntegrado |
+| /api/clientes/{id}/cobro-integrado | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go iniciarCobroIntegrado |
 | /api/clientes/{id}/cobro-integrado/{iid}/anotar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go resolverPagoTardio |
-| /api/clientes/{id}/cobro-integrado/{iid}/cancelar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go accionCobroIntegrado |
+| /api/clientes/{id}/cobro-integrado/{iid}/cancelar | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go accionCobroIntegrado |
 | /api/clientes/{id}/cobro-integrado/{iid}/devuelto | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go resolverPagoTardio |
 | /api/clientes/{id}/cobro-integrado/{iid}/manual | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go accionCobroIntegrado |
 | /api/clientes/{id}/cobro-integrado/{iid}/unir | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go unirPagoTardio |
-| /api/clientes/{id}/cobro-integrado/{iid}/verificar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go accionCobroIntegrado |
+| /api/clientes/{id}/cobro-integrado/{iid}/verificar | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go accionCobroIntegrado |
 | /api/clientes/{id}/cobro-integrado/{iid}/visto | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/cobro_integrado.go entenderCobroIntegrado |
-| /api/clientes/{id}/cobro-previa | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go previaCobroCC |
+| /api/clientes/{id}/cobro-previa | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go previaCobroCC |
 | /api/clientes/{id}/deuda-inicial | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/deuda_inicial.go corregirDeudaInicial |
-| /api/clientes/{id}/movimientos | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go movimientosCliente |
-| /api/clientes/{id}/pagos | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go cobrarCC |
+| /api/clientes/{id}/movimientos | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go movimientosCliente |
+| /api/clientes/{id}/pagos | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go cobrarCC |
 | /api/clientes/{id}/pagos/{pago_id} | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go detallePagoCC |
 | /api/clientes/{id}/pagos/{pago_id}/anular | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/anulacion_cobro.go anularCobroCC |
-| /api/clientes/{id}/pagos/{pago_id}/imprimir | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go imprimirPagoCC |
+| /api/clientes/{id}/pagos/{pago_id}/imprimir | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go imprimirPagoCC |
 | /api/clientes/{id}/reactivar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/clientes.go reactivarCliente |
-| /api/clientes/{id}/transferencia | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go verEspera |
-| /api/clientes/{id}/transferencia | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go iniciarEspera |
-| /api/clientes/{id}/transferencia/{eid}/cancelar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go cancelarEspera |
-| /api/clientes/{id}/transferencia/{eid}/confirmar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go confirmarEspera |
-| /api/clientes/{id}/transferencia/{eid}/revisar | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go revisarEspera |
-| /api/cobros-recibidos | GET | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go listarCobrosRecibidos |
-| /api/cobros-recibidos/actualizar | POST | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go actualizarCobrosRecibidos |
+| /api/clientes/{id}/transferencia | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go verEspera |
+| /api/clientes/{id}/transferencia | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go iniciarEspera |
+| /api/clientes/{id}/transferencia/{eid}/cancelar | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go cancelarEspera |
+| /api/clientes/{id}/transferencia/{eid}/confirmar | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go confirmarEspera |
+| /api/clientes/{id}/transferencia/{eid}/revisar | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/espera_transferencia.go revisarEspera |
+| /api/cobros-recibidos | GET | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go listarCobrosRecibidos |
+| /api/cobros-recibidos/actualizar | POST | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go actualizarCobrosRecibidos |
 | /api/cobros-recibidos/cierre-z | GET | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go vistaPreviaCierre |
 | /api/cobros-recibidos/{id}/facturar | POST | solo Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go facturarCobro |
 | /api/cobros-recibidos/{id}/no-es-venta | POST | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go noEsVentaCobro |
@@ -229,22 +239,22 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/dispositivos/codigo/anular | POST | solo Dueño | - | shared | backend/internal/shared/sesion/dispositivos_http.go anular |
 | /api/dispositivos/{id}/baja | POST | solo Dueño | - | shared | backend/internal/shared/sesion/dispositivos_http.go baja |
 | /api/dueno/pin | POST | sin sesión | - | shared | backend/internal/shared/sesion/http.go crearPINDueno |
-| /api/etiquetas | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go listarEtiquetas |
-| /api/etiquetas | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go encolarEtiqueta |
-| /api/etiquetas/datos | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go datosEtiquetas |
-| /api/etiquetas/imprimir | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go imprimirEtiquetas |
-| /api/etiquetas/imprimir-modelo | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go imprimirConModelo |
-| /api/etiquetas/modelos | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go listarModelos |
+| /api/etiquetas | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go listarEtiquetas |
+| /api/etiquetas | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go encolarEtiqueta |
+| /api/etiquetas/datos | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go datosEtiquetas |
+| /api/etiquetas/imprimir | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go imprimirEtiquetas |
+| /api/etiquetas/imprimir-modelo | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go imprimirConModelo |
+| /api/etiquetas/modelos | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go listarModelos |
 | /api/etiquetas/modelos | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go subirModelo |
 | /api/etiquetas/modelos/prueba | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go pruebaSVG |
 | /api/etiquetas/modelos/validar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go validarModelo |
-| /api/etiquetas/modelos/{id} | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go verModelo |
+| /api/etiquetas/modelos/{id} | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go verModelo |
 | /api/etiquetas/modelos/{id}/baja | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go bajaModelo |
 | /api/etiquetas/modelos/{id}/predeterminado | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go predeterminarModelo |
 | /api/etiquetas/modelos/{id}/prueba | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go pruebaModelo |
 | /api/etiquetas/modelos/{id}/restaurar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go restaurarModelo |
-| /api/etiquetas/{id}/descartar | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go descartarEtiqueta |
-| /api/faltantes | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go listarFaltantes |
+| /api/etiquetas/{id}/descartar | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/etiquetas.go descartarEtiqueta |
+| /api/faltantes | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go listarFaltantes |
 | /api/fiscal/cobros-recibidos/{id}/nota-credito | POST | Cajero y Dueño | - | fiscal | backend/internal/fiscal/adaptadores/http/nota_credito_cobro.go notaCreditoCobro |
 | /api/fiscal/comprobantes | GET | Cajero y Dueño | - | fiscal | backend/internal/fiscal/adaptadores/http/comprobantes.go listarComprobantes |
 | /api/fiscal/comprobantes/{id}/descartar | POST | Cajero y Dueño | - | fiscal | backend/internal/fiscal/adaptadores/http/contingencia.go descartar |
@@ -314,13 +324,13 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/mermas.csv | GET | solo Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/mermas_planilla.go mermasCSV |
 | /api/mermas/imprimir | POST | solo Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/mermas_planilla.go imprimirMermas |
 | /api/mermas/vista-previa | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/mermas.go vistaPreviaMerma |
-| /api/notas-turno | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/notas_turno.go listarNotas |
-| /api/notas-turno | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/notas_turno.go crearNota |
-| /api/notas-turno/{id}/hecha | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/notas_turno.go marcarNotaHecha |
+| /api/notas-turno | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/notas_turno.go listarNotas |
+| /api/notas-turno | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/notas_turno.go crearNota |
+| /api/notas-turno/{id}/hecha | POST | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/notas_turno.go marcarNotaHecha |
 | /api/ofertas | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go listar |
 | /api/ofertas | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go crear |
 | /api/ofertas/alertas | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go alertas |
-| /api/ofertas/carteles | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go cartelesLote |
+| /api/ofertas/carteles | GET | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go cartelesLote |
 | /api/ofertas/carteles/colgados | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/cartel_colgado.go cartelesColgados |
 | /api/ofertas/carteles/sacados | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/cartel_colgado.go cartelesSacados |
 | /api/ofertas/publicacion | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go publicacionVarias |
@@ -334,7 +344,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ofertas/{id} | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go ver |
 | /api/ofertas/{id} | PUT | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go modificar |
 | /api/ofertas/{id}/activar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go activar |
-| /api/ofertas/{id}/cartel | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go partesCartel |
+| /api/ofertas/{id}/cartel | GET | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go partesCartel |
 | /api/ofertas/{id}/finalizar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go finalizar |
 | /api/ofertas/{id}/publicacion | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicacion |
 | /api/ofertas/{id}/publicada | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicada |
@@ -360,21 +370,21 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/pedidos/{id}/recibido | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go pedidoRecibido |
 | /api/primer-uso | GET | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go verPrimerUso |
 | /api/primer-uso/terminado | POST | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go terminarPrimerUso |
-| /api/productos | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go listarProductos |
+| /api/productos | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/productos.go listarProductos |
 | /api/productos | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go crearProducto |
 | /api/productos/desactualizados | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/desactualizados.go preciosDesactualizados |
 | /api/productos/importar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/importador.go subirListaProductos |
 | /api/productos/marcas | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go marcas |
 | /api/productos/para-revisar | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go paraRevisar |
 | /api/productos/total | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go totalProductos |
-| /api/productos/{id} | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go verProducto |
+| /api/productos/{id} | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/productos.go verProducto |
 | /api/productos/{id} | PUT | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go modificarProducto |
 | /api/productos/{id}/baja | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go bajaProducto |
-| /api/productos/{id}/codigos | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go codigosProducto |
+| /api/productos/{id}/codigos | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/productos.go codigosProducto |
 | /api/productos/{id}/codigos | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/codigos.go agregarCodigo |
 | /api/productos/{id}/etiqueta | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/modelos_etiqueta.go datosEtiquetaProducto |
-| /api/productos/{id}/faltante | DELETE | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go quitarFaltante |
-| /api/productos/{id}/faltante | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go anotarFaltante |
+| /api/productos/{id}/faltante | DELETE | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go quitarFaltante |
+| /api/productos/{id}/faltante | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go anotarFaltante |
 | /api/productos/{id}/foto | DELETE | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go quitarFoto |
 | /api/productos/{id}/foto | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go verFoto |
 | /api/productos/{id}/foto | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go subirFoto |
@@ -384,7 +394,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/productos/{id}/foto/sugerida/descartar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos_internet.go descartarFotosSugeridas |
 | /api/productos/{id}/foto/volver | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go volverFoto |
 | /api/productos/{id}/historial | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go historial |
-| /api/productos/{id}/historial-precios | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go historialPrecios |
+| /api/productos/{id}/historial-precios | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go historialPrecios |
 | /api/productos/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go reactivarProducto |
 | /api/productos/{id}/resumen-ventas | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go resumenVentas |
 | /api/productos/{id}/stock-minimo | PUT | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go stockMinimo |
@@ -392,7 +402,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/productos/{id}/stock/inicial | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go stockInicial |
 | /api/productos/{id}/stock/movimientos | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/stock_movimientos.go movimientosStock |
 | /api/productos/{id}/vencimiento | PUT | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/desactualizados.go vencimiento |
-| /api/productos/{id}/ventas-resumen | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go resumenFicha |
+| /api/productos/{id}/ventas-resumen | GET | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go resumenFicha |
 | /api/proveedores | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go listarProveedores |
 | /api/proveedores | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go crearProveedor |
 | /api/proveedores/{id} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go verProveedor |
@@ -404,7 +414,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/proveedores/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go reactivarProveedor |
 | /api/reposicion | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go verReposicion |
 | /api/reposicion/asignar-proveedor | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/compras.go asignarProveedor |
-| /api/rubros | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go listarRubros |
+| /api/rubros | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go listarRubros |
 | /api/rubros | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go crearRubro |
 | /api/rubros/resumen | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go resumenRubros |
 | /api/rubros/{id} | DELETE | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go borrarRubro |
@@ -413,7 +423,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/rubros/{id}/ajustes | PUT | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/pendientes_productos.go ajustesRubro |
 | /api/rubros/{id}/baja | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go bajaRubro |
 | /api/rubros/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarRubro |
-| /api/salud/avisos | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/salud.go avisosSalud |
+| /api/salud/avisos | GET | Cajero y Dueño | solo Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/salud.go avisosSalud |
 | /api/sesion | GET | sin sesión | - | shared | backend/internal/shared/sesion/http.go estado |
 | /api/sesion/emparejar | POST | sin sesión | - | shared | backend/internal/shared/sesion/http.go emparejar |
 | /api/sinonimos | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/sinonimos.go listarSinonimos |

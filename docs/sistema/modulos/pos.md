@@ -129,6 +129,13 @@ Las que más se tocan desde acá:
   (`pagos/adaptadores/sqlite/intentos.go`). Una consulta nueva sobre `intento_cobro` que no lo repita cuenta
   como cobrada plata que ya volvió.
 
+## Celulares (T-AND1-02)
+
+- Una venta puede ser de un celular: `venta_celular.go` da el estado (`GET /api/celular/ventas/{id}`), la primera impresión
+  y la caja del celular. Desde un celular el cobro lleva `venta_id` y total, un solo medio y nada de cajón (`cobro.go`).
+- `cancelar_celular.go`: la PC cancela la venta de un celular con motivo y «Cancelar igual». Lo que decide cada caso está
+  en [venta desde el celular](../flujos/venta-desde-celular.md). El visor no se muestra para una venta de celular.
+
 ## Pruebas que lo cuidan
 
 - `backend/internal/pos/dominio/*_test.go`: reglas puras, con tablas de casos.

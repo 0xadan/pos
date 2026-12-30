@@ -3,7 +3,11 @@
 // (RF-63). No importa infraestructura: ni base, ni HTTP, ni JSON (RNF-07).
 package dominio
 
-import "pos/backend/internal/shared/dinero"
+import (
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
 
 // Error es un error de contabilidad con código de API y mensaje para el
 // cajero (rioplatense, corto y sin jerga). El detalle técnico va al log.
@@ -82,6 +86,18 @@ func (e *CuponRepetido) Unwrap() error { return ErrCuponRepetido }
 type TicketAbierto struct {
 	NumeroTicket int64
 	Productos    int // renglones activos
+	// T-AND1-02: de quién es, para poder cancelar desde la PC el que dejó un celular.
+	VentaID           int64
+	DispositivoNombre string
+	EsCelular         bool
+	DadoDeBaja        bool
+	Estado            string
+	TotalCentavos     dinero.Centavos
+	UsuarioNombre     string
+	Desde             time.Time
+	// Medio y MontoCentavos son los del cobro en espera (QR o TRANSFERENCIA); Medio vacío si no hay.
+	Medio         string
+	MontoCentavos dinero.Centavos
 }
 
 // TicketEnCurso es ErrTicketEnCurso con los tickets que traban el cierre.

@@ -83,6 +83,8 @@ var camposEnSQL = map[string]string{
 	"hardware/adaptadores/fiscal/fuente.go":        "ComprobanteEmisionPedida.comprobante_id",
 	"pagos/adaptadores/sqlite/cobros_recibidos.go": "CobroRecibidoFacturacionPedida.cobro_recibido_id CobroRecibidoFacturacionPedida.manual",
 	"pos/adaptadores/sqlite/devoluciones.go":       "ComprobanteEmisionPedida.comprobante_id VentaFacturacionPedida.venta_id",
+	"pos/adaptadores/sqlite/ticket_impreso.go": "TicketImpresionPedida.venta_id VentaFacturacionPedida.venta_id " +
+		"TicketImpresionPedida.comprobante_id",
 }
 
 const carpetaModulos = "../../internal"

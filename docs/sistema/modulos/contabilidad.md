@@ -116,6 +116,17 @@ cuenta), `.claude/rules/dinero.md` y `.claude/rules/seguridad.md` (qué pide PIN
 - **Point no cobra deudas.** La tabla y las rutas ya lo admiten, pero el servidor responde `no_disponible`. Está en
   pausa por el ADR 0128; la tarjeta de una deuda se anota a mano.
 
+## Celulares (T-AND1-02)
+
+- Los cobros de deuda desde un celular (`cobro_celular.go`, `cobro_integrado.go`, `espera_transferencia.go`) quedan atados al
+  dispositivo que los inició: `espera_transferencia_cc.dispositivo_id` y `pago_celular` (migración 0135). Un pago de ese cliente
+  sin anotar frena cualquier cobro desde un celular (`pago_sin_anotar`); la tarjeta se rechaza (`tarjeta_en_la_caja`).
+- Desde un celular no se publica `CajonAperturaPedida`, ni en un cobro de deuda en efectivo.
+- `contabilidad/adaptadores/http/celular.go` quita documento y teléfono de los clientes para un celular (`sinDatosPersonales`), y la
+  previa de cobro no manda el receptor.
+- El Cierre Z (`ticket_en_curso`) dice qué celular tiene una venta abierta: `GET /api/caja/tickets-celular` (`TicketsCelular`
+  en `cierres.go`), solo lectura. La cancelación es de `pos` (ver [venta desde el celular](../flujos/venta-desde-celular.md)).
+
 ## Pruebas que lo cuidan
 
 - `backend/internal/contabilidad/dominio/*_test.go`: reglas puras, con tablas de casos.

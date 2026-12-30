@@ -166,6 +166,9 @@ type Repositorio interface {
 	// PagosManualesDeOtrosCC son los cobros así anotados a mano a otros clientes después de «desde», uno por cliente.
 	PagosManualesDeOtrosCC(ctx context.Context, q db.Ejecutor, menosClienteID, cuentaID int64, medio string, monto dinero.Centavos, desde time.Time) ([]dominio.PagoAnotadoA, error)
 	PonerIDExternoCC(ctx context.Context, tx db.Ejecutor, pagoID int64, idExterno string) error
+	// InsertarPagoCelular y DispositivoDeCobroCC: desde qué dispositivo se pidió un cobro de deuda (0 = la PC).
+	InsertarPagoCelular(ctx context.Context, q db.Ejecutor, pagoID, dispositivoID int64) error
+	DispositivoDeCobroCC(ctx context.Context, q db.Ejecutor, pagoID int64, clave string) (int64, error)
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)

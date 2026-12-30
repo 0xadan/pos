@@ -73,7 +73,11 @@ func (m *manejador) responderCobroIntegrado(w http.ResponseWriter, r *http.Reque
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, estado, map[string]any{"cobro": salidaCobroIntegrado(v)})
+	cobro := salidaCobroIntegrado(v)
+	if cobro.Resultado != nil {
+		sinDatosPersonales(r, &cobro.Resultado.Cliente)
+	}
+	servidor.ResponderJSON(w, estado, map[string]any{"cobro": cobro})
 }
 
 // listarCobrosIntegrados es GET /api/clientes/cobros-integrados.

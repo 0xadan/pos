@@ -26,6 +26,8 @@ export interface Producto {
   marca: string | null
   categoriaId: number
   proveedorId: number | null
+  /** Solo al Dueño desde un celular (T-AND1-02); sin proveedor, la clave falta. */
+  proveedorNombre?: string
   tipo: TipoProducto
   codigoGenerico: string | null
   plu: number | null
@@ -75,6 +77,7 @@ export interface Producto {
 export type DatosProducto = Omit<
   Producto,
   | 'id'
+  | 'proveedorNombre'
   | 'costoReal'
   | 'precioActualizadoEn'
   | 'activo'
@@ -249,6 +252,7 @@ function mapearProducto(v: unknown): Producto {
     marca: textoONulo(o.marca),
     categoriaId: entero(o.categoria_id),
     proveedorId: enteroONulo(o.proveedor_id),
+    ...(typeof o.proveedor_nombre === 'string' ? { proveedorNombre: o.proveedor_nombre } : {}),
     tipo: uno(o.tipo, TIPOS),
     codigoGenerico: textoONulo(o.codigo_generico),
     plu: enteroONulo(o.plu),

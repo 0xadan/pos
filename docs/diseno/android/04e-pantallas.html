@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 5 · vender, cobrar, clientes, cobros y avisos)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+
+/* ───────── Piezas propias de esta tanda (todavía no están en sistema.css) ───────── */
+/* 1. Espera: rueda con su frase, fuera de un botón (cobro en curso, comprobando la venta). */
+.esperando { display: flex; align-items: center; gap: var(--e-2); min-height: var(--toque); font-size: var(--l-14); font-weight: 600; }
+.esperando .gira { flex: none; width: 18px; height: 18px; border: 2.5px solid var(--primario); border-right-color: transparent; border-radius: 50%; animation: girar .8s linear infinite; }
+.esperando .t { flex: 1; min-width: 0; }
+/* 2. Renglón con texto de más de una línea (avisos) y renglón con sello debajo del nombre. */
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.renglon .t .sello { margin-top: 4px; }
+/* 3. Importe destacado sin amarillo (vuelto de la cuenta, deuda): renglón de dato con la cifra grande. */
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+/* 4. Marca de «hecho»: el ícono de listo, grande y centrado. */
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+/* 5. Pie de dos pisos: Escanear y Buscar arriba, total y Cobrar abajo. */
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+/* 6. Buscador: el mismo de la tanda 4 (04d-pantallas.html), copiado tal cual. */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja.es-foco { border-color: var(--foco); outline: 2px solid var(--foco); outline-offset: 0; }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon > svg.suma { width: 20px; height: 20px; color: var(--primario); }
+/* Ajustes sobre piezas que ya existen: las cuatro opciones del mismo ancho y el ícono de un botón dentro de «vacío» a su tamaño. */
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) { .esperando .gira { animation: none; } }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 5 · vender, cobrar, clientes, cobros y avisos</h1>
+  <p>Lo que le falta a «Más» para la tarea T-AND1-02: vender con un medio por venta, qué pasa si se corta la conexión al cobrar, el PIN del Dueño cuando lo pide un Cajero, clientes y fiado, cobros recibidos y avisos. Mismas piezas que las tandas anteriores.</p>
+  <p><b>Aprobadas por el Dueño el 2026-12-29</b>. Vender y cobrar las aprueba solo el Dueño.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: datos de muestra. Ninguna de estas pantallas muestra costos, ganancias ni ventas del día en plata. Vender desde el celular no abre el cajón ni imprime solo. El aviso del Cierre Z en la PC está aparte, en docs/diseno/desde-cero/propuestas-2026-12-29-celulares/.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="390x844" aria-pressed="false">390×844</button></fieldset>
+    <ul class="indice"><li><a href="#vender">Vender</a></li><li><a href="#cobrar">Cobrar</a></li><li><a href="#corte">Se cortó la conexión</a></li><li><a href="#hecha">Venta hecha</a></li><li><a href="#pin">PIN del Dueño</a></li><li><a href="#mas">Más</a></li><li><a href="#sumadas">Sumadas después</a></li></ul>
+  </div>
+
+  <h2 id="vender">Vender</h2>
+  <p>Se entra desde Más. El ticket es de este celular: salir y volver lo deja como estaba.</p>
+  <div class="fila" id="f-vender"></div>
+
+  <h2 id="cobrar">Cobrar, con un solo medio</h2>
+  <p>Efectivo, transferencia, QR o fiado. Tarjeta y pagos con varios medios quedan en la PC.</p>
+  <div class="fila" id="f-cobrar"></div>
+
+  <h2 id="corte">Se cortó la conexión al cobrar</h2>
+  <p>La app no ofrece cobrar de nuevo hasta saber si la venta quedó hecha.</p>
+  <div class="fila" id="f-corte"></div>
+
+  <h2 id="hecha">Venta hecha</h2>
+  <div class="fila" id="f-hecha"></div>
+
+  <h2 id="pin">PIN del Dueño, cuando lo pide un Cajero</h2>
+  <p>Si quien usa el celular es el Dueño, no se pide.</p>
+  <div class="fila" id="f-pin"></div>
+
+  <h2 id="mas">Más: clientes y fiado, cobros recibidos y avisos</h2>
+  <div class="fila" id="f-mas"></div>
+
+  <h2 id="sumadas">Sumadas después: buscar y escanear al vender, otra cuenta, cancelar el cobro y varias transferencias</h2>
+  <p>Van al final para no correr los números de las anteriores.</p>
+  <div class="fila" id="f-sumadas"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = () => `<div class="sis" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const conectado = `<div class="franja" role="status">${ico('aldia')}<span class="t">Conectado con el local</span></div>`;
+const sinRed = `<div class="franja sin-red" role="status">${ico('sinred')}<span class="t">Sin conexión con el local</span></div>`;
+const r = (i, t, s, n = '', ir = true) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ir ? ico('ir', 'ir') : ''}</button>`;
+const quieto = (i, t, s, n = '', clase = '') => `<div class="renglon ${clase}">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}</div>`;
+const elegir = (t, s, puesto) => `<button type="button" class="renglon${puesto ? ' elegido' : ''}" role="radio" aria-checked="${puesto}"><span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${puesto ? ico('tilde') : ''}</button>`;
+const sello = (c, i, t) => `<span class="sello ${c}">${ico(i)}${t}</span>`;
+const dato = (a, b, grande) => `<div class="dato${grande ? ' grande' : ''}"><span>${a}</span><b>${b}</b></div>`;
+const datos = (...xs) => `<div class="panel" style="padding:6px 14px">${xs.join('')}</div>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.importe ? 'importe' : ''} ${opt.mal ? 'mal' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}">${opt.ico ? ico(opt.ico) : ''}${opt.pre ? `<span class="u">${opt.pre}</span>` : ''}<input type="${opt.tipo || 'text'}" inputmode="${opt.modo || 'decimal'}" name="${opt.name}" autocomplete="off" value="${val}"${opt.hueco ? ` placeholder="${opt.hueco}"` : ''}${opt.mal ? ` aria-invalid="true" aria-describedby="e-${opt.name}"` : ''}>${opt.post ? `<span class="u">${opt.post}</span>` : ''}</span>${opt.mal ? `<span class="ayuda" id="e-${opt.name}">${ico('error')}${opt.mal}</span>` : ''}</label>`;
+const pinDueno = (val, mal) => campo('PIN del Dueño', val, { tipo: 'password', modo: 'numeric', name: 'pin-dueno', foco: !mal, mal });
+const hoja = (id, titulo, cuerpo, pie = '') => `<div class="velo"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const espera = (t, boton = '') => `<div class="esperando" role="status"><span class="gira"></span><span class="t">${t}</span>${boton}</div>`;
+const aviso = (clase, i, titulo, texto = '') => `<div class="caja-aviso ${clase}" role="status"><b>${ico(i)}${titulo}</b>${texto}</div>`;
+const pie = (...xs) => `<div class="pie-fijo-app">${xs.join('')}</div>`;
+const principal = (t, apagado, i) => `<button type="button" class="btn lleno principal" style="flex:1"${apagado ? ' disabled' : ''}>${i ? ico(i) : ''}${t}</button>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+const TOTAL = '$15.676,50';
+const ALIAS = 'elmolino.mp';
+const CUENTA = 'Mercado Pago · Local';
+
+/* ───────── Vender ───────── */
+const pieVender = (total, cuantos) => `<div class="pie-fijo-app"><button type="button" class="btn tonal" style="flex:1">${ico('escanear')}Escanear</button><button type="button" class="btn borde" style="flex:1">${ico('buscar')}Buscar</button></div>
+  <div class="pie-fijo-app piso"><span class="t">${cuantos ? `Total · ${cuantos}` : 'Total'}<b style="font-size:var(--l-22)">${total}</b></span><button type="button" class="btn lleno principal"${cuantos ? '' : ' disabled'}>Cobrar</button></div>`;
+const RENGLONES = r('', 'Yerba Playadito 1 kg', '1 u', '$4.850,00') + r('', 'Aceite Natura 900 ml', '2 u · $3.290,00 c/u', '$6.580,00') + r('', 'Jamón cocido Paladini', '0,285 kg · $14.900,00 el kilo', '$4.246,50');
+const ticket = (arriba = '') => sis() + barra('Vender', true, accion('basura', 'Cancelar la venta')) + conectado
+  + `<main class="cuerpo">${arriba}<div class="panel">${RENGLONES}</div></main>` + pieVender(TOTAL, '3 productos');
+const ticketVacio = (arriba = '') => sis() + barra('Vender', true) + conectado
+  + `<main class="cuerpo">${arriba}<div class="vacio">${ico('escanear')}<b>Escaneá o buscá un producto</b></div></main>` + pieVender('$0,00', '');
+const cantidad = ticket() + hoja('h-cant', 'Aceite Natura 900 ml',
+  `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="contador"><button type="button" class="btn-icono" aria-label="Restar uno">${ico('restar')}</button><b>2</b><button type="button" class="btn-icono" aria-label="Sumar uno">${ico('sumar')}</button></div><b style="font-size:var(--l-22);font-weight:800">$6.580,00</b></div>
+   <div style="font-size:var(--l-12);color:var(--tinta-2)">$3.290,00 c/u</div>`,
+  `<button type="button" class="btn peligro-texto" style="flex:none">${ico('basura')}Quitar</button><button type="button" class="btn lleno principal">Listo</button>`);
+const peso = ticket() + hoja('h-peso', 'Jamón cocido Paladini',
+  campo('Peso', '285', { importe: true, modo: 'numeric', name: 'gramos', post: 'g', foco: true })
+  + datos(dato('Precio', '$14.900,00 el kilo'), dato('Importe', '$4.246,50', true)),
+  `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Agregar</button>`);
+const sinTurno = sis() + barra('Vender', true) + conectado
+  + `<main class="cuerpo"><div class="vacio">${ico('apagado')}<b>La caja está cerrada</b><p>El turno se abre desde la PC.</p></div></main>`;
+const sinConexion = sis() + barra('Vender', true) + sinRed
+  + `<main class="cuerpo"><div class="vacio">${ico('sinred')}<b>Para vender hace falta conexión con el local</b><button type="button" class="btn borde">${ico('buscar')}Consultar precios</button></div></main>`;
+const cancelar = ticket() + `<div class="velo"></div><div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="h-canc"><h2 id="h-canc">¿Cancelar la venta?</h2><p>Se borran los 3 productos.</p>
+  <div class="panel" role="radiogroup" aria-label="Motivo">${elegir('El cliente no lo lleva', '', true)}${elegir('Error de carga', '', false)}${elegir('Otro', '', false)}</div>
+  <div class="acciones"><button type="button" class="btn texto">Seguir vendiendo</button><button type="button" class="btn peligro">Cancelar la venta</button></div></div>`;
+pon('f-vender',
+  lamina('Vender · ticket vacío', ticketVacio(), [['«Cobrar»', 'Apagado hasta que haya un producto'], ['Escanear', 'Abre la cámara en modo Vender; no se cierra entre lecturas'], ['Buscar', 'El buscador de Productos; tocar un resultado lo suma al ticket'], ['Código que no existe', 'La misma hoja «No está cargado» del escáner']])
+  + lamina('Vender · con productos', ticket(), [['Tocar un renglón', 'Abre la hoja de cantidad'], ['Mismo producto otra vez', 'Suma al renglón que ya está'], ['Tacho de arriba', 'Cancelar la venta entera'], ['Total', 'Fijo abajo, siempre a la vista'], ['Ofertas', 'Se aplican solas, como en la caja']])
+  + lamina('Vender · cantidad y quitar', cantidad, [['Al bajar de 1', 'No quita: para eso está «Quitar»'], ['«Quitar»', 'No pide confirmación ni ofrece deshacer, como en la PC']])
+  + lamina('Vender · producto por peso', peso, [['Cuándo', 'Al escanear o elegir un producto que se vende por peso'], ['El peso', 'Se escribe en gramos; la balanza está conectada a la PC'], ['Etiqueta de balanza', 'Si el código ya trae el peso, entra directo y esta hoja no aparece'], ['Precio libre', 'La misma hoja, con el campo «Importe» en vez de «Peso»']])
+  + lamina('Vender · sin turno abierto', sinTurno, [['Cuándo', 'No hay turno abierto en la caja'], ['Se abre', 'Sola, cuando alguien abre el turno en la PC']])
+  + lamina('Vender · sin conexión', sinConexion, [['Cuándo', 'Se entra a Vender sin conexión con el local'], ['Con un ticket empezado', 'Se ve el ticket, con «Cobrar» apagado'], ['«Consultar precios»', 'Anda con lo último que se vio']])
+  + lamina('¿Cancelar la venta?', cancelar, [['Motivo', 'Obligatorio; los mismos tres de la PC. «Cancelar la venta» se prende al elegirlo'], ['Queda', 'Registrado con la persona y el celular'], ['Con un cobro en curso', 'Primero hay que cancelar el cobro']])
+  + lamina('La caja canceló esta venta', ticketVacio(aviso('apagado', 'apagado', 'La caja canceló esta venta')), [['Cuándo', 'Alguien la canceló desde el Cierre Z de la PC'], ['Se va', 'Al escanear el primer producto']]));
+
+/* ───────── Cobrar ───────── */
+const MEDIOS = ['Efectivo', 'Transferencia', 'QR', 'Fiado'];
+const medios = (act, lista = MEDIOS) => `<div class="opciones" role="group" aria-label="Medio de pago">${lista.map((m) => `<button type="button" class="btn ${m === act ? 'tonal' : 'borde'}" aria-pressed="${m === act}">${m === act ? ico('tilde') : ''}${m}</button>`).join('')}</div>`;
+const placaTotal = (rot = 'Total', det = '') => `<div class="placa"><small>${rot}</small><strong>${TOTAL}</strong>${det ? `<em>${det}</em>` : ''}</div>`;
+const cuentaCobra = `<h2 class="rotulo" style="padding-top:0">Cuenta que cobra</h2><div class="panel">${r('cobro', CUENTA, ALIAS)}</div>`;
+const cobrar = (medio, cuerpo, boton, apagado) => sis() + barra('Cobrar', true) + conectado
+  + `<main class="cuerpo">${placaTotal()}${medios(medio)}${cuerpo}</main>` + pie(principal(boton, apagado));
+const efectivo = cobrar('Efectivo',
+  campo('Paga con', '20.000,00', { importe: true, name: 'paga-con', pre: '$', foco: true })
+  + `<div class="chips" role="group" aria-label="Billetes"><button type="button" class="chip" aria-pressed="false">Justo</button><button type="button" class="chip" aria-pressed="false">$16.000,00</button><button type="button" class="chip" aria-pressed="true">$20.000,00</button></div>`
+  + datos(dato('Vuelto', '$4.323,50', true)), 'Cobrar');
+const transferencia = cobrar('Transferencia', cuentaCobra, 'Cobrar con transferencia');
+const qr = cobrar('QR', cuentaCobra, 'Cobrar con QR');
+const qrOcupado = cobrar('QR', aviso('aten', 'alerta', 'La caja está cobrando otro QR', 'Esperá o elegí otro medio.') + cuentaCobra, 'Cobrar con QR');
+const esperaTransf = sis() + barra('Esperando la transferencia', false) + conectado
+  + `<main class="cuerpo">${placaTotal('Que transfiera justo')}${datos(dato('Alias', ALIAS, true))}
+     ${espera('Buscando hasta las 10:47', '<button type="button" class="btn borde">Revisar ahora</button>')}
+     <button type="button" class="btn borde ancho">Ya pagó: cargar a mano</button></main>`
+  + pie(`<button type="button" class="btn peligro-texto" style="flex:1">Cancelar el cobro</button>`);
+const llego = sis() + barra('Esperando la transferencia', false) + conectado
+  + `<main class="cuerpo">${placaTotal('Que transfiera justo')}${datos(dato('Alias', ALIAS, true))}
+     <h2 class="rotulo">Llegó</h2><div class="panel">${elegir(TOTAL, 'Juan P. · 10:26', true)}</div></main>`
+  + pie(`<button type="button" class="btn peligro-texto">Cancelar el cobro</button>`, principal('Confirmar'));
+const esperaQr = sis() + barra('Esperando el pago con QR', false) + conectado
+  + `<main class="cuerpo">${placaTotal('Que escanee el QR de la caja')}
+     ${espera('Vence a las 10:31', '<button type="button" class="btn borde">Revisar ahora</button>')}</main>`
+  + pie(`<button type="button" class="btn peligro-texto" style="flex:1">Cancelar el cobro</button>`);
+const fiadoElegir = cobrar('Fiado',
+  campo('Cliente', 'mar', { modo: 'search', name: 'cliente', ico: 'buscar', foco: true })
+  + `<div class="panel" role="radiogroup" aria-label="Clientes">${elegir('Marta Giménez', 'Debe $48.400,00 · límite $60.000,00', false)}${elegir('Mario Sosa', 'No debe · límite $30.000,00', false)}${elegir('Marcela Ruiz', 'Debe $18.400,00 · límite $60.000,00', false)}</div>`, 'Anotar en su cuenta', true);
+const fiadoCliente = (nombre, debe, con, limite) => `<div class="panel"><div class="renglon">${ico('persona')}<span class="t"><b>${nombre}</b></span><button type="button" class="btn texto">Cambiar</button></div></div>`
+  + datos(dato('Debe', debe), dato('Con esta venta', con, true), dato('Límite', limite));
+const fiado = cobrar('Fiado', fiadoCliente('Marcela Ruiz', '$18.400,00', '$34.076,50', '$60.000,00'), 'Anotar en su cuenta');
+pon('f-cobrar',
+  lamina('Cobrar · efectivo con vuelto', efectivo, [['Entra', 'Con Efectivo elegido y el campo vacío: «Cobrar» cobra justo'], ['Billetes', '«Justo» y los dos billetes que siguen al total'], ['Si no alcanza', '«Faltan $5.676,50.» bajo el campo, y «Cobrar» apagado'], ['El cajón', 'No se abre'], ['Amarillo', 'Solo el total, que es lo que se dice en voz alta']])
+  + lamina('Cobrar · transferencia', transferencia, [['Cuenta', 'La que sugiere el sistema; tocarla deja elegir otra. Con una sola, el renglón no se toca'], ['El botón', 'Arma el cobro y pasa a «Esperando la transferencia»']])
+  + lamina('Esperando la transferencia', esperaTransf, [['«Revisar ahora»', 'Busca en el momento, sin esperar'], ['«Ya pagó: cargar a mano»', 'Al Cajero le pide el PIN del Dueño'], ['Termina el tiempo', '«No apareció.» Quedan «Ya pagó: cargar a mano» y «Cancelar el cobro»'], ['Atrás', 'No cancela: pregunta «¿Cancelar el cobro?»'], ['Salir de la app', 'El cobro sigue; al volver se ve esta pantalla']])
+  + lamina('Esperando la transferencia · llegó', llego, [['Con una sola', 'Ya viene elegida; falta «Confirmar»'], ['Con varias', 'Se elige cuál, igual que en la PC'], ['Quién pagó', 'Nombre corto, como en la caja']])
+  + lamina('Cobrar · QR', qr, [['El QR', 'Es el del mostrador: el celular solo le carga el monto'], ['El botón', 'Arma el cobro y pasa a «Esperando el pago con QR»']])
+  + lamina('Esperando el pago con QR', esperaQr, [['Pagó', 'Pasa sola a «Venta hecha»'], ['Venció', '«El QR venció.» y vuelve a «Cobrar»'], ['Rechazado', '«El pago no pasó.» y vuelve a «Cobrar»'], ['A mano', 'No hay: el QR no se carga a mano, igual que en la PC'], ['Atrás', 'No cancela: pregunta «¿Cancelar el cobro?»']])
+  + lamina('Cobrar · el QR está ocupado', qrOcupado, [['Cuándo', 'La caja u otro celular está cobrando con el mismo QR'], ['«Cobrar con QR»', 'Prueba de nuevo; no arma nada hasta que el QR esté libre']])
+  + lamina('Cobrar · fiado, elegir cliente', fiadoElegir, [['Busca', 'Por nombre, desde la primera letra'], ['Sin resultados', '«No hay clientes con ese nombre.»'], ['Fiado apagado', 'El medio no aparece, igual que en la PC'], ['Cliente nuevo', 'Se carga en la PC']])
+  + lamina('Cobrar · fiado, con el cliente elegido', fiado, [['Dentro del límite', 'No pide PIN'], ['Sobre el límite', 'Ver «PIN del Dueño · fiado sobre el límite»']]));
+
+/* ───────── Se cortó la conexión al cobrar ───────── */
+const loDeLaVenta = datos(dato('Total', TOTAL), dato('Medio', 'Efectivo'), dato('Hora', '10:24'));
+const comprobando = sis() + barra('Se cortó la conexión', false) + sinRed
+  + `<main class="cuerpo">${espera('Comprobando si la venta quedó hecha…')}${loDeLaVenta}</main>`;
+const noSeSabe = sis() + barra('Se cortó la conexión', false) + sinRed
+  + `<main class="cuerpo">${aviso('aten', 'alerta', 'No sabemos si la venta quedó hecha', 'No cobres de nuevo. Se ve en la caja, en Ventas.')}${loDeLaVenta}</main>`
+  + pie(principal('Comprobar de nuevo', false, 'subir'));
+const noQuedo = sis() + barra('La venta no quedó hecha', false) + conectado
+  + `<main class="cuerpo">${aviso('info', 'aldia', 'Volvió la conexión', 'El ticket sigue como estaba.')}${loDeLaVenta}</main>`
+  + pie(`<button type="button" class="btn texto">Ver el ticket</button>`, principal('Cobrar de nuevo'));
+pon('f-corte',
+  lamina('Se cortó la conexión · comprobando', comprobando, [['Cuándo', 'La caja no contestó a tiempo al cobrar, con cualquier medio'], ['Sin botones', 'No se puede cobrar de nuevo ni volver al ticket'], ['Prueba sola', 'Cada pocos segundos, sin que nadie toque']])
+  + lamina('Se cortó la conexión · no se sabe', noSeSabe, [['Cuándo', 'Pasaron 30 segundos sin poder comprobarlo'], ['Sigue probando', 'Sola; el botón prueba en el momento'], ['Atrás', 'Va al ticket, con «Cobrar» apagado hasta saberlo'], ['Nunca', 'Ofrece cobrar de nuevo']])
+  + lamina('Se cortó la conexión · la venta no quedó hecha', noQuedo, [['Cuándo', 'La caja contestó que esa venta no se cobró'], ['Recién acá', 'Se puede cobrar de nuevo'], ['Si quedó hecha', 'Pasa sola a «Venta hecha»'], ['Si el cobro sigue en curso', 'Vuelve a «Esperando la transferencia» o «Esperando el pago con QR»']]));
+
+/* ───────── Venta hecha ───────── */
+const imprimir = (t = 'Imprimir ticket') => `<button type="button" class="btn borde ancho">${ico('imprimir')}${t}</button>`;
+const noImprimio = `<p role="alert" style="display:flex;gap:4px;align-items:center;font-size:var(--l-14);font-weight:600;color:var(--error)">${ico('error').replace('<svg', '<svg style="width:16px;height:16px"')}No se pudo imprimir. Probá de nuevo.</p>`;
+const hecha = (titulo, cuerpo, boton) => sis() + barra(titulo, false) + conectado
+  + `<main class="cuerpo"><div class="hecho">${ico('ok')}</div>${cuerpo}</main>` + pie(principal(boton));
+const vuelto = `<div class="placa grande"><small>Vuelto</small><strong>$4.323,50</strong></div>`;
+const hechaEfectivo = hecha('Venta hecha', datos(dato('Total', TOTAL), dato('Pagó en efectivo', '$20.000,00')) + vuelto + imprimir(), 'Otra venta');
+const hechaTransf = hecha('Venta hecha', datos(dato('Total', TOTAL, true), dato('Transferencia', CUENTA)) + imprimir(), 'Otra venta');
+const hechaFiado = hecha('Venta hecha', datos(dato('Total', TOTAL, true), dato('Fiado', 'Marcela Ruiz'), dato('Queda debiendo', '$34.076,50')) + imprimir(), 'Otra venta');
+const hechaSinPapel = hecha('Venta hecha', datos(dato('Total', TOTAL), dato('Pagó en efectivo', '$20.000,00')) + vuelto + imprimir() + noImprimio, 'Otra venta');
+pon('f-hecha',
+  lamina('Venta hecha · efectivo', hechaEfectivo, [['No abre el cajón', 'Ni imprime sola'], ['Amarillo', 'El vuelto, que es lo que se dice en voz alta. Si pagó justo, no hay placa'], ['«Otra venta»', 'Vuelve al ticket vacío'], ['Suena y vibra', 'Dos notas y un toque largo']])
+  + lamina('Venta hecha · transferencia o QR', hechaTransf, [['La factura', 'Sale sola, como en la PC; acá no se muestra'], ['Con QR', 'Dice «QR» en vez de «Transferencia»']])
+  + lamina('Venta hecha · fiado', hechaFiado, [['Dice', 'A quién se le anotó y cuánto queda debiendo']])
+  + lamina('Venta hecha · no se pudo imprimir', hechaSinPapel, [['Imprimiendo', 'El botón dice «Imprimiendo…» con la rueda'], ['Salió bien', 'El botón pasa a «Ticket impreso», con el tilde'], ['Sale', 'Por la impresora de la caja']]));
+
+/* ───────── PIN del Dueño ───────── */
+const baseFiado = cobrar('Fiado', fiadoCliente('Marta Giménez', '$48.400,00', '$64.076,50', '$60.000,00'), 'Anotar en su cuenta');
+const pinFiado = (val, mal) => baseFiado + hoja('h-pin-f', 'Pasa su límite por $4.076,50', pinDueno(val, mal),
+  `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Anotar igual</button>`);
+const pinMano = esperaTransf + hoja('h-pin-m', 'Cargar a mano', `<p style="font-size:var(--l-14);color:var(--tinta-2)">Mirá el comprobante en el celular del cliente.</p>` + pinDueno('12'),
+  `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Cargar a mano</button>`);
+pon('f-pin',
+  lamina('PIN del Dueño · fiado sobre el límite', pinFiado('12'), [['Cuándo', 'Un Cajero toca «Anotar en su cuenta» y la deuda pasa el límite'], ['El Dueño', 'Ve el mismo título y «Anotar igual», sin el campo'], ['Queda', 'Registrado con quién vendió y en qué celular'], ['Teclado', 'Numérico; el PIN no se ve']])
+  + lamina('PIN del Dueño · cargar a mano una transferencia', pinMano, [['Cuándo', 'Un Cajero toca «Ya pagó: cargar a mano»'], ['El Dueño', 'Ve la misma hoja sin el campo'], ['Después', 'Pasa a «Venta hecha»']])
+  + lamina('PIN del Dueño · no es', pinFiado('1234', 'Ese PIN no es. Quedan 3 intentos.'), [['Quinto error', '«Demasiados intentos. Probá en 5 minutos.» El campo y el botón quedan apagados'], ['No traba', 'Al Cajero para seguir vendiendo, ni al Dueño en la caja'], ['«Cancelar»', 'Vuelve al cobro para elegir otro medio']]));
+
+/* ───────── Más ───────── */
+const mas = sis() + barra('Más', false) + conectado
+  + `<main class="cuerpo"><div class="panel">${r('cobro', 'Vender', '')}${r('persona', 'Clientes y fiado', '4 deben')}${r('lista', 'Cobros recibidos', '3 a revisar')}${r('campana', 'Avisos', '2 sin ver')}</div>
+     <h2 class="rotulo">Quién está</h2><div class="panel">${quieto('persona', 'Adán', 'Dueño')}</div>
+     <button type="button" class="btn borde ancho">Cambiar de persona</button>
+     <h2 class="rotulo">Este celular</h2>${datos(dato('Nombre', 'Celular de Adán'), dato('Vinculado', '29/12/2026'))}</main>${nav('Más')}`;
+const cli = (nombre, det, debe, pasado) => `<button type="button" class="renglon"><span class="t"><b>${nombre}</b>${pasado ? sello('aten', 'alerta', 'Pasó su límite') : `<small>${det}</small>`}</span><span class="n">${debe}</span>${ico('ir', 'ir')}</button>`;
+const clientes = sis() + barra('Clientes y fiado', true) + conectado
+  + `<main class="cuerpo">${campo('Buscar', '', { modo: 'search', name: 'buscar-cliente', ico: 'buscar', hueco: 'Nombre del cliente' })}
+     <div class="chips" role="group" aria-label="Filtro"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Deben · 4</button><button type="button" class="chip" aria-pressed="false">Todos</button></div>
+     <div class="panel">${cli('Jorge Sosa', '', '$62.300,00', true)}${cli('Marta Giménez', 'Debe desde el 12/12', '$48.400,00')}${cli('Marcela Ruiz', 'Debe desde el 27/12', '$18.400,00')}${cli('Rubén Ortiz', 'Debe desde ayer', '$5.250,50')}</div></main>`;
+const mov = (t, s, n) => quieto('', t, s, n);
+const cuenta = sis() + barra('Marta Giménez', true) + conectado
+  + `<div class="cuenta-fija"><div class="n"><span>Debe</span><b>$48.400,00</b></div><div class="avance" role="img" aria-label="Usó 81 % de su límite"><i style="width:81%"></i></div><div class="n"><span>Límite $60.000,00</span><span>Le quedan $11.600,00</span></div></div>
+     <main class="cuerpo"><h2 class="rotulo" style="padding-top:0">Movimientos</h2>
+     <div class="panel">${mov('Venta', '27/12 · 19:40', '$12.300,00')}${mov('Venta', '23/12 · 11:15', '$21.650,50')}${mov('Pago en efectivo', '20/12 · 18:02', '−$20.000,00')}${mov('Venta', '18/12 · 09:30', '$34.449,50')}</div></main>`
+  + pie(principal('Cobrar la deuda'));
+const cobrarDeuda = sis() + barra('Cobrar la deuda', true) + conectado
+  + `<main class="cuerpo">${datos(dato('Marta Giménez debe', '$48.400,00'))}
+     ${campo('Paga', '20.000,00', { importe: true, name: 'paga-deuda', pre: '$', foco: true })}
+     <div class="chips" role="group" aria-label="Importe"><button type="button" class="chip" aria-pressed="false">Todo</button></div>
+     ${medios('Efectivo', ['Efectivo', 'Transferencia', 'QR'])}
+     ${datos(dato('Queda debiendo', '$28.400,00', true))}</main>`
+  + pie(principal('Cobrar $20.000,00'));
+const cobroHecho = hecha('Cobro hecho', datos(dato('Cobrado', '$20.000,00', true), dato('Medio', 'Efectivo'), dato('Cliente', 'Marta Giménez'), dato('Queda debiendo', '$28.400,00')) + imprimir('Imprimir comprobante'), 'Listo');
+const cr = (monto, det, s) => `<div class="renglon"><span class="t"><b>${monto}</b><small>${det}</small></span>${s}</div>`;
+const cobros = sis() + barra('Cobros recibidos', true) + conectado
+  + `<main class="cuerpo"><div class="chips" role="group" aria-label="Filtro"><button type="button" class="chip" aria-pressed="false">Hoy</button><button type="button" class="chip" aria-pressed="true">${ico('tilde')}A revisar · 3</button></div>
+     <div class="panel">${cr('$15.676,50', 'Juan P. · hoy 10:26', sello('aten', 'alerta', 'A revisar'))}${cr('$8.400,00', 'Lucía M. · hoy 09:12', sello('aten', 'alerta', 'A revisar'))}${cr('$22.000,00', 'Carlos D. · ayer 19:48', sello('aten', 'alerta', 'A revisar'))}</div>
+     <p style="font-size:var(--l-12);color:var(--tinta-2)">Se resuelven en la PC, en Cobros.</p></main>`;
+const av = (i, color, t, s) => `<div class="renglon largo">${ico(i).replace('<svg', `<svg style="color:var(--${color})"`)}<span class="t"><b>${t}</b><small>${s}</small></span></div>`;
+const avisos = sis() + barra('Avisos', true) + conectado
+  + `<main class="cuerpo"><h2 class="rotulo" style="padding-top:0">Sin ver</h2>
+     <div class="panel">${av('error', 'error', 'La copia de ayer no se subió a Google Drive', 'Hoy 08:05')}${av('alerta', 'aten', 'El certificado de Verdulería vence en 12 días', 'Hoy 08:05')}</div>
+     <h2 class="rotulo">Vistos</h2>
+     <div class="panel">${av('alerta', 'aten', 'Lote 042 del Point sin cerrar: 6 cupones', 'Ayer 20:14')}${av('alerta', 'aten', 'Queda poco papel de etiquetas', '27/12 · 17:30')}</div></main>`;
+pon('f-mas',
+  lamina('Más · con vender, clientes, cobros y avisos', mas, [['El Cajero', 'No ve «Avisos»'], ['Los detalles', 'Cuentan cuántos hay; nunca plata'], ['Reemplaza', 'A «Más · quién está y cambiar de persona» de la tanda 3'], ['«Instalar la app»', 'Sigue al final, si todavía no está instalada']])
+  + lamina('Clientes y fiado', clientes, [['Orden', 'Primero quien más debe'], ['«Todos»', 'Suma a los que no deben, con «No debe»'], ['Vacío', '«Nadie debe.»'], ['No está', 'Cargar un cliente y cambiar su límite: se hacen en la PC']])
+  + lamina('Cuenta de un cliente', cuenta, [['Arriba, fijo', 'Lo que debe y cuánto le queda del límite'], ['Sin deuda', '«No debe.» y «Cobrar la deuda» apagado'], ['Pasó el límite', 'La barra llena y «Pasó su límite por $2.300,00», con el triángulo'], ['Movimientos', 'Los últimos 20; no se tocan']])
+  + lamina('Cobrar una deuda', cobrarDeuda, [['Entra', 'Con el campo vacío y Efectivo elegido'], ['«Todo»', 'Escribe la deuda entera'], ['Transferencia y QR', 'Esperan igual que en una venta'], ['Si se corta', 'Comprueba antes de dejar reintentar, igual que en una venta'], ['El cajón', 'No se abre'], ['Sin amarillo', 'No es un precio']])
+  + lamina('Cobro hecho', cobroHecho, [['«Listo»', 'Vuelve a la cuenta del cliente'], ['El comprobante', 'Sale por la impresora de la caja, solo si se pide']])
+  + lamina('Cobros recibidos', cobros, [['Solo para mirar', 'Unir a una venta, «No es venta» y facturar quedan en la PC'], ['«Hoy»', 'Todos los de hoy, con «Venta», «No es venta» o «A revisar»'], ['Vacío', '«No hay cobros a revisar.»'], ['Sin total', 'No suma la plata del día']])
+  + lamina('Avisos', avisos, [['Solo el Dueño', 'El Cajero no tiene esta pantalla'], ['Los mismos', 'Que en la PC; se arreglan allá'], ['Visto', 'Al abrir la pantalla, pasan a «Vistos»'], ['Vacío', '«No hay avisos.»']]));
+
+/* ───────── Sumadas después ───────── */
+const otraCuenta = transferencia + hoja('h-cta', 'Cuenta que cobra',
+  `<div class="panel" role="radiogroup" aria-labelledby="h-cta">${elegir(CUENTA, ALIAS, true)}${elegir('Mercado Pago · Verdulería', 'verdu.elmolino.mp', false)}</div>`);
+const cancelarCobro = esperaTransf + `<div class="velo"></div><div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="h-cc"><h2 id="h-cc">¿Cancelar el cobro?</h2><p>La venta vuelve al ticket.</p>
+  <div class="acciones"><button type="button" class="btn texto">Seguir esperando</button><button type="button" class="btn peligro">Cancelar el cobro</button></div></div>`;
+const varias = sis() + barra('Esperando la transferencia', false) + conectado
+  + `<main class="cuerpo">${placaTotal('Que transfiera justo')}${datos(dato('Alias', ALIAS, true))}
+     <h2 class="rotulo" id="r-varias">Llegaron 2. ¿Cuál es?</h2><div class="panel" role="radiogroup" aria-labelledby="r-varias">${elegir(TOTAL, 'Juan P. · 10:26', false)}${elegir(TOTAL, 'Lucía M. · 10:27', false)}</div></main>`
+  + pie(`<button type="button" class="btn peligro-texto">Cancelar el cobro</button>`, principal('Confirmar', true));
+const buscador = (val, foco) => `<div class="buscador"><label class="caja ${foco ? 'es-foco' : ''}">${ico('buscar')}<span class="sr">Buscar por nombre o código</span><input type="search" name="buscar" autocomplete="off" enterkeyhint="search" placeholder="Nombre o código" value="${val}">${val ? `<button type="button" class="btn-icono" aria-label="Borrar lo escrito">${ico('cerrar')}</button>` : ''}</label></div>`;
+const res = (t, s, n) => `<button type="button" class="renglon" aria-label="Sumar ${t} al ticket"><span class="t"><b>${t}</b><small>${s}</small></span><span class="n">${n}</span>${ico('sumar', 'suma')}</button>`;
+const buscarVender = sis() + barra('Buscar un producto', true) + conectado + buscador('yer', true)
+  + `<main class="cuerpo"><h2 class="rotulo" style="padding-top:0">4 productos</h2>
+     <div class="panel">${res('Yerba Playadito 1 kg', '7790387000129 · Almacén', '$4.850,00')}${res('Yerba Playadito 500 g', '7790387000112 · Almacén', '$2.590,00')}${res('Yerba Taragüi 1 kg', '7790387013518 · Almacén', '$5.120,00')}${res('Yerba suelta', '0118 · Almacén', '$3.900,00 el kilo')}</div></main>`;
+const codigoBarras = '<svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"/></svg>';
+const lectura = `<div class="sis negra" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`
+  + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span><span class="cuenta">3 productos</span><button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div><div class="marco">${codigoBarras}</div><p class="pista">Apuntá al código de barras</p></div>`
+  + `<section class="hoja baja" role="dialog" aria-labelledby="h-lec"><div class="asa"></div><div class="cabeza"><h2 id="h-lec">Aceite Natura 900 ml</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div>
+     <div class="contenido"><div class="placa"><small>Precio</small><strong>$3.290,00</strong><em>Van 2 en el ticket</em></div></div>
+     <div class="pie"><button type="button" class="btn peligro-texto" style="flex:none">${ico('basura')}Quitar</button><button type="button" class="btn lleno principal">Ver el ticket · ${TOTAL}</button></div></section>`;
+pon('f-sumadas',
+  lamina('Cobrar · elegir otra cuenta', otraCuenta, [['Abre', 'El renglón «Cuenta que cobra», en transferencia y en QR'], ['Tocar una', 'La elige y cierra la hoja'], ['Elegida', 'Fondo, y el tilde a la derecha'], ['La factura', 'Sale con el CUIT de la cuenta elegida, como en la PC']])
+  + lamina('¿Cancelar el cobro?', cancelarCobro, [['Cuándo', '«Cancelar el cobro» o Atrás, esperando una transferencia o un QR'], ['Con QR', 'Antes de cancelar se le pregunta a Mercado Pago: el botón dice «Cancelando…»'], ['Si el pago había entrado', 'No se cancela: pasa a «Venta hecha»'], ['Si Mercado Pago no contesta', '«No se pudo cancelar. Probá de nuevo.» y el cobro sigue']])
+  + lamina('Esperando la transferencia · llegaron varias', varias, [['Cuándo', 'Llegó más de una por el mismo monto'], ['Ninguna elegida', '«Confirmar» apagado hasta tocar una'], ['La otra', 'Queda en Cobros recibidos']])
+  + lamina('Vender · buscar un producto', buscarVender, [['Igual', 'Al buscador de Productos de la tanda 4'], ['Tocar un renglón', 'Lo suma y vuelve al ticket. Por peso, abre antes la hoja del peso'], ['El «+»', 'Dice que el toque suma, no abre la ficha'], ['Sin resultados', '«No hay productos con «oreo»» y «Cargarlo como nuevo», como en Productos']])
+  + lamina('Vender · lectura del escáner', lectura, [['Al leer', 'Ya queda sumado; la hoja lo confirma y la cámara sigue'], ['Otra lectura', 'Reemplaza la hoja'], ['«Quitar»', 'Saca lo que sumó esta lectura'], ['Por peso sin etiqueta', 'La hoja pide el peso antes de sumar'], ['Código que no existe', 'La hoja «No está cargado» del escáner'], ['Sin modos', 'En Vender la cámara tiene uno solo']]));
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

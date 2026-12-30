@@ -317,6 +317,11 @@ type PublicadorOutbox interface {
 
 // Repositorio es el puerto de persistencia de venta e item_venta.
 type Repositorio interface {
+	// CelularDeVenta dice si la venta es de un celular (aunque esté dado de baja) y cómo se llama.
+	CelularDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (nombre string, es bool, err error)
+	// PedidosDeImpresion dice si el ticket de la venta ya se pidió alguna vez y cuál es su pedido de facturación (0 si
+	// no tiene).
+	PedidosDeImpresion(ctx context.Context, q db.Ejecutor, ventaID int64) (pedido bool, facturacionID int64, err error)
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
 	LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
 	LeerPorID(ctx context.Context, q db.Ejecutor, dispositivoID, ventaID int64) (*dominio.Venta, error)

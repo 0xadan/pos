@@ -138,6 +138,11 @@ auditoría que el cajero vio cuánto cambió.
 
 Una transferencia que alguien esperaba para una deuda **no** frena el cierre: solo se avisa.
 
+Un ticket abierto desde un celular frena el cierre igual que cualquier ticket en curso (`ticket_en_curso`, 409). La PC muestra
+qué celular lo tiene (`GET /api/caja/tickets-celular`, solo lectura; la pantalla lo consulta cada 3 s) y deja cancelarlo con
+motivo, sin PIN. Con un pago de Mercado Pago sin resolver, «Cancelar igual» cancela igual; un pago ya usado en otra venta se
+cancela y la PC avisa una sola vez. Detalle en [venta desde el celular](venta-desde-celular.md).
+
 ## Dónde tocar
 
 | Cambio | Dónde |

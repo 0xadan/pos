@@ -1,0 +1,21 @@
+// T-AND1-02 (lámina 04 «Producto nuevo»): el nombre propuesto por el código se avisa y se puede cambiar.
+import { describe, expect, it } from 'vitest'
+import { render } from 'svelte/server'
+import type { Catalogo } from '../lib/fichaCelular'
+import type { ProductosCelular } from '../lib/productosCelular'
+import Alta from './Alta.svelte'
+
+const alta = (previo: object) =>
+  render(Alta, { props: { previo, catalogo: {} as Catalogo, productos: {} as ProductosCelular, franja: 'conectado', avisar: () => {} } }).body
+
+describe('alta rápida', () => {
+  it('con nombre sugerido lo trae escrito y lo dice', () => {
+    const h = alta({ codigo: '7790040133402', fijo: true, nombre: 'Galletitas Oreo 118 g', sugerido: true })
+    expect(h).toContain('value="Galletitas Oreo 118 g"')
+    expect(h).toContain('Sugerido por el código. Cambialo si no es.')
+  })
+
+  it('sin sugerencia no dice nada', () => {
+    expect(alta({ codigo: '7790040133402', fijo: true })).not.toContain('Sugerido por el código')
+  })
+})

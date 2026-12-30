@@ -59,11 +59,16 @@ func (s *Servicio) EncolarEtiqueta(ctx context.Context, productoID int64) (domin
 		if p.Tipo == dominio.TipoPrecioLibre {
 			return dominio.ErrEtiquetaSinPrecio
 		}
+		_, hay, err := s.repo.LeerEtiquetaPendiente(ctx, tx, productoID)
+		if err != nil {
+			return err
+		}
 		id, err := s.encolarTx(ctx, tx, productoID, dominio.MotivoManual, false, s.ahora())
 		if err != nil {
 			return err
 		}
 		et, err = s.repo.LeerEtiqueta(ctx, tx, id)
+		et.YaEstaba = hay
 		return err
 	})
 	if err != nil {

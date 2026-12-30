@@ -38,7 +38,9 @@ var tmplSW = template.Must(template.New("sw.js").Parse(plantillaSW))
 // entrada de celulares (https://…, o http://127.0.0.1:<puerto> en desarrollo): de él sale el connect-src del WebSocket.
 func RutasCelular(archivos fs.FS, origen string) servidor.Registrador {
 	// "https://x" → "wss://x"; "http://x" → "ws://x".
-	s := nuevoSitio(archivos, archivoCelular, "ws"+strings.TrimPrefix(origen, "http"))
+	// ADR 0145: solo esta entrada suma 'wasm-unsafe-eval', para el lector de códigos de la cámara.
+	s := sitioCon(archivos, archivoCelular, "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; ",
+		"ws"+strings.TrimPrefix(origen, "http"))
 	// Los archivos van embebidos en el binario: el service worker se arma una vez.
 	sw, errSW := armarSW(archivos)
 	return func(mux *http.ServeMux) {

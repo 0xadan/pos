@@ -178,77 +178,8 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 	}
 	var p dominio.Producto
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if err := s.categoriaActiva(ctx, tx, d.CategoriaID); err != nil {
-			return err
-		}
-		if d.ProveedorID != nil {
-			if err := s.proveedorActivo(ctx, tx, *d.ProveedorID); err != nil {
-				return err
-			}
-		}
-		var g dominio.GrupoPrecio
-		if grupoID != nil {
-			if g, err = s.repo.LeerGrupoPrecio(ctx, tx, *grupoID); err != nil {
-				return err
-			}
-			if !g.Vacio() {
-				pg := g.Precios()
-				d.PrecioVentaCentavos, d.CostoCentavos = pg.PrecioVentaCentavos, pg.CostoCentavos
-				if d, err = dominio.ValidarProducto(d); err != nil {
-					return err
-				}
-			}
-		}
-		if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
-			return err
-		}
-		if d, err = s.resolverCostoNeto(ctx, tx, d); err != nil {
-			return err
-		}
-		marca, err := resolverMarca(ctx, false, d.ControlaStock)
-		if err != nil {
-			return err
-		}
-		d.ControlaStock = &marca
-		excluido, err := resolverMarca(ctx, false, d.StockExcluido)
-		if err != nil {
-			return err
-		}
-		d.StockExcluido = &excluido
-		ahora := s.ahora()
-		nuevo := dominio.Producto{
-			DatosProducto:       d,
-			CostoReal:           d.CostoCentavos > 0,
-			PrecioActualizadoEn: ahora,
-			Activo:              true,
-			CreatedAt:           ahora,
-			UpdatedAt:           ahora,
-		}
-		if grupoID != nil && !g.Vacio() {
-			nuevo.CostoReal = g.CostoReal
-		}
-		id, err := s.repo.InsertarProducto(ctx, tx, nuevo)
-		if err != nil {
-			return err
-		}
-		if grupoID != nil {
-			if err := s.sumarCreadoAGrupoTx(ctx, tx, g, id, nuevo); err != nil {
-				return err
-			}
-		}
-		// RF-13, CP-74: el alta con precio deja su etiqueta pendiente; el
-		// precio libre no tiene precio fijo y no lleva.
-		if d.Tipo != dominio.TipoPrecioLibre {
-			if _, err := s.encolarTx(ctx, tx, id, dominio.MotivoProductoNuevo, false, ahora); err != nil {
-				return err
-			}
-		}
-		if d.Tipo == dominio.TipoPesable {
-			if err := s.publicarPLU(ctx, tx); err != nil {
-				return err
-			}
-		}
-		p, err = s.repo.LeerProducto(ctx, tx, id)
+		var err error
+		p, err = s.crearProductoTx(ctx, tx, d, grupoID)
 		return err
 	})
 	if err != nil {
@@ -256,6 +187,82 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 	}
 	s.despertarPLU()
 	return s.completarStock(p), nil
+}
+
+// crearProductoTx es el alta dentro de una transacción ya abierta, con d ya validado.
+func (s *Servicio) crearProductoTx(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto, grupoID *int64) (dominio.Producto, error) {
+	var err error
+	if err := s.categoriaActiva(ctx, tx, d.CategoriaID); err != nil {
+		return dominio.Producto{}, err
+	}
+	if d.ProveedorID != nil {
+		if err := s.proveedorActivo(ctx, tx, *d.ProveedorID); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	var g dominio.GrupoPrecio
+	if grupoID != nil {
+		if g, err = s.repo.LeerGrupoPrecio(ctx, tx, *grupoID); err != nil {
+			return dominio.Producto{}, err
+		}
+		if !g.Vacio() {
+			pg := g.Precios()
+			d.PrecioVentaCentavos, d.CostoCentavos = pg.PrecioVentaCentavos, pg.CostoCentavos
+			if d, err = dominio.ValidarProducto(d); err != nil {
+				return dominio.Producto{}, err
+			}
+		}
+	}
+	if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
+		return dominio.Producto{}, err
+	}
+	if d, err = s.resolverCostoNeto(ctx, tx, d); err != nil {
+		return dominio.Producto{}, err
+	}
+	marca, err := resolverMarca(ctx, false, d.ControlaStock)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d.ControlaStock = &marca
+	excluido, err := resolverMarca(ctx, false, d.StockExcluido)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d.StockExcluido = &excluido
+	ahora := s.ahora()
+	nuevo := dominio.Producto{
+		DatosProducto:       d,
+		CostoReal:           d.CostoCentavos > 0,
+		PrecioActualizadoEn: ahora,
+		Activo:              true,
+		CreatedAt:           ahora,
+		UpdatedAt:           ahora,
+	}
+	if grupoID != nil && !g.Vacio() {
+		nuevo.CostoReal = g.CostoReal
+	}
+	id, err := s.repo.InsertarProducto(ctx, tx, nuevo)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	if grupoID != nil {
+		if err := s.sumarCreadoAGrupoTx(ctx, tx, g, id, nuevo); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	// RF-13, CP-74: el alta con precio deja su etiqueta pendiente; el
+	// precio libre no tiene precio fijo y no lleva.
+	if d.Tipo != dominio.TipoPrecioLibre {
+		if _, err := s.encolarTx(ctx, tx, id, dominio.MotivoProductoNuevo, false, ahora); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	if d.Tipo == dominio.TipoPesable {
+		if err := s.publicarPLU(ctx, tx); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	return s.repo.LeerProducto(ctx, tx, id)
 }
 
 // ModificarProducto reemplaza los datos del producto (PUT completo). Si

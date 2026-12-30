@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-943 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+957 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -433,6 +433,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | espera_transferencia_cc.candidatas_json | TEXT | obligatoria, por defecto '[]' | - |
 | espera_transferencia_cc.pago_id | INTEGER | - | pago.id |
 | espera_transferencia_cc.created_at | TEXT | obligatoria | - |
+| espera_transferencia_cc.dispositivo_id | INTEGER | - | dispositivo.id |
 | facturado_externo.id | INTEGER | clave primaria | - |
 | facturado_externo.cuit | TEXT | obligatoria | cuit_monotributo.cuit |
 | facturado_externo.mes | TEXT | obligatoria | - |
@@ -793,6 +794,8 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | pago.created_at | TEXT | obligatoria | - |
 | pago.comision_real_centavos | INTEGER | - | - |
 | pago.clave_solicitud | TEXT | - | - |
+| pago_celular.pago_id | INTEGER | clave primaria | pago.id |
+| pago_celular.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
 | pago_pendiente_proveedor.id | INTEGER | clave primaria | - |
 | pago_pendiente_proveedor.proveedor_id | INTEGER | obligatoria | proveedor.id |
 | pago_pendiente_proveedor.usuario_id | INTEGER | obligatoria | usuario.id |
@@ -905,6 +908,17 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | sinonimo.created_at | TEXT | obligatoria | - |
 | sinonimo.updated_at | TEXT | obligatoria | - |
 | sinonimo.deleted_at | TEXT | - | - |
+| solicitud_celular.id | INTEGER | clave primaria | - |
+| solicitud_celular.clave_solicitud | TEXT | obligatoria | - |
+| solicitud_celular.tipo | TEXT | obligatoria | - |
+| solicitud_celular.producto_id | INTEGER | obligatoria | producto.id |
+| solicitud_celular.huella | TEXT | obligatoria | - |
+| solicitud_celular.precio_antes_centavos | INTEGER | - | - |
+| solicitud_celular.precio_centavos | INTEGER | obligatoria | - |
+| solicitud_celular.etiqueta_id | INTEGER | - | cola_etiqueta.id |
+| solicitud_celular.usuario_id | INTEGER | obligatoria | usuario.id |
+| solicitud_celular.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| solicitud_celular.created_at | TEXT | obligatoria | - |
 | tope_monotributo.id | INTEGER | clave primaria | - |
 | tope_monotributo.categoria | TEXT | obligatoria | - |
 | tope_monotributo.tope_anual_centavos | INTEGER | obligatoria | - |

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/usuarios"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -38,6 +39,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/turno/cierre-x", m.cierreX)
 		mux.HandleFunc("POST /api/caja/turno/cierre-z/previa", m.previaZ)
 		mux.HandleFunc("POST /api/caja/turno/cierre-z", m.cierreZ)
+		mux.HandleFunc("GET /api/caja/tickets-celular", m.ticketsCelular) // solo la PC
 		mux.HandleFunc("GET /api/caja/cierres", m.listarCierres)
 		mux.HandleFunc("GET /api/caja/ultimo-cierre", m.ultimoCierre)
 		mux.HandleFunc("POST /api/caja/cierres/{id}/reimprimir", m.reimprimirCierre)
@@ -90,6 +92,22 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 	}
 }
 
+// salidaTickets es la forma de los tickets que traban el cierre, en el 409 y en GET tickets-celular.
+func salidaTickets(tickets []dominio.TicketAbierto) []map[string]any {
+	out := make([]map[string]any, 0, len(tickets))
+	for _, a := range tickets {
+		m := map[string]any{"numero_ticket": a.NumeroTicket, "productos": a.Productos,
+			"venta_id": a.VentaID, "dispositivo_nombre": a.DispositivoNombre, "es_celular": a.EsCelular,
+			"dado_de_baja": a.DadoDeBaja, "estado": a.Estado, "total_centavos": int64(a.TotalCentavos),
+			"usuario_nombre": a.UsuarioNombre, "desde": db.Fecha(a.Desde)}
+		if a.Medio != "" {
+			m["medio"], m["monto_centavos"] = a.Medio, int64(a.MontoCentavos)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // responderFallo responde un error de dominio con su código (400 datos inválidos,
 // 404 no existe, 409 conflicto) o, si es otro error, 500 con un mensaje genérico
 // y el detalle solo en el registro.
@@ -98,12 +116,8 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 		return
 	}
 	if t, ok := errors.AsType[*dominio.TicketEnCurso](err); ok {
-		tickets := make([]map[string]any, 0, len(t.Tickets))
-		for _, a := range t.Tickets {
-			tickets = append(tickets, map[string]any{"numero_ticket": a.NumeroTicket, "productos": a.Productos})
-		}
 		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
-			"codigo": dominio.ErrTicketEnCurso.Codigo, "mensaje": dominio.ErrTicketEnCurso.Mensaje, "tickets": tickets,
+			"codigo": dominio.ErrTicketEnCurso.Codigo, "mensaje": dominio.ErrTicketEnCurso.Mensaje, "tickets": salidaTickets(t.Tickets),
 		}})
 		return
 	}

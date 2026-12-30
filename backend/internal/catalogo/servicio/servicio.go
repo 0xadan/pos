@@ -24,6 +24,8 @@ import (
 const (
 	AccionPrecioCambiado = "PRECIO_CAMBIADO"
 	AccionCostoCambiado  = "COSTO_CAMBIADO"
+	// AccionPrecioBajoRechazado: desde un celular, un Cajero quiso un precio por debajo del costo (RN-21, sin PIN).
+	AccionPrecioBajoRechazado = "PRECIO_BAJO_RECHAZADO"
 	// AccionPrecioPackCambiado: alta con precio, cambio, quita o movida de un
 	// código con precio de pack. Va solo a la auditoría, no a HISTORIAL_PRECIO
 	// (decisión del Dueño, parte b).
@@ -52,7 +54,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
+	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionPrecioBajoRechazado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -231,6 +233,10 @@ type Repositorio interface {
 	ListarProductosComprados(ctx context.Context, q db.Ejecutor, proveedorID int64, desde, hasta time.Time) ([]ProductoComprado, error)
 	ActualizarPedidoMinimoProveedor(ctx context.Context, q db.Ejecutor, id int64, minimo *dinero.Centavos, ahora time.Time) error
 	FijarBajaProveedor(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+
+	// Claves de los pedidos de precio y alta de un celular (T-AND1-02). Solo agregado.
+	LeerSolicitudCelular(ctx context.Context, q db.Ejecutor, clave string) (SolicitudCelular, bool, error)
+	InsertarSolicitudCelular(ctx context.Context, q db.Ejecutor, s SolicitudCelular) error
 
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
 	ListarHistorial(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.HistorialPrecio, error)

@@ -106,8 +106,10 @@ llave y la ventana de días están en `busqueda`, en `config/features.json`.
 
 - **Una ficha vieja pisa lo nuevo.** Si la ficha quedó abierta y mientras tanto otro camino cambió el precio, guardar
   cualquier otro dato vuelve a poner el precio viejo, y en el historial figura como un cambio a mano. Con un grupo de
-  por medio, la confirmación obligatoria lo hace visible. Es algo aceptado (ADR 0007): el control de
-  «precio visto» está previsto para la fase del celular (T-AND1-02).
+  por medio, la confirmación obligatoria lo hace visible. Es algo aceptado (ADR 0007). El celular sí controla el
+  «precio visto» (`precio_cambio`): un cambio desde un celular no pisa un precio que cambió mientras tanto (ADR 0144).
+- **El celular también cambia precios y da de alta productos**, con su propia transacción (`catalogo/servicio/celular.go`)
+  y su clave de pedido. Ver [cambio de precio](../flujos/cambio-de-precio.md#desde-un-celular-t-and1-02).
 - **El vencimiento es una sola fecha por producto**, la que vence primero. No hay lotes.
 - **Cambiar un producto `NORMAL` a otro tipo** exige quitarle antes los códigos de barras.
 - **Un pesable no lleva código de barras cargado**: se encuentra por PLU o por la etiqueta de la balanza.

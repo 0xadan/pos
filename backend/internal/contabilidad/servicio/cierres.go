@@ -141,6 +141,21 @@ func (s *Servicio) resumenEntero(ctx context.Context, q db.Ejecutor, turnoID int
 	return r, nil
 }
 
+// TicketsCelular son las ventas de un celular que hoy traban el cierre; solo lee.
+func (s *Servicio) TicketsCelular(ctx context.Context) ([]dominio.TicketAbierto, error) {
+	var out []dominio.TicketAbierto
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		tickets, err := s.repo.TicketsEnCurso(ctx, q)
+		for _, t := range tickets {
+			if t.EsCelular {
+				out = append(out, t)
+			}
+		}
+		return err
+	})
+	return out, err
+}
+
 // PreviaZ es F2 y el paso 1 del Z: con el efectivo contado devuelve el resumen, el esperado (RN-22) y la diferencia.
 // No guarda ni publica, pero el arqueo es ciego: cada vez que muestra el esperado queda auditado (RF-20, RN-21).
 func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (dominio.PreviaCierre, error) {

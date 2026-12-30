@@ -26,7 +26,8 @@ const REMOTO = `http://127.0.0.1:${PUERTO_E2E + 100}`
 const PIN_CAJERO = '4321'
 const PIN_MALO = '0000'
 const SECCIONES = ['Inicio', 'Productos', 'Compras', 'Imprimir', 'Más']
-const TXT_SIN_SECCION = 'Todavía no está en el celular.'
+/** Inicio lleva el nombre del negocio (lámina 04d). */
+const TITULO_INICIO = 'El Molino'
 const TXT_CODIGO_MALO = 'Ese código no sirve o ya venció. Pedí otro en la PC.'
 const TXT_NOMBRE_REPETIDO = 'Ya hay un celular con ese nombre. Poné otro.'
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -136,7 +137,7 @@ async function ponerPin(t: Page, pin: string): Promise<void> {
 async function entrarCajero(t: Page, nombre: string): Promise<void> {
   await persona(t, nombre).click()
   await ponerPin(t, PIN_CAJERO)
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
 }
 
 /** Entra el Dueño y devuelve la llave que le dio el servidor. */
@@ -145,7 +146,7 @@ async function entrarDueno(t: Page): Promise<string> {
   const respuesta = t.waitForResponse((r) => r.url().endsWith('/api/celular/operador') && r.status() === 200)
   await ponerPin(t, PIN_E2E)
   const { llave } = (await (await respuesta).json()) as { llave: string }
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
   expect(llave).toMatch(/^\S{20,}$/)
   return llave
 }
@@ -209,10 +210,9 @@ test('celular: CP-103 vincular por el enlace, entrar y recorrer las secciones; l
 
     for (const s of SECCIONES) {
       await seccion(t, s).click()
-      await expect(titulo(t, s)).toBeVisible()
+      await expect(titulo(t, s === 'Inicio' ? TITULO_INICIO : s)).toBeVisible()
       await expect(seccion(t, s)).toHaveAttribute('aria-current', 'page')
       await expect(franja(t)).toHaveText('Conectado con el local')
-      await expect(t.getByText(TXT_SIN_SECCION, { exact: true })).toHaveCount(s === 'Más' ? 0 : 1)
     }
     // Más: quién está y qué celular es.
     const cuerpo = t.getByRole('main')
@@ -285,7 +285,7 @@ test('celular: el botón Atrás cierra la guía de instalación', async ({ page,
     await expect(instalar).toBeVisible()
   }
   await t.goBack()
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
   tel.sinErrores([SIN_VINCULAR])
 })
 
@@ -368,7 +368,7 @@ test('celular: RF-26 PIN malo dice cuántos intentos quedan y el Cajero sigue al
   await t.keyboard.press('Enter')
   await expect(aviso).toContainText(quedan - 1 === 1 ? 'Te queda 1 intento.' : `Te quedan ${quedan - 1} intentos.`)
   await ponerPin(t, PIN_CAJERO)
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
 
   await seccion(t, 'Más').click()
   await t.reload()
@@ -403,7 +403,7 @@ test('celular: RF-26 el Dueño al recargar vuelve a poner el PIN', async ({ page
   await expect(boton(t, 'Seguir')).toBeDisabled()
   await expect(t.getByLabel(/^PIN de /)).toBeFocused()
   await ponerPin(t, PIN_E2E)
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
 
   await t.reload()
   await boton(t, 'Cambiar de persona').click()
@@ -439,7 +439,7 @@ test('celular: RF-26 a los 15 minutos sin tocarla pide el PIN del Dueño; tocarl
   await expect(t.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0)
   await salir
   await ponerPin(t, PIN_E2E)
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
 
   // En segundo plano Android frena los temporizadores: al primer toque se mira la hora y ese toque no entra.
   await t.clock.setSystemTime(new Date((await t.evaluate(() => Date.now())) + 16 * 60_000))
@@ -539,7 +539,7 @@ test('celular: sin red la app abre igual, dice «Sin conexión con el local» y 
   await boton(t, 'Probar de nuevo').click()
   await revisarSinConexion(t)
   await tel.context.setOffline(false)
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
   await expect(franja(t)).toHaveText('Conectado con el local')
   tel.sinErrores([SIN_VINCULAR, RED_CORTADA, WS_CORTADO])
 })
@@ -566,7 +566,7 @@ test('celular: un 502 al abrir es «Sin conexión con el local»; no borra nada 
   expect(await t.evaluate(() => JSON.stringify(localStorage))).toBe(guardado)
   await tel.context.unroute('**/api/**')
   // Sin tocar nada: reintenta con espera creciente.
-  await expect(titulo(t, 'Inicio')).toBeVisible({ timeout: 40_000 })
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible({ timeout: 40_000 })
   tel.sinErrores([SIN_VINCULAR, RED_CORTADA])
 })
 
@@ -664,7 +664,7 @@ test('celular: la llave, el código y el token no quedan guardados en ningún la
   await serviceWorkerActivo(t)
   await t.reload()
   await ponerPin(t, PIN_E2E)
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
 
   const [cookie] = await tel.context.cookies()
   expect(cookie).toMatchObject({ name: 'pos_celular', httpOnly: true, sameSite: 'Strict' })
@@ -703,7 +703,7 @@ test('celular: RF-26 cambiar de persona, del Dueño al Cajero', async ({ page, b
   await ponerPin(t, PIN_CAJERO)
   expect((await despues).headers()['x-pos-llave']).toBeUndefined()
   // La persona nueva arranca en Inicio.
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
   await seccion(t, 'Más').click()
   await expect(t.getByRole('main')).toContainText(cajero)
   const operadorCaja = (await (await page.request.get('/api/operador')).json()) as { operador: { nombre: string } }
@@ -823,7 +823,7 @@ test('celular: etiquetas, objetivos de 48 px, teclado y foco visible en cada pan
   await revisar('¿Quién sos?')
   await t.getByLabel(`PIN de ${cajero}`).focus()
   await t.keyboard.press('Enter')
-  await expect(titulo(t, 'Inicio')).toBeVisible()
+  await expect(titulo(t, TITULO_INICIO)).toBeVisible()
   await revisar('Inicio')
   await seccion(t, 'Más').focus()
   await t.keyboard.press('Enter')
