@@ -19,6 +19,7 @@
   --linea: #D3DAE3;               --linea-suave: #E6EAF0;
   --borde-ctl: #74808F;
   --error: #B3261E;
+  --cont-error: #FBE9E7;          --sobre-cont-error: #7A1811;
   --precio: #FFC627;              --sobre-precio: #0E2647;
   --listo: #1B6E3C;               --aten: #8A4B00;
   --cont-aten: #FCEFD9;           --sobre-cont-aten: #6B3A00;
@@ -48,6 +49,7 @@
     --linea: #2A3D58;             --linea-suave: #223349;
     --borde-ctl: #7F92AC;
     --error: #FFB4AB;
+    --cont-error: #5C1A14;        --sobre-cont-error: #FFDAD5;
     --listo: #7FD6A0;             --aten: #FFB95C;
     --cont-aten: #3A2A00;         --sobre-cont-aten: #FFDDB0;
     --velo: rgba(0, 0, 0, .6);
@@ -375,6 +377,18 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .cuenta-fija { flex: none; padding: var(--e-3) var(--e-4); background: var(--sup-1); border-bottom: 1px solid var(--linea); display: flex; flex-direction: column; gap: 6px; }
 .cuenta-fija .n { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); font-size: var(--l-12); color: var(--tinta-2); font-weight: 600; }
 .cuenta-fija .n b { font-size: var(--l-22); font-weight: 800; color: var(--tinta); letter-spacing: -0.02em; }
+
+/* ───────── Vender sin sistema (lámina 04h) ───────── */
+.renglon.tildado .t b, .renglon.tildado .n, .renglon .n.tachado { text-decoration: line-through; color: var(--tinta-2); }
+.sello.error { background: var(--cont-error); color: var(--sobre-cont-error); }
+.opciones .btn.solo { grid-column: span 2; }
+.dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--e-2); }
+.dos input { width: 100%; }
+.chips.baja .chip { min-width: 48px; justify-content: center; }
+.chips .rot { align-self: center; font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); }
+.app .renglon > b.num { flex: none; width: 24px; text-align: center; font-size: var(--l-16); font-weight: 800; color: var(--primario); }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.app .pie-fijo-app .t b.mayor { font-size: var(--l-22); }
 
 /* ───────── Vista simple (RF-99), de docs/diseno/android/sistema.css: agranda la letra y los controles con los tokens ───── */
 .app.simple {

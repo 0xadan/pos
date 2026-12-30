@@ -36,7 +36,7 @@
     catalogo,
     productos = undefined,
     avisar = () => {},
-    nuevo = () => {},
+    nuevo = undefined,
     venta = undefined,
     ticketEn = '#/mas/vender',
     simple = undefined,
@@ -445,7 +445,7 @@
   {:else if noEsta !== null}
     <Hoja titulo={deCopia ? 'No está en los datos de este celular' : 'Este producto no está cargado'} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
       <p class="nota">Código {noEsta}.{propuesto === null ? '' : ` Por el código parece ser «${propuesto}».`}</p>
-      {#if !deCopia}<button
+      {#if !deCopia && nuevo}<button
         type="button"
         class="btn lleno principal ancho"
         onclick={() => nuevo({ codigo: noEsta!, fijo: true, ...(propuesto === null ? {} : { nombre: propuesto, sugerido: true }) })}><Icono nombre="sumar" />Cargarlo ahora</button>{/if}

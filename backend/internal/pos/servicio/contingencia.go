@@ -146,6 +146,7 @@ type VentaEnRevision struct {
 	Estado       EstadoPase
 	Motivo       string
 	SuperaLimite bool
+	Exceso       dinero.Centavos // cuánto se pasa del límite
 	Precios      []PrecioDistinto
 	EsperaCobro  bool // no se factura hasta que aparezca su cobro
 	Cobros       []CobroPosible
@@ -238,8 +239,10 @@ func (s *Servicio) mirarVenta(ctx context.Context, q db.Ejecutor, v dominio.Vent
 		}
 	}
 	if v.Medio == dominio.MedioFiado {
-		r.SuperaLimite = superaLimite(cliente, fiado[cliente.ID]+v.Total)
 		fiado[cliente.ID] += v.Total
+		if r.SuperaLimite = superaLimite(cliente, fiado[cliente.ID]); r.SuperaLimite {
+			r.Exceso = cliente.SaldoCentavos + fiado[cliente.ID] - cliente.LimiteCentavos
+		}
 	}
 	if v.EsDigital() && s.sinSistema != nil {
 		if r.EsperaCobro, err = s.sinSistema.EsperaCobro(ctx, q, *v.CuentaCobroID, v.Medio); err != nil || !r.EsperaCobro {

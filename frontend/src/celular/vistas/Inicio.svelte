@@ -2,6 +2,7 @@
   // Lámina 04d «Inicio»: notas del turno, etiquetas y lo que se anota. Sin plata, para los dos roles.
   import { cuandoVisible } from '../../lib/fechaAR'
   import type { NotaTurno } from '../../lib/notasTurnoApi'
+  import AvisoPasar from '../componentes/AvisoPasar.svelte'
   import Barra from '../componentes/Barra.svelte'
   import Fab from '../componentes/Fab.svelte'
   import Franja from '../componentes/Franja.svelte'
@@ -17,7 +18,10 @@
     encargado = false,
     esperan = undefined,
     soloNotas = false,
+    sinPasar = undefined,
   }: {
+    /** Ventas hechas sin sistema, para pasarlas a la caja (lámina 04h). */
+    sinPasar?: { cantidad: number; totalCentavos: number }
     /** Lámina 04f: sin notas del turno, con lo que espera al Dueño. */
     encargado?: boolean
     /** «Más» de la vista simple: solo las notas del turno. */
@@ -57,6 +61,7 @@
 <Barra titulo={soloNotas ? 'Notas del turno' : 'El Molino'} />
 <Franja estado={franja} />
 <main class="cuerpo" class:con-fab={!soloNotas}>
+  {#if sinPasar && !soloNotas}<AvisoPasar {...sinPasar} />{/if}
   {#if notas.length > 0}
     <h2 class="rotulo primero">Notas del turno · {notas.length}</h2>
     <div class="panel">

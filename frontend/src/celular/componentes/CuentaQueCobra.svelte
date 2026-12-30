@@ -1,8 +1,13 @@
 <script lang="ts">
   // Láminas 04e «Cuenta que cobra»: con una sola, el renglón no se toca.
-  import type { Cuenta } from '../lib/cuentasCelular'
   import Hoja from './Hoja.svelte'
   import Icono from './Icono.svelte'
+
+  interface Cuenta {
+    id: number
+    nombre: string
+    alias?: string | null
+  }
 
   let { cuentas, elegida, ocupado, elegir }: { cuentas: Cuenta[]; elegida: Cuenta | undefined; ocupado: boolean; elegir: (id: number) => void } = $props()
 

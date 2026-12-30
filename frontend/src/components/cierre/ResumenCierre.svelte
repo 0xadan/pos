@@ -91,6 +91,19 @@
         <span class="text-panel">{formatearPantalla(totalVendido)}</span>
       </div>
     </div>
+    {#if resumen.sinSistema}
+      {@const s = resumen.sinSistema}
+      <h3 class={TITULO}>Ventas sin sistema</h3>
+      <div class={TABLA} data-testid="cierre-sin-sistema">
+        {#each s.porMedio as m (m.medio)}
+          {@render dato(MEDIOS.find(([x]) => x === m.medio)?.[1] ?? m.medio, formatearPantalla(m.montoCentavos))}
+        {/each}
+        {@render dato(s.cantidad === 1 ? '1 venta, ya sumada arriba' : `${s.cantidad} ventas, ya sumadas arriba`, formatearPantalla(s.montoCentavos), true)}
+        {#if s.efectivoYaContadoCentavos > 0}
+          {@render dato('Efectivo que ya se contó en el cierre anterior', formatearPantalla(s.efectivoYaContadoCentavos), false, 'cierre-ya-contado')}
+        {/if}
+      </div>
+    {/if}
     {#if deudas.length > 0}
       <h3 class={TITULO}>Deudas cobradas</h3>
       <div class={TABLA} data-testid="cierre-deudas-cobradas">

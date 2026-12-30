@@ -48,6 +48,9 @@
   import PinDeNuevo from './vistas/PinDeNuevo.svelte'
   import Productos from './vistas/Productos.svelte'
   import QuienSos from './vistas/QuienSos.svelte'
+  import PasarCaja from './vistas/PasarCaja.svelte'
+  import SinSistema from './vistas/SinSistema.svelte'
+  import { cambioDeVenta, seVeSinSistema, SIN_SISTEMA } from './lib/rutaSinSistema'
   import SinConexion from './vistas/SinConexion.svelte'
   import Vincular from './vistas/Vincular.svelte'
 
@@ -55,6 +58,8 @@
 
   // svelte-ignore state_referenced_locally
   const { almacen, venta, deuda } = crearCobrosApp(app.api)
+  // svelte-ignore state_referenced_locally
+  const sinSistema = app.sinSistema
   // Viven acá para que un reintento repita la clave aunque se haya cambiado de pantalla.
   // svelte-ignore state_referenced_locally
   const ofertas = crearClienteOfertas(app.api, () => crypto.randomUUID())
@@ -79,6 +84,8 @@
       // Quedó un cobro sin saber o en espera: se vuelve ahí.
       else if (venta.pendiente() !== null) location.hash = '#/mas/vender'
       else if (deuda.pendiente() !== null) location.hash = `#/mas/clientes/${deuda.pendiente()}/cobrar`
+      // Una venta sin sistema a medias se termina primero.
+      else if (sinSistema.ticket !== null) location.hash = SIN_SISTEMA
     })
   })
 
@@ -98,6 +105,30 @@
   })
   const simple = $derived(vista.pantalla === 'secciones' && vista.operador?.vistaSimple === true)
   const pedidas = $derived(hash.replace(/^#\//, '').split('/'))
+
+  // ── Vender sin sistema (RF-95, láminas 04h) ──
+  const enCurso = $derived(sinSistema.ticket !== null || sinSistema.hecha !== null)
+  const verSinSistema = $derived(
+    pedidas[0] === 'sin-sistema' && seVeSinSistema({ pantalla: vista.pantalla, rol: vista.operador?.rol ?? null, sinRed, enCurso }),
+  )
+  const sinPasar = $derived(!sinRed && sinSistema.resumen.cantidad > 0 ? sinSistema.resumen : undefined)
+  const guardadas = $derived(sinSistema.guardadas.length > 0 ? sinSistema.resumen : undefined)
+  $effect(() => {
+    const a = cambioDeVenta({
+      partes: pedidas,
+      rol: vista.pantalla === 'secciones' ? rol : null,
+      sinRed,
+      hayCopia: app.copia.hay,
+      enCurso,
+      enLineaLibre: venta.fase === 'libre' && (venta.ticket?.items.length ?? 0) === 0 && venta.pendiente() === null,
+    })
+    if (a !== null) location.replace(a)
+  })
+  function salirDeSinSistema(): void {
+    // Sin nadie adentro se vuelve a consultar precios.
+    if (!vista.operador) quiereConsultar = sinRed
+    location.hash = vista.operador ? '#/mas' : '#/productos'
+  }
   setContext('celular-simple', () => simple)
   let ahora = $state.raw(new Date())
   onMount(() => {
@@ -109,7 +140,7 @@
     cuando: app.copia.cuando,
     ahora: app.copia.cuando !== null && app.copia.cuando > ahora ? app.copia.cuando : ahora,
     // Solo en la portada de cada sección: adentro se podría perder lo que se está cargando.
-    tocable: !partes[1] && !escaner && (consultando || (vista.pantalla === 'secciones' && (!simple || partes[0] === '' || partes[0] === 'inicio'))),
+    tocable: !partes[1] && !escaner && !verSinSistema && (consultando || (vista.pantalla === 'secciones' && (!simple || partes[0] === '' || partes[0] === 'inicio'))),
   }))
   // Lo que esa persona no puede ver vuelve a Inicio.
   const partes = $derived(puedeVer(rol, pedidas) ? pedidas : ['inicio'])
@@ -126,7 +157,7 @@
   const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1] && !verFaltantes)
   const listado = (que: 'ofertas' | 'pedidos') => (simple ? `#/${que}` : `#/compras/${que}`)
   // Las pantallas de «Más» que no llevan la barra de abajo.
-  const deMas = $derived(partes[0] === 'mas' && ['clientes', 'cobros', 'avisos', 'datos'].includes(partes[1]))
+  const deMas = $derived(partes[0] === 'mas' && ['clientes', 'cobros', 'avisos', 'datos', 'pasar'].includes(partes[1]))
 
   let cuentasMas = $state.raw<CuentasMas>({})
   $effect(() => {
@@ -146,7 +177,7 @@
   const flotante = crearAvisoFlotante((a) => (aviso = a))
   const avisar = flotante.avisar
   // Donde hay botones abajo (vender, la cámara, el alta) los avisos van arriba.
-  const avisoArriba = $derived(simple || escaner || vendiendo || partes[1] === 'nuevo')
+  const avisoArriba = $derived(simple || escaner || vendiendo || verSinSistema || partes[1] === 'nuevo')
 
   function alNavegar(): void {
     // Al salir del alta se olvida con qué se había empezado.
@@ -157,7 +188,7 @@
 
   // Al entrar otra persona se arranca en Inicio.
   $effect(() => {
-    if (vista.pantalla !== 'secciones' && vista.pantalla !== 'cargando' && !consultando) {
+    if (vista.pantalla !== 'secciones' && vista.pantalla !== 'cargando' && !consultando && !verSinSistema) {
       if (location.hash.startsWith('#/')) history.replaceState(null, '', location.pathname)
       hash = ''
     }
@@ -179,6 +210,19 @@
       <Vincular codigoInicial={app.codigo} vincular={(c, n) => app.vincular(c, n)} />
     {:else if vista.pantalla === 'instalar'}
       <Instalar conBoton={app.puedeInstalar} reciente instalar={() => void app.instalar()} seguir={app.dejarInstalar} />
+    {:else if verSinSistema}
+      <SinSistema
+        venta={sinSistema}
+        partes={pedidas.slice(1)}
+        {rol}
+        franja={vista.franja}
+        hayCopia={app.copia.hay}
+        {catalogo}
+        productos={app.productos}
+        {avisar}
+        elegirVendedor={(v) => app.elegirVendedor(v)}
+        salir={salirDeSinSistema}
+      />
     {:else if consultando}
       {#if escaner}
         <Escaner {catalogo} productos={app.productos} {avisar} soloConsultar />
@@ -189,12 +233,12 @@
           <Ficha id={Number(partes[1])} rol="CAJERO" {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
         {/key}
       {:else}
-        <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} />
+        <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} vender={() => (location.hash = SIN_SISTEMA)} />
       {/if}
     {:else if vista.pantalla === 'sin_conexion'}
       <SinConexion probando={app.probando} probar={() => void app.probar()} />
     {:else if vista.pantalla === 'dado_de_baja'}
-      <NoVinculado vincular={() => app.vincularDeNuevo()} />
+      <NoVinculado ventas={sinSistema.resumen.cantidad} vincular={() => app.vincularDeNuevo()} />
     {:else if vista.pantalla === 'quien_sos'}
       <QuienSos
         personas={app.personas}
@@ -214,7 +258,9 @@
         consultar={puedeConsultar ? () => (quiereConsultar = true) : undefined}
       />
     {:else if vista.operador}
-      {#if verFaltantes}
+      {#if partes[0] === 'mas' && partes[1] === 'pasar'}
+        <PasarCaja venta={sinSistema} {rol} franja={vista.franja} salir={() => (location.hash = simple ? '#/inicio' : '#/mas')} />
+      {:else if verFaltantes}
         <PantallaFaltantes api={app.api} franja={vista.franja} />
       {:else if verNotas}
         <PantallaInicio api={app.api} franja={vista.franja} {avisar} soloNotas />
@@ -255,7 +301,7 @@
       {:else if escaner}
         <Escaner modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : 'Consultar'} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
-        <Vender {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
+        <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if simple && partes[0] === 'precio'}
         <VerPrecio {partes} franja={vista.franja} {catalogo} {nuevo} />
       {:else if simple && partes[0] === 'productos' && partes[1] === 'nuevo'}
@@ -269,7 +315,7 @@
       {:else if simple && partes[0] === 'imprimir' && partes[1] !== 'carteles'}
         <EtiquetasSimple {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if simple && (seccion.id === 'inicio' || seccion.id === 'compras' || (seccion.id === 'mas' && !conMas(rol)))}
-        <InicioSimple operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} />
+        <InicioSimple operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} {sinPasar} vendeSinRed={app.copia.hay} />
       {:else if seccion.id === 'productos' && partes[1] === 'nuevo'}
         <Alta api={app.api} {rol} {previo} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if seccion.id === 'productos' && Number(partes[1]) > 0}
@@ -322,16 +368,18 @@
           instalar={() => void app.instalar()}
           cuentas={cuentasMas}
           copia={app.copia.cuando}
+          {guardadas}
+          puedePasar={!sinRed}
         />
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} />
+        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} />
       {/if}
-      {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo))}<PieSimple />{/if}
+      {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
   {#if aviso && vista.operador}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>

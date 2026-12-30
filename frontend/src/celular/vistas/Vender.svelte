@@ -32,8 +32,11 @@
     productos,
     avisar,
     nuevo,
+    sinSistema = undefined,
   }: {
     venta: VentaCelular
+    /** Sin conexión y con datos guardados: empezar otra venta que se guarda en el celular (lámina 04h). */
+    sinSistema?: () => void
     sub: string | undefined
     rol: Rol
     franja: 'conectado' | 'sin_red'
@@ -118,6 +121,10 @@
       <button type="button" class="btn borde ancho" onclick={() => (mirando = false)}><Icono nombre="subir" />Comprobar de nuevo</button>
     {/if}
     {#if venta.error}<p class="fallo" role="alert"><Icono nombre="error" />{venta.error}</p>{/if}
+    <!-- Un cobro en duda no ofrece vender de nuevo: podría cobrarse dos veces. -->
+    {#if sinSistema && franja === 'sin_red' && items.length > 0 && venta.fase === 'libre' && venta.pendiente() === null}
+      <button type="button" class="btn tonal ancho" onclick={sinSistema}><Icono nombre="cobro" />Vender sin sistema</button>
+    {/if}
     {#if !venta.turnoAbierto}
       <div class="vacio"><Icono nombre="apagado" /><b>La caja está cerrada</b><p>El turno se abre desde la PC.</p></div>
     {:else if items.length > 0}

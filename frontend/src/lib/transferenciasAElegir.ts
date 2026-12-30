@@ -24,6 +24,8 @@ export interface TransferenciaAElegir {
   montoCentavos: number
   creado: string
   candidatos: TransferenciaCandidata[]
+  /** De una venta hecha sin sistema (RN-28.5): sin candidatos todavía no apareció su cobro. */
+  sinSistema: boolean
 }
 
 interface CandidataJSON {
@@ -62,6 +64,7 @@ interface ListadoJSON {
         cuenta_nombre: string
         monto_centavos: number
         creado: string
+        sin_sistema?: boolean
         candidatos: CandidataJSON[] | null
       }[]
     | null
@@ -76,6 +79,7 @@ export async function listarTransferenciasAElegir(api: Api): Promise<Transferenc
     cuentaNombre: t.cuenta_nombre,
     montoCentavos: t.monto_centavos,
     creado: t.creado,
+    sinSistema: t.sin_sistema === true,
     candidatos: (t.candidatos ?? []).map((c) => ({
       id: c.id,
       operacionId: c.operacion_id,
@@ -106,4 +110,33 @@ export async function elegirTransferencia(api: Api, pagoId: number, cobroId: num
 export function tituloTransferencia(t: TransferenciaAElegir): string {
   if (t.numeroTicket !== null) return `Ticket ${t.numeroTicket}`
   return t.cliente === '' ? 'Pago de cuenta' : `Pago de cuenta de ${t.cliente}`
+}
+
+export interface TextosElegir {
+  titulo: string
+  frase: string
+  ninguna: string
+  /** Al confirmar «ninguna». */
+  aparte: string
+}
+
+export function textosElegir(t: TransferenciaAElegir): TextosElegir {
+  const quien = tituloTransferencia(t)
+  if (!t.sinSistema) {
+    return {
+      titulo: `${quien}: ¿cuál es su cobro?`,
+      frase: 'Esta plata puede ser un cobro que ya se facturó. Elegí cuál es, o “Ninguna de estas” si es otra plata.',
+      ninguna: 'Ninguna de estas (es otra plata: se factura aparte)',
+      aparte: 'Listo. Este cobro se factura aparte.',
+    }
+  }
+  const aparte = 'Listo. Esta venta se factura aparte.'
+  return t.candidatos.length > 0
+    ? { titulo: `${quien}, vendido sin sistema: ¿cuál es su cobro?`, frase: 'Su factura va a ser la del cobro que elijas.', ninguna: 'Ninguno de estos: se factura aparte', aparte }
+    : {
+        titulo: `${quien}, vendido sin sistema: no apareció su cobro`,
+        frase: 'Queda sin factura. Si el cobro llega, aparece acá para elegirlo.',
+        ninguna: 'Facturarla igual: la plata entró y no figura entre los cobros',
+        aparte,
+      }
 }

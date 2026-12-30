@@ -5,7 +5,7 @@
   // verificado no se pide; operando un Cajero las opciones quedan apagadas y la tarjeta dice quién lo hace.
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
-  import { AVISO_ELIGE_DUENO, elegirTransferencia, listarTransferenciasAElegir, tituloTransferencia, type TransferenciaAElegir } from '../../lib/transferenciasAElegir'
+  import { AVISO_ELIGE_DUENO, elegirTransferencia, listarTransferenciasAElegir, textosElegir, type TransferenciaAElegir } from '../../lib/transferenciasAElegir'
   import Boton from '../base/Boton.svelte'
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import { operador } from '../../stores/operador.svelte'
@@ -60,7 +60,7 @@
     if (r === null) return // falta el PIN o estaba mal: la tarjeta queda como está, con el mensaje al lado del campo
     pin.pin = '' // el PIN no queda escrito después de usarlo, haya salido bien o no
     if (r.hecho) {
-      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Quedó anotado qué cobro es.')
+      alElegir(elegida === 'ninguna' ? textosElegir(t).aparte : 'Listo. Quedó anotado qué cobro es.')
     } else error = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
     void cargar()
   }
@@ -69,11 +69,12 @@
 {#if error}<p class="m-0 text-control text-error" role="alert">{error}</p>{/if}
 <ul class="m-0 flex list-none flex-col gap-2.5 p-0" data-testid="lista-a-elegir">
   {#each lista as t (t.pagoId)}
+    {@const textos = textosElegir(t)}
     <TarjetaPendiente
       estado="aviso"
       simbolo="!"
-      titulo="{tituloTransferencia(t)}: ¿cuál es su cobro?"
-      frase="Esta plata puede ser un cobro que ya se facturó. Elegí cuál es, o “Ninguna de estas” si es otra plata."
+      titulo={textos.titulo}
+      frase={textos.frase}
       datos="Cobrado {fechaHora(t.creado)} · {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre}"
       detalleAbierto
       testid="a-elegir-{t.pagoId}"
@@ -98,7 +99,7 @@
           {/each}
           <label class="flex min-h-9 cursor-pointer items-center gap-3">
             <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value="ninguna" bind:group={elegidas[t.pagoId]} onchange={() => alMarcar(t.pagoId)} />
-            Ninguna de estas (es otra plata: se factura aparte)
+            {textos.ninguna}
           </label>
         </fieldset>
         {#if !cajero && !pin.oculto && conPin === t.pagoId}

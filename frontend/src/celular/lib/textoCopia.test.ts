@@ -20,6 +20,10 @@ describe('franja', () => {
   ] as const)('%s con copia de %s', (estado, copia, tono, texto) => {
     expect(textoFranja(estado, copia, AHORA)).toEqual({ tono, texto })
   })
+  it('vendiendo sin sistema habla de los precios', () => {
+    expect(textoFranja('sin_red', hace(134), AHORA, 'precios').texto).toBe('Sin conexión · precios de hoy 08:10')
+    expect(textoFranja('sin_red', hace(24 * 60 + 1), AHORA, 'precios')).toEqual({ tono: 'aten', texto: 'Sin conexión. Precios de ayer 10:23: pueden haber cambiado.' })
+  })
   it('el precio dice de qué copia es', () => {
     expect(precioDeCopia(hace(134), AHORA)).toBe('Precio de la copia de hoy 08:10')
   })

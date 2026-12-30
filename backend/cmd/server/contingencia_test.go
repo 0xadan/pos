@@ -31,6 +31,7 @@ type ventaRevisada struct {
 	Estado       string `json:"estado"`
 	Motivo       string `json:"motivo"`
 	SuperaLimite bool   `json:"supera_limite"`
+	Exceso       int64  `json:"exceso_centavos"`
 	Precios      []struct {
 		Descripcion     string `json:"descripcion"`
 		CobradoCentavos int64  `json:"cobrado_centavos"`
@@ -218,7 +219,7 @@ func TestSinSistema_FiadoYBajas(t *testing.T) {
 	ejecutar(t, v.dir, "UPDATE producto SET activo = 0, deleted_at = updated_at WHERE id = ?", v.yerba)
 	hora := haceHoras(4)
 	l := lote(v.ventaCel("k-1", hora, 500_000, map[string]any{"medio": "FIADO", "cliente_id": cliente, "recibido_centavos": nil}))
-	if _, rev := v.anaTel.revisar(l); !rev[0].SuperaLimite || rev[0].Estado != "lista" {
+	if _, rev := v.anaTel.revisar(l); !rev[0].SuperaLimite || rev[0].Exceso != 300_000 || rev[0].Estado != "lista" {
 		t.Errorf("revisar = %+v; quiero que supere el límite", rev)
 	}
 	l["pin"] = pinBueno

@@ -55,6 +55,7 @@ export interface Revisada {
   estado: 'lista' | 'ya_pasada' | 'rechazada'
   motivo?: string
   supera_limite: boolean
+  exceso_centavos: number
   espera_cobro: boolean
   precios: { descripcion: string; cobrado_centavos: number; actual_centavos: number }[]
   cobros: CobroPosible[]
@@ -76,12 +77,6 @@ export interface Resultado {
 }
 
 const vacio = (): Resultado => ({ entraron: [], yaEstaban: [], esperan: [], quedaron: [] })
-
-/** El cobro con el que la caja la une sola: el único posible desde la hora de la venta. */
-export function cobroSeguro(v: VentaGuardada, r: Revisada): CobroPosible | null {
-  const despues = r.cobros.filter((c) => Date.parse(c.fecha) >= Date.parse(v.lote.hora))
-  return despues.length === 1 ? despues[0] : null
-}
 
 const porTandas = <T>(l: readonly T[]): T[][] => Array.from({ length: Math.ceil(l.length / POR_TANDA) }, (_, i) => l.slice(i * POR_TANDA, (i + 1) * POR_TANDA))
 
@@ -417,7 +412,8 @@ export function crearSinSistema(op: {
       const n = o === null || o.rol === 'ENCARGADO' ? null : { id: o.usuarioId, nombre: o.nombre, sinComprobar: false }
       if (n?.id === adentro?.id) return
       adentro = n
-      if (n !== null) elegido = null
+      // Con un ticket a medias sigue siendo de quien lo empezó.
+      if (n !== null && (elegido?.id === n.id || renglones.length === 0)) elegido = null
     },
     elegirVendedor(v: VendedorCopia): void {
       elegido = v.id === adentro?.id ? null : { id: v.id, nombre: v.nombre, sinComprobar: true }

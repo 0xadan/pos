@@ -26,7 +26,7 @@ export function textoFranja(estado: 'conectado' | 'sin_red', copia: Date | null,
   const edad = ahora.getTime() - copia.getTime()
   if (edad > COPIA_VIEJA_MS) {
     return sinRed
-      ? { tono: 'aten', texto: `Sin conexión. Datos ${de(copia, ahora)}: los precios pueden haber cambiado.` }
+      ? { tono: 'aten', texto: que === 'precios' ? `Sin conexión. Precios ${de(copia, ahora)}: pueden haber cambiado.` : `Sin conexión. Datos ${de(copia, ahora)}: los precios pueden haber cambiado.` }
       : { tono: 'aten', texto: `Conectado. Los datos guardados son ${de(copia, ahora)}.` }
   }
   if (sinRed) return { tono: 'sin_red', texto: `Sin conexión · ${que} ${de(copia, ahora)}` }

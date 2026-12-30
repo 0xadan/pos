@@ -282,6 +282,19 @@ describe('cajaApi: cierreX (X)', () => {
     ])
   })
 
+  it('RN-28.1: trae las ventas sin sistema; sin ninguna no viene nada', async () => {
+    const s = { cantidad: 3, monto_centavos: 2_130_000, por_medio: [{ medio: 'EFECTIVO', monto_centavos: 1_380_000 }, { medio: 'TRANSFERENCIA', monto_centavos: 750_000 }], efectivo_ya_contado_centavos: 1_380_000 }
+    const leer = async (sin_sistema: object | null) =>
+      (await fetchFalso({ estado: 200, cuerpo: { turno_id: 12, hasta: RESUMEN.hasta, resumen: { ...RESUMEN, sin_sistema } } }).cliente.cierreX({ imprimir: false })).resumen.sinSistema
+    expect(await leer(s)).toEqual({
+      cantidad: 3,
+      montoCentavos: 2_130_000,
+      porMedio: [{ medio: 'EFECTIVO', montoCentavos: 1_380_000 }, { medio: 'TRANSFERENCIA', montoCentavos: 750_000 }],
+      efectivoYaContadoCentavos: 1_380_000,
+    })
+    expect(await leer(null)).toBeUndefined()
+  })
+
   it('RF-20: trae las deudas cobradas con medios digitales, por medio y cuenta', async () => {
     const resumen = { ...RESUMEN, cobros_cc_digitales: [{ medio: 'TRANSFERENCIA', cuenta_cobro_id: 3, cuenta_nombre: 'Banco Beto', monto_centavos: 50_000 }] }
     const { cliente } = fetchFalso({ estado: 200, cuerpo: { turno_id: 12, hasta: RESUMEN.hasta, resumen } })

@@ -104,6 +104,7 @@ type ventaRevisadaSalida struct {
 	Estado       string                 `json:"estado"`
 	Motivo       string                 `json:"motivo,omitempty"`
 	SuperaLimite bool                   `json:"supera_limite"`
+	Exceso       int64                  `json:"exceso_centavos"` // del límite de fiado
 	EsperaCobro  bool                   `json:"espera_cobro"`
 	Precios      []precioDistintoSalida `json:"precios"`
 	Cobros       []cobroPosibleSalida   `json:"cobros"`
@@ -122,7 +123,7 @@ func (m *manejador) revisarSinSistema(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]ventaRevisadaSalida, 0, len(lista))
 	for _, v := range lista {
-		s := ventaRevisadaSalida{Clave: v.Clave, Estado: string(v.Estado), Motivo: v.Motivo, SuperaLimite: v.SuperaLimite, EsperaCobro: v.EsperaCobro,
+		s := ventaRevisadaSalida{Clave: v.Clave, Estado: string(v.Estado), Motivo: v.Motivo, SuperaLimite: v.SuperaLimite, Exceso: int64(v.Exceso), EsperaCobro: v.EsperaCobro,
 			Precios: make([]precioDistintoSalida, 0, len(v.Precios)), Cobros: make([]cobroPosibleSalida, 0, len(v.Cobros))}
 		for _, p := range v.Precios {
 			s.Precios = append(s.Precios, precioDistintoSalida{Descripcion: p.Descripcion, Cobrado: int64(p.Cobrado), Actual: int64(p.Actual)})

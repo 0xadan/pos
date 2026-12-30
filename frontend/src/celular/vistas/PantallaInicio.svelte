@@ -13,7 +13,8 @@
     avisar,
     encargado = false,
     soloNotas = false,
-  }: { api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; soloNotas?: boolean } = $props()
+    sinPasar = undefined,
+  }: { sinPasar?: { cantidad: number; totalCentavos: number }; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; soloNotas?: boolean } = $props()
 
   let esperan = $state.raw<{ ofertas: number; pedidos: number } | undefined>(undefined)
 
@@ -62,4 +63,4 @@
   }
 </script>
 
-<Inicio {notas} {etiquetas} {franja} {encargado} {soloNotas} {esperan} hecha={(id) => void hecha(id)} {guardarNota} />
+<Inicio {notas} {etiquetas} {franja} {encargado} {soloNotas} {sinPasar} {esperan} hecha={(id) => void hecha(id)} {guardarNota} />

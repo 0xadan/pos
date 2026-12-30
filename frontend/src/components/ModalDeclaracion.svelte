@@ -41,6 +41,7 @@
   import ModalCierreBloqueado from './cierre/ModalCierreBloqueado.svelte'
   import FacturasDeCobros from './cierre/FacturasDeCobros.svelte'
   import ResumenCierre from './cierre/ResumenCierre.svelte'
+  import { avisosDeCelulares, type AvisoCelular } from '../lib/ventasEnCelulares'
   import ModalAvisos from './salud/ModalAvisos.svelte'
   import ModalResumen from './salud/ModalResumen.svelte'
   import { horaAR } from '../lib/fechaAR'
@@ -96,6 +97,7 @@
   /** Lotes a los que se les abrió «Anotar el lote». */
   let lotesAbiertos = $state<Record<string, boolean>>({})
   let avisosSalud = $state<AvisoSalud[]>([])
+  let celulares = $state.raw<AvisoCelular[]>([])
   let resultado = $state<ResultadoCierreZ | null>(null)
   let cobros = $state<VistaCierreCobros | null>(null)
   let cobrosFallo = $state(false)
@@ -150,7 +152,7 @@
   const lineaAvisos = $derived(textoAvisosCierre(avisosSalud))
   const esperasCuenta = $derived(modo === 'cierre_z' ? (previa?.esperasCuenta ?? []) : [])
   const lotes = $derived(modo === 'cierre_z' ? (previa?.resumen.lotesTarjeta ?? []) : [])
-  const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || esperasCuenta.length > 0 || lotes.length > 0 || avisoPrincipal !== null))
+  const hayParaRevisar = $derived(modo === 'cierre_z' && (celulares.length > 0 || partesEspera !== null || esperasCuenta.length > 0 || lotes.length > 0 || avisoPrincipal !== null))
   const totalVendido = $derived(resultado?.resumen.ventasPorMedio.reduce((s, v) => s + v.montoCentavos, 0) ?? 0)
 
   function claveLote(cuentaCobroId: number, lote: string): string {
@@ -275,6 +277,7 @@
       paso = 'resumen'
       if (modo === 'cierre_z') {
         void cargarAvisos()
+        void cargarCelulares()
         void cargarCobros()
       }
       focoPendiente = true
@@ -296,6 +299,15 @@
       avisosSalud = avisosParaCierre(await salud.avisos())
     } catch {
       avisosSalud = []
+    }
+  }
+
+  /** Ventas sin pasar de los celulares (RN-28.9). Si no se puede leer, lo dice: el cierre sigue igual. */
+  async function cargarCelulares(): Promise<void> {
+    try {
+      celulares = await avisosDeCelulares(api)
+    } catch {
+      celulares = [{ titulo: 'No pudimos ver si quedan ventas en los celulares.', texto: 'Podés cerrar igual.' }]
     }
   }
 
@@ -714,6 +726,9 @@
       {#snippet izquierda()}
         {#if hayParaRevisar}
           <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">Para revisar antes de cerrar</h3>
+          {#each celulares as c (c.titulo)}
+            <Aviso tipo="atencion" testid="cierre-aviso-celular" titulo={c.titulo} texto={c.texto} />
+          {/each}
           {#if partesEspera}
             <Aviso tipo="atencion" accion={onVerTickets ? { texto: 'Ver los tickets', onclick: onVerTickets } : undefined}>
               <span data-testid="cierre-aviso-espera"><b>{partesEspera[0]}</b> <span class="text-tinta-suave">{partesEspera[1]}</span></span>

@@ -94,6 +94,14 @@ export interface CobrosDigitales {
   montoCentavos: number
 }
 
+export interface VentasSinSistema {
+  cantidad: number
+  montoCentavos: number
+  porMedio: VentaPorMedio[]
+  /** De ventas anteriores al último cierre: esa plata ya se contó (RN-28.9). */
+  efectivoYaContadoCentavos: number
+}
+
 export interface ResumenTurnoCaja {
   turnoId: number
   apertura: string
@@ -110,6 +118,8 @@ export interface ResumenTurnoCaja {
   cobrosCcAnuladosEfectivoCentavos?: number
   cobrosCcAnulados?: CobrosAnulados[]
   cobrosCcDigitales?: CobrosDigitales[]
+  /** Las ventas hechas en un celular sin sistema que entraron en este turno, ya sumadas en lo demás (RN-28.1). */
+  sinSistema?: VentasSinSistema
   ingresosCentavos: number
   retirosCentavos: number
   pagosProveedorCentavos: number
@@ -258,6 +268,18 @@ function mapearResumen(v: unknown): ResumenTurnoCaja {
       const o = objeto(x)
       return { medio: texto(o.medio), cuentaNombre: textoONulo(o.cuenta_nombre ?? null), montoCentavos: entero(o.monto_centavos, 0) }
     })
+  }
+  if (r.sin_sistema !== undefined && r.sin_sistema !== null) {
+    const s = objeto(r.sin_sistema)
+    out.sinSistema = {
+      cantidad: entero(s.cantidad, 1),
+      montoCentavos: entero(s.monto_centavos),
+      porMedio: lista(s.por_medio).map((x) => {
+        const o = objeto(x)
+        return { medio: texto(o.medio), montoCentavos: entero(o.monto_centavos) }
+      }),
+      efectivoYaContadoCentavos: entero(s.efectivo_ya_contado_centavos, 0),
+    }
   }
   if (r.ventas_por_cuenta !== undefined) {
     out.ventasPorCuenta = lista(r.ventas_por_cuenta).map((x) => {

@@ -1,9 +1,12 @@
 <script lang="ts">
   import { cuandoVisible, fechaDMA4 } from '../../lib/fechaAR'
+  import AvisoPasar from '../componentes/AvisoPasar.svelte'
   import Icono from '../componentes/Icono.svelte'
   import { conMas, rotuloRol } from '../lib/accesoCelular'
   import type { Operador } from '../lib/apiCelular'
   import type { CuentasMas } from '../lib/cuentasMas'
+  import { detalleGuardadas } from '../lib/textoSinSistema'
+  import type { Resumen } from '../lib/ventaSinSistema'
 
   let {
     operador,
@@ -15,6 +18,8 @@
     cuentas = {},
     simple = false,
     copia = null,
+    guardadas = undefined,
+    puedePasar = false,
   }: {
     operador: Operador
     nombre: string
@@ -27,13 +32,23 @@
     simple?: boolean
     /** De cuándo son los datos guardados. */
     copia?: Date | null
+    /** Las ventas sin sistema que hay en el celular; undefined = ninguna. */
+    guardadas?: Resumen
+    /** Con conexión se pueden pasar a la caja. */
+    puedePasar?: boolean
   } = $props()
 </script>
 
 <main class="cuerpo">
   {#if conMas(operador.rol)}
+    {#if guardadas && puedePasar}<AvisoPasar cantidad={guardadas.cantidad} totalCentavos={guardadas.totalCentavos} />{/if}
     <div class="panel">
       <a class="renglon" href="#/mas/vender"><Icono nombre="cobro" /><span class="t"><b>Vender</b></span><Icono nombre="ir" clase="ir" /></a>
+      {#if guardadas}
+        <a class="renglon" href="#/sin-sistema/guardadas">
+          <Icono nombre="reloj" /><span class="t"><b>Ventas guardadas</b><small>{detalleGuardadas(guardadas)}</small></span><Icono nombre="ir" clase="ir" />
+        </a>
+      {/if}
       <a class="renglon" href="#/mas/clientes">
         <Icono nombre="persona" /><span class="t"><b>Clientes y fiado</b>{#if cuentas.deben}<small>{cuentas.deben === 1 ? '1 debe' : `${cuentas.deben} deben`}</small>{/if}</span><Icono nombre="ir" clase="ir" />
       </a>

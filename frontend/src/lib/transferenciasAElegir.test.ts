@@ -1,7 +1,7 @@
 // RN-23.3 (M18, ADR 0084): elegir a qué transferencia corresponde un pago.
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from './api'
-import { elegirTransferencia, listarTransferenciasAElegir, tituloTransferencia } from './transferenciasAElegir'
+import { elegirTransferencia, listarTransferenciasAElegir, textosElegir, tituloTransferencia } from './transferenciasAElegir'
 
 function apiFalsa(respuesta: unknown) {
   const pedir = vi.fn().mockResolvedValue(respuesta)
@@ -37,5 +37,15 @@ describe('transferencias a elegir', () => {
       ['POST', '/api/transferencias-a-elegir/1', { cobro_id: 9, pin: '7391' }],
       ['POST', '/api/transferencias-a-elegir/1', { ninguna: true, pin: '' }],
     ])
+  })
+})
+
+// T-AND2-04, RN-28.5: una venta hecha sin sistema espera su cobro acá, aparezca o no.
+describe('venta sin sistema', () => {
+  const t = (candidatos: object[], sinSistema = true) => ({ pagoId: 1, numeroTicket: 1302, cliente: '', cuentaNombre: 'MP', montoCentavos: 1, creado: '', candidatos, sinSistema }) as never
+  it('con cobros pregunta cuál; sin ninguno dice que no apareció', () => {
+    expect(textosElegir(t([{}]))).toMatchObject({ titulo: 'Ticket 1302, vendido sin sistema: ¿cuál es su cobro?', ninguna: 'Ninguno de estos: se factura aparte' })
+    expect(textosElegir(t([]))).toMatchObject({ titulo: 'Ticket 1302, vendido sin sistema: no apareció su cobro', ninguna: 'Facturarla igual: la plata entró y no figura entre los cobros' })
+    expect(textosElegir(t([{}], false)).titulo).toBe('Ticket 1302: ¿cuál es su cobro?')
   })
 })

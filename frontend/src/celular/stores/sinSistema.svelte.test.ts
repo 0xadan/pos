@@ -6,7 +6,8 @@ import type { ApiCelular } from '../lib/apiCelular'
 import type { Copia } from '../lib/copia'
 import type { AlmacenVentas } from '../lib/ventasIDB'
 import type { VentaGuardada } from '../lib/ventaSinSistema'
-import { cobroSeguro, crearSinSistema, POR_TANDA, SIN_LUGAR, YA_MANDADA, type Revisada } from './sinSistema.svelte'
+import { cobroSeguro } from '../lib/pasarSinSistema'
+import { crearSinSistema, POR_TANDA, SIN_LUGAR, YA_MANDADA, type Revisada } from './sinSistema.svelte'
 
 const PASAR = '/api/celular/ventas-sin-sistema/pasar'
 const REVISAR = '/api/celular/ventas-sin-sistema/revisar'
@@ -119,6 +120,15 @@ describe('vender', () => {
     expect(s.vendedor).toBeNull()
     s.fijarOperador({ usuarioId: 9, nombre: 'Raúl', rol: 'ENCARGADO' })
     expect(s.vendedor).toBeNull()
+  })
+  it('si vuelve la conexión con el ticket a medias, la venta sigue siendo de quien la empezó', async () => {
+    const { s, m } = armar()
+    s.elegirVendedor(COPIA.partes.vendedores[0])
+    await s.agregar(1)
+    s.fijarOperador({ usuarioId: 2, nombre: 'Marta', rol: 'CAJERO' })
+    expect(s.vendedor).toEqual({ id: 1, nombre: 'Adán', sinComprobar: true })
+    await s.guardar({ medio: 'EFECTIVO', recibidoCentavos: 485_000 })
+    expect([...m.ventas.values()][0].lote).toMatchObject({ usuario_id: 1, sin_comprobar: true })
   })
   it('la hora es la de abrir «Cobrar», y vuelve a contar si cambia el ticket', async () => {
     const { s, m, reloj } = armar()
@@ -281,7 +291,7 @@ describe('pasar a la caja', () => {
   it('un solo cobro después de la venta es el que se une solo; uno anterior se elige', () => {
     const cobro = (id: number, fecha: string) => ({ id, fecha, monto_centavos: 1, facturado: false })
     const v = { lote: { hora: HORA.toISOString() } } as VentaGuardada
-    const con = (...cobros: Revisada['cobros']) => cobroSeguro(v, { cobros } as unknown as Revisada)?.id
+    const con = (...cobros: Revisada['cobros']) => cobroSeguro(v, cobros)?.id
     const antes = cobro(1, '2026-12-30T13:20:00.000Z')
     expect(con(antes)).toBeUndefined()
     expect(con(antes, cobro(2, '2026-12-30T13:25:00.000Z'))).toBe(2)

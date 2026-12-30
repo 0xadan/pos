@@ -14,12 +14,15 @@
     franja,
     nuevo,
     volver = undefined,
+    vender = undefined,
   }: {
     catalogo: Catalogo
     franja: 'conectado' | 'sin_red'
     nuevo: (previo: { codigo?: string; nombre?: string }) => void
     /** Consultando sin haber entrado: a dónde se vuelve. */
     volver?: () => void
+    /** Consultando sin nadie adentro (lámina 04h). */
+    vender?: () => void
   } = $props()
 
   const TANDA = 100
@@ -72,6 +75,7 @@
   </div>
 </div>
 <main class="cuerpo con-fab">
+  {#if vender}<button type="button" class="btn tonal ancho" onclick={vender}><Icono nombre="cobro" />Vender</button>{/if}
   {#if error}
     <p class="fallo" role="alert"><Icono nombre="error" />No se pudo cargar. Probá de nuevo.</p>
     <button type="button" class="btn borde ancho" onclick={() => void cargar(consulta)}>Probar de nuevo</button>

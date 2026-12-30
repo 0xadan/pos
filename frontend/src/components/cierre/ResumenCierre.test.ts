@@ -52,3 +52,21 @@ describe('deudas cobradas', () => {
     expect(dibujar(extra)).not.toContain('Deudas cobradas')
   })
 })
+
+// RN-28.1 y 28.9 (T-AND2-04, láminas propuestas-2026-12-30-sin-sistema): renglón aparte que no suma de nuevo.
+describe('ventas sin sistema', () => {
+  const dibujar = (sinSistema?: object) => render(ResumenCierre, { props: { resumen: { ...resumen, sinSistema } as never } }).body.replace(/<!--[^>]*-->/g, '')
+  const con = { cantidad: 3, montoCentavos: 2_130_000, porMedio: [{ medio: 'EFECTIVO', montoCentavos: 1_380_000 }], efectivoYaContadoCentavos: 0 }
+
+  it('dice cuántas y que ya están sumadas, sin cambiar el total vendido', () => {
+    const html = dibujar(con)
+    for (const t of ['Ventas sin sistema', '3 ventas, ya sumadas arriba', '$21.300', '$13.800']) expect(html).toContain(t)
+    expect(html.slice(html.indexOf('cierre-total-vendido')).slice(0, 400)).toContain('$148.900')
+    expect(html).not.toContain('ya se contó')
+    expect(dibujar({ ...con, cantidad: 1 })).toContain('1 venta, ya sumada arriba')
+  })
+  it('el efectivo que ya se contó, solo si hay; sin ventas sin sistema, nada', () => {
+    expect(dibujar({ ...con, efectivoYaContadoCentavos: 1_380_000 })).toContain('Efectivo que ya se contó en el cierre anterior')
+    expect(dibujar()).not.toContain('sin sistema')
+  })
+})
