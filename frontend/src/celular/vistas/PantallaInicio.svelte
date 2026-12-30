@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { ErrorApi, type Api } from '../../lib/api'
   import { crearClienteNotasTurno, type NotaTurno } from '../../lib/notasTurnoApi'
   import type { ApiCelular } from '../lib/apiCelular'
   import { textoFallo, type Avisar } from '../lib/avisos'
   import { cargarInicio, cargarInicioEncargado } from '../lib/inicioCelular'
+  import type { Anotaciones } from '../stores/anotaciones.svelte'
   import Inicio from './Inicio.svelte'
 
   let {
+    anotaciones,
     api,
     franja,
     avisar,
@@ -16,7 +18,7 @@
     asistente = false,
     sinPasar = undefined,
     volverAlTicket = undefined,
-  }: { sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }; volverAlTicket?: () => void; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; asistente?: boolean; soloNotas?: boolean } = $props()
+  }: { anotaciones: Pick<Anotaciones, 'anotar' | 'subir' | 'buscar' | 'descartar' | 'porSubir'>; sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }; volverAlTicket?: () => void; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; asistente?: boolean; soloNotas?: boolean } = $props()
 
   let esperan = $state.raw<{ ofertas: number; pedidos: number } | undefined>(undefined)
 
@@ -42,6 +44,15 @@
   }
   onMount(() => void cargar())
 
+  // Una nota que subió sola aparece sin salir y volver.
+  const notasPorSubir = $derived(anotaciones.porSubir.filter((a) => a.tipo === 'NOTA').length)
+  let habia = 0
+  $effect(() => {
+    const subio = notasPorSubir < habia
+    habia = notasPorSubir
+    if (subio) untrack(() => void cargar())
+  })
+
   async function hecha(id: number): Promise<void> {
     try {
       await notasApi.marcarHecha(id)
@@ -54,12 +65,19 @@
 
   async function guardarNota(texto: string): Promise<boolean> {
     try {
-      const nota = await notasApi.crearNota(texto)
-      notas = [nota, ...notas]
-      avisar('Nota guardada')
+      // Siempre por la cola: si la respuesta se pierde, la nota no queda dos veces (RN-29).
+      const clave = await anotaciones.anotar({ tipo: 'NOTA', nombre: texto, datos: { texto } })
+      await anotaciones.subir()
+      const quedo = anotaciones.buscar(clave)
+      if (quedo?.motivo !== undefined) {
+        avisar(quedo.motivo)
+        await anotaciones.descartar(clave)
+        return false
+      }
+      avisar(quedo ? 'Nota guardada en el celular. Sube sola' : 'Nota guardada')
       return true
     } catch (e) {
-      avisar(textoFallo(e, 'Sin conexión con el local. No se guardó.'))
+      avisar(textoFallo(e))
       return false
     }
   }

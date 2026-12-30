@@ -97,7 +97,7 @@ html, body { margin: 0; background: var(--fondo); overscroll-behavior: none; }
 .franja-tocable { flex: none; }
 .app button.franja { min-height: 48px; border: 0; text-align: left; font-family: inherit; cursor: pointer; }
 .franja.aten { background: var(--cont-aten); color: var(--sobre-cont-aten); }
-.franja.aten .t { white-space: normal; }
+.franja.aten .t, .franja.sin-red .t { white-space: normal; }
 .franja.sin-red { background: var(--cont-apagado); color: var(--sobre-cont-apagado); }
 
 /* ───────── Cuerpo y textos ───────── */
@@ -490,3 +490,6 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 /* ───────── Calculadora de pack (lámina 04k) ───────── */
 .cuenta-pack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--e-2); }
 .cuenta-pack.por-kilo { grid-template-columns: minmax(0, 1fr); }
+
+/* ───────── Lo que no se pudo subir (lámina 04l) ───────── */
+.acciones-cola { display: flex; gap: var(--e-1); margin: 6px 0 0 -12px; }

@@ -3,6 +3,7 @@ import { mount } from 'svelte'
 import type { SocketMinimo } from '../lib/ws'
 import AppCelular from './AppCelular.svelte'
 import './celular.css'
+import { crearAnotacionesIDB } from './lib/anotacionesIDB'
 import { crearCopiaIDB } from './lib/copiaIDB'
 import { crearVentasIDB } from './lib/ventasIDB'
 import { crearActualizacion } from './lib/actualizacion'
@@ -30,6 +31,7 @@ const app = crearCelular({
   crearSocket: (url) => new WebSocket(url) as unknown as SocketMinimo,
   copia: crearCopiaIDB(),
   ventas: crearVentasIDB(),
+  anotaciones: crearAnotacionesIDB(),
 })
 
 // Que Android no borre los datos guardados si falta lugar.

@@ -359,6 +359,12 @@ type Repositorio interface {
 	// nueva a la más vieja. QuitarFaltante cierra las del producto; sin marcas no hace nada.
 	ListarFaltantes(ctx context.Context, q db.Ejecutor, productoID int64, ahora time.Time) ([]dominio.Faltante, error)
 	InsertarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
+	// FaltanteResueltoDesde: alguien quitó una marca del producto desde esa hora.
+	FaltanteResueltoDesde(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (bool, error)
+	// Anotaciones de un celular ya aplicadas (RN-29), por su clave.
+	LeerAnotacion(ctx context.Context, q db.Ejecutor, clave string) (FilaAnotacion, bool, error)
+	InsertarAnotacion(ctx context.Context, q db.Ejecutor, f FilaAnotacion) error
+	RolDeUsuario(ctx context.Context, q db.Ejecutor, id int64) (string, error)
 	QuitarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
 	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.
 	LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (dominio.Pedido, error)
@@ -463,6 +469,8 @@ type ConsultorEAN interface {
 // Servicio es el catálogo.
 type Servicio struct {
 	trasStarPOS func(ctx context.Context, tx db.Ejecutor, t dominio.TotalesImportacion) error // nil = nada
+
+	crearNota CrearNotaTx // notas del turno (contabilidad), para las anotaciones del celular
 
 	ofertas OfertasVigentes // nil = sin oferta en la ficha (ficha.go)
 

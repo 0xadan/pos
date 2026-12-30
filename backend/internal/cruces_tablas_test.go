@@ -31,7 +31,7 @@ import (
 // duenoDeTabla: el módulo que principalmente escribe cada tabla o vista.
 var duenoDeTabla = map[string][]string{
 	"backups": {"backup", "backup_subida", "drive_conexion"},
-	"catalogo": {"cache_ean", "categoria", "codigo_barra", "cola_etiqueta", "compra", "compra_anulacion", "compra_item",
+	"catalogo": {"anotacion_celular", "cache_ean", "categoria", "codigo_barra", "cola_etiqueta", "compra", "compra_anulacion", "compra_item",
 		"compra_pedido_cambio", "compra_pedido_vigente", "faltante_anotado", "grupo_precio", "historial_precio",
 		"importacion_mapeo", "impuesto_compra", "lista_proveedor_carga", "lista_proveedor_item", "modelo_cartel",
 		"modelo_etiqueta", "movimiento_stock", "pago_pendiente_proveedor", "pedido_proveedor",

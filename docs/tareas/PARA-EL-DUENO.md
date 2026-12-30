@@ -158,5 +158,9 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 
 ## T-AND2-02 Calculadora de pack (2026-12-30)
 - **[Persona] Celular real:** entrá como Dueño, abrí Escanear, elegí «Mayorista» y leé un producto con la cámara. Poné las unidades y el precio del pack: tiene que decir cuánto sale cada uno y la diferencia con tu costo. Fijate si con el teclado abierto se llega a ver el resultado.
-- **[Persona] Modo avión:** repetí lo mismo sin conexión. Calcula igual; «Guardar este costo» tiene que avisar que falta la conexión.
+- **[Persona] Modo avión:** repetí lo mismo sin conexión. Calcula igual; «Guardar este costo» lo deja anotado y sube cuando vuelve la conexión (T-AND2-05).
 - **Para decidir:** hoy solo vos podés guardar un costo visto. ¿Querés que el Encargado también pueda?
+
+## T-AND2-05 Anotar sin conexión (2026-12-30)
+- **[Persona] Celular real:** con la app abierta, poné modo avión. En un producto tocá «Se acabó» y «Pedir etiqueta»: la franja tiene que decir «2 por subir». Cerrá la app del todo, abrila de nuevo y sacá el modo avión. En la PC tienen que aparecer el faltante y la etiqueta, una sola vez cada uno.
+- **Para decidir:** RN-29 también nombra los vencimientos, pero en el celular no hay dónde cargarlos y ninguna tarea del plan lo pide. ¿Querés cargarlos desde el celular?

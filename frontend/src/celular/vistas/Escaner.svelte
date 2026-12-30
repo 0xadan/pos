@@ -15,12 +15,13 @@
   import Icono from '../componentes/Icono.svelte'
   import PieSimple from '../componentes/PieSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
-  import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Aviso, type Avisar } from '../lib/avisos'
+  import { imprimirYa, textoFallo, SIN_IMPRIMIR, SUBE_SOLO, type Aviso, type Avisar } from '../lib/avisos'
   import { crearCamara, leerCuadro } from '../lib/camara'
   import { cuando, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
   import { precioDeCopia } from '../lib/textoCopia'
+  import { anotarProducto, deshacerCon, seCorto, type ColaDeProductos } from '../lib/anotarProducto'
   import { crearLecturas } from '../lib/lecturas'
-  import { quienGuarda, type Mayorista } from '../lib/mayorista'
+  import { puedeGuardar, type Mayorista } from '../lib/mayorista'
   import type { Encolada, ProductosCelular } from '../lib/productosCelular'
 
   type Modo = 'Consultar' | 'Etiqueta' | 'Mayorista'
@@ -44,10 +45,13 @@
     simple = undefined,
     soloConsultar = false,
     mayorista = undefined,
+    anotaciones = undefined,
   }: {
+    /** Para pedir etiquetas sin conexión; siempre viene, salvo vendiendo y en la vista simple. */
+    anotaciones?: ColaDeProductos
     /** La calculadora de pack: solo para quien puede ver costos. */
     mayorista?: Mayorista
-    /** Sin nadie adentro no se piden etiquetas. */
+    /** Sin nadie adentro. */
     soloConsultar?: boolean
     /** Vista simple (lámina 04f): la cámara hace una sola cosa; cada lectura la resuelve quien la abrió. */
     simple?: { titulo: string; leido: (codigos: string[], origen: 'lector' | 'teclado') => Promise<void> }
@@ -67,10 +71,10 @@
   const CADA_MS = 150
   // svelte-ignore state_referenced_locally
   let elegido = $state<Modo>(modoInicial)
-  // La etiqueta la imprime la PC: sin conexión se consulta y se calcula.
+  // Sin conexión la etiqueta se pide y sale después, desde Imprimir (RN-29).
   const modos = $derived<Modo[]>([
     'Consultar',
-    ...(!sinRed && !soloConsultar ? (['Etiqueta'] as const) : []),
+    ...((sinRed ? anotaciones !== undefined : !soloConsultar) ? (['Etiqueta'] as const) : []),
     ...(mayorista ? (['Mayorista'] as const) : []),
   ])
   const modo = $derived<Modo>(modos.includes(elegido) ? elegido : 'Consultar')
@@ -201,7 +205,13 @@
         consulta = await catalogo.ficha(p.id)
         return null
       }
-      if (!sumadas.has(p.id)) sumadas.set(p.id, await productos!.encolarEtiqueta(p.id))
+      if (sinRed && anotaciones) return await pedirEtiqueta(anotaciones, p)
+      try {
+        if (!sumadas.has(p.id)) sumadas.set(p.id, await productos!.encolarEtiqueta(p.id))
+      } catch (e) {
+        if (seCorto(e) && anotaciones) return await pedirEtiqueta(anotaciones, p)
+        throw e
+      }
       mostrar(`${p.nombre} · agregada`, () => void sacar(p.id))
       return null
     } catch (e) {
@@ -212,6 +222,30 @@
       mostrar(texto)
       return texto
     }
+  }
+
+  async function pedirEtiqueta(cola: ColaDeProductos, p: { id: number; nombre: string }): Promise<string | null> {
+    const f = await catalogo.ficha(p.id)
+    if (f.sinPrecioFijo) {
+      mostrar('Ese producto no tiene precio fijo: no lleva etiqueta.')
+      return null
+    }
+    if (cola.tiene('ETIQUETA', p.id)) {
+      mostrar(`${p.nombre} · ya estaba pedida`)
+      return null
+    }
+    const deshacer = await anotarProducto(cola, 'ETIQUETA', p)
+    mostrar(
+      `${p.nombre} · pedida`,
+      deshacerCon(mostrar, async () => {
+        const bien = await deshacer()
+        toast = null
+        lecturas.olvidar()
+        pausaHasta = Date.now() + 2000
+        return bien
+      }),
+    )
+    return null
   }
 
   async function sumarAlTicket(v: TicketCelular, codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
@@ -354,7 +388,7 @@
           <span class="sep"></span>
         {/if}
         {#if venta}<span class="cuenta">{cuantosProductos(enTicket)}</span>{/if}
-        {#if modo === 'Etiqueta'}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
+        {#if modo === 'Etiqueta' && !sinRed}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
         <button
           type="button"
           class="btn-icono"
@@ -366,7 +400,7 @@
       </div>
       {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
       <div class="marco"></div>
-      <p class="pista">{modo === 'Etiqueta' ? 'Cada lectura suma una etiqueta' : 'Apuntá al código de barras'}</p>
+      <p class="pista">{modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : 'Apuntá al código de barras'}</p>
       {#if simple}
         <div class="pie-fijo">
           <button type="button" class="btn borde ancho" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
@@ -377,7 +411,7 @@
           <button type="button" class="btn lleno principal ancho" onclick={alTicket}>Ver el ticket · {plata(venta.ticket?.totalFinalCentavos ?? 0)}</button>
         </div>
       {/if}
-      {#if modo === 'Etiqueta' && sumadas.size > 0}
+      {#if modo === 'Etiqueta' && sumadas.size > 0 && !sinRed}
         <div class="pie-fijo">
           <button type="button" class="btn lleno principal ancho" disabled={imprimiendo} onclick={() => void imprimirSumadas()}>
             <Icono nombre="imprimir" />{sumadas.size === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${sumadas.size} etiquetas`}
@@ -490,12 +524,12 @@
         ficha={consulta}
         codigo={codigoLeido}
         {mayorista}
-        guardar={quienGuarda(rol, soloConsultar, sinRed)}
+        guardar={puedeGuardar(rol, soloConsultar)}
         {ultimoProveedor}
-        guardado={(id) => {
+        guardado={(id, como) => {
           ultimoProveedor = id
           seguir()
-          mostrar('Costo guardado')
+          mostrar(como === 'guardado' ? 'Costo guardado' : `Costo anotado. ${rol === 'DUENO' ? SUBE_SOLO : 'Sube cuando entre el Dueño'}`)
         }}
         cerrar={seguir}
       />

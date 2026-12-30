@@ -4,7 +4,7 @@
   import { textoFallo } from '../lib/avisos'
   import { plata, type Ficha } from '../lib/fichaCelular'
   import { salvoOcupado } from '../lib/atras'
-  import { calcular, comparar, type Guardar, type Mayorista } from '../lib/mayorista'
+  import { calcular, comparar, type Guardado, type Mayorista } from '../lib/mayorista'
   import { preciosDeLaCopia } from '../lib/textoCopia'
   import CampoMonto from './CampoMonto.svelte'
   import Esqueleto from './Esqueleto.svelte'
@@ -24,10 +24,11 @@
     /** El que se leyó: si es de un pack, dice cuántas trae. */
     codigo: string
     mayorista: Mayorista
-    guardar: Guardar
+    /** false: esa persona no guarda costos. */
+    guardar: boolean
     /** El último que se eligió con la cámara abierta. */
     ultimoProveedor?: number | null
-    guardado: (proveedorId: number) => void
+    guardado: (proveedorId: number, como: Guardado) => void
     cerrar: () => void
   } = $props()
 
@@ -70,7 +71,7 @@
   const volver = salvoOcupado(() => ocupado, () => (eligiendo = false))
 
   async function pasar(): Promise<void> {
-    if (!sirve || guardar !== 'si') return
+    if (!sirve || !guardar) return
     eligiendo = true
     recienAbierta = true
     setTimeout(() => (recienAbierta = false), 400)
@@ -89,8 +90,8 @@
     ocupado = true
     error = null
     try {
-      await mayorista.guardar({ productoId: ficha.id, proveedorId: elegido, unidades: cuenta.unidades, packCentavos: cuenta.packCentavos })
-      guardado(elegido)
+      const como = await mayorista.guardar({ productoId: ficha.id, nombre: ficha.nombre, proveedorId: elegido, unidades: cuenta.unidades, packCentavos: cuenta.packCentavos })
+      guardado(elegido, como)
     } catch (e) {
       error = textoFallo(e)
     } finally {
@@ -138,7 +139,7 @@
     {/snippet}
   </Hoja>
 {:else}
-  <Hoja titulo={ficha.nombre} {cerrar} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando" pie={guardar === 'no' || ficha.sinPrecioFijo ? undefined : pieGuardar}>
+  <Hoja titulo={ficha.nombre} {cerrar} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando" pie={!guardar || ficha.sinPrecioFijo ? undefined : pieGuardar}>
     <form class="cuenta-pack" class:por-kilo={ficha.pesable} bind:this={campos} onsubmit={alEnter}>
       {#if !ficha.pesable}
         <label class="campo">
@@ -175,14 +176,10 @@
     {:else}
       <p class="chica">{ultimo}</p>
     {/if}
-    {#if ficha.deCopia || guardar === 'sin_red'}
-      <p class="chica">
-        {[ficha.deCopia ? `${preciosDeLaCopia(ficha.deCopia)}.` : '', guardar === 'sin_red' && !ficha.sinPrecioFijo ? 'Para guardar este costo hace falta conexión.' : ''].filter(Boolean).join(' ')}
-      </p>
-    {/if}
+    {#if ficha.deCopia}<p class="chica">{preciosDeLaCopia(ficha.deCopia)}.</p>{/if}
   </Hoja>
 {/if}
 
 {#snippet pieGuardar()}
-  <button type="button" class="btn lleno principal" disabled={!sirve || guardar !== 'si'} onclick={() => void pasar()}>Guardar este costo</button>
+  <button type="button" class="btn lleno principal" disabled={!sirve} onclick={() => void pasar()}>Guardar este costo</button>
 {/snippet}

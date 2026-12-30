@@ -1,0 +1,178 @@
+package servicio
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/solicitud"
+)
+
+// Anotar sin conexión (T-AND2-05, RN-29, CP-114, CP-115, ADR 0151). El celular manda juntas las anotaciones que guardó.
+// Cada una se aplica en su propia transacción, con su clave: repetir el envío no la aplica de nuevo y una rechazada no
+// frena a las demás.
+
+// MaxAnotaciones es el tope de un envío.
+const MaxAnotaciones = 50
+
+// antiguedadMaxima: más vieja que esto, la hora se toma como un reloj mal puesto.
+const antiguedadMaxima = 180 * 24 * time.Hour
+
+// FilaAnotacion es una fila de ANOTACION_CELULAR.
+type FilaAnotacion struct {
+	Clave         string
+	Tipo          dominio.TipoAnotacion
+	Huella        string
+	UsuarioID     int64
+	SubidaPor     int64
+	DispositivoID int64
+	AnotadaEn     time.Time
+	CreatedAt     time.Time
+}
+
+// CrearNotaTx deja una nota del turno dentro de la transacción. Un texto que no sirve vuelve como *dominio.Error.
+type CrearNotaTx func(ctx context.Context, tx db.Ejecutor, texto string, cuando time.Time) error
+
+// ConNotasTurno fija cómo se guarda una nota del turno (vive en contabilidad).
+func (s *Servicio) ConNotasTurno(f CrearNotaTx) { s.crearNota = f }
+
+// SubirAnotaciones aplica las que guardó el celular, en orden, y dice qué pasó con cada una. Los errores internos van
+// aparte, para el log: en la respuesta esa anotación es AnotacionFallo.
+func (s *Servicio) SubirAnotaciones(ctx context.Context, as []dominio.Anotacion) (rs []dominio.ResultadoAnotacion, internos error, err error) {
+	if len(as) == 0 || len(as) > MaxAnotaciones {
+		return nil, nil, dominio.DatosInvalidos(fmt.Sprintf("Se suben de 1 a %d anotaciones por vez.", MaxAnotaciones))
+	}
+	rs = make([]dominio.ResultadoAnotacion, 0, len(as))
+	for _, a := range as {
+		r := dominio.ResultadoAnotacion{Clave: a.Clave}
+		nueva, err := s.aplicarAnotacion(ctx, a)
+		if e, ok := errors.AsType[*dominio.Error](err); ok {
+			r.Estado, r.Motivo = dominio.AnotacionRechazada, e.Mensaje
+		} else if err != nil {
+			r.Estado = dominio.AnotacionFallo
+			internos = errors.Join(internos, fmt.Errorf("anotación %s: %w", a.Tipo, err))
+		} else if nueva {
+			r.Estado = dominio.AnotacionAplicada
+		} else {
+			r.Estado = dominio.AnotacionRepetida
+		}
+		rs = append(rs, r)
+	}
+	return rs, internos, nil
+}
+
+func (s *Servicio) aplicarAnotacion(ctx context.Context, a dominio.Anotacion) (nueva bool, err error) {
+	if !solicitud.ClaveValida(a.Clave) {
+		return false, dominio.DatosInvalidos("La clave de la anotación no es válida.")
+	}
+	if a.Hora.IsZero() {
+		return false, dominio.DatosInvalidos("Falta la hora de la anotación.")
+	}
+	if err := puedeSubir(ctx, a.Tipo); err != nil {
+		return false, err
+	}
+	huella := huellaAnotacion(a)
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		nueva = false
+		previa, hay, err := s.repo.LeerAnotacion(ctx, tx, a.Clave)
+		if err != nil {
+			return err
+		}
+		if hay {
+			if previa.Huella != huella {
+				return dominio.ErrClaveRepetida
+			}
+			return nil
+		}
+		sube, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		autor := sube.UsuarioID
+		if a.UsuarioID > 0 {
+			rol, err := s.repo.RolDeUsuario(ctx, tx, a.UsuarioID)
+			if err != nil {
+				return err
+			}
+			if puedeFirmar(ctx, a.Tipo, rol) {
+				autor = a.UsuarioID
+			}
+		}
+		ahora := s.ahora()
+		// Un reloj mal puesto no puede fechar algo en el futuro ni años atrás.
+		cuando := a.Hora.UTC().Truncate(time.Millisecond)
+		if cuando.After(ahora) || ahora.Sub(cuando) > antiguedadMaxima {
+			cuando = ahora
+		}
+		if err := s.efectoAnotacion(ctx, tx, a, autor, cuando); err != nil {
+			return err
+		}
+		nueva = true
+		return s.repo.InsertarAnotacion(ctx, tx, FilaAnotacion{Clave: a.Clave, Tipo: a.Tipo, Huella: huella, UsuarioID: autor,
+			SubidaPor: sube.UsuarioID, DispositivoID: sube.DispositivoID, AnotadaEn: cuando, CreatedAt: ahora})
+	})
+	return nueva && err == nil, err
+}
+
+// puedeFirmar dice si queda a nombre de quien informa el celular, que la PC no puede comprobar. Una nota la leen todos:
+// nadie deja una como si fuera el Dueño, y el Encargado no deja ninguna (RN-30). Si no, queda a nombre de quien la sube.
+func puedeFirmar(ctx context.Context, tipo dominio.TipoAnotacion, rol string) bool {
+	if tipo != dominio.AnotacionNota {
+		return rol != ""
+	}
+	op, _ := operador.De(ctx)
+	return rol == operador.RolCajero || (rol == operador.RolDueno && op.Rol == operador.RolDueno)
+}
+
+// puedeSubir: un costo visto es del Dueño (RN-24, RN-30) y las notas del turno no son del Encargado.
+func puedeSubir(ctx context.Context, tipo dominio.TipoAnotacion) error {
+	op, _ := operador.De(ctx)
+	switch {
+	case tipo == dominio.AnotacionCostoVisto && !(op.Rol == operador.RolDueno && op.DuenoVerificado):
+		return dominio.ErrAnotacionSoloDueno
+	case tipo == dominio.AnotacionNota && op.Rol != operador.RolDueno && op.Rol != operador.RolCajero:
+		return dominio.ErrAnotacionNoEncargado
+	}
+	return nil
+}
+
+func (s *Servicio) efectoAnotacion(ctx context.Context, tx db.Ejecutor, a dominio.Anotacion, autor int64, cuando time.Time) error {
+	switch a.Tipo {
+	case dominio.AnotacionFaltante:
+		return s.faltanteDeAntesTx(ctx, tx, a.ProductoID, autor, cuando)
+	case dominio.AnotacionEtiqueta:
+		_, err := s.pedirEtiquetaTx(ctx, tx, a.ProductoID)
+		return err
+	case dominio.AnotacionCostoVisto:
+		p, err := pedidoCostoVisto(CostoVisto{ClaveSolicitud: a.Clave, ProveedorID: a.ProveedorID, ProductoID: a.ProductoID,
+			UnidadesPorPack: a.UnidadesPorPack, PrecioPack: a.PrecioPack})
+		if err != nil {
+			return err
+		}
+		p.vistoEn = cuando
+		// La misma clave que usó el envío directo que se cortó: si aquel entró, esto no lo repite.
+		_, _, err = s.guardarCargaTx(ctx, tx, p, hashPedidoLista(p))
+		return err
+	case dominio.AnotacionNota:
+		if s.crearNota == nil {
+			return errors.New("faltan las notas del turno")
+		}
+		op, _ := operador.De(ctx)
+		op.UsuarioID = autor
+		return s.crearNota(operador.Con(ctx, op), tx, a.Texto, cuando)
+	}
+	return dominio.ErrAnotacionTipo
+}
+
+// huellaAnotacion cubre todo lo que manda el celular.
+func huellaAnotacion(a dominio.Anotacion) string {
+	h := sha256.Sum256(fmt.Appendf(nil, "anotacion-v1|%s|%s|%d|%d|%d|%d|%d|%q", a.Tipo, db.Fecha(a.Hora), a.UsuarioID, a.ProductoID,
+		a.ProveedorID, a.UnidadesPorPack, a.PrecioPack, a.Texto))
+	return hex.EncodeToString(h[:])
+}

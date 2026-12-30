@@ -36,6 +36,9 @@ export function crearAvisoFlotante(mostrar: (a: Aviso | null) => void, ahora: ()
   }
 }
 
+export const SUBE_SOLO = 'Sube solo al volver la conexión'
+export const YA_SUBIO = 'Ya salió para la PC. No se puede deshacer desde acá.'
+
 export const SIN_IMPRIMIR = 'No se pudo imprimir. Quedó en Imprimir.'
 
 /** null si no salieron todas; si salieron, lo que haya que avisar (o ''). Nunca rechaza: la etiqueta queda en la cola. */

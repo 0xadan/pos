@@ -71,7 +71,9 @@ frena una venta.
 - **`impuesto_compra`** son los impuestos que se ofrecen al cargar un costo.
 - **`faltante_anotado`** es «se acabó», anotado desde Reposición. No tiene estado: deja de valer si alguien la
   quita, si pasan 30 días o si después entra una compra del producto. Eso lo calcula `ListarFaltantes`
-  (`faltantes.go`).
+  (`faltantes.go`). Desde un celular sin conexión entra con la hora en que se anotó.
+- **`anotacion_celular`** son las claves de lo que se anotó sin conexión y ya se aplicó (RN-29, `anotaciones.go`): por eso
+  repetir un envío no hace nada. Lo rechazado no se guarda.
 
 ```mermaid
 stateDiagram-v2

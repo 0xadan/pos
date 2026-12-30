@@ -186,3 +186,35 @@ func TestCrearNota_GuardaElTurnoDeOrigen(t *testing.T) {
 		t.Error("la base permitió poner turno de origen después")
 	}
 }
+
+// RN-29: una nota escrita sin conexión entra con su hora; si es de antes de abrir este turno, queda sin turno.
+func TestCrearNotaTx_AnteriorALaAperturaQuedaSinTurno(t *testing.T) {
+	e := nuevoEntorno(t)
+	turno := e.abrir(0)
+	e.reloj.Avanzar(time.Hour)
+	for _, c := range []struct {
+		texto  string
+		cuando time.Time
+		quiero int64
+	}{
+		{"de antes", turno.Apertura.Add(-time.Minute), 0},
+		{"justo al abrir", turno.Apertura, turno.ID},
+		{"de ahora", turno.Apertura.Add(time.Minute), turno.ID},
+	} {
+		err := e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+			_, err := e.svc.CrearNotaTx(conCaja(t), tx, c.texto, c.cuando)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var origen int64
+		var creada string
+		if err := e.base.Lector().QueryRowContext(t.Context(), "SELECT coalesce(turno_origen_id, 0), creada_en FROM nota_turno WHERE texto = ?", c.texto).Scan(&origen, &creada); err != nil {
+			t.Fatal(err)
+		}
+		if origen != c.quiero || creada != db.Fecha(c.cuando) {
+			t.Errorf("%s: turno %d, creada %s; quiero %d, %s", c.texto, origen, creada, c.quiero, db.Fecha(c.cuando))
+		}
+	}
+}

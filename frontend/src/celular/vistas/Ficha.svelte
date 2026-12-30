@@ -10,7 +10,8 @@
   import Icono from '../componentes/Icono.svelte'
   import ListaCostos from '../componentes/ListaCostos.svelte'
   import type { Rol } from '../lib/apiCelular'
-  import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Avisar } from '../lib/avisos'
+  import { imprimirYa, textoFallo, SIN_IMPRIMIR, SUBE_SOLO, type Avisar } from '../lib/avisos'
+  import { anotarProducto, deshacerCon, seCorto, type ColaDeProductos, type TipoDeProducto } from '../lib/anotarProducto'
   import { NO_ESTA } from '../lib/catalogoConCopia'
   import type { Cotizacion } from '../lib/costosCelular'
   import { cuando, ganancia, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
@@ -25,7 +26,9 @@
     franja,
     avisar,
     costos = undefined,
+    anotaciones,
   }: {
+    anotaciones: ColaDeProductos
     /** Encargado (lámina 04f): el costo en las listas, en la misma ficha. */
     costos?: () => Promise<Cotizacion[]>
     id: number
@@ -76,6 +79,20 @@
     )
   })
 
+  /** Sin conexión, o si se corta justo: queda en el celular y sube solo (RN-29). */
+  async function anotarSinRed(tipo: TipoDeProducto): Promise<void> {
+    if (!ficha || anotaciones.tiene(tipo, producto)) return
+    ocupado = true
+    try {
+      const deshacer = await anotarProducto(anotaciones, tipo, ficha)
+      avisar(`${tipo === 'FALTANTE' ? 'Anotado' : 'Etiqueta pedida'}. ${SUBE_SOLO}`, deshacerCon(avisar, deshacer))
+    } catch (e) {
+      avisar(textoFallo(e))
+    } finally {
+      ocupado = false
+    }
+  }
+
   async function imprimir(): Promise<void> {
     ocupado = true
     try {
@@ -84,6 +101,7 @@
       avisar(salida === null ? SIN_IMPRIMIR : salida || 'Etiqueta impresa')
       await cargar()
     } catch (e) {
+      if (seCorto(e)) return await anotarSinRed('ETIQUETA')
       avisar(textoFallo(e))
     } finally {
       ocupado = false
@@ -98,6 +116,7 @@
       await cargar()
       if (conDeshacer) avisar(anotar ? 'Anotado en Faltantes' : 'Quitado de Faltantes', () => void faltante(!anotar, false))
     } catch (e) {
+      if (seCorto(e) && anotar) return await anotarSinRed('FALTANTE')
       avisar(textoFallo(e))
     } finally {
       ocupado = false
@@ -128,6 +147,13 @@
       {:else}
         <p class="nota">La PC no contestó.</p>
         <button type="button" class="btn borde ancho" onclick={() => void cargar()}>Probar de nuevo</button>
+      {/if}
+      {#if !ficha.sinPrecioFijo}
+        {@const [pedida, anotado] = [anotaciones.tiene('ETIQUETA', id), anotaciones.tiene('FALTANTE', id)]}
+        <div class="opciones acciones-ficha">
+          <button type="button" class="btn borde" disabled={ocupado || pedida} onclick={() => void anotarSinRed('ETIQUETA')}><Icono nombre={pedida ? 'tilde' : 'etiqueta'} />Pedir etiqueta</button>
+          <button type="button" class="btn borde" disabled={ocupado || anotado} onclick={() => void anotarSinRed('FALTANTE')}><Icono nombre={anotado ? 'tilde' : 'falta'} />Se acabó</button>
+        </div>
       {/if}
     {:else if puedeCambiar}
       <button type="button" class="btn lleno principal ancho" onclick={() => (cambiando = true)}><Icono nombre="lapiz" />Cambiar precio</button>

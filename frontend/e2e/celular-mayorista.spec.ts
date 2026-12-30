@@ -83,7 +83,7 @@ async function preparar(page: Page): Promise<{ id: number; nombre: string; prove
   return { id, nombre, proveedor, sugerido: `$${String(pesos).replace(/\B(?=(\d{3})+$)/g, '.')},00` }
 }
 
-test('celular: HU-10 CP-18 CP-113 pack x 12 en el mayorista, guardar el costo visto y calcular sin conexión', async ({ page, browser }) => {
+test('celular: HU-10 CP-18 CP-113 pack x 12 en el mayorista, guardar el costo visto y hacerlo sin conexión', async ({ page, browser }) => {
   await abrirEmparejada(page)
   await bajarAceites(page)
   const { id, nombre, proveedor, sugerido } = await preparar(page)
@@ -111,23 +111,24 @@ test('celular: HU-10 CP-18 CP-113 pack x 12 en el mayorista, guardar el costo vi
   const donde = t.getByRole('dialog', { name: 'Guardar este costo' })
   await expect(donde.getByRole('button', { name: 'Guardar', exact: true })).toBeDisabled()
   await donde.getByRole('radio', { name: proveedor }).click()
-  // Mientras guarda no se cierra; si falla se ve, y repetir lo guarda una sola vez.
+  // Mientras guarda no se cierra; si llega y se pierde la respuesta, queda anotado y se guarda una sola vez (CP-114).
   let soltar = () => {}
   const frenada = new Promise<void>((r) => (soltar = r))
   await context.route('**/api/celular/costos-vistos', async (ruta) => {
     await frenada
-    await ruta.abort()
+    await ruta.fetch()
+    await ruta.abort('connectionreset')
   })
   await donde.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect(donde.getByRole('button', { name: 'Volver', exact: true })).toBeDisabled()
   await t.goBack()
   await donde.getByRole('button', { name: 'Volver a la cuenta' }).click()
   await expect(donde).toBeVisible()
+  const subida = t.waitForResponse((r) => r.url().includes('/api/celular/anotaciones'))
   soltar()
-  await expect(donde.getByRole('alert')).toBeVisible()
+  await expect(t.getByText('Costo anotado. Sube solo al volver la conexión')).toBeVisible()
+  expect(((await (await subida).json()) as { resultados: Array<{ estado: string }> }).resultados.map((r) => r.estado)).toEqual(['APLICADA'])
   await context.unroute('**/api/celular/costos-vistos')
-  await donde.getByRole('button', { name: 'Guardar', exact: true }).click()
-  await expect(t.getByText('Costo guardado')).toBeVisible()
 
   // Queda en la comparación de la PC y el costo sigue igual (CP-113).
   const r = (await (await page.request.get(`/api/compras/listas/comparar?producto_id=${id}`)).json()) as {
@@ -137,19 +138,22 @@ test('celular: HU-10 CP-18 CP-113 pack x 12 en el mayorista, guardar el costo vi
   expect(r.productos[0].cotizaciones).toHaveLength(1)
   expect(r.productos[0].cotizaciones[0]).toMatchObject({ proveedor_nombre: proveedor, costo_unitario_centavos: 200_000, costo_visto: true })
 
-  // Sin conexión y con la app abierta de nuevo: se calcula igual y dice por qué no se guarda (CP-18).
+  // Sin conexión y con la app abierta de nuevo: se calcula igual (CP-18) y el costo queda anotado (RN-29).
   await expect(cuenta).toBeVisible({ timeout: 20_000 })
   await context.setOffline(true)
   await t.reload()
   await expect(titulo(t, 'Productos')).toBeVisible()
   await boton(t, 'Escanear').click()
   await expect(boton(t, 'Mayorista')).toBeVisible()
-  await expect(boton(t, 'Etiqueta')).toHaveCount(0)
+  await expect(boton(t, 'Etiqueta')).toBeVisible()
   await boton(t, 'Mayorista').click()
   await expect(cuenta).toBeVisible({ timeout: 20_000 })
   await cargar()
-  await expect(cuenta.getByText(/^Precios de la copia de hoy \d\d:\d\d\. Para guardar este costo hace falta conexión\.$/)).toBeVisible()
-  await expect(cuenta.getByRole('button', { name: 'Guardar este costo' })).toBeDisabled()
+  await expect(cuenta.getByText(/^Precios de la copia de hoy \d\d:\d\d\.$/)).toBeVisible()
+  await cuenta.getByRole('button', { name: 'Guardar este costo' }).click()
+  await donde.getByRole('radio', { name: proveedor }).click()
+  await donde.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(t.getByText('Costo anotado. Sube cuando entre el Dueño')).toBeVisible()
 })
 
 test('celular: CP-105 el Cajero no tiene el modo Mayorista, ni sin conexión', async ({ page, browser }) => {

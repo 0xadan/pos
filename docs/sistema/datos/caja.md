@@ -31,6 +31,7 @@ erDiagram
 - **`caja_turno_mas_usado`** es la lista de botones «más vendidos», calculada al abrir. Queda fija para que los
   botones no se muevan durante el turno.
 - **`nota_turno`** es un aviso para el turno que sigue. Se marca hecha una sola vez.
+  Escrita sin conexión antes de abrir el turno actual, queda sin turno de origen.
 - **`merma_consumo`** es mercadería tirada o usada en el local, con el costo de ese momento.
 
 ## Cuánto efectivo tiene que haber

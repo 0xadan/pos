@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
@@ -21,15 +22,8 @@ func (s *Servicio) Faltantes(ctx context.Context) ([]dominio.Faltante, error) {
 func (s *Servicio) AnotarFaltante(ctx context.Context, productoID int64) (f dominio.Faltante, nueva bool, err error) {
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		nueva = false
-		p, err := s.repo.LeerProducto(ctx, tx, productoID)
-		if err != nil {
+		if err := s.sePuedeAnotar(ctx, tx, productoID); err != nil {
 			return err
-		}
-		if !p.Activo {
-			return dominio.ErrProductoDeBaja
-		}
-		if p.Tipo == dominio.TipoPrecioLibre {
-			return dominio.ErrFaltantePrecioLibre
 		}
 		usuario, err := s.quienAnota(ctx, tx)
 		if err != nil {
@@ -59,6 +53,34 @@ func (s *Servicio) AnotarFaltante(ctx context.Context, productoID int64) (f domi
 		return dominio.Faltante{}, false, fmt.Errorf("anotar faltante del producto %d: %w", productoID, err)
 	}
 	return f, nueva, nil
+}
+
+func (s *Servicio) sePuedeAnotar(ctx context.Context, tx db.Ejecutor, productoID int64) error {
+	p, err := s.repo.LeerProducto(ctx, tx, productoID)
+	switch {
+	case err != nil:
+		return err
+	case !p.Activo:
+		return dominio.ErrProductoDeBaja
+	case p.Tipo == dominio.TipoPrecioLibre:
+		return dominio.ErrFaltantePrecioLibre
+	}
+	return nil
+}
+
+// faltanteDeAntesTx anota uno que se vio a esa hora, sin conexión (RN-29). Si ya estaba anotado, o si después alguien lo
+// quitó, no hace nada; si después entró una compra, la marca queda pero no vuelve a aparecer.
+func (s *Servicio) faltanteDeAntesTx(ctx context.Context, tx db.Ejecutor, productoID, usuarioID int64, cuando time.Time) error {
+	if err := s.sePuedeAnotar(ctx, tx, productoID); err != nil {
+		return err
+	}
+	if vigentes, err := s.repo.ListarFaltantes(ctx, tx, productoID, s.ahora()); err != nil || len(vigentes) > 0 {
+		return err
+	}
+	if resuelto, err := s.repo.FaltanteResueltoDesde(ctx, tx, productoID, cuando); err != nil || resuelto {
+		return err
+	}
+	return s.repo.InsertarFaltante(ctx, tx, productoID, usuarioID, cuando)
 }
 
 // QuitarFaltante saca la marca del producto. Si no estaba anotado no hace nada.

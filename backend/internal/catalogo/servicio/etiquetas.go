@@ -48,33 +48,39 @@ func (s *Servicio) encolarTx(ctx context.Context, tx db.Ejecutor, productoID int
 // hay una PENDIENTE la devuelve. PRECIO_LIBRE no lleva etiqueta. RF-15.
 func (s *Servicio) EncolarEtiqueta(ctx context.Context, productoID int64) (dominio.Etiqueta, error) {
 	var et dominio.Etiqueta
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		p, err := s.repo.LeerProducto(ctx, tx, productoID)
-		if err != nil {
-			return err
-		}
-		if !p.Activo {
-			return dominio.ErrProductoDeBaja
-		}
-		if p.Tipo == dominio.TipoPrecioLibre {
-			return dominio.ErrEtiquetaSinPrecio
-		}
-		_, hay, err := s.repo.LeerEtiquetaPendiente(ctx, tx, productoID)
-		if err != nil {
-			return err
-		}
-		id, err := s.encolarTx(ctx, tx, productoID, dominio.MotivoManual, false, s.ahora())
-		if err != nil {
-			return err
-		}
-		et, err = s.repo.LeerEtiqueta(ctx, tx, id)
-		et.YaEstaba = hay
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) (err error) {
+		et, err = s.pedirEtiquetaTx(ctx, tx, productoID)
 		return err
 	})
 	if err != nil {
 		return dominio.Etiqueta{}, fmt.Errorf("encolar etiqueta del producto %d: %w", productoID, err)
 	}
 	return et, nil
+}
+
+// pedirEtiquetaTx es EncolarEtiqueta dentro de una transacción.
+func (s *Servicio) pedirEtiquetaTx(ctx context.Context, tx db.Ejecutor, productoID int64) (dominio.Etiqueta, error) {
+	p, err := s.repo.LeerProducto(ctx, tx, productoID)
+	if err != nil {
+		return dominio.Etiqueta{}, err
+	}
+	if !p.Activo {
+		return dominio.Etiqueta{}, dominio.ErrProductoDeBaja
+	}
+	if p.Tipo == dominio.TipoPrecioLibre {
+		return dominio.Etiqueta{}, dominio.ErrEtiquetaSinPrecio
+	}
+	_, hay, err := s.repo.LeerEtiquetaPendiente(ctx, tx, productoID)
+	if err != nil {
+		return dominio.Etiqueta{}, err
+	}
+	id, err := s.encolarTx(ctx, tx, productoID, dominio.MotivoManual, false, s.ahora())
+	if err != nil {
+		return dominio.Etiqueta{}, err
+	}
+	et, err := s.repo.LeerEtiqueta(ctx, tx, id)
+	et.YaEstaba = hay
+	return et, err
 }
 
 // EncolarEtiquetaPorCodigo es EncolarEtiqueta con un código de barras o una

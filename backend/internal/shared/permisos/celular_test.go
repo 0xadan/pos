@@ -64,8 +64,12 @@ func TestCelular_LaCopiaNoCuentaComoUso(t *testing.T) {
 	if c := w.Header().Get("Cache-Control"); c != "no-store" {
 		t.Errorf("Cache-Control = %q", c)
 	}
+	// T-AND2-05: lo anotado también sube solo.
+	if w := p.pedir(t, d, "POST", "/api/celular/anotaciones", "", true); w.Code != 200 || d.sinUso != 2 || d.llamadas != 0 {
+		t.Errorf("anotaciones: %d, sin uso %d, con uso %d", w.Code, d.sinUso, d.llamadas)
+	}
 	p.pedir(t, d, "GET", "/api/prueba/dueno", "", true)
-	if d.sinUso != 1 || d.llamadas != 1 {
+	if d.sinUso != 2 || d.llamadas != 1 {
 		t.Errorf("otra ruta: sin uso %d, con uso %d", d.sinUso, d.llamadas)
 	}
 }
@@ -80,6 +84,7 @@ var rutasPrueba = map[string]permisos.Acceso{
 	"GET /api/cuits": permisos.ConOperador, // vedada al Cajero
 
 	"GET /api/celular/copia/catalogo": permisos.ConOperador,
+	"POST /api/celular/anotaciones":   permisos.ConOperador,
 }
 
 type celPrueba struct {
@@ -336,6 +341,7 @@ func TestCelular_ListaExacta(t *testing.T) {
 		"GET /api/celular/productos/{id}/costos":   permisos.DuenoOEncargado,
 		"POST /api/catalogo/costo-con-impuestos":   permisos.DuenoOEncargado,
 		"POST /api/celular/costos-vistos":          permisos.SoloDueno,
+		"POST /api/celular/anotaciones":            permisos.ConOperador,
 
 		// T-AND1-03: el asistente.
 		"GET /api/asistente/estado":              permisos.SoloDueno,

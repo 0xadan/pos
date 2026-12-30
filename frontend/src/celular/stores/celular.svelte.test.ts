@@ -2,6 +2,7 @@
 // socket, almacén, ubicación, historial, documento, ventana y reloj). Sin red ni DOM.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SocketMinimo } from '../../lib/ws'
+import type { Anotacion } from '../lib/anotaciones'
 import { LIMITE_MS } from '../lib/inactividad'
 import { crearCelular } from './celular.svelte'
 
@@ -32,7 +33,7 @@ const asentar = () => vi.advanceTimersByTimeAsync(0)
 
 type Contesta = () => Response | Promise<Response>
 
-function armar(op: { hash?: string; guardado?: boolean } = {}) {
+function armar(op: { hash?: string; guardado?: boolean; anotado?: Anotacion[] } = {}) {
   /** Pedidos y sockets en orden. */
   const registro: string[] = []
   const pedidos: { ruta: string; llave: string | null }[] = []
@@ -68,6 +69,7 @@ function armar(op: { hash?: string; guardado?: boolean } = {}) {
     return { contestar, cortar }
   }
 
+  let anotado: Anotacion[] = op.anotado ?? []
   const datos = new Map<string, string>()
   if (op.guardado !== false) datos.set('pos.celular', JSON.stringify({ nombre: NOMBRE }))
   const ubicacion = { hash: op.hash ?? '', pathname: '/', search: '' }
@@ -90,6 +92,7 @@ function armar(op: { hash?: string; guardado?: boolean } = {}) {
     urlWS: 'wss://pc.prueba.ts.net/ws',
     copia: { leer: async () => null, escribir: async () => {}, borrar: async () => {} },
     ventas: { leer: async () => [], guardar: async () => {}, sacar: async () => {}, borrador: async () => null, guardarBorrador: async () => {}, celular: async () => 'c-1' },
+    anotaciones: { leer: async () => anotado, guardar: async (a) => void anotado.push(a), sacar: async (cs) => void (anotado = anotado.filter((a) => !cs.includes(a.clave))) },
     crearSocket: () => {
       registro.push('socket abre')
       const s: SocketMinimo = {
@@ -412,5 +415,43 @@ describe('guía de instalación desde Más', () => {
     // Sin la guía abierta no se toca.
     await t.avisar('online')
     expect(t.historial.back).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('lo anotado sin conexión (RN-29)', () => {
+  const sinRed: Contesta = () => Promise.reject(new TypeError('sin red'))
+  const ANOTACIONES = 'POST /api/celular/anotaciones'
+  const una: Anotacion = { clave: 'a-1', tipo: 'ETIQUETA', hora: '2026-12-30T12:00:00.000Z', quien: null, nombre: 'Yerba', datos: { producto_id: 7 } }
+  const entro = () => respuesta(200, { resultados: [{ clave: 'a-1', estado: 'APLICADA' }] })
+
+  it('sin red no intenta mandar; al volver sube solo', async () => {
+    const t = armar({ anotado: [] })
+    await t.abrir()
+    await t.entrar(CAJERO)
+    t.rutas.set(ANOTACIONES, entro)
+    t.rutas.set(SESION, sinRed)
+    await t.avisar('offline')
+    await t.celular.anotaciones.anotar(una)
+    await t.celular.anotaciones.subir()
+    await asentar()
+    expect(t.cuantos(ANOTACIONES)).toBe(0)
+    t.rutas.set(SESION, () => sesion(CAJERO))
+    await t.avisar('online')
+    expect(t.cuantos(ANOTACIONES)).toBe(1)
+    expect(t.celular.anotaciones.porSubir).toHaveLength(0)
+  })
+
+  it('si la PC contesta pero el envío se corta, no insiste sin parar', async () => {
+    const t = armar({ anotado: [una] })
+    t.rutas.set(ANOTACIONES, sinRed)
+    await t.abrir()
+    await t.entrar(CAJERO)
+    await vi.advanceTimersByTimeAsync(60_000)
+    const n = t.cuantos(ANOTACIONES)
+    expect(n).toBeGreaterThan(2)
+    expect(n).toBeLessThan(15)
+    t.rutas.set(ANOTACIONES, entro)
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(t.celular.anotaciones.porSubir).toHaveLength(0)
   })
 })

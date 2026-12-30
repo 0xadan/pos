@@ -179,6 +179,7 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 		"GET /api/celular/productos/{id}/costos":   permisos.DuenoOEncargado,
 		"POST /api/catalogo/costo-con-impuestos":   permisos.DuenoOEncargado,
 		"POST /api/celular/costos-vistos":          permisos.SoloDueno,
+		"POST /api/celular/anotaciones":            permisos.ConOperador,
 		// T-AND1-03: el asistente.
 		"GET /api/asistente/estado":              permisos.SoloDueno,
 		"POST /api/asistente/mensajes":           permisos.SoloDueno,

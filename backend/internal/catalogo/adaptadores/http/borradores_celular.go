@@ -21,6 +21,7 @@ func (m *manejador) rutasBorradores(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/celular/pedidos/{id}/descartar", m.descartarPedidoCelular)
 	mux.HandleFunc("GET /api/celular/productos/{id}/costos", m.costosCelular)
 	mux.HandleFunc("POST /api/celular/costos-vistos", m.guardarCostoVisto)
+	mux.HandleFunc("POST /api/celular/anotaciones", m.subirAnotaciones)
 }
 
 type pedidoCelularEntrada struct {

@@ -189,6 +189,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0178 | Tablas de las ventas sin sistema (7.2) | aprobada por delegación y aplicada (2026-12-30, v3.54) | T-AND2-04 |
 | 0179 | Dos tablas más de las ventas sin sistema (7.2) | aprobada por delegación y aplicada (2026-12-30, v3.55) | T-AND2-04 |
 | 0180 | La ganancia habitual en la copia del celular y la marca de un costo visto (RF-24, 7.2) | aprobada por delegación y aplicada (2026-12-30, v3.56) | T-AND2-02 |
+| 0181 | La tabla de lo anotado sin conexión (7.2) | aprobada por delegación y aplicada (2026-12-30, v3.57) | T-AND2-05 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

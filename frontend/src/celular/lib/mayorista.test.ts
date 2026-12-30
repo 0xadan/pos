@@ -1,16 +1,15 @@
 // T-AND2-02, RF-42 HU-10 CP-18 @AND-2: la calculadora de pack.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../../lib/api'
-import { calcular, comparar, crearCostosVistos, quienGuarda } from './mayorista'
+import { calcular, comparar, crearCostosVistos, puedeGuardar } from './mayorista'
 
 describe('quién guarda el costo (RN-30)', () => {
   it('solo el Dueño, con conexión', () => {
-    expect(quienGuarda('DUENO', false, false)).toBe('si')
-    expect(quienGuarda('DUENO', false, true)).toBe('sin_red')
-    expect(quienGuarda('ENCARGADO', false, false)).toBe('no')
-    expect(quienGuarda('ENCARGADO', false, true)).toBe('no')
-    expect(quienGuarda('CAJERO', false, false)).toBe('no')
-    expect(quienGuarda('CAJERO', true, true)).toBe('sin_red')
+    expect(puedeGuardar('DUENO', false)).toBe(true)
+    expect(puedeGuardar('ENCARGADO', false)).toBe(false)
+    expect(puedeGuardar('CAJERO', false)).toBe(false)
+    // Sin nadie adentro el modo está solo con la copia del Dueño.
+    expect(puedeGuardar('CAJERO', true)).toBe(true)
   })
 })
 
@@ -48,19 +47,37 @@ describe('la cuenta', () => {
 })
 
 describe('guardar el costo visto', () => {
-  const costo = { productoId: 7, proveedorId: 3, unidades: 12, packCentavos: 2_640_000 }
-  it('si se corta, repite la misma clave; el siguiente lleva otra', async () => {
+  const costo = { productoId: 7, nombre: 'Aceite', proveedorId: 3, unidades: 12, packCentavos: 2_640_000 }
+  const datos = { producto_id: 7, proveedor_id: 3, unidades_por_pack: 12, precio_pack_centavos: 2_640_000 }
+  function armar(pedir: ReturnType<typeof vi.fn>, sinRed = false) {
     let n = 0
+    const anotar = vi.fn(async () => 'x')
+    return { anotar, guardar: crearCostosVistos({ api: { pedir } as never, nuevaClave: () => `k-${++n}`, sinRed: () => sinRed, anotar }) }
+  }
+  it('CP-114 si se corta al mandarlo queda en la cola con la misma clave; el siguiente lleva otra', async () => {
     const pedir = vi.fn().mockRejectedValueOnce(new ErrorApi('sin_conexion', 'x', 0)).mockResolvedValue({})
-    const guardar = crearCostosVistos({ pedir }, () => `k-${++n}`)
-    await expect(guardar(costo)).rejects.toThrow()
-    await guardar(costo)
-    await guardar(costo)
-    expect(pedir.mock.calls.map((c) => c[2].clave_solicitud)).toEqual(['k-1', 'k-1', 'k-2'])
-    expect(pedir.mock.calls[0]).toEqual([
-      'POST',
-      '/api/celular/costos-vistos',
-      { producto_id: 7, proveedor_id: 3, unidades_por_pack: 12, precio_pack_centavos: 2_640_000, clave_solicitud: 'k-1' },
+    const { anotar, guardar } = armar(pedir)
+    expect(await guardar(costo)).toBe('anotado')
+    expect(anotar.mock.calls).toEqual([[{ tipo: 'COSTO_VISTO', nombre: 'Aceite', datos, clave: 'k-1' }]])
+    expect(await guardar(costo)).toBe('guardado')
+    expect(pedir.mock.calls).toEqual([
+      ['POST', '/api/celular/costos-vistos', { ...datos, clave_solicitud: 'k-1' }],
+      ['POST', '/api/celular/costos-vistos', { ...datos, clave_solicitud: 'k-2' }],
     ])
+  })
+  it('sin conexión no espera a la PC', async () => {
+    const pedir = vi.fn()
+    const { anotar, guardar } = armar(pedir, true)
+    expect(await guardar(costo)).toBe('anotado')
+    expect(pedir).not.toHaveBeenCalled()
+    expect(anotar).toHaveBeenCalledOnce()
+  })
+  it('un rechazo de la PC se muestra y no va a la cola; repetirlo lleva la misma clave', async () => {
+    const pedir = vi.fn().mockRejectedValue(new ErrorApi('padre_inactivo', 'x', 409))
+    const { anotar, guardar } = armar(pedir)
+    await expect(guardar(costo)).rejects.toThrow()
+    await expect(guardar(costo)).rejects.toThrow()
+    expect(anotar).not.toHaveBeenCalled()
+    expect(pedir.mock.calls.map((c) => c[2].clave_solicitud)).toEqual(['k-1', 'k-1'])
   })
 })

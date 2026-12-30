@@ -11,6 +11,7 @@
   import { crearAvisoFlotante, type Aviso } from './lib/avisos'
   import { cargarCostos } from './lib/costosCelular'
   import { crearCostosVistos, type Mayorista } from './lib/mayorista'
+  import { seCorto } from './lib/anotarProducto'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
   import { catalogoConCopia } from './lib/catalogoConCopia'
   import { crearCatalogo } from './lib/fichaCelular'
@@ -68,9 +69,19 @@
   // svelte-ignore state_referenced_locally
   const pedidosApi = crearClientePedidos(app.api, () => crypto.randomUUID())
   // svelte-ignore state_referenced_locally
-  const guardarCostoVisto = crearCostosVistos(app.api, () => crypto.randomUUID())
+  const anotaciones = app.anotaciones
   // svelte-ignore state_referenced_locally
-  const mayorista: Mayorista = { sugerido: app.copia.sugerido, proveedores: () => pedidosApi.proveedores(), guardar: guardarCostoVisto }
+  const guardarCostoVisto = crearCostosVistos({ api: app.api, nuevaClave: () => crypto.randomUUID(), sinRed: () => sinRed, anotar: anotaciones.anotar })
+  // svelte-ignore state_referenced_locally
+  const mayorista: Mayorista = { sugerido: app.copia.sugerido, proveedores: proveedoresDeCosto, guardar: guardarCostoVisto }
+  async function proveedoresDeCosto(): Promise<{ id: number; nombre: string }[]> {
+    try {
+      if (!sinRed) return await pedidosApi.proveedores()
+    } catch (e) {
+      if (!seCorto(e) || !app.copia.conCostos) throw e
+    }
+    return app.copia.proveedores
+  }
   // Lo que ya se sabe del producto que se va a cargar.
   let previo = $state.raw<{ codigo?: string; nombre?: string; fijo?: boolean; sugerido?: boolean }>({})
   let quien: number | null = null
@@ -147,6 +158,7 @@
   })
   setContext('celular-copia', () => ({
     sinRed,
+    cambios: { porSubir: anotaciones.porSubir.length, rechazados: anotaciones.rechazadas.length, enviando: anotaciones.enviando },
     cuando: app.copia.cuando,
     ahora: app.copia.cuando !== null && app.copia.cuando > ahora ? app.copia.cuando : ahora,
     // Solo en la portada de cada sección: adentro se podría perder lo que se está cargando.
@@ -237,12 +249,12 @@
       />
     {:else if consultando}
       {#if escaner}
-        <Escaner modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} />
+        <Escaner {anotaciones} modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
-        <Datos copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
+        <Datos {anotaciones} rol={vista.operador?.rol ?? null} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if partes[0] === 'productos' && Number(partes[1]) > 0}
         {#key partes[1]}
-          <Ficha id={Number(partes[1])} rol="CAJERO" {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+          <Ficha {anotaciones} id={Number(partes[1])} rol="CAJERO" {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
         {/key}
       {:else}
         <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} vender={() => (location.hash = SIN_SISTEMA)} enDuda={hayPendiente} />
@@ -277,9 +289,9 @@
       {:else if verFaltantes}
         <PantallaFaltantes api={app.api} franja={vista.franja} />
       {:else if verNotas}
-        <PantallaInicio api={app.api} franja={vista.franja} {avisar} soloNotas />
+        <PantallaInicio {anotaciones} api={app.api} franja={vista.franja} {avisar} soloNotas />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
-        <Datos copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
+        <Datos {anotaciones} rol={vista.operador?.rol ?? null} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if deOfertas && enBorrador}
         {#key partes[1]}
           <OfertaBorrador
@@ -313,7 +325,7 @@
       {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}
         <CartelesSimple api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
       {:else if escaner}
-        <Escaner modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
+        <Escaner {anotaciones} modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
         <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {volverAlTicket} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if simple && partes[0] === 'precio'}
@@ -322,7 +334,7 @@
         <AltaSimple api={app.api} {previo} {rol} {catalogo} productos={app.productos} franja={vista.franja} />
       {:else if simple && partes[0] === 'productos' && Number(partes[1]) > 0}
         {#key partes[1]}
-          <FichaSimple api={app.api} id={Number(partes[1])} {rol} {catalogo} productos={app.productos} franja={vista.franja} />
+          <FichaSimple {anotaciones} api={app.api} id={Number(partes[1])} {rol} {catalogo} productos={app.productos} franja={vista.franja} />
         {/key}
       {:else if simple && partes[0] === 'productos'}
         <VerPrecio partes={['precio', 'buscar']} franja={vista.franja} {catalogo} {nuevo} />
@@ -335,6 +347,7 @@
       {:else if seccion.id === 'productos' && Number(partes[1]) > 0}
         {#key partes[1]}
           <Ficha
+            {anotaciones}
             id={Number(partes[1])}
             {rol}
             {catalogo}
@@ -389,13 +402,13 @@
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
+        <PantallaInicio {anotaciones} api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
       {/if}
       {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
   {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !enAsistente && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
-  {#if aviso && vista.operador}
+  {#if aviso && (vista.operador || consultando)}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>
       {#if aviso.deshacer}

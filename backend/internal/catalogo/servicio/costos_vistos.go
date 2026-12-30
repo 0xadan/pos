@@ -25,14 +25,21 @@ type CostoVisto struct {
 // GuardarCostoVisto lo guarda con la fecha de hoy. Misma clave y mismos datos devuelve el primero (nueva = false);
 // misma clave con otros datos es clave_repetida.
 func (s *Servicio) GuardarCostoVisto(ctx context.Context, v CostoVisto) (c dominio.CargaLista, nueva bool, err error) {
+	p, err := pedidoCostoVisto(v)
+	if err != nil {
+		return dominio.CargaLista{}, false, err
+	}
+	return s.guardarCarga(ctx, p, hashPedidoLista(p))
+}
+
+func pedidoCostoVisto(v CostoVisto) (PedidoLista, error) {
 	if strings.TrimSpace(v.ClaveSolicitud) == "" || !solicitud.ClaveValida(v.ClaveSolicitud) {
-		return dominio.CargaLista{}, false, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
+		return PedidoLista{}, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	final := true
-	p := PedidoLista{ClaveSolicitud: v.ClaveSolicitud, ListaToken: "visto:" + v.ClaveSolicitud, ProveedorID: v.ProveedorID,
+	return PedidoLista{ClaveSolicitud: v.ClaveSolicitud, ListaToken: "visto:" + v.ClaveSolicitud, ProveedorID: v.ProveedorID,
 		PreciosConIVA: &final, costoVisto: true,
-		Items: []ItemListaNuevo{{ProductoID: v.ProductoID, UnidadesPorPack: v.UnidadesPorPack, PrecioCostoCentavos: v.PrecioPack, ConfianzaPB: 10_000}}}
-	return s.guardarCarga(ctx, p, hashPedidoLista(p))
+		Items: []ItemListaNuevo{{ProductoID: v.ProductoID, UnidadesPorPack: v.UnidadesPorPack, PrecioCostoCentavos: v.PrecioPack, ConfianzaPB: 10_000}}}, nil
 }
 
 func recortarRunas(t string, tope int) string {

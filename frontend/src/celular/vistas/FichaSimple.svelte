@@ -9,6 +9,7 @@
   import Listo from '../componentes/Listo.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
+  import { anotarProducto, seCorto, type ColaDeProductos, type TipoDeProducto } from '../lib/anotarProducto'
   import { textoFallo } from '../lib/avisos'
   import { NO_ESTA } from '../lib/catalogoConCopia'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
@@ -27,7 +28,9 @@
     catalogo,
     productos,
     franja,
+    anotaciones,
   }: {
+    anotaciones: ColaDeProductos
     api: Pick<Api, 'pedir'>
     id: number
     rol: Rol
@@ -43,6 +46,8 @@
   let error = $state<string | null>(null)
   let paso = $state<'ficha' | 'precio' | 'faltante' | 'etiqueta' | 'costos' | 'listo'>('ficha')
   let hecho = $state('')
+  /** Quedó en el celular: sube solo (RN-29). */
+  let enCola = $state<TipoDeProducto | null>(null)
   let ocupado = $state(false)
   let fallo = $state<FalloSimple | null>(null)
 
@@ -74,10 +79,27 @@
     if (paso === 'ficha') untrack(() => void cargar())
   })
 
+  async function anotarSinRed(tipo: TipoDeProducto): Promise<void> {
+    fallo = null
+    ocupado = true
+    try {
+      if (!anotaciones.tiene(tipo, producto)) await anotarProducto(anotaciones, tipo, ficha!)
+      hecho = tipo === 'FALTANTE' ? 'Anotado en el celular' : 'Etiqueta pedida'
+      enCola = tipo
+      paso = 'listo'
+    } catch (e) {
+      fallo = falloSimple(e)
+    } finally {
+      ocupado = false
+    }
+  }
+
   async function faltante(anotar: boolean): Promise<void> {
     if (ocupado) return
+    if (ficha?.deCopia) return await anotarSinRed('FALTANTE')
     ocupado = true
     fallo = null
+    enCola = null
     try {
       if (anotar) await catalogo.anotarFaltante(producto)
       else await catalogo.quitarFaltante(producto)
@@ -85,6 +107,7 @@
       hecho = anotar ? 'Anotado en faltantes' : 'Quitado de faltantes'
       paso = 'listo'
     } catch (e) {
+      if (seCorto(e) && anotar) return await anotarSinRed('FALTANTE')
       fallo = falloSimple(e)
     } finally {
       ocupado = false
@@ -94,6 +117,14 @@
 
 {#if ficha && paso === 'precio'}
   <CambiarPrecioSimple {ficha} {productos} {franja} cambio={() => void cargar()} imprimir={() => (paso = 'etiqueta')} />
+{:else if ficha?.deCopia && paso === 'etiqueta'}
+  {#if fallo}
+    <Fallo titulo="Etiqueta" {franja} {fallo} probar={() => void anotarSinRed('ETIQUETA')} />
+  {:else}
+    <Confirmar titulo="Etiqueta" {franja} pregunta="¿Pedir la etiqueta?" sobre={ficha.nombre} boton={{ texto: 'Sí, pedir', icono: 'tilde' }} {ocupado} confirmar={() => void anotarSinRed('ETIQUETA')}>
+      <p class="nota">Queda en la lista para imprimir.</p>
+    </Confirmar>
+  {/if}
 {:else if ficha && paso === 'etiqueta'}
   <ImprimirEtiquetas
     {franja}
@@ -104,7 +135,7 @@
 {:else if ficha && paso === 'costos'}
   <CompararCostos {api} id={producto} nombre={ficha.nombre} {franja} />
 {:else if ficha && paso === 'listo'}
-  <Listo titulo="Se acabó" {franja} texto={hecho} detalle={ficha.nombre} />
+  <Listo titulo={enCola === 'ETIQUETA' ? 'Etiqueta' : 'Se acabó'} {franja} texto={hecho} detalle={ficha.nombre} aviso={enCola ? 'Sube solo cuando vuelva la conexión.' : undefined} />
 {:else if ficha && paso === 'faltante'}
   {#if fallo}
     <Fallo titulo="Se acabó" {franja} {fallo} probar={() => void faltante(ficha!.faltanteDesde === null)} />
@@ -148,7 +179,12 @@
         </div>
       {/if}
       {#if ficha.deCopia}
-        <!-- Sin conexión, el precio y nada más. -->
+        {#if !ficha.sinPrecioFijo}
+          <div class="opciones">
+            <button type="button" class="btn borde" onclick={() => (paso = 'etiqueta')}><Icono nombre="etiqueta" />Etiqueta</button>
+            <button type="button" class="btn borde" onclick={() => (paso = 'faltante')}><Icono nombre="falta" />Se acabó</button>
+          </div>
+        {/if}
       {:else if puedeCambiar}
         <button type="button" class="btn lleno principal ancho" onclick={() => (paso = 'precio')}><Icono nombre="lapiz" />Cambiar precio</button>
       {:else if delGrupo && ficha.grupo}

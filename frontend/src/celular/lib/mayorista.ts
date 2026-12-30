@@ -1,6 +1,8 @@
 // La calculadora de pack (RF-42, HU-10, CP-18; láminas 04b y 04k). Los porcentajes, como la alerta de costo de la PC:
 // en puntos básicos truncados, que se muestran con un decimal.
 import { costoUnitarioDePack, decimasDePb, multiplicarDividirHaciaCero, porcentajeSinCeros } from '../../lib/dinero'
+import { ErrorApi } from '../../lib/api'
+import type { Anotaciones } from '../stores/anotaciones.svelte'
 import { crearSolicitud } from './solicitud'
 import type { ApiCelular, Rol } from './apiCelular'
 import { leerMonto } from './montoCampo'
@@ -39,32 +41,51 @@ export function comparar(cadaUnoCentavos: number, costoCentavos: number): Compar
 
 export interface CostoVisto {
   productoId: number
+  /** Para mostrarlo en «Por subir». */
+  nombre: string
   proveedorId: number
   unidades: number
   packCentavos: number
 }
+/** «anotado»: quedó en el celular y sube solo (RN-29). */
+export type Guardado = 'guardado' | 'anotado'
 
-/** «Guardar este costo»: una cotización con la fecha de hoy. Repetirlo tras un corte no lo guarda dos veces. */
-export function crearCostosVistos(api: Pick<ApiCelular, 'pedir'>, nuevaClave: () => string) {
-  const solicitud = crearSolicitud(nuevaClave)
-  return async (c: CostoVisto): Promise<void> => {
+/**
+ * «Guardar este costo»: una cotización con la fecha en que se vio. Sin conexión, o si se corta al mandarlo, queda en la
+ * cola con la misma clave: si ya había entrado, la PC no lo guarda dos veces.
+ */
+export function crearCostosVistos(op: {
+  api: Pick<ApiCelular, 'pedir'>
+  nuevaClave: () => string
+  sinRed: () => boolean
+  anotar: Anotaciones['anotar']
+}) {
+  const solicitud = crearSolicitud(op.nuevaClave)
+  return async (c: CostoVisto): Promise<Guardado> => {
     const datos = { producto_id: c.productoId, proveedor_id: c.proveedorId, unidades_por_pack: c.unidades, precio_pack_centavos: c.packCentavos }
-    await api.pedir('POST', '/api/celular/costos-vistos', { ...datos, clave_solicitud: solicitud.clave(datos) })
+    const clave = solicitud.clave(datos)
+    let hecho: Guardado = 'guardado'
+    try {
+      if (op.sinRed()) throw new ErrorApi('sin_conexion', '', 0)
+      await op.api.pedir('POST', '/api/celular/costos-vistos', { ...datos, clave_solicitud: clave })
+    } catch (e) {
+      if (!(e instanceof ErrorApi) || e.codigo !== 'sin_conexion') throw e
+      await op.anotar({ tipo: 'COSTO_VISTO', nombre: c.nombre, datos, clave })
+      hecho = 'anotado'
+    }
     solicitud.cerrar()
+    return hecho
   }
 }
 
-/** «no»: esa persona no guarda costos (RN-30). Sin nadie adentro, el modo está solo con la copia del Dueño. */
-export type Guardar = 'si' | 'sin_red' | 'no'
-export function quienGuarda(rol: Rol, sinNadie: boolean, sinRed: boolean): Guardar {
-  if (rol !== 'DUENO' && !sinNadie) return 'no'
-  return sinRed || sinNadie ? 'sin_red' : 'si'
-}
+/** Solo el Dueño (RN-30). Sin nadie adentro, el modo está solo con la copia del Dueño. */
+export const puedeGuardar = (rol: Rol, sinNadie: boolean): boolean => rol === 'DUENO' || sinNadie
 
 /** Lo que el modo Mayorista del escáner necesita de la app. */
 export interface Mayorista {
   /** null: no se sabe la ganancia, o esa persona no la ve. */
   sugerido(costoCentavos: number, categoriaId: number): number | null
+  /** Sin conexión, los de la copia. */
   proveedores(): Promise<{ id: number; nombre: string }[]>
-  guardar(c: CostoVisto): Promise<void>
+  guardar(c: CostoVisto): Promise<Guardado>
 }

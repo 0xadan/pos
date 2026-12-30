@@ -72,6 +72,10 @@ Cada lectura se guarda una sola vez (`ListaToken`) y cada pedido lleva su clave.
 calculadora de pack del celular (`GuardarCostoVisto`, `POST /api/celular/costos-vistos`). Es una carga de un solo producto,
 con la fecha de hoy y el precio final. Entra en la comparación; en «Listas cargadas», no.
 
+**Lo anotado sin conexión** (RN-29, [ADR 0151](../../decisiones/0151-anotar-sin-conexion.md)): `SubirAnotaciones`
+(`catalogo/servicio/anotaciones.go`, `POST /api/celular/anotaciones`) aplica faltantes, etiquetas, costos vistos y notas del turno, cada
+una en su transacción con su clave. La nota la guarda `contabilidad`, conectada en `cmd/server` con `ConNotasTurno`.
+
 ## Trampas
 
 - **El pedido viejo de una compra queda en la compra.** El vigente está en otra tabla; ver

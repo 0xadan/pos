@@ -102,6 +102,9 @@ var Celular = map[string]Acceso{
 	"GET /api/celular/copia/cuentas":  ConOperador,
 	"GET /api/celular/copia/clientes": ConOperador,
 
+	// T-AND2-05: lo que se anotó sin conexión (RN-29). Qué puede subir cada uno lo controla el servicio.
+	"POST /api/celular/anotaciones": ConOperador,
+
 	// T-AND2-04: pasar a la caja las ventas hechas sin sistema (RN-28). Avisar cuántas hay no necesita que entre nadie. El
 	// Encargado no vende.
 	"POST /api/celular/ventas-sin-sistema/revisar":   ConOperador,
@@ -179,7 +182,10 @@ type UsuariosCelular interface {
 	OperadorCelularSinUso(ctx context.Context, dispositivoID int64, llave registro.Secreto) (operador.Operador, error)
 }
 
-// deCopia dice si es la copia de datos (RF-24), que la app pide sola: no cuenta como uso y no queda en la caché del
+// sola dice si la app lo pide sin que nadie la toque: no cuenta como uso para los 15 minutos del Dueño.
+func sola(patron string) bool { return deCopia(patron) || patron == "POST /api/celular/anotaciones" }
+
+// deCopia dice si es la copia de datos (RF-24), que la app pide sola: no queda en la caché del
 // navegador, donde no la alcanza el borrado del celular.
 func deCopia(patron string) bool { return strings.HasPrefix(patron, "GET /api/celular/copia/") }
 
@@ -209,8 +215,10 @@ func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeM
 			return
 		}
 		quienPide := u.OperadorCelular
-		if deCopia(patron) {
+		if sola(patron) {
 			quienPide = u.OperadorCelularSinUso
+		}
+		if deCopia(patron) {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		if acceso == SoloDueno { // ganancias, costos, conversaciones: que no queden en el teléfono

@@ -12,6 +12,8 @@ import { crearProductosCelular } from '../lib/productosCelular'
 import type { AlmacenCopia } from '../lib/copia'
 import type { AlmacenVentas } from '../lib/ventasIDB'
 import type { VendedorCopia } from '../lib/copia'
+import type { AlmacenAnotaciones } from '../lib/anotaciones'
+import { crearAnotaciones } from './anotaciones.svelte'
 import { crearCopia } from './copia.svelte'
 import { crearSinSistema } from './sinSistema.svelte'
 
@@ -39,6 +41,8 @@ export interface Entorno {
   copia: AlmacenCopia
   /** Dónde se guardan las ventas sin sistema (RF-95). */
   ventas: AlmacenVentas
+  /** Dónde se guarda lo que se anotó sin conexión (RN-29). */
+  anotaciones: AlmacenAnotaciones
 }
 
 export function crearCelular(en: Entorno) {
@@ -85,6 +89,31 @@ export function crearCelular(en: Entorno) {
   const copia = crearCopia({ api, almacen: en.copia })
   // La baja borra la copia de datos y nunca estas ventas (RN-28.10).
   const sinSistema = crearSinSistema({ api: { pedir: api.pedir }, copia, almacen: en.ventas, nuevaClave: () => crypto.randomUUID() })
+  // Tampoco esto lo borra la baja: sube si se vincula de nuevo.
+  const anotaciones = crearAnotaciones({
+    api: { pedir: api.pedir },
+    almacen: en.anotaciones,
+    nuevaClave: () => crypto.randomUUID(),
+    autor: () => {
+      const o = vista.operador ?? estado.dueno()
+      return o === null ? null : { id: o.usuarioId, nombre: o.nombre }
+    },
+    sube: () => (vista.franja === 'sin_red' ? null : (vista.operador?.rol ?? null)),
+    // Si la PC contesta la sesión pero el envío se corta, se espera cada vez más: si no, sería un bucle.
+    alCortar: () => {
+      resubir ??= setTimeout(() => {
+        resubir = null
+        subirAnotado()
+      }, esperaSubir.siguiente())
+      void consultar(false).catch(() => {})
+    },
+    // Con conexión se anota porque algo no contestó: se mira ya, y si contesta, sube.
+    alAnotar: () => {
+      if (vista.franja !== 'sin_red') void consultar().catch(() => {})
+    },
+  })
+  const esperaSubir = crearEspera()
+  let resubir: ReturnType<typeof setTimeout> | null = null
   let adentro: number | null = null
 
   const inactividad = crearInactividad({ objetivo: en.documento, alVencer: vencer })
@@ -140,7 +169,14 @@ export function crearCelular(en: Entorno) {
     if (copia.cuando !== null && Date.now() - copia.cuando.getTime() < minimo) return
     void copia.actualizar()
   }
-  setInterval(() => actualizarCopia(ENTRE_COPIAS_MS), CADA_COPIA_MS)
+  function subirAnotado(): void {
+    if (anotaciones.porSubir.length === 0) esperaSubir.reiniciar()
+    if (vista.operador !== null && vista.franja !== 'sin_red') void anotaciones.subir()
+  }
+  setInterval(() => {
+    actualizarCopia(ENTRE_COPIAS_MS)
+    if (aLaVista()) subirAnotado()
+  }, CADA_COPIA_MS)
 
   function fallo(e: unknown): void {
     if (!(e instanceof ErrorApi) || e.codigo === 'celular_no_vinculado') return
@@ -168,7 +204,7 @@ export function crearCelular(en: Entorno) {
     publicar()
   }
 
-  async function consultar(): Promise<void> {
+  async function consultar(subiendo = true): Promise<void> {
     if (cambiando) return
     const mia = generacion
     try {
@@ -178,6 +214,7 @@ export function crearCelular(en: Entorno) {
       aplicar(s)
       conexion.iniciar()
       actualizarCopia(ENTRE_COPIAS_MS)
+      if (subiendo) subirAnotado()
       void sinSistema.avisar()
       if (vista.pantalla === 'quien_sos' && errorPersonas !== null) void cargarPersonas()
     } catch (e) {
@@ -269,6 +306,7 @@ export function crearCelular(en: Entorno) {
     productos,
     copia,
     sinSistema,
+    anotaciones,
     api: pedidos,
     /** Para lo que no es JSON (la imagen de un cartel): lleva la llave del Dueño. */
     fetch: api.fetch,
@@ -305,6 +343,7 @@ export function crearCelular(en: Entorno) {
 
     abrir(): void {
       void sinSistema.abrir()
+      void anotaciones.abrir()
       // Sin vínculo no es de nadie: puede haber quedado de una baja que se cortó en el medio (RN-28).
       if (vista.nombre === null) void copia.borrar()
       else void copia.abrir(estado.esDelDueno())
@@ -384,6 +423,7 @@ export function crearCelular(en: Entorno) {
         estado.alEntrar(op)
         publicar()
         actualizarCopia(0)
+        subirAnotado()
       })
     },
     async cambiarDePersona(): Promise<void> {

@@ -214,6 +214,10 @@ export function crearCopia(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Almace
       void cuando
       return persona === 'DUENO' && copia?.meta.rol === 'DUENO'
     },
+    /** Para decir dónde se vio un costo sin conexión: solo el Dueño. */
+    get proveedores(): { id: number; nombre: string }[] {
+      return copia !== null && this.conCostos ? copia.partes.proveedores.map(({ id, nombre }) => ({ id, nombre })) : []
+    },
     sugerido: (costoCentavos: number, categoriaId: number) => (copia === null ? null : sugeridoDe(copia, costoCentavos, categoriaId)),
 
     listar: (texto: string) => (copia === null ? [] : buscar(copia, texto)),

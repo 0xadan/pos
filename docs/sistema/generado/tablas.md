@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-107 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+108 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -13,6 +13,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | ajuste_cc_facturado | contabilidad | solo agregado | nunca | nunca | 0103 | 0103 | 3 |
 | ajuste_sistema | shared | - | sí | sí | 0072 | 0072 | 0 |
+| anotacion_celular | catalogo | solo agregado | nunca | nunca | 0141 | 0141 | 3 |
 | anulacion_cobro_cc | contabilidad | solo agregado | nunca | nunca | 0119 | 0119 | 3 |
 | arca_condicion_iva | fiscal | - | sí | sí | 0021 | 0021 | 0 |
 | arqueo_detalle | contabilidad | solo agregado | nunca | nunca | 0076 | 0076 | 3 |
@@ -133,6 +134,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | ajuste_cc_facturado | ajuste_cc_facturado_alta | BEFORE INSERT | impide a veces: ajuste_cc_facturado es de solo agregado |
 | ajuste_cc_facturado | ajuste_cc_facturado_sin_delete | BEFORE DELETE | impide siempre: ajuste_cc_facturado es de solo agregado |
 | ajuste_cc_facturado | ajuste_cc_facturado_sin_update | BEFORE UPDATE | impide siempre: ajuste_cc_facturado es de solo agregado |
+| anotacion_celular | anotacion_celular_alta | BEFORE INSERT | impide a veces: anotacion_celular es de solo agregado |
+| anotacion_celular | anotacion_celular_sin_delete | BEFORE DELETE | impide siempre: anotacion_celular es de solo agregado |
+| anotacion_celular | anotacion_celular_sin_update | BEFORE UPDATE | impide siempre: anotacion_celular es de solo agregado |
 | anulacion_cobro_cc | anulacion_cobro_cc_alta | BEFORE INSERT | impide a veces: anulacion_cobro_cc es de solo agregado; anulacion_cobro_cc: tiene que ser un cobro de cuenta aprobado y un AJUSTE del cliente, sin venta, por el mismo monto; anulacion_cobro_cc: el turno tiene que estar abierto |
 | anulacion_cobro_cc | anulacion_cobro_cc_sin_delete | BEFORE DELETE | impide siempre: anulacion_cobro_cc es de solo agregado |
 | anulacion_cobro_cc | anulacion_cobro_cc_sin_update | BEFORE UPDATE | impide siempre: anulacion_cobro_cc es de solo agregado |
@@ -471,6 +475,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 
 | Tabla | Columnas | Solo si | Índice |
 | :--- | :--- | :--- | :--- |
+| anotacion_celular | clave | - | en la tabla |
 | anulacion_cobro_cc | clave_solicitud | - | en la tabla |
 | anulacion_cobro_cc | movimiento_cc_id | - | en la tabla |
 | anulacion_cobro_cc | pago_id | - | en la tabla |

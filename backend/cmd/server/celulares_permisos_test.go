@@ -137,6 +137,8 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"GET /api/notas-turno", "/api/notas-turno", nil},
 		{"POST /api/notas-turno", "/api/notas-turno", map[string]any{"texto": "Nota"}},
 		{"POST /api/notas-turno/{id}/hecha", "/api/notas-turno/1/hecha", nil},
+		{"POST /api/celular/anotaciones", "/api/celular/anotaciones", map[string]any{"anotaciones": []any{
+			map[string]any{"clave": "9a1b7c1e-1111-4c1e-8c1e-111111111111", "tipo": "ETIQUETA", "hora": "2026-12-30T12:00:00.000Z", "producto_id": et}}}},
 		// Después del POST de pagos, que usa clave1: así responde 200 y se revisan sus claves.
 		{"GET /api/celular/pagos-cuenta/{clave_solicitud}", "/api/celular/pagos-cuenta/" + clave1, nil},
 	}

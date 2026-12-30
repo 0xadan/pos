@@ -71,6 +71,7 @@ func TestCelular_ListaExactaDelEncargado(t *testing.T) {
 		"POST /api/celular/pedidos/{id}/descartar",
 		"GET /api/celular/productos/{id}/costos",
 		"POST /api/catalogo/costo-con-impuestos",
+		"POST /api/celular/anotaciones",
 	}
 	var hay []string
 	for p, abierta := range permisos.Encargado {

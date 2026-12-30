@@ -655,6 +655,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		}
 		return svcCatalogo.DescontarMermaTx(ctx, tx, mermaID, productoID, motivo, cantidad)
 	})
+	// T-AND2-05 (RN-29): una nota anotada sin conexión entra con su clave, en la misma transacción.
+	svcCatalogo.ConNotasTurno(func(ctx context.Context, tx db.Ejecutor, texto string, cuando time.Time) error {
+		_, err := svcContabilidad.CrearNotaTx(ctx, tx, texto, cuando)
+		if e, ok := errors.AsType[*contabilidaddominio.Error](err); ok {
+			return &catalogodom.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
+		}
+		return err
+	})
 	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
 	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor, vistos []int64) (contabilidaddominio.FacturasCobros, error) {
 		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx, vistos)

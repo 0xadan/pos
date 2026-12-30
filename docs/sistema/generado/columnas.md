@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-985 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+994 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -14,6 +14,15 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | ajuste_sistema.clave | TEXT | clave primaria | - |
 | ajuste_sistema.valor | INTEGER | obligatoria | - |
 | ajuste_sistema.updated_at | TEXT | obligatoria | - |
+| anotacion_celular.id | INTEGER | clave primaria | - |
+| anotacion_celular.clave | TEXT | obligatoria | - |
+| anotacion_celular.tipo | TEXT | obligatoria | - |
+| anotacion_celular.huella | TEXT | obligatoria | - |
+| anotacion_celular.usuario_id | INTEGER | obligatoria | usuario.id |
+| anotacion_celular.subida_por | INTEGER | obligatoria | usuario.id |
+| anotacion_celular.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| anotacion_celular.anotada_en | TEXT | obligatoria | - |
+| anotacion_celular.created_at | TEXT | obligatoria | - |
 | anulacion_cobro_cc.id | INTEGER | clave primaria | - |
 | anulacion_cobro_cc.pago_id | INTEGER | obligatoria | pago.id |
 | anulacion_cobro_cc.movimiento_cc_id | INTEGER | obligatoria | movimiento_cc.id |

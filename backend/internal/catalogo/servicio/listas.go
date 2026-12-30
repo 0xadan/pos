@@ -46,8 +46,9 @@ type PedidoLista struct {
 	ProveedorID    int64
 	VigenciaDesde  string // AAAA-MM-DD, no futura en Buenos Aires
 	Items          []ItemListaNuevo
-	PreciosConIVA  *bool // nil = la lista no lo aclara
-	costoVisto     bool  // un costo visto con la calculadora del celular (RF-42)
+	PreciosConIVA  *bool     // nil = la lista no lo aclara
+	costoVisto     bool      // un costo visto con la calculadora del celular (RF-42)
+	vistoEn        time.Time // cuándo se vio, si se anotó sin conexión (RN-29); cero = ahora
 }
 
 // FiltroComparacion filtra la comparación; los ceros son «sin filtro». Texto busca en el nombre del
@@ -109,66 +110,73 @@ func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c 
 // guardarCarga guarda una lista o un costo visto. El de un costo visto llega sin fecha: es la de hoy, y su huella no la
 // lleva, así repetirlo pasada la medianoche no lo rechaza.
 func (s *Servicio) guardarCarga(ctx context.Context, p PedidoLista, hash string) (c dominio.CargaLista, nueva bool, err error) {
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		quien, err := s.actor(ctx, tx)
-		if err != nil {
-			return err
-		}
-		previa, hashPrevio, ok, err := s.repo.LeerCargaListaPorClave(ctx, tx, p.ClaveSolicitud)
-		if err != nil {
-			return err
-		}
-		if ok {
-			if hashPrevio != hash {
-				return dominio.ErrClaveRepetida
-			}
-			c = previa
-			return nil
-		}
-		if p.ProveedorID < 1 {
-			return dominio.DatosInvalidos("Elegí el proveedor.")
-		}
-		if err := s.proveedorActivo(ctx, tx, p.ProveedorID); err != nil {
-			return err
-		}
-		ahora := s.ahora()
-		if p.costoVisto {
-			p.VigenciaDesde = ahora.In(zonaCompras).Format(time.DateOnly)
-		}
-		if !fechaValida(p.VigenciaDesde) || p.VigenciaDesde > ahora.In(zonaCompras).Format(time.DateOnly) {
-			return dominio.DatosInvalidos("Elegí una fecha de vigencia válida.")
-		}
-		if len(p.Items) == 0 {
-			return dominio.DatosInvalidos("Confirmá al menos un producto de la lista.")
-		}
-		if len(p.Items) > dominio.MaxItemsCarga {
-			return dominio.DatosInvalidos("Son demasiados productos para guardar juntos.")
-		}
-		if ya, err := s.repo.ExisteCargaListaPorToken(ctx, tx, p.ListaToken); err != nil || ya {
-			if err == nil {
-				err = dominio.ErrListaYaCargada
-			}
-			return err
-		}
-		items, err := s.itemsLista(ctx, tx, p.Items, p.costoVisto)
-		if err != nil {
-			return err
-		}
-		id, err := s.repo.InsertarCargaLista(ctx, tx, dominio.CargaLista{
-			ListaToken: p.ListaToken, ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
-			VigenciaDesde: p.VigenciaDesde, PreciosConIVA: p.PreciosConIVA, CostoVisto: p.costoVisto, ItemsGuardados: len(items), CreatedAt: ahora, Items: items,
-		}, p.ClaveSolicitud, hash)
-		if err != nil {
-			return err
-		}
-		nueva = true
-		c, err = s.repo.LeerCargaLista(ctx, tx, id)
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) (err error) {
+		c, nueva, err = s.guardarCargaTx(ctx, tx, p, hash)
 		return err
 	})
 	if err != nil {
 		return dominio.CargaLista{}, false, fmt.Errorf("guardar lista de proveedor: %w", err)
 	}
 	return c, nueva, nil
+}
+
+func (s *Servicio) guardarCargaTx(ctx context.Context, tx db.Ejecutor, p PedidoLista, hash string) (c dominio.CargaLista, nueva bool, err error) {
+	quien, err := s.actor(ctx, tx)
+	if err != nil {
+		return c, false, err
+	}
+	previa, hashPrevio, ok, err := s.repo.LeerCargaListaPorClave(ctx, tx, p.ClaveSolicitud)
+	if err != nil {
+		return c, false, err
+	}
+	if ok {
+		if hashPrevio != hash {
+			return c, false, dominio.ErrClaveRepetida
+		}
+		return previa, false, nil
+	}
+	if p.ProveedorID < 1 {
+		return c, false, dominio.DatosInvalidos("Elegí el proveedor.")
+	}
+	if err := s.proveedorActivo(ctx, tx, p.ProveedorID); err != nil {
+		return c, false, err
+	}
+	ahora := s.ahora()
+	if p.costoVisto {
+		visto := ahora
+		if !p.vistoEn.IsZero() {
+			visto = p.vistoEn
+		}
+		p.VigenciaDesde = visto.In(zonaCompras).Format(time.DateOnly)
+	}
+	if !fechaValida(p.VigenciaDesde) || p.VigenciaDesde > ahora.In(zonaCompras).Format(time.DateOnly) {
+		return c, false, dominio.DatosInvalidos("Elegí una fecha de vigencia válida.")
+	}
+	if len(p.Items) == 0 {
+		return c, false, dominio.DatosInvalidos("Confirmá al menos un producto de la lista.")
+	}
+	if len(p.Items) > dominio.MaxItemsCarga {
+		return c, false, dominio.DatosInvalidos("Son demasiados productos para guardar juntos.")
+	}
+	if ya, err := s.repo.ExisteCargaListaPorToken(ctx, tx, p.ListaToken); err != nil || ya {
+		if err == nil {
+			err = dominio.ErrListaYaCargada
+		}
+		return c, false, err
+	}
+	items, err := s.itemsLista(ctx, tx, p.Items, p.costoVisto)
+	if err != nil {
+		return c, false, err
+	}
+	id, err := s.repo.InsertarCargaLista(ctx, tx, dominio.CargaLista{
+		ListaToken: p.ListaToken, ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
+		VigenciaDesde: p.VigenciaDesde, PreciosConIVA: p.PreciosConIVA, CostoVisto: p.costoVisto, ItemsGuardados: len(items), CreatedAt: ahora, Items: items,
+	}, p.ClaveSolicitud, hash)
+	if err != nil {
+		return c, false, err
+	}
+	c, err = s.repo.LeerCargaLista(ctx, tx, id)
+	return c, err == nil, err
 }
 
 // itemsLista valida cada línea contra su producto (activo, no genérico) y calcula el costo unitario. Un costo visto no

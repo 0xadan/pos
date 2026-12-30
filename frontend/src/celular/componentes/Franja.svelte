@@ -1,7 +1,7 @@
 <script lang="ts">
   // Si hay conexión y de cuándo son los datos guardados (láminas 04g). En las cinco secciones se toca y abre los datos.
   import { getContext } from 'svelte'
-  import { momento, textoFranja } from '../lib/textoCopia'
+  import { franjaConCambios, momento, textoFranja, type Cambios, type TextoFranja } from '../lib/textoCopia'
   import Icono from './Icono.svelte'
 
   let {
@@ -16,13 +16,16 @@
     preciosDe?: number | null
   } = $props()
 
-  const copia = getContext<(() => { cuando: Date | null; ahora: Date; tocable: boolean }) | undefined>('celular-copia')
-  const t = $derived.by(() => {
+  const copia = getContext<(() => { cuando: Date | null; ahora: Date; tocable: boolean; cambios?: Cambios }) | undefined>('celular-copia')
+  const t = $derived.by((): TextoFranja & { icono?: 'subir' } => {
     const ahora = copia?.().ahora ?? new Date()
     if (estado === 'conectado' && preciosDe !== null) return { tono: 'bien' as const, texto: `Conectado · precios de ${momento(new Date(preciosDe), ahora)}` }
-    return textoFranja(estado, copia?.().cuando ?? null, ahora, precios ? 'precios' : 'datos')
+    const cuando = copia?.().cuando ?? null
+    const base = textoFranja(estado, cuando, ahora, precios ? 'precios' : 'datos')
+    const cambios = copia?.().cambios
+    return cambios === undefined || precios ? base : franjaConCambios(base, cambios, cuando, ahora, estado === 'sin_red')
   })
-  const icono = $derived(t.tono === 'aten' ? 'alerta' : estado === 'sin_red' ? 'sinred' : 'aldia')
+  const icono = $derived(t.icono ?? (t.tono === 'aten' ? 'alerta' : estado === 'sin_red' ? 'sinred' : 'aldia'))
 </script>
 
 {#if copia?.().tocable}

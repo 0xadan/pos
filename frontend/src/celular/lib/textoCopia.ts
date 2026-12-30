@@ -22,6 +22,25 @@ export interface TextoFranja {
   texto: string
 }
 
+export interface Cambios {
+  porSubir: number
+  rechazados: number
+  /** Subiendo ahora. */
+  enviando: number
+}
+export const cuantosCambios = (n: number): string => (n === 1 ? '1 cambio' : `${n} cambios`)
+
+/** La franja con lo que falta subir (láminas 04l): no deja de decir de cuándo son los datos (RF-24). */
+export function franjaConCambios(base: TextoFranja, c: Cambios, copia: Date | null, ahora: Date, sinRed: boolean): TextoFranja & { icono?: 'subir' } {
+  if (c.enviando > 0 && !sinRed) return { tono: 'bien', texto: `Subiendo ${cuantosCambios(c.enviando)}…${copia === null ? '' : ` · datos ${de(copia, ahora)}`}`, icono: 'subir' }
+  const noPudo = `${cuantosCambios(c.rechazados)} no se ${c.rechazados === 1 ? 'pudo' : 'pudieron'} subir`
+  const espera = c.porSubir > 0 ? `${base.texto.endsWith('.') ? '' : ' ·'} ${c.porSubir} por subir` : ''
+  if (c.rechazados > 0 && !sinRed && base.tono !== 'aten')
+    return { tono: 'aten', texto: `${noPudo}${copia === null ? '' : ` · datos ${de(copia, ahora)}`}${c.porSubir > 0 ? ` · ${c.porSubir} por subir` : ''}` }
+  // Con datos viejos ese aviso va primero.
+  return { ...base, texto: base.texto + espera + (c.rechazados > 0 && !sinRed ? `${espera === '' ? '' : ' ·'} ${noPudo}` : '') }
+}
+
 export function textoFranja(estado: 'conectado' | 'sin_red', copia: Date | null, ahora: Date, que: 'datos' | 'precios' = 'datos'): TextoFranja {
   const sinRed = estado === 'sin_red'
   if (copia === null) return sinRed ? { tono: 'sin_red', texto: 'Sin conexión con el local' } : { tono: 'bien', texto: 'Conectado con el local' }
