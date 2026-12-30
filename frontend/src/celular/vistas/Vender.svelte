@@ -2,6 +2,7 @@
   // Vender (láminas 04e): el ticket de este celular y sus pantallas. Lo que se sabe del cobro manda sobre la dirección.
   import { onMount } from 'svelte'
   import { MOTIVOS_CANCELAR, motivoCancelacion, type MotivoCancelar } from '../../lib/cancelarTicket'
+  import AvisoAMedias from '../componentes/AvisoAMedias.svelte'
   import Barra from '../componentes/Barra.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
@@ -33,10 +34,13 @@
     avisar,
     nuevo,
     sinSistema = undefined,
+    volverAlTicket = undefined,
   }: {
     venta: VentaCelular
     /** Sin conexión y con datos guardados: empezar otra venta que se guarda en el celular (lámina 04h). */
     sinSistema?: () => void
+    /** Hay un ticket sin sistema sin cobrar (lámina 04i). */
+    volverAlTicket?: () => void
     sub: string | undefined
     rol: Rol
     franja: 'conectado' | 'sin_red'
@@ -110,6 +114,7 @@
   </Barra>
   <Franja estado={franja} />
   <main class="cuerpo">
+    {#if volverAlTicket}<AvisoAMedias volver={volverAlTicket} />{/if}
     {#if venta.aviso === CANCELADA_PC}
       <div class="caja-aviso apagado" role="status" use:seVe={venta.aviso}><b><Icono nombre="apagado" />{venta.aviso}</b></div>
     {/if}
@@ -122,7 +127,7 @@
     {/if}
     {#if venta.error}<p class="fallo" role="alert"><Icono nombre="error" />{venta.error}</p>{/if}
     <!-- Un cobro en duda no ofrece vender de nuevo: podría cobrarse dos veces. -->
-    {#if sinSistema && franja === 'sin_red' && items.length > 0 && venta.fase === 'libre' && venta.pendiente() === null}
+    {#if sinSistema && !volverAlTicket && franja === 'sin_red' && items.length > 0 && venta.fase === 'libre' && venta.pendiente() === null}
       <button type="button" class="btn tonal ancho" onclick={sinSistema}><Icono nombre="cobro" />Vender sin sistema</button>
     {/if}
     {#if !venta.turnoAbierto}

@@ -81,15 +81,22 @@ recibidos.
 ## Pasar las ventas sin sistema
 
 Son las que se hicieron en el celular sin conexión con el local (RN-28, [ADR 0149](../../decisiones/0149-ventas-sin-sistema.md)).
-El backend ya las recibe; las pantallas todavía no están.
+La venta se hace con la copia de datos y queda en la base `pos-ventas` del celular
+([cómo está armado](../frontend/celular.md#vender-sin-sistema-t-and2-04-adr-0149)).
 
 1. Al reconectar, el celular avisa lo que tiene guardado (`PUT /api/celular/ventas-sin-sistema/pendientes`). La PC lo lee en
-   `GET /api/caja/ventas-en-celulares`.
-2. `revisar` mira el lote sin escribir: precios que cambiaron, cobros posibles y fiados sobre el límite.
-3. `pasar` guarda todo en una transacción, con un savepoint por venta: la que no cierra se rechaza sola y queda en el celular.
-4. Los pagos digitales se unen a su cobro recibido o quedan esperando. Recién ahí se publica `VentaConfirmada`, sin cajón ni ticket.
+   `GET /api/caja/ventas-en-celulares` y lo muestra antes del Cierre Z, con «(dado de baja)» si corresponde.
+2. `revisar` mira el lote sin escribir: precios que cambiaron, cobros posibles (y con cuál se uniría sola), fiados sobre el
+   límite, documento que falta (RN-09) y rubro que la cuenta no factura.
+3. En el celular se elige el cobro cuando hay dudas («Ninguno de estos» viaja como `ningun_cobro`) y se carga el documento.
+4. `pasar` guarda todo en una transacción, con un savepoint por venta: la que no cierra se rechaza sola y queda en el celular.
+   Las cargadas por error van en el primer pedido y salen del celular solo si vuelven en `anuladas_registradas`.
+5. Los pagos digitales se unen a su cobro recibido o quedan esperando. Recién ahí se publica `VentaConfirmada`, sin cajón ni ticket.
 
 Repetir el lote no duplica nada: cada venta lleva su clave y la huella de lo vendido.
+
+En la PC, el Cierre Z separa el efectivo que ya se contó (`ResumenCierre.svelte`, `ModalDeclaracion.svelte`), y en Facturas
+se elige a mano la transferencia de una venta que quedó esperando (`ElegirTransferencia.svelte`).
 
 ## Dónde mirar
 
@@ -102,7 +109,8 @@ Repetir el lote no duplica nada: cada venta lleva su clave y la huella de lo ven
 | Permisos del celular | `backend/internal/shared/permisos/celular.go` (lista cerrada) |
 | Ventas sin sistema | `backend/internal/pos/servicio/contingencia.go`, `backend/internal/pagos/servicio/contingencia.go`; pruebas en `backend/cmd/server/contingencia*_test.go` |
 | La app | `frontend/src/celular/lib/ventaPendiente.ts`, `celular/stores/venta.svelte.ts`, `celular/stores/cobrosApp.ts`, `celular/vistas/Cobrar.svelte`, `EsperaCobro.svelte` |
-| Pantalla de la PC | `frontend/src/components/cierre/ModalCierreBloqueado.svelte` |
+| Pantallas del celular sin sistema | `celular/stores/sinSistema.svelte.ts`, `celular/vistas/SinSistema.svelte`, `PasarCaja.svelte` |
+| Pantallas de la PC | `frontend/src/components/cierre/ModalCierreBloqueado.svelte`, `frontend/src/components/cierre/ResumenCierre.svelte`, `frontend/src/components/ModalDeclaracion.svelte`, `frontend/src/components/pendientes/ElegirTransferencia.svelte`, `frontend/src/lib/ventasEnCelulares.ts` |
 
 ## Qué no está probado
 

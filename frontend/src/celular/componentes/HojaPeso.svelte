@@ -27,7 +27,12 @@
   const enPeso = $derived(pesable && !porImporte)
   let texto = $state('')
   const valor = $derived(enPeso ? parsearGramosEnteros(texto) : parsearCentavos(texto))
-  const importe = $derived(enPeso && valor !== null && valor > 0 && producto.precioKgCentavos !== null ? importeLinea(producto.precioKgCentavos, valor) : null)
+  // Sin sistema la cuenta es la del ticket, con la oferta por kilo.
+  const importe = $derived(
+    enPeso && valor !== null && valor > 0 && producto.precioKgCentavos !== null
+      ? (venta.vistaPesable?.(producto.productoId, valor) ?? importeLinea(producto.precioKgCentavos, valor))
+      : null,
+  )
   const gramos = $derived(
     pesable && porImporte && valor !== null && valor > 0 && producto.precioKgCentavos !== null && producto.precioKgCentavos > 0
       ? gramosPorImporte(valor, producto.precioKgCentavos)

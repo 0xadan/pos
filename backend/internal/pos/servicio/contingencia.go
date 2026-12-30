@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -47,6 +48,9 @@ type PaseContingencia struct {
 	PasadaEn      time.Time
 }
 
+// MaxCelularesPorDispositivo es de cuántas instalaciones de la app se guarda lo que falta pasar, por dispositivo vinculado.
+const MaxCelularesPorDispositivo = 10
+
 // VentaPendiente es una venta que un celular todavía tiene sin pasar.
 type VentaPendiente struct {
 	Clave         string
@@ -62,6 +66,7 @@ type CelularConVentas struct {
 	Total     dinero.Centavos
 	Desde     time.Time
 	AvisadoEn time.Time
+	DadoBaja  bool // hay que vincularlo de nuevo para pasarlas (CP-122)
 }
 
 // AvisoCelulares es lo que el Cierre Z dice de los celulares. No frena el cierre.
@@ -79,10 +84,13 @@ type RepositorioContingencia interface {
 	OfertaExiste(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// PuedeHaberVendido: el usuario existe y es Dueño o Cajero, aunque esté dado de baja.
 	PuedeHaberVendido(ctx context.Context, q db.Ejecutor, usuarioID int64) (bool, error)
-	// InsertarVentaSinSistema guarda la venta ya Confirmada, con su clave y el tope de RN-09 de hoy.
-	InsertarVentaSinSistema(ctx context.Context, tx db.Ejecutor, v dominio.Venta, clave string, tope int64) (int64, error)
+	// InsertarVentaSinSistema guarda la venta ya Confirmada, con su clave, el tope de RN-09 de hoy y su receptor (nil: ninguno).
+	InsertarVentaSinSistema(ctx context.Context, tx db.Ejecutor, v dominio.Venta, clave string, tope int64, r *ReceptorPedido) (int64, error)
 	InsertarPaseContingencia(ctx context.Context, tx db.Ejecutor, p PaseContingencia) error
-	GuardarVentasEnCelular(ctx context.Context, tx db.Ejecutor, celular string, dispositivoID int64, ventas []VentaPendiente, ahora time.Time) error
+	// InsertarAnuladaContingencia anota una marcada por error; false si ya estaba.
+	InsertarAnuladaContingencia(ctx context.Context, tx db.Ejecutor, a dominio.AnuladaContingencia, dispositivoID, usuarioID int64, ahora time.Time) (bool, error)
+	// GuardarVentasEnCelular guarda lo que falta pasar; false si ese dispositivo ya tiene MaxCelularesPorDispositivo.
+	GuardarVentasEnCelular(ctx context.Context, tx db.Ejecutor, celular string, dispositivoID int64, ventas []VentaPendiente, ahora time.Time) (bool, error)
 	// AvisoCelulares lee lo que falta pasar y los celulares sin conectar desde arranque; con arranque cero, ninguno.
 	AvisoCelulares(ctx context.Context, q db.Ejecutor, arranque time.Time) (AvisoCelulares, error)
 }
@@ -100,8 +108,14 @@ type CobroPosible struct {
 type PagoSinSistema struct {
 	PagoID, CuentaCobroID int64
 	Medio                 dominio.MedioPago
+	Monto                 dinero.Centavos
+	Hora                  time.Time
 	CobroElegido          *int64
+	Ninguno               bool // no es ninguno de los posibles
 }
+
+// QuienPasa es quién pasa el lote y el Dueño que lo autoriza.
+type QuienPasa struct{ UsuarioID, AutorizadoPor, DispositivoID int64 }
 
 // EstadoSinSistema es cómo quedó el pago digital de una venta: unido a su cobro o esperando que se decida. Los dos en
 // false: no hay nada que esperar.
@@ -110,11 +124,13 @@ type EstadoSinSistema struct{ Unida, Esperando bool }
 // CobrosSinSistema une los pagos digitales con sus cobros recibidos. Nunca llama a Mercado Pago.
 type CobrosSinSistema interface {
 	CobrosPosibles(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago, monto dinero.Centavos, hora time.Time) ([]CobroPosible, error)
+	// CobroSeguro: el cobro al que se uniría sola, 0 si ninguno. lote son las claves que se pasan juntas.
+	CobroSeguro(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago, monto dinero.Centavos, hora time.Time, lote []string) (int64, error)
 	// EsperaCobro: si no, la venta se factura al pasarla.
 	EsperaCobro(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago) (bool, error)
 	// UnirSinSistema corre en la transacción que pasa las ventas, con todos los pagos ya guardados: deja esperando a los que
 	// tienen que esperar y une los que no dejan dudas.
-	UnirSinSistema(ctx context.Context, tx db.Ejecutor, pagos []PagoSinSistema) error
+	UnirSinSistema(ctx context.Context, tx db.Ejecutor, pagos []PagoSinSistema, quien QuienPasa) error
 	EstadosSinSistema(ctx context.Context, q db.Ejecutor, ventas []int64) (map[int64]EstadoSinSistema, error)
 }
 
@@ -150,6 +166,12 @@ type VentaEnRevision struct {
 	Precios      []PrecioDistinto
 	EsperaCobro  bool // no se factura hasta que aparezca su cobro
 	Cobros       []CobroPosible
+	CobroSeguro  int64 // con el que se une sola; 0 si hay que elegir o esperar
+	// FaltaReceptor: llega al tope de RN-09 y sin el cliente identificado no entra. ReceptorMotivo: qué tiene mal el que vino.
+	FaltaReceptor  bool
+	ReceptorMotivo string
+	// RubroNoHabilitado: el CUIT de la cuenta no factura algún producto (RF-54). Avisa y no frena: ya se cobró.
+	RubroNoHabilitado bool
 }
 
 // VentaPasada es cómo quedó cada una.
@@ -161,18 +183,24 @@ type VentaPasada struct {
 	EstadoSinSistema
 }
 
-// AnuladasEnCelular son las que se marcaron en el celular como cargadas por error: no suman, quedan en la auditoría.
-type AnuladasEnCelular struct {
-	Cantidad int             `json:"cantidad"`
-	Total    dinero.Centavos `json:"total_centavos"`
+// ResultadoPase es cómo quedó cada venta y qué marcadas por error ya están en la auditoría, de ahora o de antes: esas y solo
+// esas se pueden borrar del celular.
+type ResultadoPase struct {
+	Ventas   []VentaPasada
+	Anuladas []string
 }
 
-func validarLote(ventas []dominio.VentaContingencia) error {
+func validarLote(ventas []dominio.VentaContingencia, anuladas []dominio.AnuladaContingencia) error {
 	switch {
-	case len(ventas) == 0:
+	case len(ventas) == 0 && len(anuladas) == 0:
 		return dominio.ErrSinVentasQuePasar
-	case len(ventas) > dominio.MaxVentasContingencia:
+	case len(ventas) > dominio.MaxVentasContingencia || len(anuladas) > dominio.MaxAnuladasContingencia:
 		return dominio.ErrMuchasVentas
+	}
+	for _, a := range anuladas {
+		if err := a.Validar(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -186,8 +214,8 @@ func clavesDe(ventas []dominio.VentaContingencia) []string {
 }
 
 // RevisarVentasSinSistema mira el lote sin escribir nada: qué entra, qué conviene mirar y si hace falta el PIN del Dueño.
-func (s *Servicio) RevisarVentasSinSistema(ctx context.Context, ventas []dominio.VentaContingencia) (out []VentaEnRevision, pidePIN bool, err error) {
-	if err := validarLote(ventas); err != nil {
+func (s *Servicio) RevisarVentasSinSistema(ctx context.Context, ventas []dominio.VentaContingencia, anuladas []dominio.AnuladaContingencia) (out []VentaEnRevision, pidePIN bool, err error) {
+	if err := validarLote(ventas, anuladas); err != nil {
 		return nil, false, err
 	}
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -206,7 +234,7 @@ func (s *Servicio) RevisarVentasSinSistema(ctx context.Context, ventas []dominio
 				out = append(out, r)
 				continue
 			}
-			if err := s.mirarVenta(ctx, q, v, &r, fiado); err != nil {
+			if err := s.mirarVenta(ctx, q, v, &r, fiado, clavesDe(ventas)); err != nil {
 				e, ok := errors.AsType[*dominio.Error](err)
 				if !ok {
 					return err
@@ -220,8 +248,8 @@ func (s *Servicio) RevisarVentasSinSistema(ctx context.Context, ventas []dominio
 	return out, esCajero(ctx), err
 }
 
-func (s *Servicio) mirarVenta(ctx context.Context, q db.Ejecutor, v dominio.VentaContingencia, r *VentaEnRevision, fiado map[int64]dinero.Centavos) error {
-	productos, cliente, err := s.comprobarVenta(ctx, q, v)
+func (s *Servicio) mirarVenta(ctx context.Context, q db.Ejecutor, v dominio.VentaContingencia, r *VentaEnRevision, fiado map[int64]dinero.Centavos, lote []string) error {
+	productos, cliente, cuenta, err := s.comprobarVenta(ctx, q, v)
 	if err != nil {
 		return err
 	}
@@ -244,13 +272,72 @@ func (s *Servicio) mirarVenta(ctx context.Context, q db.Ejecutor, v dominio.Vent
 			r.Exceso = cliente.SaldoCentavos + fiado[cliente.ID] - cliente.LimiteCentavos
 		}
 	}
+	if cuenta != nil {
+		if r.RubroNoHabilitado, err = s.rubroNoHabilitado(ctx, q, cuenta.CUIT, productos); err != nil {
+			return err
+		}
+	}
+	if err := s.comprobarReceptor(ctx, q, v); errors.Is(err, dominio.ErrFaltaReceptor) {
+		r.FaltaReceptor = true
+	} else if e, ok := errors.AsType[*dominio.Error](err); ok {
+		r.FaltaReceptor, r.ReceptorMotivo = true, e.Mensaje
+	} else if err != nil {
+		return err
+	}
 	if v.EsDigital() && s.sinSistema != nil {
 		if r.EsperaCobro, err = s.sinSistema.EsperaCobro(ctx, q, *v.CuentaCobroID, v.Medio); err != nil || !r.EsperaCobro {
 			return err
 		}
-		r.Cobros, err = s.sinSistema.CobrosPosibles(ctx, q, *v.CuentaCobroID, v.Medio, v.Total, v.Hora)
+		if r.Cobros, err = s.sinSistema.CobrosPosibles(ctx, q, *v.CuentaCobroID, v.Medio, v.Total, v.Hora); err != nil || len(r.Cobros) != 1 {
+			return err
+		}
+		r.CobroSeguro, err = s.sinSistema.CobroSeguro(ctx, q, *v.CuentaCobroID, v.Medio, v.Total, v.Hora, lote)
 	}
 	return err
+}
+
+// comprobarReceptor aplica RN-09 al pago digital, el único que se factura (RN-28.4): desde el tope hace falta identificar al
+// cliente, porque sin eso la factura no podría salir nunca.
+func (s *Servicio) comprobarReceptor(ctx context.Context, q db.Ejecutor, v dominio.VentaContingencia) error {
+	r := receptorDe(v)
+	if !v.EsDigital() || s.clavePolitica == "" {
+		return nil
+	}
+	if r == nil {
+		if s.topeReceptor != nil && s.exigeIdentificacion(v.Total, int64(s.topeReceptor())) {
+			return dominio.ErrFaltaReceptor
+		}
+		return nil
+	}
+	var condiciones []int
+	if s.cuitsFact != nil {
+		var err error
+		if condiciones, err = s.cuitsFact.CondicionesIVA(ctx, q); err != nil {
+			return err
+		}
+	}
+	return validarReceptor(*r, condiciones)
+}
+
+// receptorDe es a nombre de quién va la factura; en efectivo y fiado no hay (RN-28.4).
+func receptorDe(v dominio.VentaContingencia) *ReceptorPedido {
+	if v.Receptor == nil || !v.EsDigital() {
+		return nil
+	}
+	r := ReceptorPedido(*v.Receptor)
+	return &r
+}
+
+// rubroNoHabilitado dice si el CUIT no factura el rubro de algún producto (RF-54, RN-16). Sin rubros cargados factura todos.
+func (s *Servicio) rubroNoHabilitado(ctx context.Context, q db.Ejecutor, cuit string, productos []ProductoVendido) (bool, error) {
+	if s.clavePolitica == "" || s.cuitsFact == nil {
+		return false, nil
+	}
+	habilitados, err := s.cuitsFact.RubrosHabilitados(ctx, q, cuit)
+	if err != nil || len(habilitados) == 0 {
+		return false, err
+	}
+	return slices.ContainsFunc(productos, func(p ProductoVendido) bool { return p.RubroID != 0 && !slices.Contains(habilitados, p.RubroID) }), nil
 }
 
 // superaLimite: con límite cero no hay límite, igual que al fiar en la caja.
@@ -258,10 +345,11 @@ func superaLimite(c *dominio.ClienteVenta, fiado dinero.Centavos) bool {
 	return c.LimiteCentavos > 0 && fiado > c.LimiteCentavos-c.SaldoCentavos
 }
 
-// comprobarVenta valida la venta y que exista todo lo que nombra. Devuelve los productos por renglón y el cliente.
-func (s *Servicio) comprobarVenta(ctx context.Context, q db.Ejecutor, v dominio.VentaContingencia) ([]ProductoVendido, *dominio.ClienteVenta, error) {
+// comprobarVenta valida la venta y que exista todo lo que nombra. Devuelve los productos por renglón, el cliente y la cuenta de
+// cobro, si tiene.
+func (s *Servicio) comprobarVenta(ctx context.Context, q db.Ejecutor, v dominio.VentaContingencia) ([]ProductoVendido, *dominio.ClienteVenta, *dominio.CuentaCobro, error) {
 	if err := v.Validar(s.ahora()); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	productos := make([]ProductoVendido, len(v.Renglones))
 	for i, r := range v.Renglones {
@@ -270,10 +358,10 @@ func (s *Servicio) comprobarVenta(ctx context.Context, q db.Ejecutor, v dominio.
 		}
 		p, ok, err := s.repo.ProductoVendido(ctx, q, *r.ProductoID)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if !ok {
-			return nil, nil, dominio.DatosInvalidos("Un producto de la venta no existe en la PC.")
+			return nil, nil, nil, dominio.DatosInvalidos("Un producto de la venta no existe en la PC.")
 		}
 		productos[i] = p
 	}
@@ -281,50 +369,57 @@ func (s *Servicio) comprobarVenta(ctx context.Context, q db.Ejecutor, v dominio.
 	if v.ClienteID != nil {
 		c, _, err := s.clientes.ObtenerCliente(ctx, q, *v.ClienteID)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		cliente = &c
 	}
+	var cuenta *dominio.CuentaCobro
 	if v.EsDigital() {
 		if s.pagos == nil {
-			return nil, nil, errors.New("pos: puerto de pagos sin configurar")
+			return nil, nil, nil, errors.New("pos: puerto de pagos sin configurar")
 		}
-		if _, ok, err := s.pagos.ObtenerCuenta(ctx, q, *v.CuentaCobroID); err != nil {
-			return nil, nil, err
-		} else if !ok {
-			return nil, nil, dominio.DatosInvalidos("La cuenta de cobro de la venta no existe en la PC.")
+		c, ok, err := s.pagos.ObtenerCuenta(ctx, q, *v.CuentaCobroID)
+		if err != nil {
+			return nil, nil, nil, err
 		}
+		if !ok {
+			return nil, nil, nil, dominio.DatosInvalidos("La cuenta de cobro de la venta no existe en la PC.")
+		}
+		cuenta = &c
 	}
-	return productos, cliente, nil
+	return productos, cliente, cuenta, nil
 }
 
 // PasarVentasSinSistema entra el lote en una sola transacción. Una venta que no cierra se rechaza sola y sigue en el
 // celular; repetir una clave ya pasada devuelve la venta que ya está (CP-109).
-func (s *Servicio) PasarVentasSinSistema(ctx context.Context, ventas []dominio.VentaContingencia, anuladas AnuladasEnCelular, pin registro.Secreto) ([]VentaPasada, error) {
-	if err := validarLote(ventas); err != nil {
-		return nil, err
+func (s *Servicio) PasarVentasSinSistema(ctx context.Context, ventas []dominio.VentaContingencia, anuladas []dominio.AnuladaContingencia, pin registro.Secreto) (ResultadoPase, error) {
+	if err := validarLote(ventas, anuladas); err != nil {
+		return ResultadoPase{}, err
 	}
 	disp, err := dispositivoDe(ctx)
 	if err != nil {
-		return nil, err
+		return ResultadoPase{}, err
 	}
 	op, ok := operador.De(ctx)
 	if !ok || op.UsuarioID == 0 {
-		return nil, operador.ErrSinOperador
+		return ResultadoPase{}, operador.ErrSinOperador
 	}
 	if s.sinSistema == nil || s.outbox == nil {
-		return nil, errors.New("pos: ventas sin sistema sin configurar")
+		return ResultadoPase{}, errors.New("pos: ventas sin sistema sin configurar")
 	}
 	duenoID, err := s.autorizarDueno(ctx, AccionVentasContingenciaPasadas, op.UsuarioID, disp.ID, pin,
 		dominio.PINRequerido("Ingresá el PIN del Dueño para pasar las ventas."))
 	if err != nil {
-		return nil, err
+		return ResultadoPase{}, err
 	}
 	p := pase{disp: disp.ID, operador: op.UsuarioID, dueno: duenoID, ahora: s.ahora()}
 	if op.UsuarioID != duenoID {
 		p.autorizado = &duenoID
 	}
-	var out []VentaPasada
+	var (
+		out         []VentaPasada
+		registradas []string
+	)
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		out = make([]VentaPasada, 0, len(ventas))
 		if p.turno, err = s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
@@ -364,13 +459,14 @@ func (s *Servicio) PasarVentasSinSistema(ctx context.Context, ventas []dominio.V
 			nuevas = append(nuevas, g)
 			total += v.Total
 			if v.EsDigital() {
-				pagos = append(pagos, PagoSinSistema{PagoID: g.pagoID, CuentaCobroID: *v.CuentaCobroID, Medio: v.Medio, CobroElegido: v.CobroRecibidoID})
+				pagos = append(pagos, PagoSinSistema{PagoID: g.pagoID, CuentaCobroID: *v.CuentaCobroID, Medio: v.Medio,
+					Monto: v.Total, Hora: v.Hora, CobroElegido: v.CobroRecibidoID, Ninguno: v.NingunCobro && v.CobroRecibidoID == nil})
 			}
 			out = append(out, VentaPasada{Clave: v.Clave, Estado: PasePasada, VentaID: g.venta.ID, NumeroTicket: g.venta.NumeroTicket})
 		}
 		// Primero se decide qué pago espera y recién después sale el pedido de factura: si esto falla, no entra nada.
 		if len(pagos) > 0 {
-			if err := s.sinSistema.UnirSinSistema(ctx, tx, pagos); err != nil {
+			if err := s.sinSistema.UnirSinSistema(ctx, tx, pagos, QuienPasa{UsuarioID: p.operador, AutorizadoPor: p.dueno, DispositivoID: p.disp}); err != nil {
 				return err
 			}
 		}
@@ -382,19 +478,34 @@ func (s *Servicio) PasarVentasSinSistema(ctx context.Context, ventas []dominio.V
 		if err := s.ponerEstados(ctx, tx, out); err != nil {
 			return err
 		}
-		if len(nuevas) == 0 {
+		registradas = make([]string, 0, len(anuladas))
+		marcadas := struct {
+			Cantidad int             `json:"cantidad"`
+			Total    dinero.Centavos `json:"total_centavos"`
+		}{}
+		for _, a := range anuladas {
+			nueva, err := s.repo.InsertarAnuladaContingencia(ctx, tx, a, p.disp, p.operador, p.ahora)
+			if err != nil {
+				return err
+			}
+			if registradas = append(registradas, a.Clave); nueva {
+				marcadas.Cantidad++
+				marcadas.Total += a.Total
+			}
+		}
+		if len(nuevas) == 0 && marcadas.Cantidad == 0 {
 			return nil
 		}
 		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: p.operador, AutorizadoPor: p.autorizado, DispositivoID: p.disp,
 			Accion: AccionVentasContingenciaPasadas, Entidad: "dispositivo", EntidadID: &p.disp,
-			Detalle: map[string]any{"cantidad": len(nuevas), "total_centavos": int64(total), "marcadas_por_error": anuladas}})
+			Detalle: map[string]any{"cantidad": len(nuevas), "total_centavos": int64(total), "marcadas_por_error": marcadas}})
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return ResultadoPase{}, err
 	}
 	s.outbox.Despertar()
-	return out, nil
+	return ResultadoPase{Ventas: out, Anuladas: registradas}, nil
 }
 
 // pase es quién pasa el lote, cuándo y a qué turno.
@@ -412,8 +523,11 @@ type ventaGuardada struct {
 
 // guardarVentaSinSistema escribe la venta, sus renglones, el pago y el stock. No factura ni imprime.
 func (s *Servicio) guardarVentaSinSistema(ctx context.Context, tx db.Ejecutor, vc dominio.VentaContingencia, p pase) (ventaGuardada, error) {
-	productos, cliente, err := s.comprobarVenta(ctx, tx, vc)
+	productos, cliente, cuenta, err := s.comprobarVenta(ctx, tx, vc)
 	if err != nil {
+		return ventaGuardada{}, err
+	}
+	if err := s.comprobarReceptor(ctx, tx, vc); err != nil {
 		return ventaGuardada{}, err
 	}
 	v := vc.AVenta(p.ahora)
@@ -433,7 +547,7 @@ func (s *Servicio) guardarVentaSinSistema(ctx context.Context, tx db.Ejecutor, v
 	if s.topeReceptor != nil {
 		g.tope = int64(s.topeReceptor())
 	}
-	if v.ID, err = s.repo.InsertarVentaSinSistema(ctx, tx, v, vc.Clave, g.tope); err != nil {
+	if v.ID, err = s.repo.InsertarVentaSinSistema(ctx, tx, v, vc.Clave, g.tope, receptorDe(vc)); err != nil {
 		return ventaGuardada{}, err
 	}
 	if err := s.guardarRenglones(ctx, tx, &v, vc.Renglones, productos); err != nil {
@@ -464,6 +578,17 @@ func (s *Servicio) guardarVentaSinSistema(ctx context.Context, tx db.Ejecutor, v
 			return ventaGuardada{}, err
 		}
 	}
+	if cuenta != nil {
+		falta, err := s.rubroNoHabilitado(ctx, tx, cuenta.CUIT, productos)
+		if err != nil {
+			return ventaGuardada{}, err
+		}
+		if falta {
+			if err := s.auditarRubrosConfirmados(ctx, tx, &v, []confirmacionRubro{{CuentaID: cuenta.ID, CUIT: cuenta.CUIT}}); err != nil {
+				return ventaGuardada{}, err
+			}
+		}
+	}
 	g.venta, g.pagoID = v, pagos[0].ID
 	return g, nil
 }
@@ -481,6 +606,9 @@ func (s *Servicio) guardarRenglones(ctx context.Context, tx db.Ejecutor, v *domi
 				existe, err := s.repo.OfertaExiste(ctx, tx, *it.OfertaID)
 				if err != nil {
 					return err
+				}
+				if !existe && ajustes { // sin su oferta sería un descuento a mano, que pide PIN (RN-21)
+					return dominio.DatosInvalidos("Una oferta de la venta no existe en la PC.")
 				}
 				if !existe {
 					it.OfertaID = nil
@@ -550,7 +678,11 @@ func (s *Servicio) AvisarVentasEnCelular(ctx context.Context, celular string, ve
 		}
 	}
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		return s.repo.GuardarVentasEnCelular(ctx, tx, celular, disp.ID, ventas, s.ahora())
+		ok, err := s.repo.GuardarVentasEnCelular(ctx, tx, celular, disp.ID, ventas, s.ahora())
+		if err == nil && !ok {
+			return dominio.DatosInvalidos("Este celular avisó desde demasiadas instalaciones de la app.")
+		}
+		return err
 	})
 }
 

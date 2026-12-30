@@ -15,7 +15,7 @@
   import { leerMonto } from '../lib/montoCampo'
   import { SIN_SISTEMA } from '../lib/rutaSinSistema'
   import { sinToqueTemprano } from '../lib/toqueTemprano'
-  import { CUOTAS, faltaEnPago, MARCAS, MEDIOS, NOMBRE_MEDIO, type MedioSinSistema, type Pago } from '../lib/ventaSinSistema'
+  import { faltaEnPago, MARCAS, MEDIOS, NOMBRE_MEDIO, type MedioSinSistema, type Pago } from '../lib/ventaSinSistema'
   import type { SinSistema } from '../stores/sinSistema.svelte'
 
   let { venta, franja }: { venta: SinSistema; franja: 'conectado' | 'sin_red' } = $props()
@@ -39,7 +39,6 @@
   const cuenta = $derived(cuentas.find((c) => c.id === cuentaElegida) ?? cuentas[0])
 
   let marca = $state<string | null>(null)
-  let cuotas = $state(1)
   let lote = $state('')
   let cupon = $state('')
   let verPasos = $state(false)
@@ -63,7 +62,6 @@
     recibidoCentavos: recibido ?? undefined,
     cuenta,
     marca: marca ?? undefined,
-    cuotas,
     lote,
     cupon,
     cliente: cliente ?? undefined,
@@ -158,10 +156,6 @@
       <div class="chips baja" role="group" aria-label="Marca">
         {#each MARCAS as m (m)}<button type="button" class="chip" aria-pressed={marca === m} onclick={() => (marca = m)}>{m}</button>{/each}
       </div>
-      <div class="chips baja" role="group" aria-label="Cuotas">
-        <span class="rot" aria-hidden="true">Cuotas</span>
-        {#each CUOTAS as c (c)}<button type="button" class="chip" aria-pressed={cuotas === c} onclick={() => (cuotas = c)}>{c}</button>{/each}
-      </div>
       {#if venta.comoVende?.controlarLotes}
         <div class="dos">
           <label class="campo">
@@ -171,8 +165,8 @@
             <span>Cupón (opcional)</span><span class="caja"><input type="text" inputmode="numeric" name="cupon" autocomplete="off" maxlength="20" bind:value={cupon} /></span>
           </label>
         </div>
-        {#if marca !== null && falta}<p class="fallo" role="alert"><Icono nombre="error" />{falta}</p>{/if}
       {/if}
+      {#if falta}<p class="fallo" role="alert"><Icono nombre="error" />{marca === null ? 'Elegí la marca' : falta}</p>{/if}
     {/if}
   {/if}
 

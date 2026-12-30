@@ -13,6 +13,11 @@ describe('quién lo ve', () => {
   it('un celular dado de baja o sin vincular no vende', () => {
     for (const pantalla of ['cargando', 'vincular', 'instalar', 'dado_de_baja'] as const) expect(ve({ pantalla, rol: null, enCurso: true })).toBe(false)
   })
+  it('CP-109 RN-28.3: con un cobro en línea en duda no se empieza otra venta sin sistema; la empezada se termina', () => {
+    expect(ve({ hayPendiente: true })).toBe(false)
+    for (const pantalla of ['sin_conexion', 'quien_sos', 'pin'] as const) expect(ve({ pantalla, rol: null, hayPendiente: true })).toBe(false)
+    expect(ve({ hayPendiente: true, enCurso: true })).toBe(true)
+  })
   it('con conexión y nadie adentro, solo para terminar la venta empezada', () => {
     expect(ve({ pantalla: 'quien_sos', rol: null, sinRed: false })).toBe(false)
     expect(ve({ pantalla: 'quien_sos', rol: null, sinRed: false, enCurso: true })).toBe(true)

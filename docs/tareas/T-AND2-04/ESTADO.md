@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — ronda 1 de revisión hecha y consolidada; correcciones sin empezar |
-| Próximo paso | Corregir `04-revision.md` en orden (primero las pruebas que faltan; backend y celular en paralelo), después la ronda 2, que es la última: solo quien marcó algo, sobre `git diff 5a9f3394`. Luego F5 a F7 |
+| Fase actual | F4 — correcciones de la ronda 1 hechas; ronda 2 (la última) en curso |
+| Próximo paso | Ronda 2 sobre `git diff 5a9f3394`, corregir lo que quede, y F5 a F7 |
 | Plan aprobado | sí (por delegación, 2026-12-30) |
 | Commit base | 22e1e1dd5c82bcd44e72dc4353befd8db0acd9a8 |
 | Etapa | AND-2 |
@@ -21,6 +21,7 @@
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
+| 2026-12-30 | Claude Code | F4 | Correcciones de la ronda 1, migración 0139, propuesta 0179 y láminas 04i. Pasan `contingencia_*`, Vitest y la spec `celular-sin-sistema`. En `make test-go` falló una vez el arranque del acceso de celulares (32 repeticiones en verde): falta correr la suite entera |
 | 2026-12-30 | Claude Code | F4 | Ronda 1 con ocho revisores: todos piden cambios. Consolidado, sin corregir. No se corrieron `make test`, `make lint` ni la suite e2e; las 2 pruebas de `celular-sin-sistema` pasaron por separado, antes de los últimos retoques de «Listo» |
 | 2026-12-30 | Claude Code | F3 | Pantallas del celular y de la PC, y `e2e/celular-sin-sistema.spec.ts` (HU-24, CP-109, 112, 120, 121 y 122) |
 | 2026-12-30 | Claude Code | F3 | Lógica del celular: vender, guardar y pasar sin sistema, sin pantallas. Corregido el límite de fiado 0 |

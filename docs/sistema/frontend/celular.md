@@ -22,6 +22,8 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
 | Carteles | Sección Imprimir, solo el Dueño | `celular/vistas/Carteles.svelte` |
 | Vender y cobrar | Vender, cobrar, espera del cobro, corte, venta hecha | `Vender.svelte`, `BuscarVender.svelte`, `Cobrar.svelte`, `EsperaCobro.svelte`, `CorteCobro.svelte`, `VentaHecha.svelte` |
+| Vender sin sistema | Sin conexión con el local (o hay un ticket a medias), Dueño y Cajeros, `#/sin-sistema`. No con un cobro en línea en duda | `SinSistema.svelte`, `QuienVende.svelte`, `CobrarSinSistema.svelte`, `VentaGuardada.svelte`, `VentasGuardadas.svelte` |
+| Pasar a la caja | Volvió la conexión y hay ventas guardadas, o cargadas por error sin informar (`#/mas/pasar`) | `PasarCaja.svelte`, `frontend/src/celular/componentes/HojaCliente.svelte`, `HojaPin.svelte` |
 | Compras | Sección Compras: lo que falta | `celular/vistas/PantallaFaltantes.svelte`, `Faltantes.svelte` |
 | Más | Sección Más: clientes, cobros recibidos, avisos | `celular/vistas/Mas.svelte` |
 | Clientes y deuda | Clientes, cuenta, cobro de deuda | `Clientes.svelte`, `CuentaCliente.svelte`, `CobrarDeuda.svelte`, `DeudaHecha.svelte` |
@@ -49,7 +51,8 @@ en plata, documento y teléfono de los clientes) no llega a la app: el backend l
 ## La copia de datos (T-AND2-01, ADR 0148)
 
 Lo que el celular guarda para consultar sin conexión (RF-24): productos con sus códigos y precios, ofertas vigentes, cuentas
-de cobro y clientes (nombre y cuánto les queda). Vender y anotar sin conexión no están todavía.
+de cobro y clientes (nombre y cuánto les queda). Con ella se vende sin conexión (abajo). Anotar otras cosas sin conexión no
+está.
 
 - **Se actualiza** al entrar, al volver a la app y cada 5 minutos con la app a la vista (`CADA_COPIA_MS`). El catálogo va
   por diferencias desde el cursor; si el `control` no coincide, o pasó un día desde la última entera, baja todo.
@@ -62,6 +65,21 @@ de cobro y clientes (nombre y cuánto les queda). Vender y anotar sin conexión 
 - **La oferta** se elige igual que en la PC (`ofertaDe` en `celular/lib/copia.ts`). Si cambia el motor de `pos/dominio/ofertas.go`,
   cambia también acá.
 - **La borran** la baja del celular y una vinculación nueva. Si se cambia la forma de lo guardado, subir `VERSION_COPIA`.
+
+## Vender sin sistema (T-AND2-04, ADR 0149)
+
+- **Store:** `celular/stores/sinSistema.svelte.ts` lleva el ticket, lo guardado, revisar y pasar. La app crea uno solo
+  (`celular.svelte.ts`). Cuándo se ve y cuándo se salta de la venta común: `celular/lib/rutaSinSistema.ts`.
+- **Ticket y ofertas:** `celular/lib/ofertas/` es el espejo del motor de la PC (vectores en `testdata/ofertas/ticket.json`).
+  Leer códigos y armar la venta: `celular/lib/ventaSinSistema.ts`. Sin sistema, la tarjeta va siempre en 1 cuota (RF-53).
+- **Base `pos-ventas`** (`celular/lib/ventasIDB.ts`), aparte de `pos-copia`: la baja del celular no la borra. Guarda las
+  ventas, el nombre con que el celular avisa y el ticket a medias (`borrador`), que vuelve al abrir la app. Guardar una venta
+  borra su borrador en la misma transacción.
+- **Pasar:** `celular/lib/pasarSinSistema.ts` dice qué muestra cada venta. El cobro «seguro» lo dice la caja
+  (`cobro_seguro_id`). El documento de una venta grande vive solo en memoria hasta terminar de pasar. Las cargadas por error
+  salen del celular recién cuando la caja las anotó.
+- **Un cobro en línea en duda** no ofrece vender sin sistema (`frontend/src/celular/componentes/AvisoDuda.svelte`). Con un ticket a medias y
+  conexión, Inicio y Vender muestran «Volver» (`AvisoAMedias.svelte`).
 
 ## Cobro: qué se guarda antes de pedir
 
@@ -96,7 +114,8 @@ de cobro y clientes (nombre y cuánto les queda). Vender y anotar sin conexión 
 - `celular.css` toma los estilos de `docs/diseno/android/sistema.css`. Las láminas están en `docs/diseno/android/`:
   `04c-pantallas.html` para vinculación y estados, `04d-pantallas.html` para productos, escáner, Compras e Inicio, y
   `04e-pantallas.html` para vender, cobrar, clientes, cobros y avisos. Las tres están aprobadas el 2026-12-29.
-  `04g-pantallas.html`, para la copia de datos, el 2026-12-30.
+  `04g-pantallas.html`, para la copia de datos, el 2026-12-30; `04h-pantallas.html` y `04i-pantallas.html`, para vender sin
+  sistema, el 2026-12-30.
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -114,11 +133,12 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 ## Pruebas que lo cuidan
 
 - Vitest: `frontend/src/celular/lib/*.test.ts` (API, estado, enlace, inactividad, actualización, manifest, cámara, lecturas,
-  venta pendiente, cobro de deuda, productos, copia de datos), `celular/stores/copia.svelte.test.ts` y `celular/vistas/*.test.ts`.
+  venta pendiente, cobro de deuda, productos, copia de datos, venta sin sistema, `ofertas/`), `celular/stores/*.test.ts` y
+  `celular/vistas/*.test.ts`.
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-copia.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-copia.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

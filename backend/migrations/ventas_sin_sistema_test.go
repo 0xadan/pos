@@ -61,3 +61,44 @@ func TestMigracionVentasSinSistema(t *testing.T) {
 		t.Errorf("pases intactos = %d; quiero 1", n)
 	}
 }
+
+// Migración 0139 (RN-28.5, 28.8): qué pago no se une solo y qué se marcó por error, de solo agregado.
+func TestMigracionVentasSinSistemaCorrecciones(t *testing.T) {
+	f := nuevoFixtureCF(t)
+	f.pago()
+	const marca = ` INTO pago_sin_union (pago_id, motivo, created_at) SELECT id, ?, created_at FROM pago LIMIT 1`
+	if exec(t, f.b, "INSERT"+marca, "NINGUNO") == nil {
+		t.Error("se marcó un pago que no espera ningún cobro")
+	}
+	if err := exec(t, f.b, "INSERT INTO transferencia_a_elegir (pago_id, created_at) SELECT id, created_at FROM pago LIMIT 1"); err != nil {
+		t.Fatal(err)
+	}
+	if exec(t, f.b, "INSERT"+marca, "OTRO") == nil {
+		t.Error("se aceptó un motivo que no existe")
+	}
+	if err := exec(t, f.b, "INSERT"+marca, "NINGUNO"); err != nil {
+		t.Fatalf("marcar: %v", err)
+	}
+	const anulada = ` INTO venta_contingencia_anulada (clave, hora, total_centavos, dispositivo_id, pasada_por, registrada_en)
+		SELECT 'e-1', created_at, ?, dispositivo_id, usuario_id, created_at FROM venta LIMIT 1`
+	if err := exec(t, f.b, "INSERT"+anulada, 100); err != nil {
+		t.Fatalf("anotar la marcada por error: %v", err)
+	}
+	for nombre, q := range map[string]string{
+		"reemplazar la marca": "INSERT OR REPLACE INTO pago_sin_union (pago_id, motivo, created_at) SELECT pago_id, 'VARIOS', created_at FROM pago_sin_union",
+		"cambiar la marca":    "UPDATE pago_sin_union SET motivo = 'VARIOS'",
+		"borrar la marca":     "DELETE FROM pago_sin_union",
+		"cambiar la anulada":  "UPDATE venta_contingencia_anulada SET total_centavos = 1",
+		"borrar la anulada":   "DELETE FROM venta_contingencia_anulada",
+	} {
+		if exec(t, f.b, q) == nil {
+			t.Errorf("%s: se aceptó", nombre)
+		}
+	}
+	if exec(t, f.b, "INSERT OR REPLACE"+anulada, 200) == nil {
+		t.Error("se reemplazó la marcada por error")
+	}
+	if n := contar(t, f.b, "SELECT count(*) FROM pago_sin_union WHERE motivo = 'NINGUNO'") + contar(t, f.b, "SELECT count(*) FROM venta_contingencia_anulada WHERE total_centavos = 100"); n != 2 {
+		t.Errorf("filas intactas = %d; quiero 2", n)
+	}
+}

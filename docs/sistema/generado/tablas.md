@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-105 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+107 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -107,6 +107,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago | contabilidad | no se borra | con límites | nunca | 0007 | 0046 | 7 |
 | pago_celular | contabilidad | solo agregado | nunca | nunca | 0135 | 0135 | 3 |
 | pago_pendiente_proveedor | catalogo | no se borra | con límites | nunca | 0051 | 0078 | 7 |
+| pago_sin_union | pagos | solo agregado | nunca | nunca | 0139 | 0139 | 3 |
 | pedido_proveedor | catalogo | - | con límites | con límites | 0047 | 0137 | 5 |
 | pedido_proveedor_item | catalogo | - | con límites | con límites | 0047 | 0093 | 4 |
 | primer_uso_dato | shared | - | sí | sí | 0097 | 0097 | 0 |
@@ -121,6 +122,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | usuario | shared | - | sí | sí | 0001 | 0137 | 0 |
 | venta | pos | no se borra | con límites | nunca | 0006 | 0138 | 15 |
 | venta_contingencia | pos | solo agregado | nunca | nunca | 0138 | 0138 | 3 |
+| venta_contingencia_anulada | pos | solo agregado | nunca | nunca | 0139 | 0139 | 3 |
 | venta_refacturable | fiscal | vista | - | - | 0103 | 0125 | 0 |
 | ventas_en_celular | pos | - | sí | sí | 0138 | 0138 | 0 |
 
@@ -410,6 +412,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago_pendiente_proveedor | pago_pendiente_proveedor_sin_delete | BEFORE DELETE | impide siempre: pago_pendiente_proveedor: solo agregado |
 | pago_pendiente_proveedor | pago_pendiente_proveedor_sin_reemplazo | BEFORE INSERT | impide a veces: pago_pendiente_proveedor: no se reemplaza |
 | pago_pendiente_proveedor | pago_pendiente_proveedor_transiciones | BEFORE UPDATE | impide a veces: pago_pendiente_proveedor: transición o cambio no permitido |
+| pago_sin_union | pago_sin_union_alta | BEFORE INSERT | impide a veces: pago_sin_union es de solo agregado; pago_sin_union: el pago no espera un cobro |
+| pago_sin_union | pago_sin_union_sin_delete | BEFORE DELETE | impide siempre: pago_sin_union es de solo agregado |
+| pago_sin_union | pago_sin_union_sin_update | BEFORE UPDATE | impide siempre: pago_sin_union es de solo agregado |
 | pedido_proveedor | pedido_proveedor_anular_sin_compras | BEFORE UPDATE | impide a veces: pedido_proveedor: con compras vinculadas solo se marca recibido |
 | pedido_proveedor | pedido_proveedor_envio_fijo | BEFORE UPDATE | impide a veces: pedido_proveedor: los datos del envío no cambian |
 | pedido_proveedor | pedido_proveedor_sin_delete | BEFORE DELETE | impide a veces: pedido_proveedor: solo se descarta un borrador |
@@ -458,6 +463,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | venta_contingencia | venta_contingencia_alta | BEFORE INSERT | impide a veces: venta_contingencia es de solo agregado; venta_contingencia: la venta no es sin sistema |
 | venta_contingencia | venta_contingencia_sin_delete | BEFORE DELETE | impide siempre: venta_contingencia es de solo agregado |
 | venta_contingencia | venta_contingencia_sin_update | BEFORE UPDATE | impide siempre: venta_contingencia es de solo agregado |
+| venta_contingencia_anulada | venta_contingencia_anulada_alta | BEFORE INSERT | impide a veces: venta_contingencia_anulada es de solo agregado |
+| venta_contingencia_anulada | venta_contingencia_anulada_sin_delete | BEFORE DELETE | impide siempre: venta_contingencia_anulada es de solo agregado |
+| venta_contingencia_anulada | venta_contingencia_anulada_sin_update | BEFORE UPDATE | impide siempre: venta_contingencia_anulada es de solo agregado |
 
 ## Índices únicos
 

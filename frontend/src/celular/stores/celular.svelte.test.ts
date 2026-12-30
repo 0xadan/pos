@@ -89,7 +89,7 @@ function armar(op: { hash?: string; guardado?: boolean } = {}) {
     ventana,
     urlWS: 'wss://pc.prueba.ts.net/ws',
     copia: { leer: async () => null, escribir: async () => {}, borrar: async () => {} },
-    ventas: { leer: async () => [], guardar: async () => {}, sacar: async () => {}, celular: async () => 'c-1' },
+    ventas: { leer: async () => [], guardar: async () => {}, sacar: async () => {}, borrador: async () => null, guardarBorrador: async () => {}, celular: async () => 'c-1' },
     crearSocket: () => {
       registro.push('socket abre')
       const s: SocketMinimo = {

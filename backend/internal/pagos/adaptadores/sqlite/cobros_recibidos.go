@@ -395,7 +395,8 @@ func pagosAMano(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]
 			p.movimiento_cc_id IS NOT NULL, COALESCE(p.venta_id, 0),
 			(SELECT v.created_at FROM venta v WHERE v.id = p.venta_id),
 			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL),
-			EXISTS (SELECT 1 FROM venta v WHERE v.id = p.venta_id AND v.origen = 'CONTINGENCIA'), p.medio
+			EXISTS (SELECT 1 FROM venta v WHERE v.id = p.venta_id AND v.origen = 'CONTINGENCIA'), p.medio,
+			EXISTS (SELECT 1 FROM pago_sin_union u WHERE u.pago_id = p.id)
 		FROM pago p
 		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL AND p.aprobado_manual = 1
 		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL
@@ -412,7 +413,7 @@ func pagosAMano(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]
 			creado, inic string
 			venta        sql.NullString
 		)
-		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro, &p.DeCuenta, &p.VentaID, &venta, &p.Esperando, &p.SinSistema, &p.Medio); err != nil {
+		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro, &p.DeCuenta, &p.VentaID, &venta, &p.Esperando, &p.SinSistema, &p.Medio, &p.NoSeUneSolo); err != nil {
 			return nil, fmt.Errorf("leer transferencia manual: %w", err)
 		}
 		p.Monto = dinero.Centavos(monto)
@@ -592,7 +593,7 @@ func (r *Repositorio) aplicar(ctx context.Context, tx db.Ejecutor, pagos []domin
 	if res.Pares, err = r.sinLosQueOtroEspera(ctx, tx, res.Pares, v); err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
-	if res.Pares, err = r.sinLosDisputados(ctx, tx, res.Pares, pagos, porID, v); err != nil {
+	if res.Pares, err = r.sinLosDisputados(ctx, tx, res.Pares, pagos, porID, v, nil); err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
 	for _, par := range res.Pares {
@@ -691,6 +692,10 @@ func (r *Repositorio) cobrosYaFacturados(ctx context.Context, q db.Ejecutor, p d
 	if err != nil {
 		return nil, err
 	}
+	desde := p.CreadoEn
+	if p.SinSistema { // se pudo pasar varios días después de venderla
+		desde = p.InicioCobro
+	}
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
 		`+joinFacturaCobro+`
@@ -707,7 +712,7 @@ func (r *Repositorio) cobrosYaFacturados(ctx context.Context, q db.Ejecutor, p d
 			AND NOT EXISTS (SELECT 1 FROM intento_cobro_cc i WHERE i.estado = 'Aprobado'
 				AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 			AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
-		ORDER BY cr.id`, int64(p.Monto), db.Fecha(p.CreadoEn.Add(-dominio.AntesParaElegir)), db.Fecha(p.CreadoEn.Add(v.Despues)))
+		ORDER BY cr.id`, int64(p.Monto), db.Fecha(desde.Add(-dominio.AntesParaElegir)), db.Fecha(p.CreadoEn.Add(v.Despues)))
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros ya facturados: %w", err)
 	}

@@ -5,13 +5,14 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
   import Hoja from '../componentes/Hoja.svelte'
+  import HojaCliente from '../componentes/HojaCliente.svelte'
   import HojaPin from '../componentes/HojaPin.svelte'
   import Icono from '../componentes/Icono.svelte'
   import type { Rol } from '../lib/apiCelular'
   import { horaDeInstante } from '../../lib/fechaAR'
   import { plata } from '../lib/fichaCelular'
   import { filasDe, SIN_FACTURA, type Fila, type Sello } from '../lib/pasarSinSistema'
-  import { cuantasVentas, horaVenta, rangoDe } from '../lib/textoSinSistema'
+  import { cuantasPorError, cuantasVentas, horaVenta, rangoDe } from '../lib/textoSinSistema'
   import { sinToqueTemprano } from '../lib/toqueTemprano'
   import { NOMBRE_MEDIO, resumenDe } from '../lib/ventaSinSistema'
   import type { SinSistema } from '../stores/sinSistema.svelte'
@@ -19,7 +20,9 @@
   let { venta, rol, franja, salir }: { venta: SinSistema; rol: Rol; franja: 'conectado' | 'sin_red'; salir: () => void } = $props()
 
   const vigentes = $derived(venta.guardadas.filter((v) => !v.por_error).reverse())
-  const filas = $derived(filasDe(vigentes, venta.revision?.ventas ?? new Map(), venta.elegidos))
+  const filas = $derived(filasDe(vigentes, venta.revision?.ventas ?? new Map(), venta.elegidos, venta.conReceptor))
+  const hayAlgo = $derived(vigentes.length > 0 || venta.porError.length > 0)
+  const soloPorError = $derived(vigentes.length === 0 && venta.porError.length > 0)
   const entran = $derived(filas.filter((f) => f.entra).length)
   const yaEstan = $derived(filas.some((f) => venta.revision?.ventas.get(f.venta.clave)?.estado === 'ya_pasada'))
   const totalPorError = $derived(venta.porError.reduce((s, v) => s + v.lote.total_centavos, 0))
@@ -30,8 +33,19 @@
     if (franja === 'conectado') untrack(() => void (venta.resultado === null && !venta.ocupado && venta.revisar()))
   })
 
+  // Lo que se vio al final no vuelve a aparecer la próxima vez.
+  $effect(() => () =>
+    untrack(() => {
+      if (venta.resultado !== null) venta.terminar()
+    }),
+  )
+
   let pidiendo = $state(false)
-  const titulo = $derived(venta.seCorto ? 'Pasar de nuevo' : entran > 0 ? `Pasar ${cuantasVentas(entran)}` : 'Terminar')
+  const titulo = $derived(venta.seCorto ? 'Pasar de nuevo' : entran > 0 ? `Pasar ${cuantasVentas(entran)}` : soloPorError ? 'Informar a la caja' : 'Terminar')
+
+  // ── Identificar al cliente (RN-09) ──
+  let identificando = $state<string | null>(null)
+  const delCliente = $derived(filas.find((f) => f.venta.clave === identificando))
 
   async function pasar(): Promise<void> {
     if (venta.revision?.pidePin ?? rol !== 'DUENO') {
@@ -74,6 +88,14 @@
   <span class="t"><b>{horaVenta(f.venta.lote.hora)} · {NOMBRE_MEDIO[f.venta.lote.medio]}</b>{@render sellos(f.sellos)}</span><span class="n">{plata(f.venta.lote.total_centavos)}</span>
 {/snippet}
 
+{#snippet cliente(f: Fila)}
+  {#if f.cliente !== null && f.cobros.length > 0}
+    <button type="button" class="btn texto ancho" disabled={venta.ocupado} onclick={() => (identificando = f.venta.clave)}
+      >{f.cliente === 'falta' ? 'Identificar al cliente' : 'Cambiar el cliente'}</button
+    >
+  {/if}
+{/snippet}
+
 {#if r}
   {@const entraron = resumenDe(r.entraron)}
   <Barra titulo="Listo" />
@@ -81,8 +103,9 @@
   <main class="cuerpo">
     {#if r.entraron.length + r.yaEstaban.length > 0}<div class="hecho"><Icono nombre="ok" /></div>{/if}
     <div class="panel datos">
-      {#if entraron.cantidad > 0 || r.yaEstaban.length === 0}<div class="dato grande"><span>{entraron.cantidad === 1 ? 'Entró 1 venta' : `Entraron ${entraron.cantidad} ventas`}</span><b>{plata(entraron.totalCentavos)}</b></div>{/if}
+      {#if entraron.cantidad > 0 || (r.yaEstaban.length === 0 && !r.anuladas)}<div class="dato grande"><span>{entraron.cantidad === 1 ? 'Entró 1 venta' : `Entraron ${entraron.cantidad} ventas`}</span><b>{plata(entraron.totalCentavos)}</b></div>{/if}
       {#if r.yaEstaban.length > 0}<div class="dato"><span>{r.yaEstaban.length === 1 ? 'Ya estaba en la caja' : 'Ya estaban en la caja'}</span><b>{cuantasVentas(r.yaEstaban.length)}</b></div>{/if}
+      {#if r.anuladas}<div class="dato"><span>Anotadas en la caja</span><b>{cuantasPorError(r.anuladas)}</b></div>{/if}
     </div>
     {#if r.esperan.length > 0}
       <h2 class="rotulo">{r.esperan.length === 1 ? 'Espera su cobro en Facturas' : 'Esperan su cobro en Facturas'}</h2>
@@ -121,12 +144,12 @@
   <Barra titulo="Pasar a la caja" atras={salir} />
   <Franja estado={franja} />
   <main class="cuerpo">
-    {#if vigentes.length === 0}
+    {#if !hayAlgo}
       <div class="vacio"><Icono nombre="lista" /><b>No hay ventas para pasar</b></div>
     {:else if venta.cajaCerrada}
       <div class="vacio">
         <Icono nombre="apagado" /><b>La caja está cerrada</b>
-        <p>El turno se abre desde la PC. {vigentes.length === 1 ? 'La venta sigue guardada.' : `Las ${vigentes.length} ventas siguen guardadas.`}</p>
+        <p>El turno se abre desde la PC. {soloPorError ? 'Siguen guardadas.' : vigentes.length === 1 ? 'La venta sigue guardada.' : `Las ${vigentes.length} ventas siguen guardadas.`}</p>
         <button type="button" class="btn borde" disabled={venta.ocupado} onclick={() => void venta.revisar()}>Probar de nuevo</button>
       </div>
     {:else if venta.revision === null && !venta.seCorto && venta.errorPasar === null && venta.ocupado}
@@ -136,37 +159,53 @@
         <div class="caja-aviso aten" role="status"><b><Icono nombre="alerta" />Se cortó mientras pasaban</b>Probá de nuevo: lo que ya entró no se repite.</div>
       {/if}
       {#if venta.errorPasar}<p class="fallo" role="alert"><Icono nombre="error" />{venta.errorPasar}</p>{/if}
-      <div class="panel datos">
-        <div class="dato grande"><span>{rangoDe(venta.resumen)}</span><b>{plata(venta.resumen.totalCentavos)}</b></div>
-        {#each venta.resumen.medios as m (m.medio)}<div class="dato"><span>{NOMBRE_MEDIO[m.medio]} · {m.cantidad}</span><b>{plata(m.totalCentavos)}</b></div>{/each}
-      </div>
-      <div class="panel">
-        {#each filas as f (f.venta.clave)}
-          {#if f.cobros.length > 0}
-            <button type="button" class="renglon largo" disabled={venta.ocupado} onclick={() => abrir(f)}>{@render renglon(f)}<Icono nombre="ir" clase="ir" /></button>
-          {:else}
-            <div class="renglon" class:largo={f.sellos.length > 0}>{@render renglon(f)}</div>
-          {/if}
-        {/each}
-      </div>
-      {#if venta.porError.length > 0}
+      {#if soloPorError}
+        <div class="panel datos"><div class="dato grande"><span>{cuantasPorError(venta.porError.length)}</span><b>{plata(totalPorError)}</b></div></div>
         <div class="panel">
-          <div class="renglon">
-            <span class="t"><b>{venta.porError.length === 1 ? '1 cargada por error' : `${venta.porError.length} cargadas por error`}</b><small>No se {venta.porError.length === 1 ? 'pasa' : 'pasan'}</small></span>
-            <span class="n tachado">{plata(totalPorError)}</span>
-          </div>
+          {#each venta.porError as v (v.clave)}
+            <div class="renglon largo tildado">
+              <span class="t"><b>{horaVenta(v.lote.hora)} · {NOMBRE_MEDIO[v.lote.medio]}</b><span class="sello apagado"><Icono nombre="cerrar" />Por error</span></span><span class="n"
+                >{plata(v.lote.total_centavos)}</span
+              >
+            </div>
+          {/each}
         </div>
+      {:else}
+        <div class="panel datos">
+          <div class="dato grande"><span>{rangoDe(venta.resumen)}</span><b>{plata(venta.resumen.totalCentavos)}</b></div>
+          {#each venta.resumen.medios as m (m.medio)}<div class="dato"><span>{NOMBRE_MEDIO[m.medio]} · {m.cantidad}</span><b>{plata(m.totalCentavos)}</b></div>{/each}
+        </div>
+        <div class="panel">
+          {#each filas as f (f.venta.clave)}
+            {#if f.cobros.length > 0}
+              <button type="button" class="renglon largo" disabled={venta.ocupado} onclick={() => abrir(f)}>{@render renglon(f)}<Icono nombre="ir" clase="ir" /></button>
+            {:else if f.cliente !== null}
+              <button type="button" class="renglon largo" disabled={venta.ocupado} onclick={() => (identificando = f.venta.clave)}>{@render renglon(f)}<Icono nombre="ir" clase="ir" /></button>
+            {:else}
+              <div class="renglon" class:largo={f.sellos.length > 0}>{@render renglon(f)}</div>
+            {/if}
+            {@render cliente(f)}
+          {/each}
+        </div>
+        {#if venta.porError.length > 0}
+          <div class="panel">
+            <div class="renglon">
+              <span class="t"><b>{cuantasPorError(venta.porError.length)}</b><small>No se {venta.porError.length === 1 ? 'pasa' : 'pasan'}</small></span>
+              <span class="n tachado">{plata(totalPorError)}</span>
+            </div>
+          </div>
+        {/if}
       {/if}
     {/if}
   </main>
-  {#if vigentes.length > 0 && !venta.cajaCerrada}
+  {#if hayAlgo && !venta.cajaCerrada}
     <div class="pie-fijo-app">
       {#if venta.revision === null && !venta.seCorto}
         <button type="button" class="btn lleno principal crece" disabled={venta.ocupado} onclick={() => void venta.revisar()}>
           {#if venta.ocupado}<span class="gira"></span>Mirando las ventas…{:else}Probar de nuevo{/if}
         </button>
       {:else}
-        <button type="button" class="btn lleno principal crece" use:sinToqueTemprano disabled={venta.ocupado || (entran === 0 && !yaEstan)} onclick={() => void pasar()}>
+        <button type="button" class="btn lleno principal crece" use:sinToqueTemprano disabled={venta.ocupado || (entran === 0 && !yaEstan && venta.porError.length === 0)} onclick={() => void pasar()}>
           {#if venta.ocupado}<span class="gira"></span>Pasando…{:else}{titulo}{/if}
         </button>
       {/if}
@@ -196,6 +235,19 @@
   </Hoja>
 {/if}
 
+{#if delCliente && delCliente.cliente !== null}
+  <HojaCliente
+    nota={`Venta de las ${horaVenta(delCliente.venta.lote.hora)} · ${NOMBRE_MEDIO[delCliente.venta.lote.medio]} · ${plata(delCliente.venta.lote.total_centavos)}`}
+    motivo={delCliente.motivoCliente}
+    cerrar={() => (identificando = null)}
+    guardar={(receptor) => {
+      const clave = delCliente.venta.clave
+      identificando = null
+      void venta.ponerReceptor(clave, receptor)
+    }}
+  />
+{/if}
+
 {#if pidiendo && r === null}
-  <HojaPin {titulo} boton="Pasar" conPin ocupado={venta.ocupado} accion={conPin} cerrar={() => (pidiendo = false)} />
+  <HojaPin {titulo} boton={soloPorError ? 'Informar' : 'Pasar'} conPin ocupado={venta.ocupado} accion={conPin} cerrar={() => (pidiendo = false)} />
 {/if}

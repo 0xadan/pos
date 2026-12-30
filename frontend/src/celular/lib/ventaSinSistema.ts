@@ -16,7 +16,6 @@ export const NOMBRE_MEDIO: Record<MedioSinSistema, string> = {
 }
 export const MEDIOS = Object.keys(NOMBRE_MEDIO) as MedioSinSistema[]
 export const MARCAS = ['Visa', 'Mastercard', 'Cabal', 'Otra'] as const
-export const CUOTAS = [1, 3, 6, 12] as const
 
 /** Lo que recibe la PC (ventaLote en backend/internal/pos/adaptadores/http/contingencia.go). */
 export interface VentaLote {
@@ -55,7 +54,6 @@ export interface Pago {
   recibidoCentavos?: number
   cuenta?: CuentaCopia
   marca?: string
-  cuotas?: number
   lote?: string
   cupon?: string
   cliente?: ClienteCopia
@@ -105,7 +103,8 @@ export function armarVenta(v: {
       recibido_centavos: pago.medio === 'EFECTIVO' ? (pago.recibidoCentavos ?? null) : null,
       cuenta_cobro_id: cuenta?.id ?? null,
       marca: tarjeta ? texto(pago.marca) : null,
-      cuotas: tarjeta ? (pago.cuotas ?? 1) : null,
+      // Sin sistema, siempre 1: el recargo en cuotas lo decide el Dueño en la PC (RF-53).
+      cuotas: tarjeta ? 1 : null,
       lote: tarjeta ? texto(pago.lote) : null,
       cupon: tarjeta ? texto(pago.cupon) : null,
       cliente_id: cliente?.id ?? null,

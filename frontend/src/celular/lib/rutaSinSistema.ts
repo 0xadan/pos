@@ -8,8 +8,16 @@ export const VENDER = '#/mas/vender'
 const SIN_VENTA: readonly Pantalla[] = ['cargando', 'vincular', 'instalar', 'dado_de_baja']
 
 /** Sin conexión, sin nadie adentro o con el Dueño o un Cajero. Una venta empezada se termina aunque haya vuelto la conexión. */
-export function seVeSinSistema(v: { pantalla: Pantalla; rol: Rol | null; sinRed: boolean; enCurso: boolean }): boolean {
+export function seVeSinSistema(v: {
+  pantalla: Pantalla
+  rol: Rol | null
+  sinRed: boolean
+  enCurso: boolean
+  /** Un cobro en línea del que no se sabe: no se carga otra venta que podría ser la misma. */
+  hayPendiente?: boolean
+}): boolean {
   if (SIN_VENTA.includes(v.pantalla) || v.rol === 'ENCARGADO') return false
+  if (v.hayPendiente && !v.enCurso) return false
   return v.sinRed || v.rol !== null || v.enCurso
 }
 

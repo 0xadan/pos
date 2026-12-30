@@ -115,13 +115,14 @@ describe('el pago', () => {
     expect(falta({ medio: 'TARJETA', cuenta: cta, marca: 'Visa', cupon: '12', lote: ' ' })).toBe('Falta el lote.')
   })
   it('la venta lleva solo lo del medio elegido', () => {
-    const todo = { recibidoCentavos: 200_000, cuenta: cta, marca: 'Visa', cuotas: 3, lote: ' 7 ', cupon: '', cliente: { id: 8, nombre: 'Rosa', queda_centavos: null } }
+    const todo = { recibidoCentavos: 200_000, cuenta: cta, marca: 'Visa', lote: ' 7 ', cupon: '', cliente: { id: 8, nombre: 'Rosa', queda_centavos: null } }
     const nada = { recibido_centavos: null, cuenta_cobro_id: null, marca: null, cuotas: null, lote: null, cupon: null, cliente_id: null }
     expect(venta({ medio: 'EFECTIVO', ...todo }).lote).toMatchObject({ ...nada, recibido_centavos: 200_000, usuario_id: 4, sin_comprobar: true, hora: '2026-12-30T13:24:00.000Z' })
     expect(venta({ medio: 'TRANSFERENCIA', ...todo })).toMatchObject({ lote: { ...nada, cuenta_cobro_id: 5 }, cuenta: 'Cuenta 5', cliente: null })
-    expect(venta({ medio: 'TARJETA', ...todo }).lote).toMatchObject({ ...nada, cuenta_cobro_id: 5, marca: 'Visa', cuotas: 3, lote: '7' })
+    expect(venta({ medio: 'TARJETA', ...todo }).lote).toMatchObject({ ...nada, cuenta_cobro_id: 5, marca: 'Visa', cuotas: 1, lote: '7' })
     expect(venta({ medio: 'FIADO', ...todo })).toMatchObject({ lote: { ...nada, cliente_id: 8 }, cliente: 'Rosa', cuenta: null })
   })
+  // RF-53: el recargo en cuotas lo decide el Dueño en la PC: sin sistema va en 1.
   it('RN-16: primero la cuenta del rubro que más pesa en el ticket', () => {
     const r = [renglon({}), renglon({ producto_id: 2, importe_centavos: 300_000 })]
     expect(cuentasPara(COPIA, 'TARJETA', r).map((c) => c.id)).toEqual([7, 6, 5])

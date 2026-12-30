@@ -21,6 +21,12 @@ func ventaCont() VentaContingencia {
 		Total: 683_000, Medio: MedioEfectivo, Recibido: ptr(dinero.Centavos(700_000))}
 }
 
+// descontar cambia lo que descuenta la oferta de la yerba.
+func (v *VentaContingencia) descontar(imp dinero.Centavos) {
+	v.Total += imp - v.Renglones[2].Importe
+	v.Renglones[2].Importe, v.Renglones[2].PrecioUnitario = imp, imp
+}
+
 func TestVentaContingencia_Validar(t *testing.T) {
 	casos := []struct {
 		nombre string
@@ -40,6 +46,19 @@ func TestVentaContingencia_Validar(t *testing.T) {
 			v.Total += 333
 		}, true},
 		{"por importe solo en un pesable", func(v *VentaContingencia) { v.Renglones[0].PorImporte = true }, false},
+		{"por importe: los gramos salen del importe", func(v *VentaContingencia) {
+			v.Renglones[1].PorImporte, v.Renglones[1].Cantidad = true, 334
+		}, false},
+		{"pack más grande que el del catálogo", func(v *VentaContingencia) { v.Renglones[0].UnidadesPorPack = 10_001 }, false},
+		{"el pack más grande", func(v *VentaContingencia) { v.Renglones[0].UnidadesPorPack = 10_000 }, true},
+		{"la oferta descuenta todo su renglón", func(v *VentaContingencia) { v.descontar(-380_000) }, true},
+		{"la oferta descuenta más que su renglón", func(v *VentaContingencia) { v.descontar(-380_001) }, false},
+		{"dos ofertas descuentan más que su renglón", func(v *VentaContingencia) {
+			v.descontar(-200_000)
+			otra := v.Renglones[2]
+			v.Renglones = append(v.Renglones, otra)
+			v.Total -= 200_000
+		}, false},
 		{"producto sin id", func(v *VentaContingencia) { v.Renglones[0].ProductoID = nil }, false},
 		{"cantidad cero", func(v *VentaContingencia) { v.Renglones[0].Cantidad = 0 }, false},
 		{"unidad partida", func(v *VentaContingencia) {
@@ -96,19 +115,38 @@ func TestVentaContingencia_Huella(t *testing.T) {
 		t.Fatalf("huella = %q; quiero 64 letras y siempre la misma", base)
 	}
 	igual := ventaCont()
-	igual.CobroRecibidoID = ptr(int64(8))
+	igual.CobroRecibidoID, igual.NingunCobro = ptr(int64(8)), true
+	igual.Receptor = &ReceptorContingencia{DocTipo: 96, DocNro: "30111222", CondicionIVA: 5}
 	igual.Hora = igual.Hora.In(time.FixedZone("BA", -3*3600))
 	if igual.Huella() != base {
 		t.Error("elegir el cobro o el huso de la hora cambió la huella")
 	}
 	for nombre, cambio := range map[string]func(*VentaContingencia){
-		"total":      func(v *VentaContingencia) { v.Total++ },
-		"medio":      func(v *VentaContingencia) { v.Medio = MedioFiado },
-		"cuenta":     func(v *VentaContingencia) { v.CuentaCobroID = ptr(int64(2)) },
-		"cliente":    func(v *VentaContingencia) { v.ClienteID = ptr(int64(2)) },
-		"quién":      func(v *VentaContingencia) { v.UsuarioID = 2 },
-		"hora":       func(v *VentaContingencia) { v.Hora = v.Hora.Add(time.Second) },
-		"un renglón": func(v *VentaContingencia) { v.Renglones[1].Descripcion = "Otro" },
+		"total":         func(v *VentaContingencia) { v.Total++ },
+		"medio":         func(v *VentaContingencia) { v.Medio = MedioFiado },
+		"cuenta":        func(v *VentaContingencia) { v.CuentaCobroID = ptr(int64(2)) },
+		"cliente":       func(v *VentaContingencia) { v.ClienteID = ptr(int64(2)) },
+		"quién":         func(v *VentaContingencia) { v.UsuarioID = 2 },
+		"hora":          func(v *VentaContingencia) { v.Hora = v.Hora.Add(time.Second) },
+		"recibido":      func(v *VentaContingencia) { v.Recibido = ptr(dinero.Centavos(700_001)) },
+		"marca":         func(v *VentaContingencia) { v.Marca = ptr("Visa") },
+		"lote":          func(v *VentaContingencia) { v.Lote = ptr("1") },
+		"cupón":         func(v *VentaContingencia) { v.Cupon = ptr("1") },
+		"cuotas":        func(v *VentaContingencia) { v.Cuotas = ptr(1) },
+		"sin comprobar": func(v *VentaContingencia) { v.SinComprobar = false },
+		"clave":         func(v *VentaContingencia) { v.Clave = "c-2" },
+
+		"descripción de un renglón": func(v *VentaContingencia) { v.Renglones[1].Descripcion = "Otro" },
+		"tipo de un renglón":        func(v *VentaContingencia) { v.Renglones[1].Tipo = ItemGenerico },
+		"producto":                  func(v *VentaContingencia) { v.Renglones[0].ProductoID = ptr(int64(7)) },
+		"oferta":                    func(v *VentaContingencia) { v.Renglones[2].OfertaID = ptr(int64(4)) },
+		"a qué ajusta":              func(v *VentaContingencia) { v.Renglones[2].AjustaA = ptr(1) },
+		"cantidad":                  func(v *VentaContingencia) { v.Renglones[0].Cantidad = 3000 },
+		"pack":                      func(v *VentaContingencia) { v.Renglones[0].UnidadesPorPack = 6 },
+		"precio":                    func(v *VentaContingencia) { v.Renglones[0].PrecioUnitario++ },
+		"importe":                   func(v *VentaContingencia) { v.Renglones[0].Importe++ },
+		"por importe":               func(v *VentaContingencia) { v.Renglones[1].PorImporte = true },
+		"un renglón de menos":       func(v *VentaContingencia) { v.Renglones = v.Renglones[:2] },
 	} {
 		v := ventaCont()
 		cambio(&v)

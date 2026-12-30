@@ -688,7 +688,12 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
     get sinSaber() {
       return fase === 'corte'
     },
-    pendiente: () => pendiente.pendiente(),
+    pendiente: () => {
+      // Lo anotado cambia siempre dentro de una acción: leer esto hace que la pantalla se entere.
+      void fase
+      void ocupado
+      return pendiente.pendiente()
+    },
     avisoVisto(): void {
       avisoVisto = true
     },

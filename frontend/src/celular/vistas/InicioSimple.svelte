@@ -1,5 +1,7 @@
 <script lang="ts">
   // Lámina 04f §1: solo botones grandes, según lo que la persona puede. Quién está, abajo. Sin plata.
+  import AvisoAMedias from '../componentes/AvisoAMedias.svelte'
+  import AvisoDuda from '../componentes/AvisoDuda.svelte'
   import BotonGrande from '../componentes/BotonGrande.svelte'
   import Icono from '../componentes/Icono.svelte'
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
@@ -8,7 +10,7 @@
   import type { Avisar } from '../lib/avisos'
   import { plata } from '../lib/fichaCelular'
   import { SIN_SISTEMA } from '../lib/rutaSinSistema'
-  import { cuantasVentas } from '../lib/textoSinSistema'
+  import { cuantasPorError, cuantasVentas } from '../lib/textoSinSistema'
 
   let {
     operador,
@@ -17,15 +19,21 @@
     avisar,
     sinPasar = { cantidad: 0, totalCentavos: 0 },
     vendeSinRed = false,
+    hayPendiente = false,
+    volverAlTicket = undefined,
   }: {
     operador: Operador
     franja: 'conectado' | 'sin_red'
     cambiar: () => void
     avisar: Avisar
     /** Ventas hechas sin sistema. */
-    sinPasar?: { cantidad: number; totalCentavos: number }
+    sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }
     /** Hay datos guardados para vender. */
     vendeSinRed?: boolean
+    /** Un cobro en línea del que no se sabe: no se ofrece vender sin sistema. */
+    hayPendiente?: boolean
+    /** Hay un ticket sin sistema sin cobrar. */
+    volverAlTicket?: () => void
   } = $props()
 
   // Andan con los datos guardados.
@@ -38,13 +46,17 @@
 </script>
 
 <PantallaSimple titulo="El Molino" {franja}>
+  {#if conMas(operador.rol) && volverAlTicket}<AvisoAMedias volver={volverAlTicket} />{/if}
+  {#if conMas(operador.rol) && franja === 'sin_red' && hayPendiente}<AvisoDuda />{/if}
   <div class="botones-grandes llena">
     {#if conMas(operador.rol) && franja === 'conectado' && sinPasar.cantidad > 0}
       <BotonGrande texto={`Pasar ${cuantasVentas(sinPasar.cantidad)} a la caja`} detalle={plata(sinPasar.totalCentavos)} icono="alerta" onclick={() => (location.hash = '#/mas/pasar')} />
+    {:else if conMas(operador.rol) && franja === 'conectado' && (sinPasar.porError ?? 0) > 0}
+      <BotonGrande texto={`Informar ${cuantasPorError(sinPasar.porError ?? 0)} a la caja`} icono="alerta" onclick={() => (location.hash = '#/mas/pasar')} />
     {/if}
     {#each botonesDe(operador.rol) as b, n (b.ruta)}
       <BotonGrande texto={b.texto} icono={b.icono} onclick={() => ir(b.ruta)} />
-      {#if n === 0 && conMas(operador.rol) && franja === 'sin_red' && vendeSinRed}
+      {#if n === 0 && conMas(operador.rol) && franja === 'sin_red' && vendeSinRed && !hayPendiente}
         <BotonGrande texto="Vender" detalle="Se guarda en el celular" icono="cobro" onclick={() => (location.hash = SIN_SISTEMA)} />
       {/if}
     {/each}

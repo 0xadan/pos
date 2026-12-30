@@ -17,6 +17,8 @@ export interface TicketCelular {
   pesar(productoId: number, gramos: number): Promise<boolean>
   /** «$4.000 de jamón». Sin esto, un pesable se carga solo por peso. */
   pesarPorImporte?(productoId: number, importeCentavos: number): Promise<boolean>
+  /** Lo que sumaría al total pesar eso. Sin esto, gramos × precio por kilo. */
+  vistaPesable?(productoId: number, gramos: number): number | null
   libre(codigo: string, importeCentavos: number): Promise<boolean>
   sumar(id: number): Promise<boolean>
   restar(id: number): Promise<boolean>

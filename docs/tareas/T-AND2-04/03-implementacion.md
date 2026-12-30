@@ -23,6 +23,15 @@ Desvíos:
 - Si vuelve la conexión con un ticket a medias, la venta sigue siendo de quien la empezó, no de quien tiene la sesión.
 - «Ninguno de estos» dice «Sin cobro elegido», y se puede volver a elegir.
 
+## Correcciones de F4 (ronda 1)
+- Backend: `cmd/server/contingencia_revision_test.go`, `pagos/dominio/sin_sistema_test.go`, `pagos/adaptadores/sqlite/plan_sin_sistema_test.go`,
+  más casos en `pos/dominio/contingencia_test.go` y `migrations/ventas_sin_sistema_test.go`. Migración 0139, propuesta 0179.
+- Doce mutaciones a mano sobre esas reglas (huella, disputas, bordes, marcadas por error, receptor, Z viejo): las doce mueren.
+- El punto 9 no dejó un hueco: la tarjeta facturada en la terminal equivocada la frena `pago_anotado` (probado).
+
+Menores que quedan como están: el aviso de «precio distinto» no mira packs ni ofertas; el recordatorio del Point sale solo en «Listo»;
+cancelar una venta sin sistema no pide motivo.
+
 ## Para mirar en F4
 - `superaLimite` tomaba el límite de fiado 0 como tope; ahora es «sin límite» (`TestSinSistema_FiadoSinLimite`). Confirmarlo con la caja.
 - La marca `mandada` se guarda antes de mandar el lote: mientras no se sepa si entró, la venta no se puede marcar por error.

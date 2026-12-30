@@ -78,13 +78,19 @@ func (*Repositorio) PuedeHaberVendido(ctx context.Context, q db.Ejecutor, usuari
 }
 
 // InsertarVentaSinSistema guarda la venta ya Confirmada: ocurrió antes y no pasa por EnCurso.
-func (*Repositorio) InsertarVentaSinSistema(ctx context.Context, tx db.Ejecutor, v dominio.Venta, clave string, tope int64) (int64, error) {
+func (*Repositorio) InsertarVentaSinSistema(ctx context.Context, tx db.Ejecutor, v dominio.Venta, clave string, tope int64, r *servicio.ReceptorPedido) (int64, error) {
+	var tipo, nro, cond any
+	if r != nil {
+		tipo, nro, cond = r.DocTipo, r.DocNro, r.CondicionIVA
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO venta
 		(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora, total_bruto_centavos, ajustes_centavos,
-		 total_final_centavos, estado, created_at, receptor_tope_centavos, origen, clave_contingencia)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONTINGENCIA', ?)`,
+		 total_final_centavos, estado, created_at, receptor_tope_centavos,
+		 receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, origen, clave_contingencia)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONTINGENCIA', ?)`,
 		v.NumeroTicket, v.TurnoID, v.UsuarioID, v.DispositivoID, entero(v.ClienteID), db.Fecha(v.FechaHora),
-		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos), string(v.Estado), db.Fecha(v.CreatedAt), tope, clave)
+		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos), string(v.Estado), db.Fecha(v.CreatedAt), tope,
+		tipo, nro, cond, clave)
 	if err != nil {
 		return 0, fmt.Errorf("guardar venta sin sistema: %w", err)
 	}
@@ -100,6 +106,18 @@ func (*Repositorio) InsertarPaseContingencia(ctx context.Context, tx db.Ejecutor
 	return nil
 }
 
+// InsertarAnuladaContingencia anota una venta marcada por error; false si ya estaba.
+func (*Repositorio) InsertarAnuladaContingencia(ctx context.Context, tx db.Ejecutor, a dominio.AnuladaContingencia, dispositivoID, usuarioID int64, ahora time.Time) (bool, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO venta_contingencia_anulada (clave, hora, total_centavos, dispositivo_id, pasada_por, registrada_en)
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM venta_contingencia_anulada WHERE clave = ?1)`,
+		a.Clave, db.Fecha(a.Hora), int64(a.Total), dispositivoID, usuarioID, db.Fecha(ahora))
+	if err != nil {
+		return false, fmt.Errorf("anotar una venta marcada por error: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 type pendienteJSON struct {
 	Clave         string `json:"clave"`
 	Hora          string `json:"hora"`
@@ -107,29 +125,41 @@ type pendienteJSON struct {
 	CuentaCobroID *int64 `json:"cuenta_cobro_id"`
 }
 
-// GuardarVentasEnCelular pisa lo que ese celular había avisado.
-func (*Repositorio) GuardarVentasEnCelular(ctx context.Context, tx db.Ejecutor, celular string, dispositivoID int64, ventas []servicio.VentaPendiente, ahora time.Time) error {
+// GuardarVentasEnCelular pisa lo que ese celular había avisado. Saca las instalaciones viejas del mismo dispositivo que ya no
+// tienen nada; false si igual quedan demasiadas.
+func (*Repositorio) GuardarVentasEnCelular(ctx context.Context, tx db.Ejecutor, celular string, dispositivoID int64, ventas []servicio.VentaPendiente, ahora time.Time) (bool, error) {
 	lista := make([]pendienteJSON, 0, len(ventas))
 	for _, v := range ventas {
 		lista = append(lista, pendienteJSON{Clave: v.Clave, Hora: db.Fecha(v.Hora), TotalCentavos: int64(v.Total), CuentaCobroID: v.CuentaCobroID})
 	}
 	b, err := json.Marshal(lista)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ventas_en_celular WHERE dispositivo_id = ? AND celular <> ? AND json_array_length(ventas_json) = 0", dispositivoID, celular); err != nil {
+		return false, fmt.Errorf("sacar avisos viejos de un celular: %w", err)
+	}
+	var otros int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM ventas_en_celular WHERE dispositivo_id = ? AND celular <> ?", dispositivoID, celular).Scan(&otros); err != nil {
+		return false, fmt.Errorf("contar los avisos de un celular: %w", err)
+	}
+	if otros >= servicio.MaxCelularesPorDispositivo {
+		return false, nil
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO ventas_en_celular (celular, dispositivo_id, ventas_json, avisado_en) VALUES (?, ?, ?, ?)
 		ON CONFLICT (celular) DO UPDATE SET dispositivo_id = excluded.dispositivo_id, ventas_json = excluded.ventas_json,
 			avisado_en = excluded.avisado_en`, celular, dispositivoID, string(b), db.Fecha(ahora)); err != nil {
-		return fmt.Errorf("guardar las ventas que tiene un celular: %w", err)
+		return false, fmt.Errorf("guardar las ventas que tiene un celular: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 // AvisoCelulares junta lo que falta pasar (sin contar lo ya pasado) y los celulares que no se conectaron desde arranque, si el
 // sistema se prendió con el turno ya abierto.
 func (*Repositorio) AvisoCelulares(ctx context.Context, q db.Ejecutor, arranque time.Time) (servicio.AvisoCelulares, error) {
 	var out servicio.AvisoCelulares
-	filas, err := q.QueryContext(ctx, `SELECT d.nombre, e.avisado_en, count(*), SUM(json_extract(j.value, '$.total_centavos')), MIN(json_extract(j.value, '$.hora'))
+	filas, err := q.QueryContext(ctx, `SELECT d.nombre, e.avisado_en, count(*), SUM(json_extract(j.value, '$.total_centavos')), MIN(json_extract(j.value, '$.hora')),
+			d.activo = 0 OR d.token_hash IS NULL
 		FROM ventas_en_celular e JOIN dispositivo d ON d.id = e.dispositivo_id, json_each(e.ventas_json) j
 		WHERE NOT EXISTS (SELECT 1 FROM venta v WHERE v.clave_contingencia = json_extract(j.value, '$.clave'))
 		GROUP BY e.celular ORDER BY d.nombre, e.celular`)
@@ -143,7 +173,7 @@ func (*Repositorio) AvisoCelulares(ctx context.Context, q db.Ejecutor, arranque 
 			total            int64
 			avisado, primera string
 		)
-		if err := filas.Scan(&c.Nombre, &avisado, &c.Cantidad, &total, &primera); err != nil {
+		if err := filas.Scan(&c.Nombre, &avisado, &c.Cantidad, &total, &primera, &c.DadoBaja); err != nil {
 			return out, fmt.Errorf("leer las ventas de un celular: %w", err)
 		}
 		c.Total = dinero.Centavos(total)

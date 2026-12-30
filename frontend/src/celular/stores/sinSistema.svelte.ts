@@ -24,11 +24,13 @@ import {
   type Pago,
   type VentaGuardada,
 } from '../lib/ventaSinSistema'
-import type { AlmacenVentas } from '../lib/ventasIDB'
+import type { AlmacenVentas, Borrador } from '../lib/ventasIDB'
 import type { Cobro, Lectura } from './venta.svelte'
 
 const RUTA = '/api/celular/ventas-sin-sistema'
 export const POR_TANDA = 200
+/** Las cargadas por error van todas juntas, en el primer pedido. */
+const MAX_ANULADAS = 1000
 const ESPERA_PASAR_MS = 60_000
 export const SIN_LUGAR = 'No se pudo guardar: el celular no tiene lugar. El ticket sigue acá.'
 const NO_SE_GUARDO = 'No se pudo guardar. Probá de nuevo.'
@@ -50,6 +52,13 @@ export interface CobroPosible {
   facturado: boolean
 }
 
+/** A nombre de quién sale la factura de una venta grande (RN-09). No se guarda en el celular. */
+export interface Receptor {
+  doc_tipo: 80 | 86 | 96
+  doc_nro: string
+  condicion_iva: number
+}
+
 export interface Revisada {
   clave: string
   estado: 'lista' | 'ya_pasada' | 'rechazada'
@@ -59,6 +68,11 @@ export interface Revisada {
   espera_cobro: boolean
   precios: { descripcion: string; cobrado_centavos: number; actual_centavos: number }[]
   cobros: CobroPosible[]
+  /** El cobro con que la caja la uniría sola. */
+  cobro_seguro_id: number | null
+  falta_receptor: boolean
+  rubro_no_habilitado: boolean
+  receptor_motivo?: string
 }
 
 interface Pasada {
@@ -74,9 +88,11 @@ export interface Resultado {
   yaEstaban: VentaGuardada[]
   esperan: VentaGuardada[]
   quedaron: { venta: VentaGuardada; motivo: string }[]
+  /** Cargadas por error que la caja anotó. */
+  anuladas: number
 }
 
-const vacio = (): Resultado => ({ entraron: [], yaEstaban: [], esperan: [], quedaron: [] })
+const vacio = (): Resultado => ({ entraron: [], yaEstaban: [], esperan: [], quedaron: [], anuladas: 0 })
 
 const porTandas = <T>(l: readonly T[]): T[][] => Array.from({ length: Math.ceil(l.length / POR_TANDA) }, (_, i) => l.slice(i * POR_TANDA, (i + 1) * POR_TANDA))
 
@@ -105,6 +121,9 @@ export function crearSinSistema(op: {
   /** La hora de la venta es la de abrir «Cobrar»: el cliente transfiere antes de que se toque «Guardar» (RN-28.5). */
   let hora: Date | null = null
   let clave: string | null = null
+  let preciosDe = $state.raw<number | null>(null)
+  /** Las escrituras del borrador, en orden. */
+  let borradores: Promise<void> = Promise.resolve()
 
   const ticket = $derived(
     renglones.length === 0 ? null : { items: renglones.map(itemDe), totalFinalCentavos: renglones.reduce((s, r) => s + r.importe_centavos, 0) },
@@ -113,6 +132,8 @@ export function crearSinSistema(op: {
   // ── Pasar a la caja ──
   let revision = $state.raw<{ pidePin: boolean; ventas: Map<string, Revisada> } | null>(null)
   let elegidos = $state.raw<ReadonlyMap<string, number | null>>(new Map())
+  let receptores = $state.raw<ReadonlyMap<string, Receptor>>(new Map())
+  const conReceptor = $derived(new Set(receptores.keys()))
   let cajaCerrada = $state(false)
   let seCorto = $state(false)
   let errorPasar = $state<string | null>(null)
@@ -127,10 +148,37 @@ export function crearSinSistema(op: {
     leida = true
   }
 
+  /** Si no se puede escribir, el ticket sigue en memoria. */
+  function anotarBorrador(): void {
+    const b: Borrador | null =
+      clave === null || renglones.length === 0
+        ? null
+        : { clave, hora: hora?.toISOString() ?? null, precios: preciosDe, vendedor: elegido ?? adentro, renglones: renglones.map((r) => ({ ...r })) }
+    borradores = borradores.then(() => op.almacen.guardarBorrador(b)).catch(() => {})
+  }
+
+  async function abrirBorrador(): Promise<void> {
+    const b = await op.almacen.borrador()
+    if (b === null || renglones.length > 0) return
+    if (guardadas.some((v) => v.clave === b.clave)) {
+      await op.almacen.guardarBorrador(null)
+      return
+    }
+    renglones = b.renglones
+    clave = b.clave
+    hora = b.hora === null ? null : new Date(b.hora)
+    preciosDe = b.precios
+    // Se cerró la app: el PIN ya no vale, salvo que haya vuelto a entrar esa persona.
+    elegido = b.vendedor === null || b.vendedor.id === adentro?.id ? null : { ...b.vendedor, sinComprobar: true }
+  }
+
   function cambioElTicket(t: Ticket): number | null {
+    if (renglones.length === 0) preciosDe = op.copia.datos?.meta.cuando ?? null
     renglones = t.renglones
+    clave = renglones.length === 0 ? null : (clave ?? op.nuevaClave())
     hora = null
     error = null
+    anotarBorrador()
     return t.ultimo
   }
 
@@ -184,7 +232,9 @@ export function crearSinSistema(op: {
     renglones = []
     hora = null
     clave = null
+    preciosDe = null
     error = null
+    anotarBorrador()
   }
 
   async function guardar(pago: Pago): Promise<boolean> {
@@ -205,6 +255,7 @@ export function crearSinSistema(op: {
     clave ??= op.nuevaClave()
     try {
       const v = armarVenta({ clave, hora: hora ?? ahora(), vendedor, renglones, totalCentavos: ticket.totalFinalCentavos, pago })
+      await borradores
       await op.almacen.guardar([v])
       guardadas = [v, ...guardadas.filter((x) => x.clave !== v.clave)]
       vaciar()
@@ -261,6 +312,25 @@ export function crearSinSistema(op: {
     return { ok: false, codigo: api.codigo, mensaje: textoPinDueno(api), ...(api.reintentarEnSeg === undefined ? {} : { esperaSeg: api.reintentarEnSeg }) }
   }
 
+  /** Solo con cargadas por error también hay un pedido, sin ventas. */
+  const tandas = (): VentaGuardada[][] => (vigentes.length === 0 && porError.length > 0 ? [[]] : porTandas(vigentes))
+
+  function cuerpoDe(tanda: readonly VentaGuardada[], n: number) {
+    return {
+      ventas: tanda.map((v) => {
+        const elegido = elegidos.get(v.clave)
+        return {
+          ...v.lote,
+          cobro_recibido_id: elegido ?? null,
+          // «Ninguno de estos»: la caja no la une con ningún cobro (RN-28.5).
+          ...(elegido === null ? { ningun_cobro: true } : {}),
+          receptor: receptores.get(v.clave) ?? null,
+        }
+      }),
+      anuladas: n === 0 ? porError.slice(0, MAX_ANULADAS).map((v) => ({ clave: v.clave, hora: v.lote.hora, total_centavos: v.lote.total_centavos })) : [],
+    }
+  }
+
   async function revisar(): Promise<void> {
     if (ocupado) return
     ocupado = true
@@ -271,8 +341,8 @@ export function crearSinSistema(op: {
       cajaCerrada = !caja.turno_abierto
       const ventas = new Map<string, Revisada>()
       let pidePin = false
-      for (const tanda of porTandas(vigentes)) {
-        const r = await op.api.pedir<{ pide_pin: boolean; ventas: Revisada[] }>('POST', `${RUTA}/revisar`, { ventas: tanda.map((v) => v.lote) }, { esperaMs: ESPERA_PASAR_MS })
+      for (const [n, tanda] of tandas().entries()) {
+        const r = await op.api.pedir<{ pide_pin: boolean; ventas: Revisada[] }>('POST', `${RUTA}/revisar`, cuerpoDe(tanda, n), { esperaMs: ESPERA_PASAR_MS })
         pidePin ||= r.pide_pin
         for (const v of r.ventas) ventas.set(v.clave, v)
       }
@@ -288,7 +358,12 @@ export function crearSinSistema(op: {
   }
 
   /** Anota lo que contestó la caja y saca del celular lo que ya está allá. */
-  async function anotar(tanda: readonly VentaGuardada[], respuesta: readonly Pasada[], hasta: Resultado): Promise<void> {
+  async function anotar(
+    tanda: readonly VentaGuardada[],
+    respuesta: readonly Pasada[],
+    registradas: readonly string[],
+    hasta: Resultado,
+  ): Promise<void> {
     const porClave = new Map(tanda.map((v) => [v.clave, v]))
     const salen: string[] = []
     const quedan: VentaGuardada[] = []
@@ -304,8 +379,10 @@ export function crearSinSistema(op: {
       ;(r.estado === 'pasada' ? hasta.entraron : hasta.yaEstaban).push(v)
       if (r.esperando) hasta.esperan.push(v)
     }
-    // Las cargadas por error ya se informaron con esta tanda (quedan en la auditoría).
-    if (salen.length > 0) salen.push(...porError.map((v) => v.clave))
+    // De las cargadas por error salen solo las que la caja dice que anotó.
+    const anotadas = porError.filter((v) => registradas.includes(v.clave)).map((v) => v.clave)
+    hasta.anuladas += anotadas.length
+    salen.push(...anotadas)
     try {
       if (quedan.length > 0) await op.almacen.guardar(quedan)
       await op.almacen.sacar(salen)
@@ -324,7 +401,7 @@ export function crearSinSistema(op: {
     let mandadas: VentaGuardada[] = []
     try {
       await leerGuardadas()
-      for (const tanda of porTandas(vigentes)) {
+      for (const [n, tanda] of tandas().entries()) {
         const nuevas = tanda.filter((v) => !v.mandada)
         // Antes de mandarla: si se corta, no se puede marcar por error algo que quizás ya entró.
         mandadas = nuevas.map((v) => ({ ...v, mandada: true }))
@@ -334,28 +411,25 @@ export function crearSinSistema(op: {
           mandadas = []
           throw new ErrorApi('sin_lugar', NO_SE_GUARDO, 0)
         }
-        const r = await op.api.pedir<{ ventas: Pasada[] }>(
+        const r = await op.api.pedir<{ ventas: Pasada[]; anuladas_registradas?: string[] }>(
           'POST',
           `${RUTA}/pasar`,
-          {
-            ventas: tanda.map((v) => ({ ...v.lote, cobro_recibido_id: elegidos.get(v.clave) ?? null })),
-            anuladas: { cantidad: porError.length, total_centavos: porError.reduce((s, v) => s + v.lote.total_centavos, 0) },
-            ...(pin === undefined ? {} : { pin }),
-          },
+          { ...cuerpoDe(tanda, n), ...(pin === undefined ? {} : { pin }) },
           { esperaMs: ESPERA_PASAR_MS },
         )
-        await anotar(tanda, r.ventas, total)
+        await anotar(tanda, r.ventas, r.anuladas_registradas ?? [], total)
       }
       resultado = total
       revision = null
       elegidos = new Map()
+      receptores = new Map()
       return { ok: true }
     } catch (e) {
       const r = falloAlPasar(e)
       // La caja contestó que no: no entró ninguna y se pueden volver a tocar.
       if (!seCorto && mandadas.length > 0) await op.almacen.guardar(mandadas.map((v) => ({ ...v, mandada: false }))).catch(() => {})
       await leerGuardadas().catch(() => {})
-      if (total.entraron.length + total.yaEstaban.length > 0) revision = null
+      if (total.entraron.length + total.yaEstaban.length + total.anuladas > 0) revision = null
       return r
     } finally {
       ocupado = false
@@ -383,7 +457,7 @@ export function crearSinSistema(op: {
 
   return {
     /** Al abrir la app, esté vinculada o no. */
-    abrir: (): Promise<void> => leerGuardadas().catch(() => {}),
+    abrir: (): Promise<void> => leerGuardadas().then(abrirBorrador).catch(() => {}),
     get guardadas() {
       return guardadas
     },
@@ -414,9 +488,11 @@ export function crearSinSistema(op: {
       adentro = n
       // Con un ticket a medias sigue siendo de quien lo empezó.
       if (n !== null && (elegido?.id === n.id || renglones.length === 0)) elegido = null
+      if (n !== null && renglones.length > 0) anotarBorrador()
     },
     elegirVendedor(v: VendedorCopia): void {
       elegido = v.id === adentro?.id ? null : { id: v.id, nombre: v.nombre, sinComprobar: true }
+      if (renglones.length > 0) anotarBorrador()
     },
 
     // ── El ticket: lo mismo que ofrece la venta con conexión a las pantallas ──
@@ -451,6 +527,24 @@ export function crearSinSistema(op: {
     empezarACobrar(): void {
       hora ??= ahora()
       error = null
+      if (renglones.length > 0) anotarBorrador()
+    },
+    /** De cuándo son los precios del ticket. */
+    get preciosDe() {
+      return preciosDe
+    },
+    /** Lo que sumaría pesar eso, con las ofertas: la vista previa (misma cuenta que el ticket). */
+    vistaPesable(id: number, gramos: number): number | null {
+      const c = op.copia.datos
+      const producto = c?.productos.get(id)
+      if (!c || !producto) return null
+      try {
+        const antes = ticket?.totalFinalCentavos ?? 0
+        return sumarProducto(renglones, { producto, gramos }, datosDe(c), ahora()).renglones.reduce((s, r) => s + r.importe_centavos, 0) - antes
+      } catch (e) {
+        if (!(e instanceof ErrorTicket)) throw e
+        return null
+      }
     },
     get comoVende() {
       return op.copia.datos?.partes.comoVende ?? null
@@ -491,11 +585,20 @@ export function crearSinSistema(op: {
     elegirCobro(cual: string, cobro: number | null): void {
       elegidos = new Map([...elegidos, [cual, cobro]])
     },
+    get conReceptor() {
+      return conReceptor
+    },
+    /** Cambiar el cliente vuelve a revisar. */
+    ponerReceptor(cual: string, r: Receptor): Promise<void> {
+      receptores = new Map([...receptores, [cual, r]])
+      return revisar()
+    },
     get resultado() {
       return resultado
     },
     terminar(): void {
       resultado = null
+      receptores = new Map()
     },
   }
 }

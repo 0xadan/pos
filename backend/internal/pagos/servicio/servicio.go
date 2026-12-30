@@ -89,6 +89,9 @@ type Repositorio interface {
 	// Ventas sin sistema (RN-28): VentaSinSistemaPara dice si facturar solo un cobro puede repetir la factura de una de ellas.
 	RetenerPago(ctx context.Context, tx db.Ejecutor, pagoID int64, ahora time.Time) error
 	CandidatosSinSistema(ctx context.Context, q db.Ejecutor, p dominio.PagoTransferenciaManual, v dominio.VentanaVinculo) ([]dominio.CobroRecibido, error)
+	// CobroSeguroSinSistema: el cobro al que se uniría sola la venta, 0 si ninguno. MarcarNoSeUneSolo la saca de esa unión.
+	CobroSeguroSinSistema(ctx context.Context, q db.Ejecutor, p dominio.PagoTransferenciaManual, lote []string, v dominio.VentanaVinculo) (int64, error)
+	MarcarNoSeUneSolo(ctx context.Context, tx db.Ejecutor, pagoID int64, motivo string, ahora time.Time) error
 	EstadosSinSistema(ctx context.Context, q db.Ejecutor, ventas []int64) (unidas, esperando map[int64]bool, err error)
 	VentaSinSistemaPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time) (bool, error)
 	VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, cobroID int64, idExterno string) error

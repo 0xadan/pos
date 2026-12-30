@@ -30,15 +30,25 @@ Opción B, con la espera que ya existe en lugar de C.
 4. **Todo pago digital queda en `transferencia_a_elegir`**, salvo la tarjeta de una cuenta que no mira sus cobros, que se factura
    al pasar (RN-28.6). Esa espera no se suelta sola aunque no haya candidatos.
 5. **Se une solo** si hay un único cobro posible de esa cuenta y monto, desde la hora de la venta y hasta 12 h después, y nadie más
-   lo disputa: otra venta, otro pago a mano de la caja o un ticket sin cobrar. Para elegir a mano se mira también 12 h antes.
+   lo disputa: otra venta (pasada o en otro celular), otro pago a mano de la caja, un cobro abierto de una deuda o un ticket sin
+   cobrar. Para elegir a mano se mira también 12 h antes. Si quien pasa dice «Ninguno de estos», o había varios y no eligió, ese pago
+   no se une más solo (`pago_sin_union`): lo decide el Dueño. Lo elegido queda en la auditoría (`TRANSFERENCIA_ELEGIDA`).
 6. **El Cierre Z no factura** un cobro cerca (12 h) de una venta de esa cuenta que espera o sigue en un celular, ni uno del mismo
-   monto que una venta sin unir, de cualquier cuenta, a 7 días (motivo `venta_sin_sistema`).
+   monto que una venta que espera, de cualquier cuenta, a 7 días (motivo `venta_sin_sistema`). Una ya resuelta, o la tarjeta anotada en
+   la terminal equivocada, la frena `pago_anotado`.
 7. **`ventas_en_celular` no es un registro**: cada aviso pisa al anterior. Lo identifica la app, no el dispositivo, para que volver a
    vincular el celular no cuente dos veces lo mismo.
 8. **El efectivo ya contado** se calcula solo con los cierres anteriores a pasar la venta: reimprimir un Z viejo no cambia.
 
+9. **Desde el tope de RN-09** un pago digital no entra sin el cliente identificado: después no habría cómo facturarlo. Un rubro que el
+   CUIT no factura avisa y se audita (`RUBRO_CONFIRMADO`), sin frenar: ya se cobró.
+10. **Sin sistema, la tarjeta va en 1 cuota**: el recargo por cuotas (RF-53) lo calcula la caja.
+11. **Las marcadas por error** viajan con su clave (`venta_contingencia_anulada`): se auditan una vez y el celular borra solo las que la
+   caja confirmó.
+
 ## Consecuencias
 
 - El esperado del turno sube con el efectivo pasado aunque ya se haya contado antes (RN-22 no cambia): el renglón lo explica.
-- Una venta digital sin cobro queda sin factura hasta que el Dueño decida.
+- Una venta digital sin cobro queda sin factura hasta que el Dueño decida. Si la plata nunca entró, lo único que puede hacer hoy es
+  dejarla ahí: el documento maestro no tiene una acción para darla por perdida (pregunta en `docs/tareas/PARA-EL-DUENO.md`).
 - `pos` lee `caja_turno` y `dispositivo`, y `pagos` lee `ventas_en_celular`: tres lecturas nuevas entre módulos, solo de lectura.

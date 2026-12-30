@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 9 · vender sin sistema, casos que faltaban · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 9 · vender sin sistema, casos que faltaban</h1>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND2-04).</p>
+  <p>Completan la tanda 8 (<code>04h-pantallas.html</code>): identificar al cliente de una venta grande (RN-09), el rubro que la cuenta no factura, el ticket a medias, el cobro en duda y las ventas cargadas por error. Mismas piezas, sin ninguna nueva.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: datos de muestra. Ninguna pantalla muestra costos ni ganancias. El documento del cliente no se muestra entero una vez guardado.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#identificar">Identificar al cliente</a></li><li><a href="#rubro">Rubro no habilitado</a></li><li><a href="#a-medias">Ticket a medias</a></li><li><a href="#duda">Cobro en duda</a></li><li><a href="#por-error">Solo por error</a></li><li><a href="#cierre-z">Cierre Z</a></li></ul>
+  </div>
+
+  <h2 id="identificar">1 · Pasar a la caja: falta identificar al cliente</h2>
+  <p>Una venta digital que llega al tope pide el documento del cliente (RN-09). Mientras falte, esa venta no entra; las demás sí.</p>
+  <div class="fila" id="f-identificar"></div>
+
+  <h2 id="rubro">2 · Pasar a la caja: rubro no habilitado</h2>
+  <div class="fila" id="f-rubro"></div>
+
+  <h2 id="a-medias">3 · Con conexión y un ticket sin sistema a medias</h2>
+  <p>El mismo aviso va en Inicio, Inicio simple y Vender. Se dibuja en dos.</p>
+  <div class="fila" id="f-a-medias"></div>
+
+  <h2 id="duda">4 · Sin conexión, con un cobro en duda</h2>
+  <div class="fila" id="f-duda"></div>
+
+  <h2 id="por-error">5 · Pasar a la caja: solo quedan ventas cargadas por error</h2>
+  <div class="fila" id="f-por-error"></div>
+
+  <h2 id="cierre-z">6 · Cierre Z de la PC: celular dado de baja</h2>
+  <p id="l-cierre-z-baja">En el aviso de ventas sin pasar del Cierre Z, un celular dado de baja lleva «(dado de baja)» después del nombre: «Celular de Marta (dado de baja)». Nada más cambia en esa lámina.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: sin dibujo de la PC; vale la lámina del Cierre Z ya aprobada.</p>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = () => `<div class="sis" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const franja = (clase, i, t) => `<div class="franja ${clase}" role="status">${ico(i)}<span class="t">${t}</span></div>`;
+const alDia = franja('', 'aldia', 'Al día · datos de hace 2 min');
+const sinRedDatos = franja('sin-red', 'sinred', 'Sin conexión · datos de hoy 08:10');
+const sinRed = franja('sin-red', 'sinred', 'Sin conexión · precios de hoy 08:10');
+const vieja = franja('aten', 'alerta', 'Sin conexión. Precios de ayer 08:10: pueden haber cambiado.');
+const volvio = franja('', 'aldia', 'Conectado · precios de hoy 08:10');
+const r = (i, t, s, n = '', ir = true) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ir ? ico('ir', 'ir') : ''}</button>`;
+const quieto = (i, t, s, n = '', clase = '') => `<div class="renglon ${clase}">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}</div>`;
+const elegir = (t, s, puesto) => `<button type="button" class="renglon${puesto ? ' elegido' : ''}" role="radio" aria-checked="${puesto}"><span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${puesto ? ico('tilde') : ''}</button>`;
+const sello = (c, i, t) => `<span class="sello ${c}">${ico(i)}${t}</span>`;
+const dato = (a, b, grande) => `<div class="dato${grande ? ' grande' : ''}"><span>${a}</span><b>${b}</b></div>`;
+const datos = (...xs) => `<div class="panel" style="padding:6px 14px">${xs.join('')}</div>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.importe ? 'importe' : ''} ${opt.mal ? 'mal' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}">${opt.ico ? ico(opt.ico) : ''}${opt.pre ? `<span class="u">${opt.pre}</span>` : ''}<input type="${opt.tipo || 'text'}" inputmode="${opt.modo || 'decimal'}" name="${opt.name}" autocomplete="off" value="${val}"${opt.hueco ? ` placeholder="${opt.hueco}"` : ''}>${opt.post ? `<span class="u">${opt.post}</span>` : ''}</span></label>`;
+const hoja = (id, titulo, cuerpo, pie = '') => `<div class="velo"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const dialogo = (id, titulo, texto, botones) => `<div class="velo"></div><div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="${id}"><h2 id="${id}">${titulo}</h2><p>${texto}</p><div class="acciones">${botones}</div></div>`;
+const aviso = (clase, i, titulo, texto = '') => `<div class="caja-aviso ${clase}" role="status"><b>${ico(i)}${titulo}</b>${texto}</div>`;
+const fallo = (t) => `<p class="fallo" role="alert">${ico('error')}${t}</p>`;
+const pie = (...xs) => `<div class="pie-fijo-app">${xs.join('')}</div>`;
+const principal = (t, apagado, i) => `<button type="button" class="btn lleno principal" style="flex:1"${apagado ? ' disabled' : ''}>${i ? ico(i) : ''}${t}</button>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const buscador = (val) => `<div class="buscador"><label class="caja">${ico('buscar')}<span class="sr">Buscar por nombre o código</span><input type="search" name="buscar" autocomplete="off" placeholder="Nombre o código" value="${val}"></label></div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+/* Vista simple (tanda 6). */
+const grande = (i, t, s = '') => `<button type="button" class="boton-grande">${ico(i)}<span class="t">${t}${s ? `<small>${s}</small>` : ''}</span>${ico('ir', 'ir')}</button>`;
+const piePersona = (nombre, rol) => `<div class="pie-simple persona"><span class="quien">${ico('persona')}<span>${nombre}<small>${rol}</small></span></span><button type="button" class="btn borde">Cambiar de persona</button></div>`;
+
+const lamina = (id, titulo, cuerpo, notas, clase = 'app') => `<article class="lamina" id="${id}"><h3>${titulo}</h3><div class="${clase}" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const conectado = franja('', 'aldia', 'Conectado con el local');
+const P = (hora, medio, total, s, det = '', boton = false) => `<${boton ? 'button type="button"' : 'div'} class="renglon largo"><span class="t"><b>${hora} · ${medio}</b>${s}${det ? `<small>${det}</small>` : ''}</span><span class="n">${total}</span>${boton ? ico('ir', 'ir') : ''}</${boton ? 'button' : 'div'}>`;
+const pasar = (resumen, lista, boton, despues = '') => sis() + barra('Pasar a la caja', true) + alDia + `<main class="cuerpo">${resumen}<div class="panel">${lista}</div>${despues}</main>` + pie(principal(boton));
+
+/* ───────── 1 · Identificar al cliente ───────── */
+const GRANDE = '$10.250.000,00';
+const resumenC = datos(dato('3 ventas · 09:12 a 10:24', '$10.267.576,50', true), dato('Efectivo · 1', '$15.676,50'), dato('Transferencia · 1', GRANDE), dato('QR · 1', '$1.900,00'));
+const V_QR = P('09:12', 'QR', '$1.900,00', sello('listo', 'ok', 'Coincide con un cobro · 09:13'));
+const V_EFE = P('10:24', 'Efectivo', '$15.676,50', '');
+const listaFalta = V_QR + P('09:40', 'Transferencia', GRANDE, sello('aten', 'alerta', 'Falta identificar al cliente'), 'Tocá para cargarlo', true) + V_EFE;
+const listaCargado = V_QR + P('09:40', 'Transferencia', GRANDE, sello('listo', 'ok', 'Cliente identificado'), 'Tocá para cambiarlo', true) + V_EFE;
+const faltaCliente = pasar(resumenC, listaFalta, 'Pasar 2 ventas');
+const clienteCargado = pasar(resumenC, listaCargado, 'Pasar 3 ventas');
+const chips = (rot, xs, act) => `<div class="chips baja" role="group" aria-label="${rot}">${xs.map((x) => `<button type="button" class="chip" aria-pressed="${x === act}">${x}</button>`).join('')}</div>`;
+const CONDICIONES = ['Consumidor final', 'Responsable inscripto', 'Monotributo', 'Exento'];
+const condicion = (act) => `<h2 class="rotulo" style="padding-top:0">Condición frente al IVA</h2><div class="panel" role="radiogroup" aria-label="Condición frente al IVA">${CONDICIONES.map((m) => elegir(m, '', m === act)).join('')}</div>`;
+const hojaCliente = (tipos, tipo, numero, cond, mal) => faltaCliente + hoja('h-cliente', 'Identificar al cliente',
+  `<p style="margin:0;font-size:var(--l-14);color:var(--tinta-2)">Venta de las 09:40 · Transferencia · ${GRANDE}</p>`
+  + chips('Tipo de documento', tipos, tipo)
+  + campo('Número', numero, { modo: 'numeric', name: 'documento', mal, foco: !mal })
+  + (mal ? fallo('Revisá el documento del cliente.') : '')
+  + condicion(cond),
+  `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Guardar</button>`);
+const TIPOS = ['DNI', 'CUIT', 'CUIL'];
+pon('f-identificar',
+  lamina('l-falta-cliente', 'Pasar a la caja · falta identificar al cliente', faltaCliente, [['Cuándo', 'Una venta con transferencia, QR o tarjeta llega al tope (RN-09)'], ['Renglón', 'Sello de atención con ícono. Es el que se toca'], ['No entra', 'Solo esa venta, hasta cargar el documento. Queda en el celular'], ['Botón', 'Cuenta las que entran: 3 − 1 sin identificar'], ['Suma', '$15.676,50 + $10.250.000,00 + $1.900,00 = $10.267.576,50']])
+  + lamina('l-cargar-cliente', 'Identificar al cliente', hojaCliente(TIPOS, 'DNI', '28456789', 'Consumidor final', false), [['Tipo', 'DNI, CUIT o CUIL. Arranca en DNI'], ['Número', 'Teclado numérico, sin puntos ni guiones'], ['Condición', 'Arranca en «Consumidor final». La elegida va rellena y con tilde, como al elegir un cobro'], ['«Guardar»', 'Cierra la hoja y el sello pasa a «Cliente identificado»']])
+  + lamina('l-cargar-cliente-cuit', 'Identificar al cliente · responsable inscripto', hojaCliente(['CUIT'], 'CUIT', '30712345689', 'Responsable inscripto', false), [['Solo CUIT', 'Con Responsable inscripto, Monotributo o Exento no se ofrecen DNI ni CUIL'], ['Al cambiar', 'Si había un DNI cargado, el número se vacía']])
+  + lamina('l-cargar-cliente-error', 'Identificar al cliente · número mal', hojaCliente(TIPOS, 'DNI', '12345', 'Consumidor final', true), [['Cuándo', 'Al tocar «Guardar» con un número que no es válido para ese tipo'], ['Se ve', 'Borde del campo y texto con ícono, no solo color'], ['No guarda', 'La hoja queda abierta con lo cargado']])
+  + lamina('l-cliente-identificado', 'Pasar a la caja · cliente identificado', clienteCargado, [['Sello', 'En verde, con ícono'], ['Documento', 'No se muestra: ni el tipo ni el número'], ['Se toca', 'Abre la misma hoja para cambiarlo, con el número vacío'], ['Botón', 'Ya cuenta las 3']]));
+
+/* ───────── 2 · Rubro no habilitado ───────── */
+const resumenD = datos(dato('2 ventas · 11:05 a 11:20', '$12.905,00', true), dato('Efectivo · 1', '$4.850,00'), dato('Transferencia · 1', '$8.055,00'));
+const rubro = pasar(resumenD, P('11:05', 'Transferencia', '$8.055,00', sello('aten', 'alerta', 'Rubro no habilitado'), 'La cuenta no factura algún producto de esta venta') + P('11:20', 'Efectivo', '$4.850,00', ''), 'Pasar 2 ventas');
+pon('f-rubro',
+  lamina('l-rubro-no-habilitado', 'Pasar a la caja · rubro no habilitado', rubro, [['No bloquea', 'La venta entra igual. Su factura se resuelve en la PC'], ['Renglón', 'No se toca: no hay nada para cargar desde el celular'], ['Botón', 'Cuenta las 2'], ['Suma', '$4.850,00 + $8.055,00 = $12.905,00']]));
+
+/* ───────── 3 · Ticket a medias ───────── */
+const aMedias = `<div class="panel"><div class="renglon largo">${ico('alerta').replace('<svg', '<svg style="color:var(--aten)"')}<span class="t"><b>Tenés una venta sin sistema a medias</b></span><button type="button" class="btn texto">Volver</button></div></div>`;
+const pieVender = `<div class="pie-fijo-app"><button type="button" class="btn tonal" style="flex:1">${ico('escanear')}Escanear</button><button type="button" class="btn borde" style="flex:1">${ico('buscar')}Buscar</button></div>
+  <div class="pie-fijo-app piso"><span class="t">Total<b style="font-size:var(--l-22)">$0,00</b></span><button type="button" class="btn lleno principal" disabled>Cobrar</button></div>`;
+const venderAMedias = sis() + barra('Vender', true) + conectado + `<main class="cuerpo">${aMedias}<div class="vacio">${ico('escanear')}<b>Escaneá o buscá un producto</b></div></main>` + pieVender;
+const simpleAMedias = sis() + barra('El Molino', false) + alDia
+  + `<main class="cuerpo">${aMedias}<div class="botones-grandes llena">${grande('buscar', 'Ver un precio')}${grande('sumar', 'Producto nuevo')}${grande('etiqueta', 'Etiquetas')}</div><button type="button" class="btn texto ancho">${ico('mas')}Más</button></main>` + piePersona('Marta', 'Cajero');
+pon('f-a-medias',
+  lamina('l-vender-a-medias', 'Vender · con conexión y una venta sin sistema a medias', venderAMedias, [['Cuándo', 'Volvió la conexión y quedó un ticket sin sistema sin cobrar'], ['«Volver»', 'Abre ese ticket, con sus precios. Se termina y se guarda en el celular'], ['Mientras', 'Se puede vender normal: el aviso sigue arriba'], ['Se va', 'Cuando ese ticket se guarda o se cancela']])
+  + lamina('l-inicio-simple-a-medias', 'Inicio simple · una venta sin sistema a medias', simpleAMedias, [['Dónde', 'Arriba de los botones. Igual en el Inicio común, arriba de todo'], ['Quién', 'Solo Dueño y Cajeros']], 'app simple'));
+
+/* ───────── 4 · Cobro en duda ───────── */
+const simpleDuda = sis() + barra('El Molino', false) + sinRedDatos
+  + `<main class="cuerpo">${aviso('aten', 'alerta', 'No sabemos si una venta quedó hecha', 'No la cargues de nuevo.')}<div class="botones-grandes llena">${grande('buscar', 'Ver un precio')}${grande('sumar', 'Producto nuevo')}${grande('etiqueta', 'Etiquetas')}</div><button type="button" class="btn texto ancho">${ico('mas')}Más</button></main>` + piePersona('Marta', 'Cajero');
+pon('f-duda',
+  lamina('l-inicio-simple-duda', 'Inicio simple · sin conexión, con un cobro en duda', simpleDuda, [['Cuándo', 'Se cortó la conexión mientras se cobraba una venta común y no se sabe si quedó hecha'], ['Aviso', 'La misma pieza que en Vender (tanda 5), arriba de los botones'], ['«Vender»', 'No está hasta que se sepa: la venta nueva podría ser la misma'], ['Se va', 'Cuando vuelve la conexión y la caja contesta']], 'app simple'));
+
+/* ───────── 5 · Solo por error ───────── */
+const soloError = sis() + barra('Pasar a la caja', true) + alDia
+  + `<main class="cuerpo">${datos(dato('2 cargadas por error', '$8.140,00', true))}<div class="panel">${P('09:25', 'Efectivo', '$4.850,00', sello('apagado', 'cerrar', 'Por error')).replace('renglon largo', 'renglon largo tildado')}${P('09:58', 'QR', '$3.290,00', sello('apagado', 'cerrar', 'Por error')).replace('renglon largo', 'renglon largo tildado')}</div></main>` + pie(principal('Informar a la caja'));
+pon('f-por-error',
+  lamina('l-solo-por-error', 'Pasar a la caja · solo cargadas por error', soloError, [['Cuándo', 'No queda ninguna venta para pasar, solo las marcadas por error'], ['Arriba', 'Cuántas son y su total'], ['«Informar a la caja»', 'No entra ninguna venta ni se mueve plata o stock: la caja las anota y salen del celular'], ['PIN', 'Como al pasar: el Cajero necesita el del Dueño'], ['Suma', '$4.850,00 + $3.290,00 = $8.140,00']]));
+
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

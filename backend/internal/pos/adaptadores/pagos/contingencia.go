@@ -26,6 +26,12 @@ func (a *Adaptador) CobrosPosibles(ctx context.Context, q db.Ejecutor, cuentaID 
 	return out, nil
 }
 
+// CobroSeguro es el cobro al que la venta se uniría sola al pasarla, 0 si ninguno.
+func (a *Adaptador) CobroSeguro(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago, monto dinero.Centavos, hora time.Time, lote []string) (int64, error) {
+	id, err := a.svc.CobroSeguroSinSistema(ctx, q, cuentaID, string(medio), monto, hora, lote)
+	return id, traducirError(err)
+}
+
 // EsperaCobro dice si la venta va a esperar su cobro para facturarse.
 func (a *Adaptador) EsperaCobro(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago) (bool, error) {
 	espera, err := a.svc.EsperaCobro(ctx, q, cuentaID, medio == dominio.MedioTarjeta)
@@ -33,13 +39,13 @@ func (a *Adaptador) EsperaCobro(ctx context.Context, q db.Ejecutor, cuentaID int
 }
 
 // UnirSinSistema deja esperando los pagos digitales que tienen que esperar y une los que no dejan dudas.
-func (a *Adaptador) UnirSinSistema(ctx context.Context, tx db.Ejecutor, pagos []servicio.PagoSinSistema) error {
+func (a *Adaptador) UnirSinSistema(ctx context.Context, tx db.Ejecutor, pagos []servicio.PagoSinSistema, quien servicio.QuienPasa) error {
 	lista := make([]pagosservicio.PagoDeVentaSinSistema, 0, len(pagos))
 	for _, p := range pagos {
 		lista = append(lista, pagosservicio.PagoDeVentaSinSistema{PagoID: p.PagoID, CuentaCobroID: p.CuentaCobroID,
-			Tarjeta: p.Medio == dominio.MedioTarjeta, CobroElegido: p.CobroElegido})
+			Medio: string(p.Medio), Monto: p.Monto, Hora: p.Hora, CobroElegido: p.CobroElegido, Ninguno: p.Ninguno})
 	}
-	return traducirError(a.svc.UnirVentasSinSistema(ctx, tx, lista))
+	return traducirError(a.svc.UnirVentasSinSistema(ctx, tx, lista, pagosservicio.QuienPasa(quien)))
 }
 
 // EstadosSinSistema dice cómo quedó el pago digital de cada venta.

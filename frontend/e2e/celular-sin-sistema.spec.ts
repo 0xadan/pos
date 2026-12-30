@@ -209,6 +209,19 @@ test('celular: CP-120 CP-122 sin nadie adentro se elige el nombre y se borran lo
   await expect(t.getByRole('main')).toContainText(`Vende ${cajero}`)
   await expect(t.getByRole('main')).toContainText('Sin PIN')
   await expect.poll(() => enIDB(t, 'pos-copia')).not.toContain('costo_centavos')
+
+  // El ticket a medias sobrevive a cerrar la app.
+  await boton(t, 'Buscar').click()
+  await t.getByPlaceholder('Nombre o código').fill(producto)
+  await boton(t, `Sumar ${producto} al ticket`).click()
+  await expect.poll(() => enIDB(t, 'pos-ventas')).toContain(producto)
+  await t.reload()
+  await expect(t.getByRole('main')).toContainText(producto)
+  await expect(t.getByRole('main')).toContainText(`Vende ${cajero}`)
+  await boton(t, 'Cancelar la venta').click()
+  await t.getByRole('alertdialog').getByRole('button', { name: 'Cancelar la venta' }).click()
+  await expect.poll(() => enIDB(t, 'pos-ventas')).not.toContain(producto)
+
   await venderEnEfectivo(t, producto)
   await boton(t, 'Otra venta').click()
   await venderEnEfectivo(t, producto)

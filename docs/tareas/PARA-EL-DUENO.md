@@ -140,3 +140,12 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Probar en un celular real:** entrá a la app, esperá que arriba diga «Al día», poné modo avión, cerrala y abrila. Tiene que abrir en Productos, encontrar un producto por nombre y con la cámara, y decir de cuándo son los datos. Repetilo con la PC apagada.
 - **[Persona] Probar una baja de producto:** dá de baja un producto en la PC, volvé a la app con conexión, tocá la franja de arriba y «Actualizar ahora». Ese producto no tiene que aparecer más.
 - **Para decidir:** si fuiste vos el último que entró con PIN, tu celular muestra los costos sin conexión y sin pedir el PIN, hasta que alguien elija otro nombre. Es lo que dice el documento (RF-95). Si preferís que a los 15 minutos dejen de verse, decímelo y se cambia.
+
+## T-AND2-04 Vender sin sistema desde el celular (2026-12-30)
+- **[Persona] QR suelto:** imprimí desde Mercado Pago un QR que no sea el de la caja y cobrate un pago chico con él, con la PC apagada. Después pasá la venta a la caja y fijate que quede unida a ese cobro.
+- **[Persona] Point sin vincular:** seguí los pasos que muestra la app, cobrá un importe chico con el Point y volvé a vincularlo.
+- **[Persona] Celular real:** poné modo avión, vendé en efectivo, por transferencia y fiado, cerrá la app y abrila. Con conexión, pasá las ventas a la caja y mirá el renglón «Ventas sin sistema» del Cierre.
+- **Miralo vos primero:** las láminas de cobro y de Cierre (`docs/diseno/android/04h-pantallas.html`, `04i-pantallas.html` y `docs/diseno/desde-cero/propuestas-2026-12-30-sin-sistema/`). Las aprobé yo por delegación.
+- **Miralo vos:** si las ventas se pasan después de un Cierre que ya contó ese efectivo, el turno nuevo va a marcar un faltante por ese importe. El renglón del Cierre dice cuánto es. RN-22 no se cambió.
+- **Para decidir:** si anotaste una transferencia sin sistema y la plata nunca entró, la venta queda en Facturas esperando. Hoy solo se puede facturar o dejar ahí. ¿Querés poder darla por perdida o pasarla a fiado? Hay que sumarlo al documento.
+- **Para decidir:** sin sistema la tarjeta va en 1 cuota y no se muestra el alias de la cuenta. Las dos cosas se pueden sumar si las necesitás.

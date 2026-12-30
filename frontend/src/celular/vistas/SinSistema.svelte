@@ -1,5 +1,7 @@
 <script lang="ts">
   // Vender sin conexión con el local (RF-95, RN-28, láminas 04h): el ticket de la copia y sus pantallas.
+  import { untrack } from 'svelte'
+  import AvisoDuda from '../componentes/AvisoDuda.svelte'
   import Barra from '../componentes/Barra.svelte'
   import Franja from '../componentes/Franja.svelte'
   import HojaRenglon from '../componentes/HojaRenglon.svelte'
@@ -31,6 +33,7 @@
     avisar,
     elegirVendedor,
     salir,
+    hayPendiente = false,
   }: {
     venta: SinSistema
     /** Lo que sigue a «#/sin-sistema». */
@@ -43,7 +46,11 @@
     avisar: Avisar
     elegirVendedor: (v: VendedorCopia) => void
     salir: () => void
+    hayPendiente?: boolean
   } = $props()
+
+  // Al irse, la venta ya guardada no vuelve a aparecer.
+  $effect(() => () => untrack(() => venta.otraVenta()))
 
   const items = $derived(venta.ticket?.items ?? [])
   const cuantos = $derived(items.filter((i) => i.tipo !== 'AJUSTE').length)
@@ -86,8 +93,9 @@
       {/if}
     {/snippet}
   </Barra>
-  <Franja estado={franja} precios />
+  <Franja estado={franja} precios preciosDe={items.length > 0 ? venta.preciosDe : null} />
   <main class="cuerpo">
+    {#if hayPendiente}<AvisoDuda />{/if}
     {#if franja === 'conectado'}
       <div class="caja-aviso info" role="status">
         <b><Icono nombre="aldia" />Volvió la conexión</b>Terminá esta venta: se guarda en el celular y después la pasás a la caja.

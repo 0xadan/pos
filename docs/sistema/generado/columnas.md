@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-975 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+984 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -814,6 +814,9 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | pago_pendiente_proveedor.repite_dia | INTEGER | - | - |
 | pago_pendiente_proveedor.origen_id | INTEGER | - | pago_pendiente_proveedor.id |
 | pago_pendiente_proveedor.reabre_pago_id | INTEGER | - | pago_pendiente_proveedor.id |
+| pago_sin_union.pago_id | INTEGER | clave primaria | pago.id |
+| pago_sin_union.motivo | TEXT | obligatoria | - |
+| pago_sin_union.created_at | TEXT | obligatoria | - |
 | pedido_proveedor.id | INTEGER | clave primaria | - |
 | pedido_proveedor.proveedor_id | INTEGER | obligatoria | proveedor.id |
 | pedido_proveedor.usuario_id | INTEGER | obligatoria | usuario.id |
@@ -976,6 +979,12 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | venta_contingencia.pasada_por | INTEGER | obligatoria | usuario.id |
 | venta_contingencia.autorizado_por | INTEGER | - | usuario.id |
 | venta_contingencia.pasada_en | TEXT | obligatoria | - |
+| venta_contingencia_anulada.clave | TEXT | clave primaria | - |
+| venta_contingencia_anulada.hora | TEXT | obligatoria | - |
+| venta_contingencia_anulada.total_centavos | INTEGER | obligatoria | - |
+| venta_contingencia_anulada.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| venta_contingencia_anulada.pasada_por | INTEGER | obligatoria | usuario.id |
+| venta_contingencia_anulada.registrada_en | TEXT | obligatoria | - |
 | venta_refacturable.venta_id | INTEGER | - | - |
 | venta_refacturable.monto_centavos | - | - | - |
 | ventas_en_celular.celular | TEXT | clave primaria | - |

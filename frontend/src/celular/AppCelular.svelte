@@ -108,10 +108,14 @@
 
   // ── Vender sin sistema (RF-95, láminas 04h) ──
   const enCurso = $derived(sinSistema.ticket !== null || sinSistema.hecha !== null)
+  const hayPendiente = $derived(venta.pendiente() !== null)
   const verSinSistema = $derived(
-    pedidas[0] === 'sin-sistema' && seVeSinSistema({ pantalla: vista.pantalla, rol: vista.operador?.rol ?? null, sinRed, enCurso }),
+    pedidas[0] === 'sin-sistema' &&
+      seVeSinSistema({ pantalla: vista.pantalla, rol: vista.operador?.rol ?? null, sinRed, enCurso, hayPendiente: hayPendiente && pedidas[1] !== 'guardadas' }),
   )
-  const sinPasar = $derived(!sinRed && sinSistema.resumen.cantidad > 0 ? sinSistema.resumen : undefined)
+  const porError = $derived(sinSistema.porError.length)
+  const sinPasar = $derived(!sinRed && (sinSistema.resumen.cantidad > 0 || porError > 0) ? { ...sinSistema.resumen, porError } : undefined)
+  const volverAlTicket = $derived(!sinRed && sinSistema.ticket !== null && conMas(rol) ? () => (location.hash = SIN_SISTEMA) : undefined)
   const guardadas = $derived(sinSistema.guardadas.length > 0 ? sinSistema.resumen : undefined)
   $effect(() => {
     const a = cambioDeVenta({
@@ -127,7 +131,7 @@
   function salirDeSinSistema(): void {
     // Sin nadie adentro se vuelve a consultar precios.
     if (!vista.operador) quiereConsultar = sinRed
-    location.hash = vista.operador ? '#/mas' : '#/productos'
+    location.hash = vista.operador ? (simple ? '#/inicio' : '#/mas') : '#/productos'
   }
   setContext('celular-simple', () => simple)
   let ahora = $state.raw(new Date())
@@ -217,6 +221,7 @@
         {rol}
         franja={vista.franja}
         hayCopia={app.copia.hay}
+        {hayPendiente}
         {catalogo}
         productos={app.productos}
         {avisar}
@@ -233,7 +238,7 @@
           <Ficha id={Number(partes[1])} rol="CAJERO" {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
         {/key}
       {:else}
-        <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} vender={() => (location.hash = SIN_SISTEMA)} />
+        <Productos {catalogo} franja={vista.franja} {nuevo} volver={quiereConsultar ? () => (quiereConsultar = false) : undefined} vender={() => (location.hash = SIN_SISTEMA)} enDuda={hayPendiente} />
       {/if}
     {:else if vista.pantalla === 'sin_conexion'}
       <SinConexion probando={app.probando} probar={() => void app.probar()} />
@@ -301,7 +306,7 @@
       {:else if escaner}
         <Escaner modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : 'Consultar'} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
-        <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
+        <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {volverAlTicket} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if simple && partes[0] === 'precio'}
         <VerPrecio {partes} franja={vista.franja} {catalogo} {nuevo} />
       {:else if simple && partes[0] === 'productos' && partes[1] === 'nuevo'}
@@ -315,7 +320,7 @@
       {:else if simple && partes[0] === 'imprimir' && partes[1] !== 'carteles'}
         <EtiquetasSimple {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if simple && (seccion.id === 'inicio' || seccion.id === 'compras' || (seccion.id === 'mas' && !conMas(rol)))}
-        <InicioSimple operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} {sinPasar} vendeSinRed={app.copia.hay} />
+        <InicioSimple operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} {sinPasar} vendeSinRed={app.copia.hay} {hayPendiente} {volverAlTicket} />
       {:else if seccion.id === 'productos' && partes[1] === 'nuevo'}
         <Alta api={app.api} {rol} {previo} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if seccion.id === 'productos' && Number(partes[1]) > 0}
@@ -370,11 +375,12 @@
           copia={app.copia.cuando}
           {guardadas}
           puedePasar={!sinRed}
+          {porError}
         />
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} />
+        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
       {/if}
       {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}

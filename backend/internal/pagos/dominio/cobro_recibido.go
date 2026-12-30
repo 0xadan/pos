@@ -273,6 +273,9 @@ type PagoTransferenciaManual struct {
 	// SinSistema: la venta se hizo en un celular sin conexión y InicioCobro es su hora (RN-28.5). Medio dice cómo se cobró.
 	SinSistema bool
 	Medio      string
+	// NoSeUneSolo: quien pasó la venta dijo que no es ninguno de los cobros que había, o no eligió entre varios. Lo elige el
+	// Dueño; mientras tanto compite por los cobros como cualquiera que espera.
+	NoSeUneSolo bool
 }
 
 // horasSinSistema es hasta cuánto después de una venta sin sistema puede haber entrado su cobro.
@@ -412,7 +415,7 @@ type VentanaVinculo struct {
 // seUneSolo: el cobro puede unirse sin preguntar. El frenado por un ticket en espera, solo con la venta de ese único ticket.
 func (p PagoTransferenciaManual) seUneSolo(c CobroRecibido) bool {
 	if p.SinSistema {
-		if p.SinCobro || c.MontoDevuelto > 0 || len(c.RetenidoPor) > 0 {
+		if p.SinCobro || p.NoSeUneSolo || c.MontoDevuelto > 0 || len(c.RetenidoPor) > 0 {
 			return false
 		}
 		// A revisar solo por ser otro ingreso, o porque el cierre lo dejó esperando a las ventas sin sistema.

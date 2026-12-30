@@ -47,12 +47,24 @@ type ventaLote struct {
 	Cupon           *string       `json:"cupon"`
 	ClienteID       *int64        `json:"cliente_id"`
 	CobroRecibidoID *int64        `json:"cobro_recibido_id"`
+	NingunCobro     bool          `json:"ningun_cobro"`
+	Receptor        *struct {
+		DocTipo      int    `json:"doc_tipo"`
+		DocNro       string `json:"doc_nro"`
+		CondicionIVA int    `json:"condicion_iva"`
+	} `json:"receptor"`
+}
+
+type anuladaLote struct {
+	Clave string `json:"clave"`
+	Hora  string `json:"hora"`
+	Total int64  `json:"total_centavos"`
 }
 
 type pedidoLote struct {
-	Ventas   []ventaLote                `json:"ventas"`
-	Anuladas servicio.AnuladasEnCelular `json:"anuladas"`
-	PIN      registro.Secreto           `json:"pin"`
+	Ventas   []ventaLote      `json:"ventas"`
+	Anuladas []anuladaLote    `json:"anuladas"`
+	PIN      registro.Secreto `json:"pin"`
 }
 
 // aDominio no falla: una hora ilegible queda en cero y la venta se rechaza sola, sin frenar al resto.
@@ -63,7 +75,10 @@ func (v ventaLote) aDominio() dominio.VentaContingencia {
 	}
 	out := dominio.VentaContingencia{Clave: v.Clave, Hora: hora, UsuarioID: v.UsuarioID, SinComprobar: v.SinComprobar,
 		Total: dinero.Centavos(v.Total), Medio: dominio.MedioPago(v.Medio), Recibido: (*dinero.Centavos)(v.Recibido), CuentaCobroID: v.CuentaCobroID,
-		Marca: v.Marca, Cuotas: v.Cuotas, Lote: v.Lote, Cupon: v.Cupon, ClienteID: v.ClienteID, CobroRecibidoID: v.CobroRecibidoID}
+		Marca: v.Marca, Cuotas: v.Cuotas, Lote: v.Lote, Cupon: v.Cupon, ClienteID: v.ClienteID, CobroRecibidoID: v.CobroRecibidoID, NingunCobro: v.NingunCobro}
+	if v.Receptor != nil {
+		out.Receptor = &dominio.ReceptorContingencia{DocTipo: v.Receptor.DocTipo, DocNro: v.Receptor.DocNro, CondicionIVA: v.Receptor.CondicionIVA}
+	}
 	for _, r := range v.Renglones {
 		out.Renglones = append(out.Renglones, dominio.RenglonContingencia{Tipo: dominio.TipoItem(r.Tipo), ProductoID: r.ProductoID, OfertaID: r.OfertaID,
 			AjustaA: r.AjustaA, Descripcion: r.Descripcion, Cantidad: dinero.Milesimas(r.Cantidad), UnidadesPorPack: r.UnidadesPorPack,
@@ -72,17 +87,23 @@ func (v ventaLote) aDominio() dominio.VentaContingencia {
 	return out
 }
 
-func (m *manejador) leerLote(w http.ResponseWriter, r *http.Request) (pedidoLote, []dominio.VentaContingencia, bool) {
-	var e pedidoLote
-	if err := servidor.LeerJSONHasta(w, r, &e, maxCuerpoLote); err != nil || e.Anuladas.Cantidad < 0 || e.Anuladas.Total < 0 {
+func (m *manejador) leerLote(w http.ResponseWriter, r *http.Request) (e pedidoLote, ventas []dominio.VentaContingencia, anuladas []dominio.AnuladaContingencia, ok bool) {
+	if err := servidor.LeerJSONHasta(w, r, &e, maxCuerpoLote); err != nil {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de las ventas no son válidos."))
-		return e, nil, false
+		return e, nil, nil, false
 	}
-	ventas := make([]dominio.VentaContingencia, 0, len(e.Ventas))
+	ventas = make([]dominio.VentaContingencia, 0, len(e.Ventas))
 	for _, v := range e.Ventas {
 		ventas = append(ventas, v.aDominio())
 	}
-	return e, ventas, true
+	for _, a := range e.Anuladas {
+		hora, err := db.LeerFecha(a.Hora)
+		if err != nil {
+			hora = time.Time{}
+		}
+		anuladas = append(anuladas, dominio.AnuladaContingencia{Clave: a.Clave, Hora: hora, Total: dinero.Centavos(a.Total)})
+	}
+	return e, ventas, anuladas, true
 }
 
 type precioDistintoSalida struct {
@@ -108,15 +129,20 @@ type ventaRevisadaSalida struct {
 	EsperaCobro  bool                   `json:"espera_cobro"`
 	Precios      []precioDistintoSalida `json:"precios"`
 	Cobros       []cobroPosibleSalida   `json:"cobros"`
+	// Al que se une sola; null: hay que elegir o esperar.
+	CobroSeguroID     *int64 `json:"cobro_seguro_id"`
+	FaltaReceptor     bool   `json:"falta_receptor"`
+	ReceptorMotivo    string `json:"receptor_motivo,omitempty"`
+	RubroNoHabilitado bool   `json:"rubro_no_habilitado"`
 }
 
 // revisarSinSistema mira el lote y no escribe nada.
 func (m *manejador) revisarSinSistema(w http.ResponseWriter, r *http.Request) {
-	_, ventas, ok := m.leerLote(w, r)
+	_, ventas, anuladas, ok := m.leerLote(w, r)
 	if !ok {
 		return
 	}
-	lista, pidePIN, err := m.svc.RevisarVentasSinSistema(r.Context(), ventas)
+	lista, pidePIN, err := m.svc.RevisarVentasSinSistema(r.Context(), ventas, anuladas)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -124,7 +150,11 @@ func (m *manejador) revisarSinSistema(w http.ResponseWriter, r *http.Request) {
 	out := make([]ventaRevisadaSalida, 0, len(lista))
 	for _, v := range lista {
 		s := ventaRevisadaSalida{Clave: v.Clave, Estado: string(v.Estado), Motivo: v.Motivo, SuperaLimite: v.SuperaLimite, Exceso: int64(v.Exceso), EsperaCobro: v.EsperaCobro,
+			FaltaReceptor: v.FaltaReceptor, ReceptorMotivo: v.ReceptorMotivo, RubroNoHabilitado: v.RubroNoHabilitado,
 			Precios: make([]precioDistintoSalida, 0, len(v.Precios)), Cobros: make([]cobroPosibleSalida, 0, len(v.Cobros))}
+		if v.CobroSeguro != 0 {
+			s.CobroSeguroID = &v.CobroSeguro
+		}
 		for _, p := range v.Precios {
 			s.Precios = append(s.Precios, precioDistintoSalida{Descripcion: p.Descripcion, Cobrado: int64(p.Cobrado), Actual: int64(p.Actual)})
 		}
@@ -149,21 +179,21 @@ type ventaPasadaSalida struct {
 
 // pasarSinSistema no se corta si el celular pierde la conexión: repetirlo devuelve lo mismo.
 func (m *manejador) pasarSinSistema(w http.ResponseWriter, r *http.Request) {
-	e, ventas, ok := m.leerLote(w, r)
+	e, ventas, anuladas, ok := m.leerLote(w, r)
 	if !ok {
 		return
 	}
-	lista, err := m.svc.PasarVentasSinSistema(context.WithoutCancel(r.Context()), ventas, e.Anuladas, e.PIN)
+	res, err := m.svc.PasarVentasSinSistema(context.WithoutCancel(r.Context()), ventas, anuladas, e.PIN)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	out := make([]ventaPasadaSalida, 0, len(lista))
-	for _, v := range lista {
+	out := make([]ventaPasadaSalida, 0, len(res.Ventas))
+	for _, v := range res.Ventas {
 		out = append(out, ventaPasadaSalida{Clave: v.Clave, Estado: string(v.Estado), Motivo: v.Motivo, VentaID: v.VentaID,
 			NumeroTicket: v.NumeroTicket, Unida: v.Unida, Esperando: v.Esperando})
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ventas": out})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ventas": out, "anuladas_registradas": res.Anuladas})
 }
 
 // pendientesSinSistema recibe lo que el celular todavía tiene guardado.
@@ -203,6 +233,7 @@ type celularConVentasSalida struct {
 	TotalCentavos int64  `json:"total_centavos"`
 	Desde         string `json:"desde"`
 	AvisadoEn     string `json:"avisado_en"`
+	DadoBaja      bool   `json:"dado_de_baja"`
 }
 
 // ventasEnCelulares es el aviso del Cierre Z (RN-28.9). Solo la PC.
@@ -215,7 +246,7 @@ func (m *manejador) ventasEnCelulares(w http.ResponseWriter, r *http.Request) {
 	con := make([]celularConVentasSalida, 0, len(a.ConVentas))
 	for _, c := range a.ConVentas {
 		con = append(con, celularConVentasSalida{Nombre: c.Nombre, Cantidad: c.Cantidad, TotalCentavos: int64(c.Total),
-			Desde: db.Fecha(c.Desde), AvisadoEn: db.Fecha(c.AvisadoEn)})
+			Desde: db.Fecha(c.Desde), AvisadoEn: db.Fecha(c.AvisadoEn), DadoBaja: c.DadoBaja})
 	}
 	sin := a.SinConectar
 	if sin == nil {

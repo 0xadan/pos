@@ -4,6 +4,7 @@ import { cuando, plata } from './fichaCelular'
 import type { Resumen, VentaGuardada } from './ventaSinSistema'
 
 export const cuantasVentas = (n: number): string => (n === 1 ? '1 venta' : `${n} ventas`)
+export const cuantasPorError = (n: number): string => (n === 1 ? '1 cargada por error' : `${n} cargadas por error`)
 
 /** «10:24», o con el día si no es de hoy. */
 export function horaVenta(iso: string, ahora: Date = new Date()): string {

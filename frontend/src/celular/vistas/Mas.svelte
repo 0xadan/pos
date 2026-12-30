@@ -20,6 +20,7 @@
     copia = null,
     guardadas = undefined,
     puedePasar = false,
+    porError = 0,
   }: {
     operador: Operador
     nombre: string
@@ -36,12 +37,14 @@
     guardadas?: Resumen
     /** Con conexión se pueden pasar a la caja. */
     puedePasar?: boolean
+    /** Cargadas por error sin informar. */
+    porError?: number
   } = $props()
 </script>
 
 <main class="cuerpo">
   {#if conMas(operador.rol)}
-    {#if guardadas && puedePasar}<AvisoPasar cantidad={guardadas.cantidad} totalCentavos={guardadas.totalCentavos} />{/if}
+    {#if guardadas && puedePasar}<AvisoPasar cantidad={guardadas.cantidad} totalCentavos={guardadas.totalCentavos} {porError} />{/if}
     <div class="panel">
       <a class="renglon" href="#/mas/vender"><Icono nombre="cobro" /><span class="t"><b>Vender</b></span><Icono nombre="ir" clase="ir" /></a>
       {#if guardadas}

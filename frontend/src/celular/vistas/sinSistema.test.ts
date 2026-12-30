@@ -40,6 +40,8 @@ const store = (o: object = {}): SinSistema =>
     errorPasar: null,
     error: null,
     ocupado: false,
+    conReceptor: new Set(),
+    preciosDe: null,
     ...o,
   }) as unknown as SinSistema
 const pantalla = (o: object, partes: string[] = [], franja: 'conectado' | 'sin_red' = 'sin_red', hayCopia = true) =>
@@ -106,6 +108,51 @@ describe('pasar a la caja', () => {
     const h = pasar({ resultado: { entraron: [t, ventas[1]], yaEstaban: [], esperan: [ventas[1]], quedaron: [{ venta: ventas[0], motivo: 'Otros datos.' }] } })
     for (const x of ['Entraron 2 ventas', '$70,00', 'Espera su cobro en Facturas', 'Quedó en el celular', 'Otros datos.', 'Vinculá de nuevo el Point']) expect(h).toContain(x)
     expect(pasar({ resultado: { entraron: [ventas[0]], yaEstaban: [], esperan: [], quedaron: [] } })).not.toContain('Point')
+  })
+})
+
+describe('casos de la tanda 9 (láminas 04i)', () => {
+  const v = guardada('a', 'TRANSFERENCIA', 1_000)
+  const base = { guardadas: [v], resumen: { cantidad: 1, totalCentavos: 1_000, desde: v.lote.hora, hasta: v.lote.hora, medios: [] } }
+  const revisada = (o: object) => ({
+    pidePin: true,
+    ventas: new Map([['a', { clave: 'a', estado: 'lista', supera_limite: false, espera_cobro: false, precios: [], cobros: [], cobro_seguro_id: null, falta_receptor: false, rubro_no_habilitado: false, ...o }]]),
+  })
+  it('RN-09: falta el documento y esa venta no entra', () => {
+    const h = pasar({ ...base, revision: revisada({ falta_receptor: true }) })
+    for (const t of ['Falta identificar al cliente', 'Tocá para cargarlo']) expect(h).toContain(t)
+    expect(h).not.toContain('Pasar 1 venta')
+  })
+  it('solo cargadas por error: se ven tachadas y se informan', () => {
+    const mal = guardada('b', 'QR', 329_000, { por_error: true })
+    const h = pasar({ guardadas: [mal], porError: [mal], revision: { pidePin: true, ventas: new Map() } })
+    for (const t of ['1 cargada por error', '$3.290,00', 'Por error', 'Informar a la caja']) expect(h).toContain(t)
+    expect(h).not.toContain('No hay ventas para pasar')
+  })
+  it('el final de solo por error no dice que entraron ventas', () => {
+    const h = pasar({ resultado: { entraron: [], yaEstaban: [], esperan: [], quedaron: [], anuladas: 2 } })
+    expect(h).toContain('2 cargadas por error')
+    expect(h).not.toContain('Entraron')
+  })
+  it('CP-109: en la venta empezada con un cobro en duda se avisa', () => {
+    const t = { ticket: { items: [item], totalFinalCentavos: 485_000 } }
+    expect(pantalla(t)).not.toContain('No la cargues de nuevo')
+    expect(render(Pantalla, { props: { venta: store(t), partes: [], rol: 'CAJERO', franja: 'sin_red', hayCopia: true, hayPendiente: true } as never }).body).toContain('No la cargues de nuevo.')
+  })
+  const inicio = (o: object) =>
+    render(InicioSimple, { props: { operador: { usuarioId: 1, nombre: 'Marta', rol: 'CAJERO' }, franja: 'sin_red', cambiar: nada, avisar: nada, vendeSinRed: true, ...o } as never }).body
+  it('CP-109: Inicio simple con un cobro en duda no ofrece vender', () => {
+    const h = inicio({ hayPendiente: true })
+    for (const t of ['No sabemos si una venta quedó hecha', 'No la cargues de nuevo.']) expect(h).toContain(t)
+    expect(h).not.toContain('Se guarda en el celular')
+  })
+  it('la venta a medias se puede volver a abrir', () => {
+    const h = inicio({ franja: 'conectado', volverAlTicket: nada })
+    for (const t of ['Tenés una venta sin sistema a medias', 'Volver']) expect(h).toContain(t)
+    expect(inicio({ franja: 'conectado' })).not.toContain('a medias')
+  })
+  it('solo por error: Inicio ofrece informarlas', () => {
+    expect(inicio({ franja: 'conectado', sinPasar: { cantidad: 0, totalCentavos: 0, porError: 1 } })).toContain('Informar 1 cargada por error')
   })
 })
 

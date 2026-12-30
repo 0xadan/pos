@@ -89,7 +89,8 @@ erDiagram
 
 - Una venta sin sistema (`origen = 'CONTINGENCIA'`) nace `Confirmada`, sin pasar por `EnCurso`: `fecha_hora` es cuando se cobró y
   `created_at` cuando se pasó a la caja. `venta_contingencia` guarda quién la pasó y su huella (solo agregado). `ventas_en_celular`
-  no es un registro: es lo último que avisó cada celular y se pisa.
+  no es un registro: es lo último que avisó cada celular y se pisa. `venta_contingencia_anulada` guarda las marcadas por error, que no
+  son ventas (solo agregado).
 
 ## Dónde se escribe
 

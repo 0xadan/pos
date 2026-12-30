@@ -127,5 +127,6 @@ pantalla, en `frontend/e2e/cobros-recibidos.spec.ts` y `elegir-transferencia.spe
 
 `backend/internal/pagos/servicio/contingencia.go` recibe los pagos digitales de las ventas pasadas desde un celular (RN-28). Los deja en
 `transferencia_a_elegir`, une el que eligió quien pasa y después los que tienen un único cobro posible. `SigueEsperando` da siempre
-sí para ellos: no se sueltan solos. `VentaSinSistemaPara` (`backend/internal/pagos/adaptadores/sqlite/contingencia.go`) es la duda `venta_sin_sistema`, que
+sí para ellos: no se sueltan solos. `pago_sin_union` marca los que no se unen solos (dijo «Ninguno de estos», o había varios y no eligió):
+esos esperan al Dueño. `CobroSeguroSinSistema` le dice al celular, antes de pasar, cuál se va a unir, con las mismas reglas. `VentaSinSistemaPara` (`backend/internal/pagos/adaptadores/sqlite/contingencia.go`) es la duda `venta_sin_sistema`, que
 frena la factura de un cobro en el Cierre Z. Detalle: [ADR 0149](../../decisiones/0149-ventas-sin-sistema.md).

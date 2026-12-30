@@ -21,6 +21,10 @@ const (
 	margenRelojCelular = 5 * time.Minute
 	maxRenglonesCont   = 500
 	maxTextoCont       = 200
+	// maxUnidadesPack es el tope de un pack del catálogo (catalogo/dominio.MaxUnidadesPorPack).
+	maxUnidadesPack = 10_000
+	// MaxAnuladasContingencia es cuántas marcadas por error se informan juntas.
+	MaxAnuladasContingencia = 1000
 )
 
 // Errores de pasar ventas sin sistema.
@@ -59,7 +63,32 @@ type VentaContingencia struct {
 	Marca, Lote, Cupon *string
 	Cuotas             *int
 	ClienteID          *int64
-	CobroRecibidoID    *int64 // el que eligió quien pasa; no es parte de lo vendido
+	// Lo que decide quien pasa; no es parte de lo vendido.
+	CobroRecibidoID *int64
+	NingunCobro     bool // dijo que no es ninguno de los cobros posibles (RN-28.5)
+	Receptor        *ReceptorContingencia
+}
+
+// ReceptorContingencia es a nombre de quién va la factura, si el importe llega al tope de RN-09.
+type ReceptorContingencia struct {
+	DocTipo      int
+	DocNro       string
+	CondicionIVA int
+}
+
+// AnuladaContingencia es una venta que se marcó en el celular como cargada por error: no suma, queda en la auditoría.
+type AnuladaContingencia struct {
+	Clave string
+	Hora  time.Time
+	Total dinero.Centavos
+}
+
+// Validar controla la forma. La hora no se compara con la de la PC: el reloj del celular pudo ser el error.
+func (a AnuladaContingencia) Validar() error {
+	if !solicitud.ClaveValida(a.Clave) || a.Hora.IsZero() || a.Total <= 0 || a.Total > dinero.MaxImporteCentavos {
+		return DatosInvalidos("Los datos de las ventas marcadas por error no son válidos.")
+	}
+	return nil
 }
 
 // EsDigital: se cobró en una cuenta, sin que el sistema pudiera comprobarlo.
@@ -69,7 +98,7 @@ func (v VentaContingencia) EsDigital() bool {
 
 func (r RenglonContingencia) validar(todos []RenglonContingencia) error {
 	malo := DatosInvalidos("Un renglón de la venta no cierra.")
-	if strings.TrimSpace(r.Descripcion) == "" || len(r.Descripcion) > maxTextoCont || r.Cantidad <= 0 || r.UnidadesPorPack < 1 {
+	if strings.TrimSpace(r.Descripcion) == "" || len(r.Descripcion) > maxTextoCont || r.Cantidad <= 0 || r.UnidadesPorPack < 1 || r.UnidadesPorPack > maxUnidadesPack {
 		return malo
 	}
 	if r.PorImporte && r.Tipo != ItemPesable {
@@ -86,7 +115,10 @@ func (r RenglonContingencia) validar(todos []RenglonContingencia) error {
 		if r.Tipo != ItemPesable && r.Cantidad%1000 != 0 {
 			return malo
 		}
-		if r.PorImporte { // se cargó el importe: el peso sale de ahí, redondeado
+		if r.PorImporte { // se cargó el importe: el peso sale de ahí, redondeado (RN-06)
+			if g, err := dinero.GramosPorImporte(r.Importe, r.PrecioUnitario); err != nil || g != r.Cantidad {
+				return malo
+			}
 			return nil
 		}
 		if imp, err := dinero.ImporteLinea(r.PrecioUnitario, r.Cantidad); err != nil || imp != r.Importe {
@@ -119,9 +151,18 @@ func (v VentaContingencia) Validar(ahora time.Time) error {
 		return DatosInvalidos("La venta no tiene productos.")
 	}
 	var suma dinero.Centavos
+	quedan := make([]dinero.Centavos, len(v.Renglones)) // lo que falta descontar de cada renglón
+	for i, r := range v.Renglones {
+		quedan[i] = r.Importe
+	}
 	for _, r := range v.Renglones {
 		if err := r.validar(v.Renglones); err != nil {
 			return err
+		}
+		if r.AjustaA != nil {
+			if quedan[*r.AjustaA] += r.Importe; quedan[*r.AjustaA] < 0 {
+				return DatosInvalidos("Una oferta descuenta más que su renglón.")
+			}
 		}
 		var err error
 		if suma, err = sumarCentavos(suma, r.Importe); err != nil {
@@ -163,8 +204,8 @@ func (v VentaContingencia) validarPago() error {
 
 func vacio(s *string) bool { return s == nil || strings.TrimSpace(*s) == "" }
 
-// Huella resume lo vendido (SHA-256 en hexadecimal): la misma clave con otra huella es otra venta. No cuenta el cobro
-// elegido, que se decide recién al pasarla.
+// Huella resume lo vendido (SHA-256 en hexadecimal): la misma clave con otra huella es otra venta. No cuenta lo
+// que se decide recién al pasarla: el cobro y el receptor.
 func (v VentaContingencia) Huella() string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%q %d %d %t %d %q %s %s %s %s %s %s %s\n", v.Clave, v.Hora.UnixMilli(), v.UsuarioID, v.SinComprobar, v.Total, v.Medio,

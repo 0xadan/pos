@@ -4,6 +4,7 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fab from '../componentes/Fab.svelte'
   import Franja from '../componentes/Franja.svelte'
+  import AvisoDuda from '../componentes/AvisoDuda.svelte'
   import Icono from '../componentes/Icono.svelte'
   import { textoFallo } from '../lib/avisos'
   import type { Catalogo, Renglon } from '../lib/fichaCelular'
@@ -15,6 +16,7 @@
     nuevo,
     volver = undefined,
     vender = undefined,
+    enDuda = false,
   }: {
     catalogo: Catalogo
     franja: 'conectado' | 'sin_red'
@@ -23,6 +25,8 @@
     volver?: () => void
     /** Consultando sin nadie adentro (lámina 04h). */
     vender?: () => void
+    /** Un cobro en línea del que no se sabe (lámina 04i). */
+    enDuda?: boolean
   } = $props()
 
   const TANDA = 100
@@ -75,7 +79,8 @@
   </div>
 </div>
 <main class="cuerpo con-fab">
-  {#if vender}<button type="button" class="btn tonal ancho" onclick={vender}><Icono nombre="cobro" />Vender</button>{/if}
+  {#if enDuda}<AvisoDuda />{/if}
+  {#if vender && !enDuda}<button type="button" class="btn tonal ancho" onclick={vender}><Icono nombre="cobro" />Vender</button>{/if}
   {#if error}
     <p class="fallo" role="alert"><Icono nombre="error" />No se pudo cargar. Probá de nuevo.</p>
     <button type="button" class="btn borde ancho" onclick={() => void cargar(consulta)}>Probar de nuevo</button>

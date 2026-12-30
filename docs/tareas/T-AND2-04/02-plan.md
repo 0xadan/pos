@@ -59,3 +59,16 @@ Tandas 1 a 3 (backend) → láminas → tanda 4 → tanda 5 → revisión.
 
 ## Revisores
 alcance, dinero, pagos, fiscal, datos, seguridad, caja, pruebas, diseñador.
+
+## Contrato de las correcciones de F4
+Pedido (`revisar` y `pasar`):
+- `anuladas`: pasa a ser una lista `[{clave, hora, total_centavos}]`, hasta 1000. Vale un pedido con `ventas: []` si hay anuladas.
+- Por venta: `ningun_cobro: true` si quien pasa eligió «Ninguno de estos» (`cobro_recibido_id` va en `null`), y
+  `receptor: {doc_tipo, doc_nro, condicion_iva} | null` (los mismos valores que la caja: 96 DNI, 80 CUIT, 86 CUIL; sin guiones).
+
+Respuesta de `revisar`, por venta: `cobro_seguro_id` (el cobro con que se uniría sola mirando solo la base, o `null`; el celular
+descuenta además los que se pelean dos ventas del lote), `falta_receptor` y `rubro_no_habilitado`. `falta_receptor` se calcula con
+el receptor que venga en el pedido. Un receptor mal escrito sale como `receptor_motivo` y no rechaza la venta al revisar; al pasar sí.
+
+Respuesta de `pasar`: `anuladas_registradas: [clave]`, las que ya están en la auditoría, sean nuevas o de un intento anterior.
+Solo esas se borran del celular.
