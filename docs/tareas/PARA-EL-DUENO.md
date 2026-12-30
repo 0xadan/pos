@@ -150,3 +150,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Miralo vos:** si la conexión se corta justo al cobrar y no se sabe si esa venta quedó hecha, ese celular no vende sin sistema hasta que la caja conteste. Otro celular sí. Evita cobrar dos veces la misma venta.
 - **Para decidir:** si anotaste una transferencia sin sistema y la plata nunca entró, la venta queda en Facturas esperando. Hoy solo se puede facturar o dejar ahí. ¿Querés poder darla por perdida o pasarla a fiado? Hay que sumarlo al documento.
 - **Para decidir:** sin sistema la tarjeta va en 1 cuota y no se muestra el alias de la cuenta. Las dos cosas se pueden sumar si las necesitás.
+
+## T-AND1-03 Asistente desde el celular (2026-12-30)
+- **[Persona] Celular real:** entrá como Dueño, tocá «Preguntale al asistente» y después «Vendido hoy por medio de pago». Los importes tienen que ser los del informe de hoy en la PC (el fiado no figura).
+- **[Persona] Foto de una boleta:** desde el asistente, sacale una foto a una boleta con los datos del teléfono, sin Wi-Fi, elegí el proveedor y mandá «Cargala». Tiene que aparecer en Compras de la PC para revisar.
+- **Para decidir:** «Armar una oferta con estos» y revisar la compra desde el celular no están. ¿Los querés? Hay que dibujarlos y sumar una tarea.

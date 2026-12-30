@@ -84,6 +84,8 @@ export interface OpcionesAsistente {
   /** Para saber si una compra a revisar sigue abierta (GET /compras/boleta/lecturas/{id}). */
   boleta?: Pick<ClienteBoleta, 'lectura'>
   alCambiar: (e: EstadoVista) => void
+  /** Qué decir cuando no se llega al servidor (en el celular, que no hay conexión con el local). */
+  textoSinConexion?: string
   /** Espera `ms` o hasta que se corte `signal` (por defecto, setTimeout). */
   esperar?: (ms: number, signal: AbortSignal) => Promise<void>
 }
@@ -147,6 +149,14 @@ export function crearAsistente(op: OpcionesAsistente) {
   }
   const clave = (): string => `m${++contador}`
 
+  /** La API guarda los pasos en la pregunta; se muestran con su respuesta, igual que al preguntar. */
+  function mensajesDe(ms: ReadonlyArray<Parameters<typeof deConversacion>[0]>): MensajeVista[] {
+    return ms.map((m, i) => {
+      const pregunta = ms[i - 1]
+      return deConversacion(m.rol === 'ASISTENTE' && m.pasos.length === 0 && pregunta?.rol === 'DUENO' ? { ...m, pasos: pregunta.pasos } : m)
+    })
+  }
+
   function deConversacion(m: { rol: 'DUENO' | 'ASISTENTE'; texto: string; estado: string | null; pasos: PasoAsistente[]; adjunto: AdjuntoAsistente | null; borradores: Borrador[]; productoIds?: number[] }): MensajeVista {
     return { clave: clave(), rol: m.rol, texto: m.texto, estado: m.estado, pasos: m.pasos, adjunto: m.adjunto, borradores: m.borradores, ...(m.productoIds ? { productoIds: m.productoIds } : {}) }
   }
@@ -158,7 +168,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     const r = avisoDeError(err)
     if (r.tipo === 'nodisponible') marcarNoDisponible(r.motivo, r.texto)
     else if (r.tipo === 'aviso') {
-      e.aviso = r.aviso
+      e.aviso = op.textoSinConexion && err instanceof ErrorApi && err.codigo === 'sin_conexion' ? { ...r.aviso, texto: op.textoSinConexion } : r.aviso
       e.bordeRojo = r.bordeRojo === true
       if (r.cupoCerrado) e.cupoCerrado = true
     }
@@ -238,7 +248,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     try {
       const c = await op.cliente.conversacion(e.elegida)
       if (!vivo) return
-      e.mensajes = c.mensajes.map(deConversacion)
+      e.mensajes = mensajesDe(c.mensajes)
     } catch {
       // queda lo que se veía
     }
@@ -255,11 +265,15 @@ export function crearAsistente(op: OpcionesAsistente) {
       e.siguienteAntesDeId = hist.value.siguienteAntesDeId
     }
     let ocupado = false
+    let enCurso: number | undefined
     if (est.status === 'fulfilled') {
       const s = est.value
       e.cupo = { usados: s.usadosHoy, total: s.cupoDiario }
       if (!s.disponible) marcarNoDisponible(esMotivo(s.motivo) ? s.motivo : 'desactivado')
-      else if (s.ocupado) ocupado = true
+      else if (s.ocupado) {
+        ocupado = true
+        enCurso = s.conversacionId
+      }
     } else {
       ponerError(est.reason)
       if (e.noDisponible?.motivo === 'sin_verificar') {
@@ -271,7 +285,9 @@ export function crearAsistente(op: OpcionesAsistente) {
     cargando = false
     if (ocupado) respondiendo = true
     emitir()
-    if (ocupado) void sondear()
+    // Se entró con una consulta andando: se abre esa conversación, y al terminar el sondeo trae la respuesta.
+    if (enCurso !== undefined) await elegir(enCurso, true)
+    if (ocupado && vivo) void sondear()
   }
 
   function escribir(texto: string): void {
@@ -338,6 +354,9 @@ export function crearAsistente(op: OpcionesAsistente) {
     emitir()
   }
 
+  /** El envío de una foto, para poder cortarlo mientras sube. */
+  let subida: AbortController | null = null
+
   async function enviar(): Promise<void> {
     const pedido = e.texto.trim()
     if (cargando || respondiendo || e.noDisponible || e.cupoCerrado || pedido === '') return
@@ -357,9 +376,10 @@ export function crearAsistente(op: OpcionesAsistente) {
     e.bordeRojo = false
     if (adj) e.adjunto = { ...adj, error: null }
     emitir()
+    subida = adj ? new AbortController() : null
     let r: RespuestaMensaje
     try {
-      r = adj && adj.proveedorId !== null ? await op.cliente.enviar(e.elegida, pedido, undefined, { foto: adj.foto, proveedorId: adj.proveedorId, nombre: adj.nombre }) : await op.cliente.enviar(e.elegida, pedido)
+      r = adj && adj.proveedorId !== null ? await op.cliente.enviar(e.elegida, pedido, subida?.signal, { foto: adj.foto, proveedorId: adj.proveedorId, nombre: adj.nombre }) : await op.cliente.enviar(e.elegida, pedido)
     } catch (err) {
       if (!vivo || mio !== seqEnvio) return
       e.pendiente = null
@@ -425,7 +445,19 @@ export function crearAsistente(op: OpcionesAsistente) {
       // Sigue «Cancelando…» hasta que el POST pendiente vuelve con CANCELADO.
     } catch (err) {
       cancelando = false
-      if (err instanceof ErrorApi && err.codigo === 'sin_consulta_en_curso') {
+      if (err instanceof ErrorApi && err.codigo === 'sin_consulta_en_curso' && subida && e.pendiente !== null) {
+        // O la foto todavía sube, o ya terminó y la respuesta viene en camino: lo dice el cupo. Solo lo primero se corta;
+        // la pregunta y la foto quedan para mandarlas de nuevo.
+        const mio = seqEnvio
+        const est = await op.cliente.estado().catch(() => null)
+        if (vivo && mio === seqEnvio && e.pendiente !== null && est && !est.ocupado && e.cupo && est.usadosHoy <= e.cupo.usados) {
+          seqEnvio++
+          subida?.abort()
+          subida = null
+          e.pendiente = null
+          respondiendo = false
+        }
+      } else if (err instanceof ErrorApi && err.codigo === 'sin_consulta_en_curso') {
         try {
           const est = await op.cliente.estado()
           if (vivo && !est.ocupado && sondeando === false && e.pendiente === null) respondiendo = false
@@ -450,9 +482,11 @@ export function crearAsistente(op: OpcionesAsistente) {
     emitir()
   }
 
+  let previa: number | null = null
   async function elegir(id: number, interna = false): Promise<void> {
     if (!interna && (cargando || respondiendo)) return
     const mio = ++seqConversacion
+    if (!e.cargandoConversacion) previa = e.elegida // la que se está viendo, aunque se toquen dos seguidas
     e.elegida = id
     e.cargandoConversacion = true
     e.aviso = null
@@ -461,7 +495,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     try {
       const c = await op.cliente.conversacion(id)
       if (!vivo || mio !== seqConversacion) return
-      e.mensajes = c.mensajes.map(deConversacion)
+      e.mensajes = mensajesDe(c.mensajes)
     } catch (err) {
       if (!vivo || mio !== seqConversacion) return
       ponerError(err)
@@ -469,6 +503,8 @@ export function crearAsistente(op: OpcionesAsistente) {
         e.historial = e.historial.filter((c) => c.id !== id)
         e.elegida = null
         e.mensajes = []
+      } else if (!interna) {
+        e.elegida = previa // se sigue viendo la anterior: la próxima pregunta va ahí
       }
     }
     e.cargandoConversacion = false

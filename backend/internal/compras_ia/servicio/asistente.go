@@ -85,11 +85,12 @@ type DepsAsistente struct {
 type Asistente struct {
 	d DepsAsistente
 
-	mu       sync.Mutex // guarda ocupado, cancelar, paso y buscando
+	mu       sync.Mutex // guarda ocupado, cancelar, enCurso, paso y buscando
 	ocupado  bool
 	cancelar context.CancelCauseFunc
 	paso     int    // paso en curso de la consulta (0 = todavía ninguno)
 	buscando string // qué está mirando ese paso
+	enCurso  int64  // conversación de esa consulta (0 = todavía sin guardar)
 }
 
 func (s *Asistente) asistenteHabilitado() bool {
@@ -303,9 +304,11 @@ type EstadoAsistente struct {
 	PlazoSegundos int
 	Ocupado       bool
 	// PasoActual y Buscando describen la consulta en curso (0 y "" si no hay una función corriendo todavía).
-	PasoActual   int
-	Buscando     string
-	Herramientas []dominio.Declaracion
+	PasoActual int
+	Buscando   string
+	// ConversacionID es la conversación de la consulta en curso (0 si no hay): quien vuelve a entrar la abre.
+	ConversacionID int64
+	Herramientas   []dominio.Declaracion
 }
 
 // CupoAgotadoError lleva el tope para el mensaje; es dominio.ErrCupoAgotado.
@@ -357,7 +360,7 @@ func (s *Asistente) Estado(ctx context.Context) (EstadoAsistente, error) {
 	}
 	est.UsadosHoy = n
 	s.mu.Lock()
-	est.Ocupado, est.PasoActual, est.Buscando = s.ocupado, s.paso, s.buscando
+	est.Ocupado, est.PasoActual, est.Buscando, est.ConversacionID = s.ocupado, s.paso, s.buscando, s.enCurso
 	s.mu.Unlock()
 	switch _, err := s.clave(ctx); {
 	case !s.asistenteHabilitado():
@@ -432,7 +435,7 @@ func (s *Asistente) tomar() bool {
 
 func (s *Asistente) soltar() {
 	s.mu.Lock()
-	s.ocupado, s.cancelar, s.paso, s.buscando = false, nil, 0, ""
+	s.ocupado, s.cancelar, s.paso, s.buscando, s.enCurso = false, nil, 0, "", 0
 	s.mu.Unlock()
 }
 
@@ -624,6 +627,9 @@ func (s *Asistente) Consultar(ctx context.Context, p PedidoConsulta) (RespuestaC
 	if err != nil {
 		return RespuestaConsulta{}, err
 	}
+	s.mu.Lock()
+	s.enCurso = pedido.ConversacionID
+	s.mu.Unlock()
 	// Al modelo le llega solo la marca del adjunto, nunca la foto (CP-54).
 	textoModelo := texto
 	if adjunto != nil {

@@ -35,6 +35,17 @@ describe('Más', () => {
   })
 })
 
+// T-AND1-03 (lámina 04j): en la vista simple se entra por Más; solo el Dueño.
+describe('entrada al asistente', () => {
+  const simple = (rol: 'DUENO' | 'CAJERO', conSimple = true) =>
+    render(Mas, { props: { operador: { usuarioId: 1, nombre: 'Adán', rol }, nombre: 'Celu', vinculado: null, instalada: true, cambiar: nada, instalar: nada, simple: conSimple } as never }).body
+  it('solo el Dueño y solo en la vista simple', () => {
+    expect(simple('DUENO')).toContain('#/asistente')
+    expect(simple('CAJERO')).not.toContain('#/asistente')
+    expect(simple('DUENO', false)).not.toContain('#/asistente')
+  })
+})
+
 describe('cobros recibidos', () => {
   const cobro = {
     id: 1,

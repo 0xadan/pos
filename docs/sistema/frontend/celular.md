@@ -21,6 +21,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
 | Carteles | Sección Imprimir, solo el Dueño | `celular/vistas/Carteles.svelte` |
+| Asistente | `#/asistente`, solo el Dueño, desde Inicio (o Más en la vista simple): preguntas, datos usados, conversaciones y foto de boleta. La compra se revisa en la PC | `Asistente.svelte`, `GloboAsistente.svelte`, `HojaDatosUsados.svelte`, `HojaConversaciones.svelte`, `celular/lib/asistenteCelular.ts`; el controlador es el de la PC, `frontend/src/lib/asistenteVista.ts` |
 | Vender y cobrar | Vender, cobrar, espera del cobro, corte, venta hecha | `Vender.svelte`, `BuscarVender.svelte`, `Cobrar.svelte`, `EsperaCobro.svelte`, `CorteCobro.svelte`, `VentaHecha.svelte` |
 | Vender sin sistema | Sin conexión con el local (o hay un ticket a medias), Dueño y Cajeros, `#/sin-sistema`. No con un cobro en línea en duda | `SinSistema.svelte`, `QuienVende.svelte`, `CobrarSinSistema.svelte`, `VentaGuardada.svelte`, `VentasGuardadas.svelte` |
 | Pasar a la caja | Volvió la conexión y hay ventas guardadas, o cargadas por error sin informar (`#/mas/pasar`) | `PasarCaja.svelte`, `frontend/src/celular/componentes/HojaCliente.svelte`, `HojaPin.svelte` |
@@ -115,7 +116,7 @@ está.
   `04c-pantallas.html` para vinculación y estados, `04d-pantallas.html` para productos, escáner, Compras e Inicio, y
   `04e-pantallas.html` para vender, cobrar, clientes, cobros y avisos. Las tres están aprobadas el 2026-12-29.
   `04g-pantallas.html`, para la copia de datos, el 2026-12-30; `04h-pantallas.html` y `04i-pantallas.html`, para vender sin
-  sistema, el 2026-12-30.
+  sistema, el 2026-12-30. El asistente está en `04b-pantallas.html` y `04j-pantallas.html` (2026-12-30).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -133,12 +134,12 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 ## Pruebas que lo cuidan
 
 - Vitest: `frontend/src/celular/lib/*.test.ts` (API, estado, enlace, inactividad, actualización, manifest, cámara, lecturas,
-  venta pendiente, cobro de deuda, productos, copia de datos, venta sin sistema, `ofertas/`), `celular/stores/*.test.ts` y
+  asistente, venta pendiente, cobro de deuda, productos, copia de datos, venta sin sistema, `ofertas/`), `celular/stores/*.test.ts` y
   `celular/vistas/*.test.ts`.
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-copia.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

@@ -1,12 +1,11 @@
 // T-PC6-09 pantalla: borradores del asistente (RF-83, HU-23 @PC-6, CP-54 visual, CP-56, RN-24, ADR 0073).
 // Backend real con POS_LLM=falso y POS_IMPRESORA=falso (servidor.sh enciende el asistente). La clave de la IA es un
 // literal falso que se borra al final. El modelo falso entiende «cargala» y el lector falso lee tres líneas fijas.
-import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { crc32, deflateSync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, esperarConectada, limpiarTicketSiExiste } from './ayudas'
 import { bajarCajeros } from './ayudas'
+import { pngUnico } from './ayudas-asistente'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
@@ -15,28 +14,6 @@ const CLAVE_IA = 'clave-falsa-e2e-asistente-borradores'
 const PROVEEDOR = 'Distribuidora Asistente E2E'
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
-function pngUnico(): Buffer {
-  const chunk = (tipo: string, datos: Buffer): Buffer => {
-    const largo = Buffer.alloc(4)
-    largo.writeUInt32BE(datos.length)
-    const cuerpo = Buffer.concat([Buffer.from(tipo, 'ascii'), datos])
-    const crc = Buffer.alloc(4)
-    crc.writeUInt32BE(crc32(cuerpo))
-    return Buffer.concat([largo, cuerpo, crc])
-  }
-  const ihdr = Buffer.alloc(13)
-  ihdr.writeUInt32BE(1, 0)
-  ihdr.writeUInt32BE(1, 4)
-  ihdr[8] = 8
-  ihdr[9] = 6
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('tEXt', Buffer.from(`asistente-e2e\0${randomUUID()}`, 'latin1')),
-    chunk('IDAT', deflateSync(Buffer.from([0, 255, 255, 255, 255]))),
-    chunk('IEND', Buffer.alloc(0)),
-  ])
-}
 const foto = () => ({ name: 'boleta.png', mimeType: 'image/png', buffer: pngUnico() })
 
 let productoYerbaId = 0

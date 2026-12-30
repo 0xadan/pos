@@ -6,9 +6,6 @@ DELETE /api/grupos-precio/{id}/productos/{producto_id}
 DELETE /api/productos/{id}/foto
 DELETE /api/rubros/{id}
 DELETE /api/sinonimos/{id}
-GET /api/asistente/conversaciones
-GET /api/asistente/conversaciones/{id}
-GET /api/asistente/estado
 GET /api/auditoria
 GET /api/auditoria.csv
 GET /api/auditoria/filtros
@@ -78,7 +75,6 @@ GET /api/grupos-precio
 GET /api/grupos-precio/costo-nuevo
 GET /api/grupos-precio/sugeridos
 GET /api/grupos-precio/{id}
-GET /api/ia/estado
 GET /api/impresora/avisos
 GET /api/impresora/estado
 GET /api/informes/control
@@ -134,8 +130,6 @@ GET /api/ventas/{id}/factura-de-nuevo
 GET /api/visor/ticket
 GET /salud
 POST /api/asistente/borradores/oferta
-POST /api/asistente/cancelar
-POST /api/asistente/mensajes
 POST /api/backups
 POST /api/backups/drive/conectar
 POST /api/backups/drive/conectar/cancelar

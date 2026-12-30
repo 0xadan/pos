@@ -10,6 +10,9 @@ El modelo de IA no ve la base. Solo puede pedir una de **16 funciones** fijas: 1
 servidor la ejecuta, le devuelve el resultado y el modelo decide si pide otra o contesta. Quien manda es el servidor, que
 corta cuando se llega a un límite.
 
+El Dueño lo usa en la PC y en el celular (T-AND1-03): son las mismas rutas, el mismo cupo y las mismas conversaciones. En el
+celular están abiertas solo para el Dueño con su llave; «Armar una oferta con estos» sigue solo en la PC.
+
 ## Servicios principales
 
 ### Una pregunta, paso a paso
@@ -26,6 +29,9 @@ corta cuando se llega a un límite.
 
 Va una pregunta por vez en toda la PC. A la siguiente se le mandan los últimos 6 mensajes de la conversación, solo los
 textos; los datos que se consultaron antes no viajan de nuevo.
+
+Mientras contesta, `GET /api/asistente/estado` dice de qué conversación es (`conversacion_id`): quien sale de la pantalla y
+vuelve la encuentra abierta. Al leer una conversación guardada, los pasos vienen en la **pregunta**, no en la respuesta.
 
 ### Qué puede leer
 
@@ -130,8 +136,8 @@ configuración.
 `compras_ia/servicio/asistente_test.go`, `asistente_borradores_test.go` y `asistente_paso_test.go`;
 `compras_ia/dominio/catalogo_asistente_test.go`, `catalogo_borrador_test.go` y `argumentos_test.go`;
 `compras_ia/adaptadores/herramientas/herramientas_test.go` y `compras_ia/adaptadores/gemini/conversador_test.go`. En
-`backend/cmd/server/`: `asistente_test.go` y `asistente_oferta_test.go`. En `frontend/e2e/`: `asistente.spec.ts` y
-`asistente-borradores.spec.ts`.
+`backend/cmd/server/`: `asistente_test.go`, `asistente_oferta_test.go` y `celulares_asistente_test.go`. En `frontend/e2e/`: `asistente.spec.ts`,
+`asistente-borradores.spec.ts` y `celular-asistente.spec.ts`.
 
 ## Dónde tocar
 

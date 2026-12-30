@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
@@ -65,17 +66,19 @@ type herramientaEstadoJSON struct {
 }
 
 type estadoAsistenteJSON struct {
-	Disponible    bool                    `json:"disponible"`
-	Motivo        *string                 `json:"motivo"`
-	Modelo        string                  `json:"modelo"`
-	CupoDiario    int                     `json:"cupo_diario"`
-	UsadosHoy     int                     `json:"usados_hoy"`
-	MaxPasos      int                     `json:"max_pasos"`
-	PlazoSegundos int                     `json:"plazo_segundos"`
-	Ocupado       bool                    `json:"ocupado"`
-	PasoActual    *int                    `json:"paso_actual"`
-	Buscando      *string                 `json:"buscando"`
-	Herramientas  []herramientaEstadoJSON `json:"herramientas"`
+	Disponible    bool    `json:"disponible"`
+	Motivo        *string `json:"motivo"`
+	Modelo        string  `json:"modelo"`
+	CupoDiario    int     `json:"cupo_diario"`
+	UsadosHoy     int     `json:"usados_hoy"`
+	MaxPasos      int     `json:"max_pasos"`
+	PlazoSegundos int     `json:"plazo_segundos"`
+	Ocupado       bool    `json:"ocupado"`
+	PasoActual    *int    `json:"paso_actual"`
+	Buscando      *string `json:"buscando"`
+	// ConversacionID es la de la consulta en curso; null si no hay o todavía no se guardó.
+	ConversacionID *int64                  `json:"conversacion_id"`
+	Herramientas   []herramientaEstadoJSON `json:"herramientas"`
 }
 
 func (m *manejadorAsistente) estado(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +97,9 @@ func (m *manejadorAsistente) estado(w http.ResponseWriter, r *http.Request) {
 	}
 	if est.PasoActual > 0 {
 		out.PasoActual, out.Buscando = &est.PasoActual, &est.Buscando
+	}
+	if est.ConversacionID > 0 {
+		out.ConversacionID = &est.ConversacionID
 	}
 	for _, h := range est.Herramientas {
 		out.Herramientas = append(out.Herramientas, herramientaEstadoJSON{Nombre: h.Nombre, Descripcion: h.Descripcion})
@@ -197,10 +203,17 @@ func pasosOut(ps []dominio.PasoAsistente) []pasoOut {
 	return out
 }
 
+// plazoSubida es cuánto puede tardar en llegar la foto de una boleta. Con los 90 s de la consulta entra en los
+// 180 s que espera el celular.
+const plazoSubida = 75 * time.Second
+
 // leerMultipart lee el pedido con foto (RF-83): texto, conversacion_id?, proveedor_id y foto, todo en memoria.
 // La foto se lee hasta un byte más que el máximo: el servicio decide el 413 en el orden de los chequeos.
 func leerMultipart(w http.ResponseWriter, r *http.Request) (servicio.PedidoConsulta, error) {
 	var p servicio.PedidoConsulta
+	// Los 15 s del servidor no alcanzan para una foto subida con los datos del teléfono. Si el escritor no lo
+	// admite, queda el plazo del servidor.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(plazoSubida))
 	r.Body = http.MaxBytesReader(w, r.Body, servicio.MaxBoletaBytes+(1<<20))
 	mr, err := r.MultipartReader()
 	if err != nil {

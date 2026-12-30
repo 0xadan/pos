@@ -9,11 +9,11 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | Ruta | Método | Quién | Celular | Módulo | Manejador (archivo y función) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | /api/asistente/borradores/oferta | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/borrador_asistente.go borradorConProductos |
-| /api/asistente/cancelar | POST | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go cancelar |
-| /api/asistente/conversaciones | GET | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go conversaciones |
-| /api/asistente/conversaciones/{id} | GET | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go conversacion |
-| /api/asistente/estado | GET | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go estado |
-| /api/asistente/mensajes | POST | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go mensajes |
+| /api/asistente/cancelar | POST | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go cancelar |
+| /api/asistente/conversaciones | GET | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go conversaciones |
+| /api/asistente/conversaciones/{id} | GET | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go conversacion |
+| /api/asistente/estado | GET | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go estado |
+| /api/asistente/mensajes | POST | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go mensajes |
 | /api/auditoria | GET | solo Dueño | - | shared | backend/internal/shared/auditoria/http.go Rutas (en el registro) |
 | /api/auditoria.csv | GET | solo Dueño | - | shared | backend/internal/shared/auditoria/http.go Rutas (en el registro) |
 | /api/auditoria/filtros | GET | solo Dueño | - | shared | backend/internal/shared/auditoria/http.go Rutas (en el registro) |
@@ -322,7 +322,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ia/categorizacion/sugerir-filas | POST | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/categorizacion.go sugerirFilas |
 | /api/ia/clave | PUT | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go guardarClave |
 | /api/ia/clave/borrar | POST | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go borrarClave |
-| /api/ia/estado | GET | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go estado |
+| /api/ia/estado | GET | Cajero y Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go estado |
 | /api/impresora/avisos | GET | Cajero y Dueño | - | hardware | backend/internal/hardware/adaptadores/http/rutas.go avisos |
 | /api/impresora/cajon | POST | solo Dueño | - | hardware | backend/internal/hardware/adaptadores/http/rutas.go cajon |
 | /api/impresora/estado | GET | solo Dueño | - | hardware | backend/internal/hardware/adaptadores/http/rutas.go estado |

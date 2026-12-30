@@ -399,7 +399,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
 - [ ] **T-AND2-04 Vender sin sistema.** RF-95 y RN-28: ventas guardadas en el celular, pasar a la caja en lote, unión con cobros recibidos, tarjeta con terminal suelta, renglón aparte en el Cierre (propuestas 0154 y 0170). Backend primero; revisores de dinero, pagos y fiscal. Depende de T-AND1-01, T-AND1-02 y T-AND2-01. *(cerrada salvo [Persona]: probar en un celular real, con un QR suelto y con el Point sin vincular; ADR 0149, propuestas 0178 y 0179)*
   *Acepta:* CP-109 a CP-112, CP-118, CP-120 a CP-123 y HU-24.
-- [ ] **T-AND1-03 Asistente desde el celular.** La misma API de T-PC5-10 desde la PWA por Tailscale, sin funciones nuevas (RF-82). Depende de T-AND1-01, T-AND1-02 y T-PC5-10.
+- [ ] **T-AND1-03 Asistente desde el celular.** La misma API de T-PC5-10 desde la PWA por Tailscale, sin funciones nuevas (RF-82). Depende de T-AND1-01, T-AND1-02 y T-PC5-10. *(cerrada salvo [Persona]: preguntar y mandar la foto de una boleta desde un celular real)*
   *Acepta:* escenario `@AND-1` de HU-23.
 - [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42). «Guardar este costo» como cotización (propuesta 0155).
   *Acepta:* CP-18, CP-113 y HU-10.

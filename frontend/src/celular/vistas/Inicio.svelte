@@ -19,6 +19,7 @@
     encargado = false,
     esperan = undefined,
     soloNotas = false,
+    asistente = false,
     sinPasar = undefined,
     volverAlTicket = undefined,
   }: {
@@ -29,6 +30,8 @@
     encargado?: boolean
     /** «Más» de la vista simple: solo las notas del turno. */
     soloNotas?: boolean
+    /** El Dueño puede preguntarle (lámina 04 «Inicio del Dueño»). */
+    asistente?: boolean
     esperan?: { ofertas: number; pedidos: number }
     notas: NotaTurno[]
     etiquetas: number
@@ -109,6 +112,7 @@
     <a class="renglon" href="#/productos"><Icono nombre="falta" /><span class="t"><b>Se acabó un producto</b></span><Icono nombre="ir" clase="ir" /></a>
     {#if !encargado}{@render dejarNota()}{/if}
   </div>
+  {#if asistente}<a class="btn tonal ancho" href="#/asistente"><Icono nombre="asistente" />Preguntale al asistente</a>{/if}
   {/if}
 </main>
 {#if !soloNotas}<Fab />{/if}

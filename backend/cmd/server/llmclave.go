@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"pos/backend/internal/compras_ia/adaptadores/falso"
 	"pos/backend/internal/compras_ia/adaptadores/gemini"
@@ -117,7 +118,9 @@ func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, vigentes *flags.
 	var conv dominio.Conversador
 	switch llm {
 	case config.LLMFalso:
-		conv = falso.NuevoConversador()
+		f := falso.NuevoConversador()
+		f.Hoy = func() time.Time { return time.Now().In(reloj.ZonaAR()) } // el día del local, también de noche
+		conv = f
 	default:
 		conv = clienteGemini(cfgIA, logger)
 	}

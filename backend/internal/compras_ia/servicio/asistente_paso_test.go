@@ -25,11 +25,11 @@ func TestAsistente_PasoEnCurso(t *testing.T) {
 	if _, err := a.preguntar("¿cuánto vendí?"); err != nil {
 		t.Fatal(err)
 	}
-	if !durante.Ocupado || durante.PasoActual != 1 || durante.Buscando != "ventas" {
+	if !durante.Ocupado || durante.ConversacionID == 0 || durante.PasoActual != 1 || durante.Buscando != "ventas" {
 		t.Errorf("durante = %+v; quiero ocupado, paso 1, ventas", durante)
 	}
 	despues, err := a.svc.Estado(a.ctx)
-	if err != nil || despues.Ocupado || despues.PasoActual != 0 || despues.Buscando != "" {
+	if err != nil || despues.Ocupado || despues.ConversacionID != 0 || despues.PasoActual != 0 || despues.Buscando != "" {
 		t.Errorf("después = %+v, %v", despues, err)
 	}
 }

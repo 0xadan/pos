@@ -34,6 +34,15 @@ describe('Inicio', () => {
   })
 })
 
+// T-AND1-03 (lámina 04 «Inicio del Dueño»).
+describe('Inicio: asistente', () => {
+  it('solo si se pide', () => {
+    const con = render(Inicio, { props: { notas: [], etiquetas: 0, franja: 'conectado', hecha: nada, guardarNota: nada, asistente: true } }).body
+    expect(con).toContain('Preguntale al asistente')
+    expect(inicio([], 0)).not.toContain('asistente')
+  })
+})
+
 describe('Compras: faltantes', () => {
   it('lista con quién y cuándo, o vacío; sin precios', () => {
     const h = render(Faltantes, { props: { faltantes: [{ productoId: 1, nombre: 'Aceite Natura 900 ml', detalle: 'Marta · hoy 09:40' }], franja: 'conectado' } }).body

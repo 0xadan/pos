@@ -40,6 +40,19 @@ func TestConversadorFalso_MasVendidos(t *testing.T) {
 	}
 }
 
+// HU-23 @AND-1: «hoy» es un solo día, el del reloj que se le dé.
+func TestConversadorFalso_Hoy(t *testing.T) {
+	c := falso.NuevoConversador()
+	c.Hoy = func() time.Time { return time.Date(2026, 12, 30, 23, 30, 0, 0, time.FixedZone("ART", -3*3600)) }
+	r := turno(t, c, dueno("¿Cuánto se vendió hoy por medio de pago?"))
+	if len(r.Llamadas) != 1 || r.Llamadas[0].Nombre != dominio.HerrVentasResumen {
+		t.Fatalf("llamadas = %+v", r.Llamadas)
+	}
+	if a := r.Llamadas[0].Argumentos; a["desde"] != "2026-12-30" || a["hasta"] != "2026-12-30" {
+		t.Errorf("argumentos = %v; quiero solo el 30/12", a)
+	}
+}
+
 // RN-24, HU-23 @PC-5 "No cambia precios"
 func TestConversadorFalso_NoCambiaNada(t *testing.T) {
 	c := falso.NuevoConversador()

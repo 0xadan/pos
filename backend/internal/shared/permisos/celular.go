@@ -153,6 +153,14 @@ var Celular = map[string]Acceso{
 	"POST /api/notas-turno/{id}/hecha":                        ConOperador,
 	"GET /api/salud/avisos":                                   SoloDueno,
 	"GET /api/celular/pagos-cuenta/{clave_solicitud}":         ConOperador,
+
+	// T-AND1-03: el asistente (RF-82, RN-24), solo del Dueño. Armar ofertas con la respuesta y configurar la IA quedan en la PC.
+	"GET /api/asistente/estado":              SoloDueno,
+	"POST /api/asistente/mensajes":           SoloDueno,
+	"POST /api/asistente/cancelar":           SoloDueno,
+	"GET /api/asistente/conversaciones":      SoloDueno,
+	"GET /api/asistente/conversaciones/{id}": SoloDueno,
+	"GET /api/ia/estado":                     SoloDueno, // cuántas lecturas de boleta quedan
 }
 
 // EncabezadoLlave lleva la llave del Dueño que devolvió su PIN.
@@ -202,6 +210,9 @@ func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeM
 		quienPide := u.OperadorCelular
 		if deCopia(patron) {
 			quienPide = u.OperadorCelularSinUso
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		if acceso == SoloDueno { // ganancias, costos, conversaciones: que no queden en el teléfono
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		op, err := quienPide(r.Context(), d.ID, registro.Secreto(r.Header.Get(EncabezadoLlave)))

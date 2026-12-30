@@ -178,6 +178,13 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 		"POST /api/celular/pedidos/{id}/descartar": permisos.DuenoOEncargado,
 		"GET /api/celular/productos/{id}/costos":   permisos.DuenoOEncargado,
 		"POST /api/catalogo/costo-con-impuestos":   permisos.DuenoOEncargado,
+		// T-AND1-03: el asistente.
+		"GET /api/asistente/estado":              permisos.SoloDueno,
+		"POST /api/asistente/mensajes":           permisos.SoloDueno,
+		"POST /api/asistente/cancelar":           permisos.SoloDueno,
+		"GET /api/asistente/conversaciones":      permisos.SoloDueno,
+		"GET /api/asistente/conversaciones/{id}": permisos.SoloDueno,
+		"GET /api/ia/estado":                     permisos.SoloDueno,
 	}
 	if !maps.Equal(permisos.Celular, quiero) {
 		t.Errorf("permisos.Celular = %v\nquiero %v", permisos.Celular, quiero)

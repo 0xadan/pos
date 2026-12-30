@@ -129,6 +129,9 @@ func porPalabras(p dominio.PedidoTurno, hoy time.Time) dominio.RespuestaTurno {
 		return dominio.RespuestaTurno{Llamadas: []dominio.LlamadaHerramienta{{ID: "falso-1", Nombre: nombre, Argumentos: args}}}
 	}
 	rango := func() map[string]any {
+		if contiene(q, "hoy") {
+			return map[string]any{"desde": hoy.Format(time.DateOnly), "hasta": hoy.Format(time.DateOnly)}
+		}
 		return map[string]any{"desde": hoy.AddDate(0, 0, -6).Format(time.DateOnly), "hasta": hoy.Format(time.DateOnly)}
 	}
 	switch {

@@ -63,6 +63,9 @@
           <Icono nombre="campana" /><span class="t"><b>Avisos</b>{#if cuentas.sinVer}<small>{cuentas.sinVer} sin ver</small>{/if}</span><Icono nombre="ir" clase="ir" />
         </a>
       {/if}
+      {#if simple && operador.rol === 'DUENO'}
+        <a class="renglon" href="#/asistente"><Icono nombre="asistente" /><span class="t"><b>Asistente</b></span><Icono nombre="ir" clase="ir" /></a>
+      {/if}
       {#if simple}
         <a class="renglon" href="#/mas/faltantes"><Icono nombre="falta" /><span class="t"><b>Faltantes</b></span><Icono nombre="ir" clase="ir" /></a>
         <a class="renglon" href="#/mas/notas"><Icono nombre="lapiz" /><span class="t"><b>Notas del turno</b></span><Icono nombre="ir" clase="ir" /></a>

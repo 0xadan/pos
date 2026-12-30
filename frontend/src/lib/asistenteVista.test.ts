@@ -83,6 +83,21 @@ describe('entrada', () => {
     expect(x.estado().historial).toEqual([])
   })
 
+  it('entrar con una consulta andando abre su conversación y muestra la respuesta al terminar', async () => {
+    const [pregunta, contestada] = datos.conversacion.mensajes
+    const x = armar({
+      estado: vi.fn().mockResolvedValueOnce(estadoOk({ ocupado: true, conversacionId: 7 })).mockResolvedValue(estadoOk()),
+      // Hasta que contesta está guardada solo la pregunta; el historial no cambia.
+      conversacion: vi.fn(async () => conv({ ...datos.conversacion, mensajes: [pregunta, contestada] })).mockResolvedValueOnce(await conv({ ...datos.conversacion, mensajes: [pregunta] })),
+    })
+    await x.a.iniciar()
+    expect(x.estado()).toMatchObject({ fase: 'respondiendo', elegida: 7 })
+    expect(x.estado().mensajes).toHaveLength(1)
+    x.liberar(); await asentar(); await asentar()
+    expect(x.estado().fase).toBe('respuesta')
+    expect(x.estado().mensajes).toHaveLength(2)
+  })
+
   it('ocupado al abrir: «respondiendo», sondea cada 2 s y al bajar recarga y elige la nueva', async () => {
     const est = vi.fn()
       .mockResolvedValueOnce(estadoOk({ ocupado: true }))
@@ -263,6 +278,44 @@ describe('cancelar y cerrar', () => {
     expect(x.cliente.estado.mock.calls.length).toBeGreaterThanOrEqual(2)
     expect(x.estado().aviso).toBeNull()
   })
+  it('cancelar mientras sube la foto corta el envío y deja la pregunta y la foto', async () => {
+    let senal: AbortSignal | undefined
+    const x = armar({
+      cancelar: vi.fn().mockRejectedValue(err('sin_consulta_en_curso')),
+      enviar: vi.fn((_c: unknown, _t: unknown, s: AbortSignal) => {
+        senal = s
+        return new Promise((_r, no) => s.addEventListener('abort', () => no(err('sin_conexion', 'x', 0))))
+      }),
+    })
+    await x.a.iniciar()
+    x.a.adjuntar(new File([new Uint8Array(10)], 'boleta.jpg', { type: 'image/jpeg' }))
+    x.a.elegirProveedor(3)
+    x.a.escribir('Cargala')
+    const p = x.a.enviar()
+    await x.a.cancelar()
+    await p
+    expect(senal?.aborted).toBe(true)
+    expect(x.estado()).toMatchObject({ pendiente: null, aviso: null, texto: 'Cargala', adjunto: { proveedorId: 3 } })
+    expect(x.estado().fase).not.toBe('respondiendo')
+  })
+  it('cancelar con la foto ya leída no descarta la respuesta que viene en camino', async () => {
+    let cerrar!: (r: RespuestaMensaje) => void
+    const x = armar({
+      cancelar: vi.fn().mockRejectedValue(err('sin_consulta_en_curso')),
+      estado: vi.fn().mockResolvedValueOnce(estadoOk()).mockResolvedValue(estadoOk({ usadosHoy: 5 })),
+      enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })),
+    })
+    await x.a.iniciar()
+    x.a.adjuntar(new File([new Uint8Array(10)], 'boleta.jpg', { type: 'image/jpeg' }))
+    x.a.elegirProveedor(3)
+    x.a.escribir('Cargala')
+    const p = x.a.enviar()
+    await x.a.cancelar()
+    expect(x.estado().fase).toBe('respondiendo')
+    cerrar(await respuesta())
+    await p
+    expect(x.estado().fase).toBe('respuesta')
+  })
   it('cancelar fuera de «respondiendo» no hace nada', async () => {
     const x = armar()
     await x.a.iniciar()
@@ -379,6 +432,36 @@ describe('historial y conversaciones', () => {
     expect(x.estado().fase).toBe('respuesta')
     x.a.nuevaConsulta()
     expect(x.estado()).toMatchObject({ elegida: null, mensajes: [], fase: 'vacio' })
+  })
+  it('RF-82: la API guarda los pasos en la pregunta y se ven con su respuesta', async () => {
+    const [pregunta, contestada] = datos.conversacion.mensajes
+    const x = armar({ conversacion: vi.fn(async () => conv({ ...datos.conversacion, mensajes: [{ ...pregunta, pasos: contestada.pasos }, { ...contestada, pasos: [] }] })) })
+    await x.a.iniciar()
+    await x.a.elegir(7)
+    expect(x.estado().mensajes[1].pasos.map((p) => p.herramienta)).toEqual(['productos_mas_vendidos'])
+  })
+  it('si no se puede abrir otra conversación, la próxima pregunta sigue en la que se ve', async () => {
+    const conversacion = vi.fn(async () => conv())
+    const x = armar({ conversacion, enviar: vi.fn(async () => respuesta()) })
+    await x.a.iniciar()
+    await x.a.elegir(7)
+    conversacion.mockRejectedValueOnce(err('sin_conexion', 'x', 0))
+    await x.a.elegir(6)
+    expect(x.estado().elegida).toBe(7)
+    expect(x.estado().mensajes).toHaveLength(2)
+    x.a.escribir('otra')
+    await x.a.enviar()
+    expect(x.cliente.enviar).toHaveBeenCalledWith(7, 'otra')
+  })
+  it('dos toques seguidos y falla el segundo: queda la que se estaba viendo', async () => {
+    const conversacion = vi.fn(async () => conv())
+    const x = armar({ conversacion })
+    await x.a.iniciar()
+    await x.a.elegir(7)
+    conversacion.mockReturnValueOnce(new Promise(() => {})).mockRejectedValueOnce(err('sin_conexion', 'x', 0))
+    void x.a.elegir(6)
+    await x.a.elegir(5)
+    expect(x.estado().elegida).toBe(7)
   })
   it('404 conversacion_no_existe: aviso rojo y se saca de la lista', async () => {
     const x = armar({ conversacion: vi.fn().mockRejectedValue(err('conversacion_no_existe', 'No encontré esa conversación.', 404)) })

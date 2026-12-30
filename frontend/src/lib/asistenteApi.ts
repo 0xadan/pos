@@ -25,6 +25,8 @@ export interface EstadoAsistente {
   /** Paso en curso y sobre qué busca; faltan hasta que corre la primera función. */
   pasoActual?: number
   buscando?: string
+  /** La conversación de la consulta en curso. */
+  conversacionId?: number
 }
 export interface AdjuntoAsistente {
   id: number
@@ -178,6 +180,7 @@ export function crearClienteAsistente(api: Api) {
         ocupado: boolean
         paso_actual?: unknown
         buscando?: unknown
+        conversacion_id?: unknown
       }>('GET', '/api/asistente/estado')
       return {
         disponible: e.disponible === true,
@@ -190,6 +193,7 @@ export function crearClienteAsistente(api: Api) {
         ocupado: e.ocupado === true,
         ...(typeof e.paso_actual === 'number' ? { pasoActual: e.paso_actual } : {}),
         ...(typeof e.buscando === 'string' ? { buscando: e.buscando } : {}),
+        ...(typeof e.conversacion_id === 'number' ? { conversacionId: e.conversacion_id } : {}),
       }
     },
 

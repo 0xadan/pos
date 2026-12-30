@@ -40,3 +40,10 @@ describe('rutas', () => {
     }
   })
 })
+
+// T-AND1-03, RN-24.
+describe('asistente', () => {
+  it('solo el Dueño', () => {
+    expect((['DUENO', 'CAJERO', 'ENCARGADO'] as const).map((r) => puedeVer(r, ['asistente']))).toEqual([true, false, false])
+  })
+})

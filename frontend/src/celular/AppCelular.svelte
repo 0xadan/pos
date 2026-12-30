@@ -31,6 +31,7 @@
   import { crearClienteOfertas } from './lib/ofertasCelular'
   import { crearClientePedidos } from './lib/pedidosCelular'
   import VerPrecio from './vistas/VerPrecio.svelte'
+  import Asistente from './vistas/Asistente.svelte'
   import Avisos from './vistas/Avisos.svelte'
   import Clientes from './vistas/Clientes.svelte'
   import CobrarDeuda from './vistas/CobrarDeuda.svelte'
@@ -151,6 +152,7 @@
   // Ofertas y Pedidos entran por Compras en la vista común.
   const seccion = $derived(SECCIONES.find((s) => s.id === seccionDe(`#/${partes.join('/')}`))!)
   const escaner = $derived(partes[0] === 'escanear')
+  const enAsistente = $derived(partes[0] === 'asistente')
   const vendiendo = $derived(partes[0] === 'mas' && partes[1] === 'vender')
   const deOfertas = $derived(partes[0] === 'ofertas' || partes[1] === 'ofertas')
   const dePedidos = $derived(partes[0] === 'pedidos' || partes[1] === 'pedidos')
@@ -181,7 +183,7 @@
   const flotante = crearAvisoFlotante((a) => (aviso = a))
   const avisar = flotante.avisar
   // Donde hay botones abajo (vender, la cámara, el alta) los avisos van arriba.
-  const avisoArriba = $derived(simple || escaner || vendiendo || verSinSistema || partes[1] === 'nuevo')
+  const avisoArriba = $derived(simple || escaner || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
 
   function alNavegar(): void {
     // Al salir del alta se olvida con qué se había empezado.
@@ -265,6 +267,8 @@
     {:else if vista.operador}
       {#if partes[0] === 'mas' && partes[1] === 'pasar'}
         <PasarCaja venta={sinSistema} {rol} franja={vista.franja} salir={() => (location.hash = simple ? '#/inicio' : '#/mas')} />
+      {:else if enAsistente}
+        <Asistente api={app.api} franja={vista.franja} {simple} alVencer={app.revisarConexion} />
       {:else if verFaltantes}
         <PantallaFaltantes api={app.api} franja={vista.franja} />
       {:else if verNotas}
@@ -380,12 +384,12 @@
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
+        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
       {/if}
       {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !enAsistente && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
   {#if aviso && vista.operador}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>

@@ -187,6 +187,12 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"POST /api/carteles/imprimir", "POST", "/api/carteles/imprimir"},
 		{"POST /api/carteles/{id}/imprimir", "POST", "/api/carteles/1/imprimir"},
 		{"POST /api/carteles/{id}/descartar", "POST", "/api/carteles/1/descartar"},
+		{"GET /api/asistente/estado", "GET", "/api/asistente/estado"},
+		{"POST /api/asistente/mensajes", "POST", "/api/asistente/mensajes"},
+		{"POST /api/asistente/cancelar", "POST", "/api/asistente/cancelar"},
+		{"GET /api/asistente/conversaciones", "GET", "/api/asistente/conversaciones"},
+		{"GET /api/asistente/conversaciones/{id}", "GET", "/api/asistente/conversaciones/1"},
+		{"GET /api/ia/estado", "GET", "/api/ia/estado"},
 	} {
 		recorridas[r.patron] = true
 		s, b := p.anaTel.pedir(r.metodo, r.ruta, nil)

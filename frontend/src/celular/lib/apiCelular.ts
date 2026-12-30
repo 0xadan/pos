@@ -37,6 +37,8 @@ interface OperadorCrudo {
 export interface OpcionesCelular {
   /** Plazo propio; sin él, ESPERA_MS. */
   esperaMs?: number
+  /** Para cortar el pedido antes. */
+  signal?: AbortSignal
   alEstado?: (estado: number) => void
 }
 
@@ -63,8 +65,9 @@ export function crearApiCelular(op: { fetch: typeof fetch; alNoVinculado: () => 
   async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesCelular): Promise<T> {
     const corte = new AbortController()
     const temporizador = setTimeout(() => corte.abort(), opciones?.esperaMs ?? ESPERA_MS)
+    const signal = opciones?.signal ? AbortSignal.any([corte.signal, opciones.signal]) : corte.signal
     try {
-      return await api.pedir<T>(metodo, ruta, cuerpo, { signal: corte.signal, alEstado: opciones?.alEstado })
+      return await api.pedir<T>(metodo, ruta, cuerpo, { signal, alEstado: opciones?.alEstado })
     } catch (e) {
       if (!(e instanceof ErrorApi)) throw e
       if (e.codigo === 'sin_conexion') throw new ErrorApi('sin_conexion', SIN_CONEXION_LOCAL, 0)

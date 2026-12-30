@@ -292,6 +292,7 @@ export function avisoDeError(e: unknown): ResultadoError {
     case 'conversacion_no_existe':
       return { tipo: 'aviso', aviso: { tono: 'rojo', texto: e.message } }
     case 'dueno_sin_verificar':
+    case 'sin_operador': // el celular, con la llave del Dueño vencida
       return { tipo: 'nodisponible', motivo: 'sin_verificar', texto: e.message }
     case 'asistente_desactivado':
       return { tipo: 'nodisponible', motivo: 'desactivado', texto: e.message }
