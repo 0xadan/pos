@@ -57,6 +57,8 @@ function armar(op: { m?: ReturnType<typeof memoria>; ahora?: () => Date } = {}) 
     [CATALOGO, () => bajado([producto(1, 100, 60), producto(2, 200, 90)])],
     ['/api/celular/copia/ofertas', () => ({ ofertas: [] })],
     ['/api/celular/copia/cuentas', () => ({ cuentas: [] })],
+    ['/api/celular/personas', () => ({ personas: [{ id: 1, nombre: 'Adán', rol: 'DUENO' }, { id: 2, nombre: 'Marta', rol: 'CAJERO' }, { id: 3, nombre: 'Raúl', rol: 'ENCARGADO' }] })],
+    ['/api/celular/caja', () => ({ turno_abierto: true, fiado_habilitado: false, controlar_lotes: true, agrupar_escaneos: true, balanza: null })],
     ['/api/celular/copia/clientes', () => ({ clientes: [{ id: 3, nombre: 'Marta', queda_centavos: null }] })],
   ])
   const pedir = async (_m: string, ruta: string) => {
@@ -262,5 +264,17 @@ describe('de quién es (RF-95, CP-105)', () => {
     expect(m.copia).toBeNull()
     expect(copia.hay).toBe(false)
     expect(copia.listar('')).toEqual([])
+  })
+
+  it('RF-95: guarda quién puede vender (sin el Encargado) y cómo vende la caja', async () => {
+    const { copia, m } = armar()
+    copia.entro('CAJERO')
+    await copia.actualizar()
+    expect(m.copia?.partes.vendedores).toEqual([
+      { id: 1, nombre: 'Adán', rol: 'DUENO' },
+      { id: 2, nombre: 'Marta', rol: 'CAJERO' },
+    ])
+    expect(m.copia?.partes.comoVende).toEqual({ fiado: false, controlarLotes: true, agrupar: true, balanza: null })
+    expect(copia.datos).not.toBeNull()
   })
 })

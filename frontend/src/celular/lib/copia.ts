@@ -6,7 +6,7 @@ import type { Rol } from './apiCelular'
 import { plata, precioVisible, type Ficha, type Renglon } from './fichaCelular'
 
 /** Si cambia lo que se guarda, sube: una copia de otra versión no se lee. */
-export const VERSION_COPIA = 1
+export const VERSION_COPIA = 2
 
 export interface CodigoCopia {
   codigo: string
@@ -62,6 +62,31 @@ export interface ClienteCopia {
   queda_centavos: number | null
 }
 
+/** Cómo son las etiquetas de la balanza (RF-03). */
+export interface FormatoBalanza {
+  prefijos: string[]
+  plu_digitos: number
+  valor: 'importe' | 'peso'
+  valor_digitos: number
+  decimales: number
+}
+
+/** Cómo vende la caja, para hacerlo igual sin conexión (RF-95). */
+export interface ComoVende {
+  fiado: boolean
+  controlarLotes: boolean
+  agrupar: boolean
+  /** null = no se leen etiquetas de la balanza. */
+  balanza: FormatoBalanza | null
+}
+
+/** Quien puede vender: el Dueño y los Cajeros. Nunca lleva PIN. */
+export interface VendedorCopia {
+  id: number
+  nombre: string
+  rol: 'DUENO' | 'CAJERO'
+}
+
 interface ConNombre {
   id: number
   nombre: string
@@ -74,7 +99,13 @@ export interface Partes {
   ofertas: OfertaCopia[]
   cuentas: CuentaCopia[]
   clientes: ClienteCopia[]
+  vendedores: VendedorCopia[]
+  /** null = la bajó el Encargado, que no vende. */
+  comoVende: ComoVende | null
 }
+
+/** Lo que se pide aparte del catálogo. */
+export type OtrasPartes = Omit<Partes, 'rubros' | 'categorias' | 'proveedores'>
 
 export interface Control {
   productos: number
@@ -130,7 +161,7 @@ export interface AlmacenCopia {
 export function aplicar(
   previa: Copia | null,
   bajado: CatalogoBajado,
-  otras: Pick<Partes, 'ofertas' | 'cuentas' | 'clientes'>,
+  otras: OtrasPartes,
   rol: Rol,
   cuando: number,
 ): Copia {
@@ -169,21 +200,21 @@ export function paraRol(c: Copia, rol: Rol | null): Copia {
     productos.set(p.id, limpio)
   }
   const partes: Partes = { ...c.partes, proveedores: [] }
-  if (rol === 'ENCARGADO') Object.assign(partes, { cuentas: [], clientes: [] })
+  if (rol === 'ENCARGADO') Object.assign(partes, { cuentas: [], clientes: [], vendedores: [], comoVende: null })
   return { meta: { ...c.meta, cursor: null, rol: rol ?? 'CAJERO' }, productos, partes }
 }
 
-const plano = (t: string): string => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+export const plano = (t: string): string => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-const codigoDe = (p: ProductoCopia): string | null => p.codigos[0]?.codigo ?? p.codigo_generico ?? (p.plu === null ? null : String(p.plu))
+export const codigoDe = (p: ProductoCopia): string | null => p.codigos[0]?.codigo ?? p.codigo_generico ?? (p.plu === null ? null : String(p.plu))
 
-const rubroDe = (c: Copia, p: ProductoCopia): string => {
+export const rubroDe = (c: Copia, p: ProductoCopia): string => {
   const cat = c.partes.categorias.find((x) => x.id === p.categoria_id)
   return c.partes.rubros.find((x) => x.id === cat?.rubro_id)?.nombre ?? ''
 }
 
 /** Todas las palabras en el nombre o la marca, sin mirar tildes; o el principio de un código. Vacío = todos. */
-export function buscar(c: Copia, texto: string): Renglon[] {
+export function filtrar(c: Copia, texto: string): ProductoCopia[] {
   const palabras = plano(texto).split(/\s+/).filter(Boolean)
   const codigo = /^\d+$/.test(texto.trim()) ? texto.trim() : null
   const van = [...c.productos.values()].filter((p) => {
@@ -191,16 +222,17 @@ export function buscar(c: Copia, texto: string): Renglon[] {
     const donde = plano(`${p.nombre} ${p.marca ?? ''}`)
     return palabras.every((x) => donde.includes(x))
   })
-  return van
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-    .map((p) => ({
-      id: p.id,
-      nombre: p.nombre,
-      detalle: [codigoDe(p), rubroDe(c, p)].filter(Boolean).join(' · '),
-      precio: precioVisible({ pesable: p.tipo === 'PESABLE', precio: p.precio_centavos }),
-      deCopia: cuandoDe(c),
-    }))
+  return van.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }
+
+export const buscar = (c: Copia, texto: string): Renglon[] =>
+  filtrar(c, texto).map((p) => ({
+    id: p.id,
+    nombre: p.nombre,
+    detalle: [codigoDe(p), rubroDe(c, p)].filter(Boolean).join(' · '),
+    precio: precioVisible({ pesable: p.tipo === 'PESABLE', precio: p.precio_centavos }),
+    deCopia: cuandoDe(c),
+  }))
 
 /** Mismo orden que la PC (RN-20): código de barras y, si se escribió a mano, genérico y PLU. */
 export function porCodigo(c: Copia, codigos: string[], origen: 'lector' | 'teclado'): { id: number; nombre: string; codigo: string } | null {

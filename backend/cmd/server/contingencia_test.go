@@ -236,3 +236,22 @@ func TestSinSistema_FiadoYBajas(t *testing.T) {
 		}
 	}
 }
+
+// CP-123: un límite en cero es «sin límite», igual que al fiar en la caja.
+func TestSinSistema_FiadoSinLimite(t *testing.T) {
+	v := nuevoVenderPC(t, false)
+	if s, b := v.post("/api/clientes", map[string]any{"nombre": "Rosa", "limite_centavos": 0, "pin": pinBueno}); s != http.StatusCreated {
+		t.Fatalf("cliente = %d %s", s, b)
+	}
+	cliente := consultar(t, v.dir, "SELECT id FROM cliente WHERE nombre = 'Rosa'")
+	ejecutar(t, v.dir, "UPDATE cliente SET limite_centavos = 0 WHERE id = ?", cliente)
+	l := lote(v.ventaCel("k-1", haceHoras(1), 500_000, map[string]any{"medio": "FIADO", "cliente_id": cliente, "recibido_centavos": nil}))
+	if _, rev := v.anaTel.revisar(l); rev[0].SuperaLimite {
+		t.Error("sin límite no puede superarlo")
+	}
+	l["pin"] = pinBueno
+	quiereEstados(t, v.anaTel.pasar(l), "pasada")
+	if n := consultar(t, v.dir, "SELECT count(*) FROM log_auditoria WHERE accion = 'FIADO_SOBRE_LIMITE'"); n != 0 {
+		t.Errorf("auditoría de límite = %d; quiero 0", n)
+	}
+}

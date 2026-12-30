@@ -1,9 +1,9 @@
 <script lang="ts">
   // Lámina 04e «producto por peso» (y precio libre, con el campo «Importe»). El importe de acá es la vista previa.
-  import type { ProductoConsultado } from '../../lib/busqueda'
-  import { importeLinea, parsearCentavos, parsearGramosEnteros } from '../../lib/dinero'
+  import { formatearKg, gramosPorImporte, importeLinea, parsearCentavos, parsearGramosEnteros } from '../../lib/dinero'
   import { plata } from '../lib/fichaCelular'
-  import type { VentaCelular } from '../stores/venta.svelte'
+  import type { TicketCelular } from '../lib/ticketCelular'
+  import type { ProductoParaPesar } from '../stores/venta.svelte'
   import Hoja from './Hoja.svelte'
   import Icono from './Icono.svelte'
 
@@ -14,26 +14,53 @@
     cerrar,
     agregado = cerrar,
   }: {
-    producto: Pick<ProductoConsultado, 'productoId' | 'nombre' | 'tipo' | 'precioKgCentavos'>
+    producto: ProductoParaPesar
     codigo: string
-    venta: VentaCelular
+    venta: TicketCelular
     cerrar: () => void
     agregado?: () => void
   } = $props()
 
   const pesable = $derived(producto.tipo === 'PESABLE')
+  /** Lámina 04h: «$4.000 de jamón». */
+  let porImporte = $state(false)
+  const enPeso = $derived(pesable && !porImporte)
   let texto = $state('')
-  const valor = $derived(pesable ? parsearGramosEnteros(texto) : parsearCentavos(texto))
-  const importe = $derived(pesable && valor !== null && valor > 0 && producto.precioKgCentavos !== null ? importeLinea(producto.precioKgCentavos, valor) : null)
+  const valor = $derived(enPeso ? parsearGramosEnteros(texto) : parsearCentavos(texto))
+  const importe = $derived(enPeso && valor !== null && valor > 0 && producto.precioKgCentavos !== null ? importeLinea(producto.precioKgCentavos, valor) : null)
+  const gramos = $derived(
+    pesable && porImporte && valor !== null && valor > 0 && producto.precioKgCentavos !== null && producto.precioKgCentavos > 0
+      ? gramosPorImporte(valor, producto.precioKgCentavos)
+      : null,
+  )
 
   async function agregar(): Promise<void> {
     if (valor === null || valor <= 0) return
-    const bien = pesable ? await venta.pesar(producto.productoId, valor) : await venta.libre(codigo, valor)
+    const bien = enPeso
+      ? await venta.pesar(producto.productoId, valor)
+      : pesable
+        ? await venta.pesarPorImporte!(producto.productoId, valor)
+        : await venta.libre(codigo, valor)
     if (bien) agregado()
   }
 </script>
 
 <Hoja titulo={producto.nombre} {cerrar}>
+  {#if pesable && venta.pesarPorImporte}
+    <div class="opciones" role="group" aria-label="Cómo se carga">
+      {#each [false, true] as m (m)}
+        <button
+          type="button"
+          class="btn {porImporte === m ? 'tonal' : 'borde'}"
+          aria-pressed={porImporte === m}
+          onclick={() => {
+            porImporte = m
+            texto = ''
+          }}>{#if porImporte === m}<Icono nombre="tilde" />{/if}{m ? 'Por importe' : 'Por peso'}</button
+        >
+      {/each}
+    </div>
+  {/if}
   <form
     onsubmit={(e) => {
       e.preventDefault()
@@ -41,19 +68,23 @@
     }}
   >
     <label class="campo importe">
-      <span>{pesable ? 'Peso' : 'Importe'}</span>
+      <span>{enPeso ? 'Peso' : 'Importe'}</span>
       <span class="caja">
-        {#if !pesable}<span class="u" aria-hidden="true">$</span>{/if}
+        {#if !enPeso}<span class="u" aria-hidden="true">$</span>{/if}
         <!-- svelte-ignore a11y_autofocus -->
-        <input type="text" inputmode={pesable ? 'numeric' : 'decimal'} name={pesable ? 'gramos' : 'importe'} autocomplete="off" autofocus bind:value={texto} />
-        {#if pesable}<span class="u" aria-hidden="true">g</span>{/if}
+        <input type="text" inputmode={enPeso ? 'numeric' : 'decimal'} name={enPeso ? 'gramos' : 'importe'} autocomplete="off" autofocus bind:value={texto} />
+        {#if enPeso}<span class="u" aria-hidden="true">g</span>{/if}
       </span>
     </label>
   </form>
   {#if pesable && producto.precioKgCentavos !== null}
     <div class="panel datos">
       <div class="dato"><span>Precio</span><b>{plata(producto.precioKgCentavos)} el kilo</b></div>
-      <div class="dato"><span>Importe</span><b>{importe === null ? '' : plata(importe)}</b></div>
+      {#if enPeso}
+        <div class="dato"><span>Importe</span><b>{importe === null ? '' : plata(importe)}</b></div>
+      {:else}
+        <div class="dato"><span>Peso</span><b>{gramos === null ? '' : formatearKg(gramos)}</b></div>
+      {/if}
     </div>
   {/if}
   {#if venta.error}<p class="fallo" role="alert"><Icono nombre="error" />{venta.error}</p>{/if}

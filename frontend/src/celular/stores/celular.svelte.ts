@@ -10,7 +10,10 @@ import { crearEstado, type Almacen, type Vista } from '../lib/estado'
 import { crearInactividad } from '../lib/inactividad'
 import { crearProductosCelular } from '../lib/productosCelular'
 import type { AlmacenCopia } from '../lib/copia'
+import type { AlmacenVentas } from '../lib/ventasIDB'
+import type { VendedorCopia } from '../lib/copia'
 import { crearCopia } from './copia.svelte'
+import { crearSinSistema } from './sinSistema.svelte'
 
 /** Cada cuánto se actualiza la copia con la app a la vista, y lo mínimo entre dos seguidas. */
 export const CADA_COPIA_MS = 5 * 60_000
@@ -34,6 +37,8 @@ export interface Entorno {
   crearSocket: (url: string) => SocketMinimo
   /** Dónde se guarda la copia de datos (RF-24). */
   copia: AlmacenCopia
+  /** Dónde se guardan las ventas sin sistema (RF-95). */
+  ventas: AlmacenVentas
 }
 
 export function crearCelular(en: Entorno) {
@@ -78,6 +83,8 @@ export function crearCelular(en: Entorno) {
   const productos = crearProductosCelular(api, () => crypto.randomUUID())
   const pedidos = { pedir: api.pedir } satisfies Api
   const copia = crearCopia({ api, almacen: en.copia })
+  // La baja borra la copia de datos y nunca estas ventas (RN-28.10).
+  const sinSistema = crearSinSistema({ api: { pedir: api.pedir }, copia, almacen: en.ventas, nuevaClave: () => crypto.randomUUID() })
   let adentro: number | null = null
 
   const inactividad = crearInactividad({ objetivo: en.documento, alVencer: vencer })
@@ -109,6 +116,7 @@ export function crearCelular(en: Entorno) {
   function publicar(): void {
     vista = estado.vista()
     avisarCopia()
+    sinSistema.fijarOperador(vista.operador)
     const esDueno = vista.operador?.rol === 'DUENO'
     if (esDueno === vigilando) return
     vigilando = esDueno
@@ -170,6 +178,7 @@ export function crearCelular(en: Entorno) {
       aplicar(s)
       conexion.iniciar()
       actualizarCopia(ENTRE_COPIAS_MS)
+      void sinSistema.avisar()
       if (vista.pantalla === 'quien_sos' && errorPersonas !== null) void cargarPersonas()
     } catch (e) {
       if (mia === generacion) {
@@ -259,6 +268,7 @@ export function crearCelular(en: Entorno) {
   return {
     productos,
     copia,
+    sinSistema,
     api: pedidos,
     /** Para lo que no es JSON (la imagen de un cartel): lleva la llave del Dueño. */
     fetch: api.fetch,
@@ -294,10 +304,25 @@ export function crearCelular(en: Entorno) {
     },
 
     abrir(): void {
+      void sinSistema.abrir()
       // Sin vínculo no es de nadie: puede haber quedado de una baja que se cortó en el medio (RN-28).
       if (vista.nombre === null) void copia.borrar()
       else void copia.abrir(estado.esDelDueno())
       void consultar().catch(() => {})
+    },
+    /** Sin conexión se elige quién vende, sin PIN. Si no es el Dueño que estaba, deja de ver los costos (RF-95, CP-120). */
+    elegirVendedor(v: VendedorCopia): void {
+      const dueno = estado.dueno()
+      if (dueno !== null && dueno.usuarioId !== v.id) {
+        generacion++
+        api.olvidarLlave()
+        vencido = false
+        personas = null
+        estado.alSalir()
+        copia.salio()
+        publicar()
+      }
+      sinSistema.elegirVendedor(v)
     },
     /** Un pedido no llegó: se mira ya si hay conexión. */
     revisarConexion(): void {
@@ -320,6 +345,7 @@ export function crearCelular(en: Entorno) {
       codigo = null
       // Lo que haya quedado es de otra vinculación.
       void copia.borrar()
+      sinSistema.olvidarAviso()
       estado.alVincular(r.nombre)
       publicar()
       // Renueva la cookie y abre el WebSocket.

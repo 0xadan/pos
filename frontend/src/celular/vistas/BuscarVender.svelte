@@ -1,6 +1,5 @@
 <script lang="ts">
   // Lámina 04e «Vender · buscar un producto»: tocar un resultado lo suma y vuelve al ticket.
-  import type { FilaBusqueda } from '../../lib/busqueda'
   import Barra from '../componentes/Barra.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
@@ -8,15 +7,30 @@
   import Icono from '../componentes/Icono.svelte'
   import { textoFallo } from '../lib/avisos'
   import { precioVisible } from '../lib/fichaCelular'
-  import type { VentaCelular } from '../stores/venta.svelte'
+  import type { TicketCelular } from '../lib/ticketCelular'
+  import type { FilaSumar } from '../lib/ventaSinSistema'
 
-  let { venta, franja, nuevo }: { venta: VentaCelular; franja: 'conectado' | 'sin_red'; nuevo: (p: { codigo?: string; nombre?: string }) => void } = $props()
+  let {
+    venta,
+    franja,
+    precios = false,
+    nuevo = undefined,
+    volver,
+  }: {
+    venta: TicketCelular
+    franja: 'conectado' | 'sin_red'
+    /** Sin sistema: la franja habla de los precios guardados. */
+    precios?: boolean
+    /** Sin conexión no se carga un producto. */
+    nuevo?: (p: { codigo?: string; nombre?: string }) => void
+    volver: () => void
+  } = $props()
 
   let texto = $state('')
-  let lista = $state.raw<FilaBusqueda[] | null>(null)
+  let lista = $state.raw<FilaSumar[] | null>(null)
   let buscado = $state('')
   let error = $state<string | null>(null)
-  let pesando = $state.raw<FilaBusqueda | null>(null)
+  let pesando = $state.raw<FilaSumar | null>(null)
   let pedido = 0
 
   $effect(() => {
@@ -40,9 +54,7 @@
     return () => clearTimeout(espera)
   })
 
-  const volver = () => (location.hash = '#/mas/vender')
-
-  async function sumar(p: FilaBusqueda): Promise<void> {
+  async function sumar(p: FilaSumar): Promise<void> {
     if (p.tipo === 'PESABLE' || p.tipo === 'PRECIO_LIBRE') {
       pesando = p
       return
@@ -52,7 +64,7 @@
 </script>
 
 <Barra titulo="Buscar un producto" atras={volver} />
-<Franja estado={franja} />
+<Franja estado={franja} {precios} />
 <div class="buscador">
   <div class="caja">
     <Icono nombre="buscar" />
@@ -72,9 +84,9 @@
   {:else if lista.length === 0}
     <div class="vacio">
       <Icono nombre="buscar" /><b>No hay productos con «{buscado}»</b>
-      <button type="button" class="btn borde" onclick={() => nuevo(/^\d+$/.test(buscado) ? { codigo: buscado } : { nombre: buscado })}>
+      {#if nuevo}<button type="button" class="btn borde" onclick={() => nuevo(/^\d+$/.test(buscado) ? { codigo: buscado } : { nombre: buscado })}>
         <Icono nombre="sumar" />Cargarlo como nuevo
-      </button>
+      </button>{/if}
     </div>
   {:else}
     <h2 class="rotulo primero">{lista.length === 1 ? '1 producto' : `${lista.length} productos`}</h2>

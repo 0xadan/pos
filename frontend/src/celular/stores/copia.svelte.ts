@@ -3,7 +3,7 @@
 // 2. Lo que se pidió con una persona no se guarda si ya entró otra.
 // 3. Al entrar otra persona o salir el Dueño, los costos se borran del celular en ese momento (RF-95, CP-105).
 // 4. Solo la borran la baja y una vinculación nueva (RN-28, punto 10).
-import type { ApiCelular, Rol } from '../lib/apiCelular'
+import type { ApiCelular, Persona, Rol } from '../lib/apiCelular'
 import {
   ENTERA_CADA_MS,
   aplicar,
@@ -18,14 +18,33 @@ import {
   type CatalogoBajado,
   type ClienteCopia,
   type Copia,
+  type ComoVende,
   type CuentaCopia,
+  type FormatoBalanza,
   type OfertaCopia,
+  type VendedorCopia,
 } from '../lib/copia'
 
 /** Miles de productos por una conexión lenta. */
 export const ESPERA_COPIA_MS = 60_000
 
 const CATALOGO = '/api/celular/copia/catalogo'
+
+interface CajaJSON {
+  fiado_habilitado: boolean
+  controlar_lotes: boolean
+  agrupar_escaneos: boolean
+  balanza: FormatoBalanza | null
+}
+
+const comoVendeDe = (c: CajaJSON): ComoVende => ({
+  fiado: c.fiado_habilitado,
+  controlarLotes: c.controlar_lotes,
+  agrupar: c.agrupar_escaneos,
+  balanza: c.balanza,
+})
+
+const vendedoresDe = (l: Persona[]): VendedorCopia[] => l.flatMap(({ id, nombre, rol }) => (rol === 'ENCARGADO' ? [] : [{ id, nombre, rol }]))
 
 export function crearCopia(op: { api: Pick<ApiCelular, 'pedir'>; almacen: AlmacenCopia; ahora?: () => Date }) {
   const ahora = op.ahora ?? horaDelCelular
@@ -77,14 +96,16 @@ export function crearCopia(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Almace
     const reciente = copia !== null && Math.abs(ahora().getTime() - copia.meta.entera) < ENTERA_CADA_MS
     const cursor = reciente && copia?.meta.rol === rol ? copia.meta.cursor : null
     const conVenta = rol !== 'ENCARGADO'
-    const [bajado, ofertas, cuentas, clientes] = await Promise.all([
+    const [bajado, ofertas, cuentas, clientes, personas, caja] = await Promise.all([
       pedir<CatalogoBajado>(cursor === null ? CATALOGO : `${CATALOGO}?desde=${encodeURIComponent(cursor)}`),
       pedir<{ ofertas: OfertaCopia[] }>('/api/celular/copia/ofertas'),
       conVenta ? pedir<{ cuentas: CuentaCopia[] }>('/api/celular/copia/cuentas') : { cuentas: [] },
       conVenta ? pedir<{ clientes: ClienteCopia[] }>('/api/celular/copia/clientes') : { clientes: [] },
+      conVenta ? pedir<{ personas: Persona[] }>('/api/celular/personas') : { personas: [] },
+      conVenta ? pedir<CajaJSON>('/api/celular/caja') : null,
     ])
     if (!vale()) return
-    const otras = { ofertas: ofertas.ofertas, cuentas: cuentas.cuentas, clientes: clientes.clientes }
+    const otras = { ofertas: ofertas.ofertas, cuentas: cuentas.cuentas, clientes: clientes.clientes, vendedores: vendedoresDe(personas.personas), comoVende: caja && comoVendeDe(caja) }
     let catalogo = bajado
     let nueva = aplicar(copia, catalogo, otras, rol, ahora().getTime())
     if (!catalogo.completa && !controlDa(nueva, catalogo.control)) {
@@ -179,6 +200,12 @@ export function crearCopia(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Almace
         })
       enVuelo = { generacion: mia, fin }
       return fin
+    },
+
+    /** Lo guardado, para vender sin conexión (RF-95). */
+    get datos(): Copia | null {
+      void cuando // avisa a la pantalla cuando cambia
+      return copia
     },
 
     listar: (texto: string) => (copia === null ? [] : buscar(copia, texto)),

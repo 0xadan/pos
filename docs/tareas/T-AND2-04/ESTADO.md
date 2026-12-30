@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — backend y láminas terminados, motor de ofertas en TypeScript; en curso la tanda 4 |
-| Próximo paso | Tanda 4: guardar, vender y pasar en el celular; después la PC. Detalle en `03-implementacion.md` |
+| Fase actual | F3 — backend, láminas y lógica del celular terminados; faltan las pantallas de la tanda 4 |
+| Próximo paso | Tanda 4: pantallas del celular (`#/sin-sistema` y `#/mas/pasar`), con el diseño escrito en `03-implementacion.md`; después la PC, las e2e y F4 |
 | Plan aprobado | sí (por delegación, 2026-12-30) |
 | Commit base | 22e1e1dd5c82bcd44e72dc4353befd8db0acd9a8 |
 | Etapa | AND-2 |
@@ -21,6 +21,7 @@
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
+| 2026-12-30 | Claude Code | F3 | Lógica del celular: vender, guardar y pasar sin sistema, sin pantallas. Corregido el límite de fiado 0 |
 | 2026-12-30 | Claude Code | F3 | Láminas aprobadas, motor de ofertas con vectores de Go, y opciones de venta en `GET /api/celular/caja` |
 | 2026-12-30 | Claude Code | F3 | Backend, ADR 0149, propuesta 0178 (v3.54) y documentación. Sin revisores todavía: van en F4 sobre todo el diff desde el commit base |
 | 2026-12-30 | Claude Code | F0–F2 | Análisis y plan en modo B. Las dependencias están cerradas salvo [Persona] |

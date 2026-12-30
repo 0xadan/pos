@@ -4,10 +4,10 @@
   import { textoFranja } from '../lib/textoCopia'
   import Icono from './Icono.svelte'
 
-  let { estado }: { estado: 'conectado' | 'sin_red' } = $props()
+  let { estado, precios = false }: { estado: 'conectado' | 'sin_red'; /** Vendiendo sin sistema: importan los precios. */ precios?: boolean } = $props()
 
   const copia = getContext<(() => { cuando: Date | null; ahora: Date; tocable: boolean }) | undefined>('celular-copia')
-  const t = $derived(textoFranja(estado, copia?.().cuando ?? null, copia?.().ahora ?? new Date()))
+  const t = $derived(textoFranja(estado, copia?.().cuando ?? null, copia?.().ahora ?? new Date(), precios ? 'precios' : 'datos'))
   const icono = $derived(t.tono === 'aten' ? 'alerta' : estado === 'sin_red' ? 'sinred' : 'aldia')
 </script>
 

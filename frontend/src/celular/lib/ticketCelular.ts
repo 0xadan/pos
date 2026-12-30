@@ -1,0 +1,32 @@
+// Lo que las pantallas de Vender necesitan del ticket: lo cumplen la venta con conexión (venta.svelte) y la que se hace sin
+// sistema (sinSistema.svelte).
+import { formatearKg } from '../../lib/dinero'
+import type { ItemTicket, OrigenCodigo } from '../../lib/ticket'
+import type { Lectura } from '../stores/venta.svelte'
+import { plata } from './fichaCelular'
+import type { FilaSumar } from './ventaSinSistema'
+
+export interface TicketCelular {
+  readonly ticket: { items: ItemTicket[]; totalFinalCentavos: number } | null
+  readonly ocupado: boolean
+  readonly error: string | null
+  leer(codigos: string[], origen: OrigenCodigo): Promise<Lectura>
+  buscar(texto: string): Promise<{ resultados: FilaSumar[] }>
+  /** false: no se pudo; el motivo está en `error`. */
+  agregar(productoId: number): Promise<boolean>
+  pesar(productoId: number, gramos: number): Promise<boolean>
+  /** «$4.000 de jamón». Sin esto, un pesable se carga solo por peso. */
+  pesarPorImporte?(productoId: number, importeCentavos: number): Promise<boolean>
+  libre(codigo: string, importeCentavos: number): Promise<boolean>
+  sumar(id: number): Promise<boolean>
+  restar(id: number): Promise<boolean>
+  quitar(id: number): Promise<boolean>
+}
+
+export function detalleDe(i: ItemTicket): string {
+  if (i.tipo === 'PESABLE') return `${formatearKg(i.cantidadMilesimas)} · ${plata(i.precioUnitarioCentavos)} el kilo`
+  const u = i.cantidadMilesimas / 1000
+  return u > 1 ? `${u} u · ${plata(i.precioUnitarioCentavos)} c/u` : `${u} u`
+}
+
+export const cuantosProductos = (n: number): string => (n === 1 ? '1 producto' : `${n} productos`)

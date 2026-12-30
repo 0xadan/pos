@@ -4,6 +4,7 @@ import type { SocketMinimo } from '../lib/ws'
 import AppCelular from './AppCelular.svelte'
 import './celular.css'
 import { crearCopiaIDB } from './lib/copiaIDB'
+import { crearVentasIDB } from './lib/ventasIDB'
 import { crearActualizacion } from './lib/actualizacion'
 import { crearCelular, type PedidoInstalar } from './stores/celular.svelte'
 
@@ -28,6 +29,7 @@ const app = crearCelular({
   // El WebSocket del navegador cumple SocketMinimo; el tipo no lo puede ver por los manejadores.
   crearSocket: (url) => new WebSocket(url) as unknown as SocketMinimo,
   copia: crearCopiaIDB(),
+  ventas: crearVentasIDB(),
 })
 
 // Que Android no borre los datos guardados si falta lugar.

@@ -1,13 +1,11 @@
 <script lang="ts">
   // Vender (láminas 04e): el ticket de este celular y sus pantallas. Lo que se sabe del cobro manda sobre la dirección.
   import { onMount } from 'svelte'
-  import { formatearKg } from '../../lib/dinero'
   import { MOTIVOS_CANCELAR, motivoCancelacion, type MotivoCancelar } from '../../lib/cancelarTicket'
-  import type { ItemTicket } from '../../lib/ticket'
   import Barra from '../componentes/Barra.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
-  import Hoja from '../componentes/Hoja.svelte'
+  import HojaRenglon from '../componentes/HojaRenglon.svelte'
   import HojaPin from '../componentes/HojaPin.svelte'
   import DialogoRepetida from '../componentes/DialogoRepetida.svelte'
   import Icono from '../componentes/Icono.svelte'
@@ -16,6 +14,7 @@
   import { cierraConAtras } from '../lib/atras'
   import { plata, type Catalogo } from '../lib/fichaCelular'
   import type { ProductosCelular } from '../lib/productosCelular'
+  import { cuantosProductos, detalleDe } from '../lib/ticketCelular'
   import { CANCELADA_PC, COBRADA_TARDE, type VentaCelular } from '../stores/venta.svelte'
   import BuscarVender from './BuscarVender.svelte'
   import Cobrar from './Cobrar.svelte'
@@ -64,12 +63,6 @@
     return { update: () => venta.avisoVisto() }
   }
 
-  function detalle(i: ItemTicket): string {
-    if (i.tipo === 'PESABLE') return `${formatearKg(i.cantidadMilesimas)} · ${plata(i.precioUnitarioCentavos)} el kilo`
-    const u = i.cantidadMilesimas / 1000
-    return u > 1 ? `${u} u · ${plata(i.precioUnitarioCentavos)} c/u` : `${u} u`
-  }
-
   async function cancelar(): Promise<void> {
     if (!('motivo' in pedidoCancelar)) return
     await venta.cancelarVenta(pedidoCancelar.motivo)
@@ -101,7 +94,7 @@
 {:else if sub === 'cobrar' && items.length > 0 && !mirando}
   <Cobrar {venta} {rol} {franja} />
 {:else if sub === 'buscar' && !mirando}
-  <BuscarVender {venta} {franja} {nuevo} />
+  <BuscarVender {venta} {franja} {nuevo} volver={() => (location.hash = '#/mas/vender')} />
 {:else if sub === 'escanear' && !mirando}
   <Escaner modoInicial="Consultar" {venta} {rol} {catalogo} {productos} {avisar} {nuevo} />
 {:else}
@@ -134,7 +127,7 @@
             <div class="renglon"><span class="t"><b>{i.descripcion}</b></span><span class="n">{plata(i.importeCentavos)}</span></div>
           {:else}
             <button type="button" class="renglon" disabled={mirando} onclick={() => (abierto = i.id)}>
-              <span class="t"><b>{i.descripcion}</b><small>{detalle(i)}</small></span><span class="n">{plata(i.importeCentavos)}</span><Icono nombre="ir" clase="ir" />
+              <span class="t"><b>{i.descripcion}</b><small>{detalleDe(i)}</small></span><span class="n">{plata(i.importeCentavos)}</span><Icono nombre="ir" clase="ir" />
             </button>
           {/if}
         {/each}
@@ -156,7 +149,7 @@
       <button type="button" class="btn borde crece" disabled={mirando} onclick={() => (location.hash = '#/mas/vender/buscar')}><Icono nombre="buscar" />Buscar</button>
     </div>
     <div class="pie-fijo-app">
-      <span class="t">{cuantos === 0 ? 'Total' : `Total · ${cuantos === 1 ? '1 producto' : `${cuantos} productos`}`}<b>{plata(total)}</b></span>
+      <span class="t">{cuantos === 0 ? 'Total' : `Total · ${cuantosProductos(cuantos)}`}<b>{plata(total)}</b></span>
       <button
         type="button"
         class="btn lleno principal"
@@ -168,35 +161,7 @@
 {/if}
 
 {#if elegido && venta.fase === 'libre'}
-  <Hoja titulo={elegido.descripcion} cerrar={() => (abierto = null)}>
-    {#if elegido.tipo === 'PESABLE'}
-      <div class="panel datos"><div class="dato grande"><span>{formatearKg(elegido.cantidadMilesimas)}</span><b>{plata(elegido.importeCentavos)}</b></div></div>
-    {:else}
-      <div class="contador">
-        <button
-          type="button"
-          class="btn-icono"
-          aria-label="Restar uno"
-          disabled={venta.ocupado || elegido.cantidadMilesimas <= elegido.unidadesPorPack * 1000}
-          onclick={() => void venta.restar(elegido.id)}><Icono nombre="restar" /></button
-        >
-        <b>{elegido.cantidadMilesimas / 1000}</b>
-        <button type="button" class="btn-icono" aria-label="Sumar uno" disabled={venta.ocupado} onclick={() => void venta.sumar(elegido.id)}><Icono nombre="sumar" /></button>
-        <strong>{plata(elegido.importeCentavos)}</strong>
-      </div>
-      <p class="chica">{plata(elegido.precioUnitarioCentavos)} c/u</p>
-    {/if}
-    {#if venta.error}<p class="fallo" role="alert"><Icono nombre="error" />{venta.error}</p>{/if}
-    {#snippet pie()}
-      <button
-        type="button"
-        class="btn texto peligro-texto"
-        disabled={venta.ocupado}
-        onclick={() => void venta.quitar(elegido.id).then((bien) => bien && (abierto = null))}><Icono nombre="basura" />Quitar</button
-      >
-      <button type="button" class="btn lleno principal" onclick={() => (abierto = null)}>Listo</button>
-    {/snippet}
-  </Hoja>
+  <HojaRenglon item={elegido} {venta} cerrar={() => (abierto = null)} />
 {/if}
 
 {#if cancelando}

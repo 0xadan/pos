@@ -10,6 +10,7 @@ const PERSONAS = 'GET /api/celular/personas'
 const VINCULAR = 'POST /api/celular/vincular'
 const ENTRAR = 'POST /api/celular/operador'
 const SALIR = 'POST /api/celular/operador/salir'
+const PENDIENTES = 'PUT /api/celular/ventas-sin-sistema/pendientes'
 const LLAVE = 'llave-del-duenio'
 const NOMBRE = 'Celular de Marta'
 const DUENO = { usuario_id: 1, nombre: 'Adán', rol: 'DUENO' }
@@ -44,6 +45,7 @@ function armar(op: { hash?: string; guardado?: boolean } = {}) {
   rutas.set(VINCULAR, () => respuesta(201, { nombre: NOMBRE }))
   rutas.set(ENTRAR, () => respuesta(200, { operador: DUENO, llave: LLAVE }))
   rutas.set(SALIR, () => respuesta(204))
+  rutas.set(PENDIENTES, () => respuesta(200, { ok: true }))
 
   const fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
     const ruta = `${init?.method ?? 'GET'} ${String(url)}`
@@ -87,6 +89,7 @@ function armar(op: { hash?: string; guardado?: boolean } = {}) {
     ventana,
     urlWS: 'wss://pc.prueba.ts.net/ws',
     copia: { leer: async () => null, escribir: async () => {}, borrar: async () => {} },
+    ventas: { leer: async () => [], guardar: async () => {}, sacar: async () => {}, celular: async () => 'c-1' },
     crearSocket: () => {
       registro.push('socket abre')
       const s: SocketMinimo = {
@@ -150,7 +153,7 @@ describe('al abrir', () => {
     expect(t.registro).toEqual([SESION])
     s.contestar(sesion(null))
     await asentar()
-    expect(t.registro).toEqual([SESION, 'socket abre'])
+    expect(t.registro).toEqual([SESION, 'socket abre', PENDIENTES])
     expect(t.celular.vista.pantalla).toBe('quien_sos')
   })
 })

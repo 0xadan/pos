@@ -41,7 +41,7 @@ const oferta = (extra: Partial<OfertaCopia>): OfertaCopia => ({
   items: [{ producto_id: 1, cantidad_milesimas: 1000, rol: 'ITEM' }],
   ...extra,
 })
-const otras = { ofertas: [], cuentas: [{ id: 1, nombre: 'MP', rubro_id: null, transferencia: true, qr: false, tarjeta: false }], clientes: [{ id: 3, nombre: 'Marta', queda_centavos: null }] }
+const otras = { ofertas: [], cuentas: [{ id: 1, nombre: 'MP', rubro_id: null, transferencia: true, qr: false, tarjeta: false }], clientes: [{ id: 3, nombre: 'Marta', queda_centavos: null }], vendedores: [{ id: 2, nombre: 'Ana', rol: 'CAJERO' as const }], comoVende: { fiado: true, controlarLotes: false, agrupar: true, balanza: null } }
 const DUENO = aplicar(null, bajado(), otras, 'DUENO', 1000)
 // Miércoles 30/12/2026, 15:00 en Buenos Aires.
 const AHORA = new Date('2026-12-30T18:00:00Z')
@@ -81,6 +81,7 @@ describe('lo que no puede ver otra persona', () => {
     const c = paraRol(DUENO, 'ENCARGADO')
     expect(c.partes.clientes).toEqual([])
     expect(c.partes.cuentas).toEqual([])
+    expect(c.partes).toMatchObject({ vendedores: [], comoVende: null })
     expect(c.productos.get(1)).not.toHaveProperty('costo_centavos')
   })
   it('la misma persona, o un Cajero que sale, no cambia nada', () => {

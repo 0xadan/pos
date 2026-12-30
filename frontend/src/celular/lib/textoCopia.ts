@@ -20,7 +20,7 @@ export interface TextoFranja {
   texto: string
 }
 
-export function textoFranja(estado: 'conectado' | 'sin_red', copia: Date | null, ahora: Date): TextoFranja {
+export function textoFranja(estado: 'conectado' | 'sin_red', copia: Date | null, ahora: Date, que: 'datos' | 'precios' = 'datos'): TextoFranja {
   const sinRed = estado === 'sin_red'
   if (copia === null) return sinRed ? { tono: 'sin_red', texto: 'Sin conexión con el local' } : { tono: 'bien', texto: 'Conectado con el local' }
   const edad = ahora.getTime() - copia.getTime()
@@ -29,8 +29,8 @@ export function textoFranja(estado: 'conectado' | 'sin_red', copia: Date | null,
       ? { tono: 'aten', texto: `Sin conexión. Datos ${de(copia, ahora)}: los precios pueden haber cambiado.` }
       : { tono: 'aten', texto: `Conectado. Los datos guardados son ${de(copia, ahora)}.` }
   }
-  if (sinRed) return { tono: 'sin_red', texto: `Sin conexión · datos ${de(copia, ahora)}` }
-  if (edad >= AL_DIA_MS) return { tono: 'bien', texto: `Conectado · datos ${de(copia, ahora)}` }
+  if (sinRed) return { tono: 'sin_red', texto: `Sin conexión · ${que} ${de(copia, ahora)}` }
+  if (edad >= AL_DIA_MS) return { tono: 'bien', texto: `Conectado · ${que} ${de(copia, ahora)}` }
   const minutos = Math.floor(Math.max(edad, 0) / 60_000)
-  return { tono: 'bien', texto: minutos === 0 ? 'Al día · datos de recién' : `Al día · datos de hace ${minutos} min` }
+  return { tono: 'bien', texto: minutos === 0 ? `Al día · ${que} de recién` : `Al día · ${que} de hace ${minutos} min` }
 }

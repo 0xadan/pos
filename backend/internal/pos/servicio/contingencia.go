@@ -250,8 +250,9 @@ func (s *Servicio) mirarVenta(ctx context.Context, q db.Ejecutor, v dominio.Vent
 	return err
 }
 
+// superaLimite: con límite cero no hay límite, igual que al fiar en la caja.
 func superaLimite(c *dominio.ClienteVenta, fiado dinero.Centavos) bool {
-	return fiado > c.LimiteCentavos-c.SaldoCentavos
+	return c.LimiteCentavos > 0 && fiado > c.LimiteCentavos-c.SaldoCentavos
 }
 
 // comprobarVenta valida la venta y que exista todo lo que nombra. Devuelve los productos por renglón y el cliente.

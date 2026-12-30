@@ -52,9 +52,11 @@ export interface Hecha {
 
 export type Cobro = { ok: true } | { ok: false; codigo: string; mensaje: string; esperaSeg?: number; parecidas?: TransferenciaParecida[] }
 
+export type ProductoParaPesar = Pick<ProductoConsultado, 'productoId' | 'nombre' | 'tipo' | 'precioKgCentavos'>
+
 export type Lectura =
   | { tipo: 'sumado'; item: ItemTicket | null }
-  | { tipo: 'pesable' | 'libre'; producto: ProductoConsultado; codigo: string }
+  | { tipo: 'pesable' | 'libre'; producto: ProductoParaPesar; codigo: string }
   | { tipo: 'no_esta'; codigo: string }
   | { tipo: 'error'; mensaje: string }
 

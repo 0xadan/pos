@@ -8,9 +8,9 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Hoja from '../componentes/Hoja.svelte'
   import HojaPeso from '../componentes/HojaPeso.svelte'
-  import type { ProductoConsultado } from '../../lib/busqueda'
   import type { ItemTicket } from '../../lib/ticket'
-  import type { VentaCelular } from '../stores/venta.svelte'
+  import { cuantosProductos, type TicketCelular } from '../lib/ticketCelular'
+  import type { ProductoParaPesar } from '../stores/venta.svelte'
   import Icono from '../componentes/Icono.svelte'
   import PieSimple from '../componentes/PieSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
@@ -38,6 +38,7 @@
     avisar = () => {},
     nuevo = () => {},
     venta = undefined,
+    ticketEn = '#/mas/vender',
     simple = undefined,
     soloConsultar = false,
   }: {
@@ -46,7 +47,9 @@
     /** Vista simple (lámina 04f): la cámara hace una sola cosa; cada lectura la resuelve quien la abrió. */
     simple?: { titulo: string; leido: (codigos: string[], origen: 'lector' | 'teclado') => Promise<void> }
     /** Vendiendo (lámina 04e): un solo modo, cada lectura suma al ticket. */
-    venta?: VentaCelular
+    venta?: TicketCelular
+    /** Dónde está ese ticket. */
+    ticketEn?: string
     modoInicial?: Modo
     rol?: Rol
     catalogo: Catalogo
@@ -77,10 +80,10 @@
   let imprimiendo = $state(false)
   const sumadas = new SvelteMap<number, Encolada>()
   let lectura = $state.raw<ItemTicket | null>(null)
-  let pesar = $state.raw<{ producto: ProductoConsultado; codigo: string } | null>(null)
+  let pesar = $state.raw<{ producto: ProductoParaPesar; codigo: string } | null>(null)
   const leido = $derived(venta?.ticket?.items.find((i) => i.id === lectura?.id) ?? lectura)
   const enTicket = $derived(venta?.ticket?.items.filter((i) => i.tipo !== 'AJUSTE').length ?? 0)
-  const alTicket = () => (location.hash = '#/mas/vender')
+  const alTicket = () => (location.hash = ticketEn)
 
   const camara = crearCamara({
     pedirVideo: () => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }),
@@ -195,7 +198,7 @@
     }
   }
 
-  async function sumarAlTicket(v: VentaCelular, codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
+  async function sumarAlTicket(v: TicketCelular, codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
     const r = await v.leer(codigo.length === 12 ? [codigo, `0${codigo}`] : [codigo], origen)
     if (r.tipo === 'error') {
       lecturas.olvidar()
@@ -334,7 +337,7 @@
           <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={() => history.back()}><Icono nombre="cerrar" /></button>
           <span class="sep"></span>
         {/if}
-        {#if venta}<span class="cuenta">{enTicket === 1 ? '1 producto' : `${enTicket} productos`}</span>{/if}
+        {#if venta}<span class="cuenta">{cuantosProductos(enTicket)}</span>{/if}
         {#if modo === 'Etiqueta'}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
         <button
           type="button"
@@ -345,7 +348,7 @@
         >
         {#if !simple}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
       </div>
-      {#if sinRed}<Franja estado="sin_red" />{/if}
+      {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
       <div class="marco"></div>
       <p class="pista">{modo === 'Consultar' ? 'Apuntá al código de barras' : 'Cada lectura suma una etiqueta'}</p>
       {#if simple}
