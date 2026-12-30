@@ -119,6 +119,7 @@ describe('línea única de la caja (dibujos PinDuenoCajero y PinDuenoCobroManual
       cajon: 'Abrir el cajón',
       sena: 'Devolver la seña',
       envase: 'Devolver el envase',
+      transferenciaDeOtro: 'La transferencia puede ser de otro pago',
     })
   })
   it('cobro a mano con el importe del dibujo ($1.250,50) y sin decimales cuando son pesos justos', () => {

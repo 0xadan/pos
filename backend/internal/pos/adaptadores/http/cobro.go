@@ -44,6 +44,8 @@ type cobrarEntrada struct {
 	RubrosConfirmados  []int64  `json:"rubros_confirmados"`
 	RubrosConfirmadosC []string `json:"rubros_confirmados_c"`
 	ConfirmoRubro      bool     `json:"confirmo_rubro"`
+	// TransferenciasVistas: las `clave` del 409 transferencia_repetida de las que se dijo «es otra» (RN-03).
+	TransferenciasVistas []string `json:"transferencias_vistas"`
 }
 
 type pagoSalida struct {
@@ -171,10 +173,11 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		PIN:        pin,
 		SoloTotal:  soloTotal,
 
-		CUITFactura:        strings.TrimSpace(e.CUITFactura),
-		Receptor:           e.Receptor.aPedido(),
-		RubrosConfirmados:  confirmadas,
-		RubrosConfirmadosC: e.RubrosConfirmadosC,
+		CUITFactura:          strings.TrimSpace(e.CUITFactura),
+		Receptor:             e.Receptor.aPedido(),
+		RubrosConfirmados:    confirmadas,
+		RubrosConfirmadosC:   e.RubrosConfirmadosC,
+		TransferenciasVistas: e.TransferenciasVistas,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

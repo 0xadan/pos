@@ -68,3 +68,6 @@ Decisión del Dueño (auditoría 2026-12-26, N-37; y N-42 hallado por el revisor
 - **«No es venta» pide PIN del Dueño** cuando el cobro es candidato de un pago que espera elección (`MarcarNoEsVenta` con `haceEsperar`; con el Dueño verificado no se retipea, ADR 0133). Queda auditado con `autorizado_por`. Sin esa condición sigue sin PIN. La pantalla abre la ventana de PIN ante `pin_requerido`. Se vuelve a mirar al escribir: si el pago apareció mientras tanto, también pide el PIN.
 - **N-42:** un cobro recibido que es candidato de un pago que espera elección, de cualquier cuenta, no se une solo a otro pago: ni al anotar otro pago igual (`Vincular`) ni en la vuelta del poller (`AplicarVinculos`). El pago nuevo queda esperando la elección del Dueño. Antes, el pago de una cuenta podía llevarse el cobro de otra y soltar al que esperaba sin su PIN.
 - Texto del documento maestro: propuesta 0164 (fila de RN-21).
+
+## Enmienda del 2026-12-30: usar en otra venta un candidato pide el PIN
+Confirmar en la espera de otra venta un cobro que es candidato de un pago que espera elección pide el PIN del Dueño y audita (ADR 0146). Antes un Cajero podía hacerlo, y la vuelta siguiente del poller soltaba la factura que esperaba.

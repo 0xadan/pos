@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"pos/backend/internal/pos/dominio"
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // cuentasDeTabla es un puerto Pagos mínimo que lee las cuentas de la tabla cuenta_cobro (sin terminal de tarjeta).
@@ -25,6 +27,14 @@ func (cuentasDeTabla) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64
 
 func (cuentasDeTabla) CobrarTarjeta(context.Context, posservicio.PedidoTerminalTarjeta) (posservicio.RespuestaTerminalTarjeta, error) {
 	return posservicio.RespuestaTerminalTarjeta{}, nil
+}
+
+func (cuentasDeTabla) TransferenciasParecidas(context.Context, db.Ejecutor, int64, dinero.Centavos, time.Time, bool) ([]dominio.TransferenciaParecida, error) {
+	return nil, nil
+}
+
+func (cuentasDeTabla) EsperaEleccion(context.Context, db.Ejecutor, string) (bool, error) {
+	return false, nil
 }
 
 func TestHTTPCobrar_Ronda2_RubrosConfirmados(t *testing.T) {

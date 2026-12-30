@@ -64,6 +64,26 @@ pueden elegir. El nombre de quien pagó llega por HTTP: el aviso por WebSocket n
 mirar que no la haya usado otra venta. Si cubre el total, cierra la venta; si no, queda como una parte cobrada
 ([cobro mixto](cobro-mixto.md)).
 
+## Si ya hay un cobro igual
+
+Un pago cargado a mano no dice qué transferencia es, así que el `UNIQUE` no evita usarla dos veces. Por eso, si hay otro
+cobro por transferencia de esa cuenta y ese monto en las 12 horas anteriores, el servidor no cobra: contesta 409
+`transferencia_repetida` con la lista, y la caja pregunta «¿Es la misma transferencia?».
+
+| Al… | Se comparan |
+| :--- | :--- |
+| Confirmar una de la espera | Solo los cargados a mano sin unir a un pago de Mercado Pago |
+| Cargar a mano | Todos, y las partes ya cobradas de una venta sin cerrar |
+
+- **«Es la misma: volver»** no cobra nada. Enter y el lector no eligen.
+- **«Es otra: cobrar»** repite el pedido con `transferencias_vistas`. Si apareció otro cobro igual, pregunta de nuevo. Queda
+  `COBRO_OTRA_TRANSFERENCIA` en la auditoría.
+- **Si la transferencia puede ser de un pago que espera que el Dueño elija**, confirmarla en otra venta pide además su PIN:
+  usarla suelta la factura que esperaba.
+
+El control está en `pos/servicio/transferencia_repetida.go` y corre en la misma transacción que cobra. El cobro de una deuda
+no pregunta todavía (T-NUE-155). Los motivos, en `docs/decisiones/0146-transferencia-repetida.md`.
+
 ## Salir sin confirmar
 
 - **Cancelar** cierra el intento. No hay nada que avisarle a Mercado Pago. Con el teclado hacen falta dos `Esc`: el
@@ -100,6 +120,7 @@ Como nadie comprobó que la plata entró, al guardarla se busca un cobro recibid
 | **Transfirió después de cerrada la ventana** | No aparece nunca en esta espera | «No apareció». Cancelar y volver a cobrar por transferencia abre otra ventana; o cargarla a mano |
 | **Aparecen dos iguales** | Nunca se elige sola | La lista. Para distinguirlas: hora, nombre, operación y final del código |
 | **Otra venta usó esa transferencia mientras tanto** | `transferencia_usada`. No cobra; el intento sigue abierto | Que elija otra; la usada queda marcada |
+| **Ya hay un cobro igual cargado a mano** | `transferencia_repetida`. No cobra; la espera sigue abierta | La pregunta «¿Es la misma transferencia?» |
 | **La respuesta de confirmar se pierde y se repite** | Si cerró la venta, devuelve la misma (`confirmadaAntes`). Si era una parte de un cobro mixto, contesta `sin_cobro_qr`, **aunque esa parte sí quedó cobrada** | Venta cobrada; o un error, y la parte figura cobrada al releer el ticket |
 | **Se repite el pedido de esperar** | Devuelve la espera que ya está abierta | La misma espera |
 | **Se corta la luz** | El intento y las encontradas están guardados | Al volver, la misma lista |
@@ -124,5 +145,6 @@ Los motivos están en `docs/decisiones/0032-transferencias-automaticas.md` y
   `cobro_revision_r1_transf_test.go`.
 - `backend/internal/pos/servicio/transferencia_espera_test.go`: la que llega con el ticket en espera.
 - `backend/internal/pagos/dominio/transferencias_test.go`: qué es una transferencia y qué no.
-- `frontend/src/components/EsperaTransferencia.test.ts`.
-- `frontend/e2e/transferencia-automatica.spec.ts` y `transferencia-ticket-espera.spec.ts`.
+- `backend/internal/pos/servicio/transferencia_repetida_test.go` y `transferencia_repetida_factura_test.go`.
+- `frontend/src/components/EsperaTransferencia.test.ts` y `frontend/src/stores/cobroRepetida.test.ts`.
+- `frontend/e2e/transferencia-automatica.spec.ts`, `transferencia-ticket-espera.spec.ts` y `transferencia-repetida.spec.ts`.

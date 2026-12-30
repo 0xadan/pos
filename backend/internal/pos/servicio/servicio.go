@@ -41,6 +41,9 @@ const (
 	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
 	AccionVinculoCobroFallido  = "VINCULO_COBRO_FALLIDO"
 	AccionRubroConfirmado      = "RUBRO_CONFIRMADO"
+	// AccionCobroOtraTransferencia: había un cobro por transferencia igual y se dijo que es otra (RN-03). Con PIN solo si esa
+	// transferencia es candidata de otro pago que espera al Dueño.
+	AccionCobroOtraTransferencia = "COBRO_OTRA_TRANSFERENCIA"
 )
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
@@ -68,6 +71,7 @@ func Acciones() []string {
 		AccionCobroQRSinConfirmar,
 		AccionVinculoCobroFallido,
 		AccionRubroConfirmado,
+		AccionCobroOtraTransferencia,
 	}
 }
 
@@ -213,6 +217,11 @@ type RespuestaTerminalTarjeta struct {
 type Pagos interface {
 	ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobro, bool, error)
 	CobrarTarjeta(ctx context.Context, p PedidoTerminalTarjeta) (RespuestaTerminalTarjeta, error)
+	// TransferenciasParecidas son los cobros por transferencia de esa cuenta y monto anotados desde esa hora (RN-03);
+	// con sinUnir, solo los anotados a mano que no se sabe qué transferencia son.
+	TransferenciasParecidas(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde time.Time, sinUnir bool) ([]dominio.TransferenciaParecida, error)
+	// EsperaEleccion dice si ese pago externo es candidato de un pago a mano cuya factura espera que elija el Dueño.
+	EsperaEleccion(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
 }
 
 // RegistradorCobros es el puerto de persistencia de pagos de venta y cargos en CC.

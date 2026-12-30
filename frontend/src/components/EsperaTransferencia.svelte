@@ -35,6 +35,7 @@
     pagados = [],
     cuenta = null,
     enviando,
+    tapada = false,
     error = null,
     onAccion,
     onConfirmar,
@@ -53,6 +54,8 @@
     pagados?: readonly PagoParcialCobro[]
     cuenta?: CuentaCobro | null
     enviando: boolean
+    /** Hay otra ventana encima: las teclas de la espera no actúan. */
+    tapada?: boolean
     error?: string | null
     onAccion: (b: BotonQR) => void
     onConfirmar: (pagoId: number) => void
@@ -123,7 +126,7 @@
 
   function alTeclear(ev: KeyboardEvent): void {
     const a = teclaEspera(
-      { key: ev.key, repeat: ev.repeat, alt: ev.altKey, ctrl: ev.ctrlKey, meta: ev.metaKey, rafaga: esDeRafaga(ev), enviando },
+      { key: ev.key, repeat: ev.repeat, alt: ev.altKey, ctrl: ev.ctrlKey, meta: ev.metaKey, rafaga: esDeRafaga(ev), enviando: enviando || tapada },
       tarjetas.map((t) => t.id),
       elegida,
     )

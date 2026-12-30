@@ -285,6 +285,20 @@ def espera_transf(size):
     return PG("Esperando la transferencia", size, simple(size, c, "Confirmar esta transferencia", sub="Transferencia", imprimir=False, volver=None, pie_izq=btn(CANCELAR, "danger", None, 40)))
 
 
+def repetida(size):
+    """T-NUE-154: hay otro cobro por transferencia igual. Sale sobre el cobro a mano o sobre la espera, antes del PIN."""
+    def cobro_(q, h, mano=False):
+        m = f'<span style="font-size: 12.5px; color: {INK2}; white-space: nowrap">Cargado a mano</span>' if mano else ""
+        return f'<li style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 12px; {ROW}"><b style="flex: 1">{q}</b>{m}<span style="font-size: 13.5px; white-space: nowrap">{h}</span></li>'
+    m = modal("¿Es la misma transferencia?",
+              f'<span style="font-size: 14px">Ya hay 2 cobros por transferencia de <b>{TOTAL}</b> en esta cuenta:</span>'
+              + f'<ul style="list-style: none; margin: 0; padding: 0; border: 1px solid {LINE}; border-radius: 6px">' + cobro_("Venta 1.279", "hoy 10:39", True) + cobro_("Pago de una cuenta", "hoy 09:30") + '</ul>'
+              + '<span style="font-size: 14px">Mirá la hora en el comprobante del cliente.</span>'
+              + nota("Con uno solo: «Ya hay un cobro por transferencia de…». Enter no elige: hay que tocar un botón o llegar con Tab. Esc es «Es la misma: volver». Queda anotado quién dijo que es otra. No pide otro PIN."),
+              SP + btn("Es la misma: volver", "sec") + btn("Es otra: cobrar", "pri"), 480)
+    return PG("¿Es la misma transferencia?", size, sobre_caja(size, m))
+
+
 def espera_point(size):
     wd = wide_of(size)
     c = (acobrar("Esperando el pago con tarjeta", "$34.308,40", RECARGO, wd)
@@ -394,6 +408,6 @@ def registrando(size):
 
 GRUPOS = [
     ("Un solo medio", [("Efectivo", efectivo, (1920, 1024)), ("Efectivo-con-Alt", efectivo_alt, (1920,)), ("Efectivo-falta", efectivo_falta, (1920,)), ("Transferencia", transferencia, (1920,)), ("QR", qr, (1920,)), ("Tarjeta-Point", tarjeta_point, (1920,)), ("Tarjeta-a-mano", tarjeta_mano, (1920,)), ("Fiado", fiado, (1920,))]),
-    ("Esperando el pago, errores y sin internet", [("Espera-QR", espera_qr, (1920,)), ("Espera-transferencia", espera_transf, (1920,)), ("Espera-Point", espera_point, (1920,)), ("Espera-fallas", espera_fallas, (1920,)), ("Sin-internet", sin_internet, (1920,))]),
+    ("Esperando el pago, errores y sin internet", [("Espera-QR", espera_qr, (1920,)), ("Espera-transferencia", espera_transf, (1920,)), ("Espera-Point", espera_point, (1920,)), ("Espera-fallas", espera_fallas, (1920,)), ("Sin-internet", sin_internet, (1920,)), ("Transferencia-repetida", repetida, (1920,))]),
     ("Pago en partes y pasos de la factura", [("Mixto", mixto, (1920, 1024)), ("Mixto-falta", mixto_falta, (1920,)), ("Negocio", negocio, (1920,)), ("Receptor", receptor, (1920,)), ("Rubro", rubro, (1920,)), ("Registrando", registrando, (1920,))]),
 ]

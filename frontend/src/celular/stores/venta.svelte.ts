@@ -4,6 +4,7 @@ import { ErrorApi, type Api } from '../../lib/api'
 import { crearClienteBusqueda, type ProductoConsultado } from '../../lib/busqueda'
 import { crearClienteClientesApi } from '../../lib/clientesApi'
 import { crearClienteCobroQR, type CobroQR, type LecturaQR } from '../../lib/cobroQR'
+import { parecidasDe, type TransferenciaParecida } from '../../lib/transferenciaRepetida'
 import { crearClienteTicket, type ItemTicket, type OrigenCodigo, type VentaTicket } from '../../lib/ticket'
 import type { ApiCelular } from '../lib/apiCelular'
 import { textoFallo } from '../lib/avisos'
@@ -49,7 +50,7 @@ export interface Hecha {
   debeCentavos: number | null
 }
 
-export type Cobro = { ok: true } | { ok: false; codigo: string; mensaje: string; esperaSeg?: number }
+export type Cobro = { ok: true } | { ok: false; codigo: string; mensaje: string; esperaSeg?: number; parecidas?: TransferenciaParecida[] }
 
 export type Lectura =
   | { tipo: 'sumado'; item: ItemTicket | null }
@@ -81,7 +82,12 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
   let intento = $state.raw<Intento | null>(null)
   let cobro = $state.raw<CobroQR | null>(null)
   let elegida = $state<number | null>(null)
+  /** La confirmación que espera el PIN del Dueño. El PIN no se guarda acá. */
+  let confirmaConPin = $state.raw<{ pago: number; vistas: string[] } | null>(null)
   let manual = $state.raw<{ cuentaId: number; ventaId: number } | null>(null)
+  /** «¿Es la misma transferencia?» (RN-03): la acción que cobra espera la respuesta. */
+  let repetida = $state.raw<{ parecidas: TransferenciaParecida[]; totalCentavos: number } | null>(null)
+  let contestar: ((esOtra: boolean) => void) | null = null
   let tarde = $state(false)
   let hecha = $state.raw<Hecha | null>(null)
   let impresion = $state<'no' | 'imprimiendo' | 'impreso' | 'fallo'>('no')
@@ -196,6 +202,18 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
       // se avisa abajo
     }
     error = 'Esta venta tiene un cobro en curso. Miralo en la PC.'
+  }
+
+  function preguntar(parecidas: TransferenciaParecida[], totalCentavos: number): Promise<boolean> {
+    repetida = { parecidas, totalCentavos }
+    return new Promise((r) => (contestar = r))
+  }
+
+  function responder(esOtra: boolean): void {
+    const r = contestar
+    repetida = null
+    contestar = null
+    r?.(esOtra)
   }
 
   function limpiarCobro(): void {
@@ -342,6 +360,8 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
       }
       return { ok: true }
     } catch (e) {
+      const parecidas = parecidasDe(e)
+      if (parecidas !== null) return { ok: false, codigo: 'transferencia_repetida', mensaje: textoFallo(e), parecidas }
       const codigo = e instanceof ErrorApi ? e.codigo : 'error'
       let mensaje = codigo === 'cobro_en_curso' && datos.medio === 'QR' ? QR_OCUPADO : textoFallo(e)
       if (e instanceof ErrorApi && codigo === 'pin_incorrecto') mensaje = textoPinDueno(e)
@@ -443,14 +463,34 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
         }
       }
       if (ticket === null || ticket.estado !== 'EnCurso') return null
-      const total = ticket.totalFinalCentavos
-      return await mandar(
-        { medio: 'TRANSFERENCIA', totalCentavos: total, hora: Date.now(), cuentaId },
-        {
-          ruta: '/api/caja/ticket/cobrar',
-          cuerpo: { pagos: [{ medio: 'TRANSFERENCIA', monto_centavos: total, cuenta_cobro_id: cuentaId }], ...(pin === undefined ? {} : { pin }) },
-        },
-      )
+      const { id, totalFinalCentavos: total } = ticket
+      let vistas: string[] = []
+      for (;;) {
+        const r = await mandar(
+          { medio: 'TRANSFERENCIA', totalCentavos: total, hora: Date.now(), cuentaId },
+          {
+            ruta: '/api/caja/ticket/cobrar',
+            cuerpo: {
+              pagos: [{ medio: 'TRANSFERENCIA', monto_centavos: total, cuenta_cobro_id: cuentaId }],
+              ...(vistas.length === 0 ? {} : { transferencias_vistas: vistas }),
+              ...(pin === undefined ? {} : { pin }),
+            },
+          },
+        )
+        if (r.ok || r.parecidas === undefined) return r
+        // Si es la misma no se cobra nada: se vuelve a «Cobrar».
+        if (!(await preguntar(r.parecidas, total))) {
+          manual = null
+          return null
+        }
+        // Al volver a la app se relee el ticket: si mientras preguntaba cambió, no se cobra ese otro.
+        if (ticket?.id !== id || ticket.totalFinalCentavos !== total) {
+          manual = null
+          if (aviso !== COBRADA_TARDE) error = 'El ticket cambió. Revisalo.'
+          return null
+        }
+        vistas = r.parecidas.map((p) => p.clave)
+      }
     } finally {
       ocupado = false
     }
@@ -491,24 +531,45 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
     return c.length === 1 ? c[0].id : null
   }
 
-  async function confirmar(): Promise<void> {
-    const pago = transferenciaElegida()
-    if (ocupado || pago === null) return
+  /** Con `pin`, repite la confirmación que lo pidió (RN-23: la transferencia puede ser de otro pago). */
+  async function confirmar(pin?: string): Promise<Cobro | null> {
+    const pago = pin === undefined ? transferenciaElegida() : (confirmaConPin?.pago ?? null)
+    if (ocupado || pago === null) return null
     ocupado = true
     generacion++
     error = null
-    let fallo: unknown
     try {
-      try {
-        await cobros.confirmarTransferencia(pago)
-      } catch (e) {
-        fallo = e
+      let vistas = pin === undefined ? [] : (confirmaConPin?.vistas ?? [])
+      for (;;) {
+        let fallo: unknown
+        try {
+          await cobros.confirmarTransferencia(pago, vistas, pin)
+        } catch (e) {
+          fallo = e
+        }
+        const r = await pendiente.comprobar()
+        if (r === null) return null
+        if (r.paso !== 'esperando') {
+          confirmaConPin = null
+          await aplicar(r)
+          return null
+        }
+        const parecidas = parecidasDe(fallo)
+        if (parecidas === null) {
+          if (fallo instanceof ErrorApi && fallo.codigo.startsWith('pin_')) {
+            confirmaConPin = { pago, vistas }
+            const { codigo, reintentarEnSeg: esperaSeg } = fallo
+            return { ok: false, codigo, mensaje: codigo === 'pin_incorrecto' ? textoPinDueno(fallo) : textoFallo(fallo), ...(esperaSeg === undefined ? {} : { esperaSeg }) }
+          }
+          if (fallo !== undefined) error = textoFallo(fallo)
+          break
+        }
+        if (!(await preguntar(parecidas, cobro?.montoCentavos ?? 0))) break
+        vistas = parecidas.map((p) => p.clave)
       }
-      const r = await pendiente.comprobar()
-      if (r === null) return
-      if (r.paso !== 'esperando') return await aplicar(r)
-      if (fallo !== undefined) error = textoFallo(fallo)
+      confirmaConPin = null
       await mirarCobro(true)
+      return null
     } finally {
       ocupado = false
     }
@@ -599,9 +660,19 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
     set elegida(id: number | null) {
       elegida = id
     },
+    get confirmaConPin() {
+      return confirmaConPin
+    },
+    cerrarPinConfirmar(): void {
+      confirmaConPin = null
+    },
     get manual() {
       return manual
     },
+    get repetida() {
+      return repetida
+    },
+    responderRepetida: responder,
     get tarde() {
       return tarde
     },
@@ -638,6 +709,8 @@ export function crearVenta(op: { api: Api & Pick<ApiCelular, 'pedir'>; pendiente
     },
     /** Cambió la persona: se olvida la pantalla, no lo que falta saber. */
     reiniciar(): void {
+      responder(false)
+      confirmaConPin = null
       vivo = false
       generacion++
       clearTimeout(reloj)

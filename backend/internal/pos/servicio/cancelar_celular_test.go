@@ -406,7 +406,10 @@ func TestCancelarCelular_CarreraConElCelular(t *testing.T) {
 			e.mpp.agregar(e.pago(6001, e.reloj.Ahora(), totalTransf))
 			e.reloj.Avanzar(5 * time.Second)
 			e.seguir()
-			correr(t, e.entornoCobro, v.ID, func() error { _, err := e.pos.ConfirmarTransferencia(cel, 6001); return err })
+			correr(t, e.entornoCobro, v.ID, func() error {
+				_, err := e.pos.ConfirmarTransferencia(cel, servicio.PedidoConfirmarTransferencia{PagoID: 6001})
+				return err
+			})
 		}
 	})
 }

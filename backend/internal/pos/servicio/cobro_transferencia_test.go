@@ -158,7 +158,7 @@ func (e *entornoTransf) actual() servicio.CobroQR {
 }
 
 func (e *entornoTransf) confirmar(pago int64) (servicio.CobroQR, error) {
-	return e.pos.ConfirmarTransferencia(conCaja(e.t), pago)
+	return e.pos.ConfirmarTransferencia(conCaja(e.t), servicio.PedidoConfirmarTransferencia{PagoID: pago})
 }
 
 func ids(c []servicio.CandidataTransferencia) []int64 {
@@ -345,12 +345,15 @@ func TestConfirmarTransferencia_CarreraUNIQUE_CP21(t *testing.T) {
 				var wg sync.WaitGroup
 				for i := range ctxs {
 					wg.Add(1)
-					go func() { defer wg.Done(); _, errs[i] = e.pos.ConfirmarTransferencia(ctxs[i], 77) }()
+					go func() {
+						defer wg.Done()
+						_, errs[i] = e.pos.ConfirmarTransferencia(ctxs[i], servicio.PedidoConfirmarTransferencia{PagoID: 77})
+					}()
 				}
 				completa(t, "confirmaciones simultáneas", wg.Wait)
 			} else {
 				for i := range ctxs {
-					_, errs[i] = e.pos.ConfirmarTransferencia(ctxs[i], 77)
+					_, errs[i] = e.pos.ConfirmarTransferencia(ctxs[i], servicio.PedidoConfirmarTransferencia{PagoID: 77})
 				}
 			}
 			ganadores, perdedor := 0, -1
@@ -913,7 +916,7 @@ func TestCobroVinculado_NoElegibleEnCaja(t *testing.T) {
 	e.cobrar(e.transfManual(totalTransf)) // la venta 1 se cobra a mano y vincula la 5001
 	e.quieroCobro("5001", "ARevisar", true)
 
-	_, err = e.pos.ConfirmarTransferencia(ctxCel, 5001)
+	_, err = e.pos.ConfirmarTransferencia(ctxCel, servicio.PedidoConfirmarTransferencia{PagoID: 5001})
 	if codigoPos(err) != "transferencia_usada" || mensajePos(err) != yaUsada {
 		t.Fatalf("confirmar la vinculada = %v; quiero transferencia_usada «%s»", err, yaUsada)
 	}
@@ -1090,7 +1093,10 @@ func TestTransferenciaIntegradaParcial(t *testing.T) {
 		if _, err := e.pos.EscanearCodigo(ctxCel, servicio.EscanearPedido{Codigo: codTransf, Origen: dominio.OrigenLector, Multiplicador: 1}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.pos.CobrarTicket(ctxCel, servicio.CobrarPedido{Tramos: []dominio.TramoCobro{e.transfManual(totalTransf)}}); err != nil {
+		aMano := servicio.CobrarPedido{Tramos: []dominio.TramoCobro{e.transfManual(totalTransf)}}
+		_, err := e.pos.CobrarTicket(ctxCel, aMano)
+		aMano.TransferenciasVistas = clavesParecidas(t, err) // es otra transferencia (RN-03, T-NUE-154)
+		if _, err := e.pos.CobrarTicket(ctxCel, aMano); err != nil {
 			t.Fatal(err)
 		}
 		e.quieroCobro("9", "Recibido", false) // no se lo lleva la venta 2

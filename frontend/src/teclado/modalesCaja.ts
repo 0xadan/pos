@@ -36,11 +36,12 @@ export const BANDERAS_MODAL = [
   'avisosSalud',
   'notaTicket',
   'devolucionesPartes',
+  'transferenciaRepetida',
 ] as const
 
 export type BanderaModal = (typeof BANDERAS_MODAL)[number]
 // `operador` (T-PC4-02), `notas` (T-PC4-08) y `avisosSalud` (T-PC4-04) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas. Informe de control, Rentabilidad, Mermas y Asistente salieron de la caja en T-DIS-09 (son pantallas de Gestión).
-export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud' | 'notaTicket' | 'devolucionesPartes'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean; notaTicket?: boolean; devolucionesPartes?: boolean }
+export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud' | 'notaTicket' | 'devolucionesPartes' | 'transferenciaRepetida'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean; notaTicket?: boolean; devolucionesPartes?: boolean; transferenciaRepetida?: boolean }
 
 interface FilaModal {
   bandera: BanderaModal
@@ -59,6 +60,8 @@ interface FilaModal {
 // El orden de la tabla es el de Esc y Enter (el primero abierto actúa).
 const TABLA: readonly FilaModal[] = [
   { bandera: 'pin', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
+  // «¿Es la misma transferencia?» (RN-03, T-NUE-154): encima del cobro. Enter no elige nada: solo acciona el botón enfocado.
+  { bandera: 'transferenciaRepetida', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   // T-PC4-02: «Cambiar operador» (U; RF-32, HU-03). Lista y PIN del elegido en el mismo modal: la lectura se ignora (RN-15).
   { bandera: 'operador', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   // T-PC4-08: modales «Notas» y «Nueva nota» (RF-91). La lectura se ignora con error (RN-15).
@@ -105,7 +108,7 @@ export function hayModalSinConsultor(e: EstadoModalesCaja): boolean {
 /** Tipo de modal para el modo de teclado y el destino de la lectura. */
 export function tipoModalCaja(e: EstadoModalesCaja): TipoModal | null {
   // La ventanita de PIN tapa al modal que la pidió: su lectura se ignora aunque abajo haya un campo de código.
-  if (e.pin) return 'ignorar'
+  if (e.pin || e.transferenciaRepetida) return 'ignorar'
   if (e.rapido || e.etiquetas) return 'campo_codigo'
   if (e.consultor) return 'consultor'
   if (e.pesable) return 'pesable'

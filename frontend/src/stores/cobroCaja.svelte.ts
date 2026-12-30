@@ -12,8 +12,10 @@ import {
   abreCobroAMano, accionCobro, AVISO_SEGUNDO_ESC, avisoCobroDigital, crearCandidatasVistas, crearDedupeMarca, escEnEspera, guardarUltimoPedido, leerUltimoPedido, montoCobroManual, pedidoConPin, pedidoDeNuevo,
   PLAZO_SEGUNDO_ESC_MS, type EscArmado, type UltimoPedidoCobro,
 } from '../lib/cobroCajaPuro'
-import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
+import { LINEA_PIN, esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
 import { ventanaPin } from './ventanaPin.svelte'
+import { transferenciaRepetida } from './transferenciaRepetida.svelte'
+import { parecidasDe, type TransferenciaParecida } from '../lib/transferenciaRepetida'
 import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
 import { avisoReaperturaFallida, puedeAbrirCobro, type PedidoCobrar } from '../lib/ticket'
 import type { PasoCobro } from '../lib/listaMedios'
@@ -206,6 +208,17 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     })
   }
 
+  /** RN-03 (T-NUE-154): pregunta si es la misma transferencia. Devuelve lo visto si se dijo que es otra; si no, null. */
+  async function esOtraTransferencia(parecidas: TransferenciaParecida[], montoCentavos: number | null): Promise<string[] | null> {
+    return (await transferenciaRepetida.preguntar({ parecidas, montoCentavos })) ? parecidas.map((p) => p.clave) : null
+  }
+
+  /** El importe que se repite; con varias transferencias en el pedido no se sabe cuál es. */
+  function montoRepetido(pedido: PedidoCobrar): number | null {
+    const t = pedido.pagos.filter((p) => p.medio === 'TRANSFERENCIA')
+    return t.length === 1 ? t[0].montoCentavos : null
+  }
+
   const nombreCuenta = (id: number | null | undefined): string => cuentasCobro.find((c) => c.id === id)?.nombre ?? ''
 
   /** Un solo medio digital en el pedido (una venta mixta o fiada muestra el aviso de siempre). */
@@ -224,13 +237,27 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     const ventaId = ticket.estado.venta?.id ?? null
     // N-31: el pedido dice de qué venta es; también el que se reenvía con el PIN.
     // M6: y con qué total a la vista se confirmó.
-    const pedido: PedidoCobrar = ventaId === null ? confirmado : { ...confirmado, ventaId, totalCentavos: totalPrevio }
+    let pedido: PedidoCobrar = ventaId === null ? confirmado : { ...confirmado, ventaId, totalCentavos: totalPrevio }
     const soltadosAntes = cobrosSoltados
     let res = await ticket.cobrar(pedido)
     // El cajero dejó de esperar esta respuesta (F-006): un error tardío no abre nada; un cobro hecho sí se anuncia.
     const tarde = cobrosSoltados !== soltadosAntes
     if (res === null && tarde) return false
-    if (res === null && ticket.estado.codigoError === 'pin_requerido') res = await cobrarConPin(pedido)
+    // Primero «¿es la misma?» y después el PIN. Vuelve a preguntar si mientras tanto apareció otro cobro igual.
+    while (res === null) {
+      const parecidas = ticket.estado.parecidas
+      if (parecidas !== null) {
+        ticket.limpiarError()
+        const vistas = await esOtraTransferencia(parecidas, montoRepetido(pedido))
+        if (vistas === null) return false
+        pedido = { ...pedido, transferenciasVistas: vistas }
+        res = await ticket.cobrar(pedido)
+        if (res === null && cobrosSoltados !== soltadosAntes) return false
+      } else if (ticket.estado.codigoError === 'pin_requerido') {
+        res = await cobrarConPin(pedido)
+        if (res === null && ticket.estado.parecidas === null) break
+      } else break
+    }
     if (res === null) {
       const codigo = ticket.estado.codigoError
       // Sin conexión el pedido pudo llegar igual: el aviso queda en la caja, también cuando la conexión vuelve.
@@ -445,20 +472,66 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     }
   }
 
-  async function confirmarTransferencia(pagoId: number): Promise<void> {
-    if (operandoQR) return
+  async function confirmarTransferencia(pagoId: number, vistas: string[] = []): Promise<void> {
+    if (operandoQR || transferenciaRepetida.abierta || ventanaPin.abierta) return
     operandoQR = true
     errorQR = null
+    let parecidas: TransferenciaParecida[] | null = null
+    let faltaPin = false
     try {
-      const r = await clienteQR.confirmarTransferencia(pagoId)
+      const r = await clienteQR.confirmarTransferencia(pagoId, vistas)
       if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
     } catch (e) {
+      parecidas = parecidasDe(e)
+      faltaPin = e instanceof ErrorApi && e.codigo === 'pin_requerido'
       audio.error()
+      if (parecidas !== null || faltaPin) return
       errorQR = textoDeError(e)
       leerCobroQR()
     } finally {
       operandoQR = false
+      if (parecidas !== null) void preguntarYConfirmar(pagoId, parecidas)
+      else if (faltaPin) confirmarConPin(pagoId, vistas)
     }
+  }
+
+  /** RN-23: la transferencia puede ser de otro pago que espera que el Dueño elija. Se confirma lo mismo, con su PIN. */
+  function confirmarConPin(pagoId: number, vistas: string[]): void {
+    const c = cobroQR.estado.cobro
+    if (c === null) return
+    ventanaPin.pedir({
+      para: '',
+      que: '',
+      linea: LINEA_PIN.transferenciaDeOtro,
+      enviar: async (pin) => {
+        const sigue = cobroQR.estado.cobro
+        if (operandoQR || sigue?.ventaId !== c.ventaId || sigue.numero !== c.numero) return { listo: true }
+        operandoQR = true
+        try {
+          cobroQR.respuesta(await clienteQR.confirmarTransferencia(pagoId, vistas, pin))
+        } catch (e) {
+          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return resultadoErrorPin(e.codigo, e.message)
+          audio.error()
+          const parecidas = parecidasDe(e)
+          if (parecidas !== null) void preguntarYConfirmar(pagoId, parecidas)
+          else {
+            errorQR = textoDeError(e)
+            leerCobroQR()
+          }
+        } finally {
+          operandoQR = false
+        }
+        return { listo: true }
+      },
+    })
+  }
+
+  async function preguntarYConfirmar(pagoId: number, parecidas: TransferenciaParecida[]): Promise<void> {
+    const c = cobroQR.estado.cobro
+    if (c === null) return
+    const otra = await esOtraTransferencia(parecidas, c.montoCentavos)
+    const sigue = cobroQR.estado.cobro
+    if (otra !== null && sigue?.ventaId === c.ventaId && sigue.numero === c.numero) await confirmarTransferencia(pagoId, otra)
   }
 
   /** Cancela la búsqueda de la transferencia y deja el ticket abierto (RF-08). `false`: no se canceló y la espera sigue. */
@@ -633,6 +706,8 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       untrack(() => {
         const previo = cobroPrevio
         cobroPrevio = c
+        // La espera cambió de estado o terminó sola (otra pantalla, /ws): la pregunta ya no vale.
+        if (previo !== null && transferenciaRepetida.abierta) transferenciaRepetida.esLaMisma()
         if (c === null) {
           errorQR = null
           // Se cerró con el pago pendiente (p. ej. al reconectar): se relee el

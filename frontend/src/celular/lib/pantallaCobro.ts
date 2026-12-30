@@ -30,6 +30,6 @@ export interface Esperado {
   readonly error: string | null
   revisar(): Promise<void>
   cancelarCobro(): Promise<void>
-  confirmar(): Promise<void>
+  confirmar(): Promise<unknown>
   abrirAMano(cuentaId: number): void
 }

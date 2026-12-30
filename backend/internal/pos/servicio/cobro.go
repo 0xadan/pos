@@ -35,6 +35,8 @@ type CobrarPedido struct {
 	Receptor           *ReceptorPedido
 	RubrosConfirmados  []int64
 	RubrosConfirmadosC []string
+	// TransferenciasVistas: claves de los cobros iguales que ya se mostraron y de los que se dijo que son otra (RN-03).
+	TransferenciasVistas []string
 	// SoloTotal lo pone la entrada de celulares: un medio, por el total y sin tarjeta (T-AND1-02).
 	SoloTotal bool
 }
@@ -246,6 +248,14 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if resPre.IncluyeFiado && !clienteActivo {
 			return dominio.ErrClienteInactivo
 		}
+		// Antes del PIN y de la terminal; se repite dentro de la transacción.
+		iguales, err := s.parecidasAMano(ctx, q, resPre.Tramos)
+		if err != nil {
+			return err
+		}
+		if err := faltaDecidir(iguales, p.TransferenciasVistas); err != nil {
+			return err
+		}
 
 		preID = v.ID
 		preBruto = v.TotalBrutoCentavos
@@ -367,6 +377,14 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 		if err := s.validarYGuardarApertura(ctx, tx, v, apertura); err != nil {
+			return err
+		}
+
+		iguales, err := s.parecidasAMano(ctx, tx, res.Tramos)
+		if err != nil {
+			return err
+		}
+		if err := s.decidirParecidas(ctx, tx, v, iguales, p.TransferenciasVistas); err != nil {
 			return err
 		}
 

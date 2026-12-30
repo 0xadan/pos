@@ -361,10 +361,17 @@ func (s *Servicio) MarcarNoEsVenta(ctx context.Context, cobroID int64, pin regis
 
 // haceEsperar dice si el cobro es candidato de un pago cuya factura espera que se elija.
 func (s *Servicio) haceEsperar(ctx context.Context, q db.Ejecutor, cobroID int64) (bool, error) {
+	return s.hayCandidato(ctx, q, func(c dominio.CobroRecibido) bool { return c.ID == cobroID })
+}
+
+// EsperaEleccion es lo mismo por el ID externo: quien use ese pago en otra venta suelta la factura que esperaba.
+func (s *Servicio) EsperaEleccion(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
+	return s.hayCandidato(ctx, q, func(c dominio.CobroRecibido) bool { return c.IDExterno == idExterno })
+}
+
+func (s *Servicio) hayCandidato(ctx context.Context, q db.Ejecutor, es func(dominio.CobroRecibido) bool) (bool, error) {
 	abiertas, err := s.repo.TransferenciasAElegir(ctx, q, s.ventanaVinculo)
-	return slices.ContainsFunc(abiertas, func(t dominio.TransferenciaAElegir) bool {
-		return slices.ContainsFunc(t.Candidatos, func(c dominio.CobroRecibido) bool { return c.ID == cobroID })
-	}), err
+	return slices.ContainsFunc(abiertas, func(t dominio.TransferenciaAElegir) bool { return slices.ContainsFunc(t.Candidatos, es) }), err
 }
 
 // VolverARevisarCobro devuelve a ARevisar un cobro marcado «No es venta» (7.4). Sin PIN, audita.

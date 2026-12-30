@@ -92,5 +92,7 @@ recibidos.
 
 ## Qué no está probado
 
-Un corte de señal real con la app abierta, un pago por QR que llega tarde con la app en segundo plano, y la confirmación de
-una transferencia cargada a mano que ya está en otra venta (ver P4 en `docs/tareas/T-AND1-02/06-cierre.md`).
+Un corte de señal real con la app abierta ni un pago por QR que llega tarde con la app en segundo plano.
+
+Una transferencia igual a otra ya cobrada pregunta como en la caja
+([detalle](cobro-transferencia.md#si-ya-hay-un-cobro-igual)): `DialogoRepetida.svelte`, con Atrás para volver sin cobrar.

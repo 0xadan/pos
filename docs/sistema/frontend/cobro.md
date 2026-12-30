@@ -29,12 +29,14 @@ cobro: una venta mixta tiene hasta cinco.
 - `EsperaQR`, `EsperaPoint` y `EsperaTransferencia`: no hablan con el servidor; avisan qué se tocó. La de transferencia
   maneja además cuál está elegida, con sus propias `↑`, `↓` y `Enter`. Comparten `components/cobro/MarcoEspera.svelte`
   y `components/cobro/EstadoEspera.svelte`.
+- `components/cobro/VentanaTransferenciaRepetida.svelte` y `stores/transferenciaRepetida.svelte.ts`: «¿Es la misma
+  transferencia?». Va encima del cobro o de la espera. `cobroCaja` espera la respuesta y después, si hace falta, el PIN.
 - Las cuentas están en `lib/`, sin pantalla: `cobro.ts` (validar), `repartoCobro.ts` (cuánto va a cada pago),
   `tramosCobro.ts` (armar lo que se manda), `fiscalCobro.ts` (rubros y datos del cliente), `cobroQR.ts` (qué botones y
   qué texto en cada estado) y `cobroCajaPuro.ts`.
 
 Láminas: K-Efectivo, K-Transferencia, K-QR, K-Tarjeta-Point, K-Tarjeta-a-mano, K-Fiado, K-Mixto, K-Receptor, K-Negocio,
-K-Rubro, K-Espera-*, K-Registrando y K-Sin-internet.
+K-Rubro, K-Espera-*, K-Transferencia-repetida, K-Registrando y K-Sin-internet.
 
 Rutas: `/api/caja/ticket/cobrar`, las `/api/caja/ticket/cobro-…` y `/api/cuentas-cobro`. Al abrir se pide además la
 «aptitud» (`/api/caja/ticket/aptitud-cobro`): qué cuentas pueden facturar este ticket y qué dato falta. De dónde sale

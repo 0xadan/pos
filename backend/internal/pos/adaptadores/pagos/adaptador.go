@@ -5,12 +5,14 @@ package pagos
 import (
 	"context"
 	"errors"
+	"time"
 
 	pagosdominio "pos/backend/internal/pagos/dominio"
 	pagosservicio "pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Adaptador implementa pos/servicio.Pagos sobre *pagosservicio.Servicio.
@@ -97,4 +99,26 @@ func (a *Adaptador) Tarifas(ctx context.Context) ([]dominio.TarifaComision, erro
 			Cuotas: f.Cuotas, PB: f.ComisionPB, VigenteDesde: f.VigenteDesde})
 	}
 	return out, nil
+}
+
+// TransferenciasParecidas lista los cobros por transferencia de esa cuenta y monto que pueden ser la misma plata (RN-03).
+func (a *Adaptador) TransferenciasParecidas(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde time.Time, sinUnir bool) ([]dominio.TransferenciaParecida, error) {
+	ps, err := a.svc.TransferenciasParecidas(ctx, q, pagosdominio.BusquedaParecidas{CuentaCobroID: cuentaID, Monto: monto, Desde: desde, SinIDExterno: sinUnir})
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]dominio.TransferenciaParecida, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, dominio.TransferenciaParecida(p))
+	}
+	return out, nil
+}
+
+// EsperaEleccion dice si ese pago externo es candidato de un pago a mano que espera que elija el Dueño (RN-23).
+func (a *Adaptador) EsperaEleccion(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
+	espera, err := a.svc.EsperaEleccion(ctx, q, idExterno)
+	if err != nil {
+		return false, traducirError(err)
+	}
+	return espera, nil
 }

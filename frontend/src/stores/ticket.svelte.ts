@@ -2,6 +2,7 @@
 // RN-20, RN-21, CP-01, CP-02, RNF-03). El backend es la fuente de verdad de
 // ítems, totales, contador de unidades y último destacado. Importar este
 // módulo no dispara pedidos HTTP. Plan T-PC1-10.
+import { parecidasDe, type TransferenciaParecida } from '../lib/transferenciaRepetida'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion, mensajeError } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
@@ -51,6 +52,8 @@ export interface EstadoTicketDatos {
   error: string | null
   /** Código del último error de cobro (p. ej. falta_receptor); el modal reacciona al código, no al texto. */
   codigoError: string | null
+  /** Con `transferencia_repetida`: los cobros iguales que ya hay (RN-03). */
+  parecidas: TransferenciaParecida[] | null
   /** CUIT listos para facturar (respuesta de la tecla C, T-PC3-04). */
   cuitsFactura: CuitFacturable[]
 }
@@ -126,6 +129,7 @@ export function crearEstadoTicket(
     aviso: null,
     error: null,
     codigoError: null,
+    parecidas: null,
     cuitsFactura: [],
   })
 
@@ -277,6 +281,7 @@ export function crearEstadoTicket(
       estado.codigoInexistente = null
       estado.error = null
       estado.codigoError = null
+      estado.parecidas = null
     },
 
     cerrarAviso() {
@@ -608,6 +613,7 @@ export function crearEstadoTicket(
       estado.enviando = true
       estado.error = null
       estado.codigoError = null
+      estado.parecidas = null
       estado.aviso = null
       try {
         const res = await cliente.cobrar(p)
@@ -628,6 +634,7 @@ export function crearEstadoTicket(
         audio.error()
         estado.error = mensajeError(e)
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
+        estado.parecidas = parecidasDe(e)
         return null
       } finally {
         // Un cobro soltado ya liberó la caja: no le saca el «enviando» a lo que se esté haciendo ahora.

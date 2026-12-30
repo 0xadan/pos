@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func pedidoIntegrado(v ventaHTTP, cuenta int64) map[string]any {
@@ -150,10 +151,47 @@ func TestCelular_TransferenciaAManoConPIN(t *testing.T) {
 	// El PIN no queda guardado: la siguiente lo vuelve a pedir. El Dueño no lo necesita.
 	otra := p.anaTel.escanear(1)
 	cuerpo := cobro(otra, map[string]any{"medio": "TRANSFERENCIA", "monto_centavos": precioVenta, "cuenta_cobro_id": cuenta})
+	// RN-03, T-NUE-154: es igual a la anterior. Primero se pregunta; el PIN, después de decir que es otra.
+	s, b = p.anaTel.pedir("POST", "/api/caja/ticket/cobrar", cuerpo)
+	quiereError(t, "la siguiente, igual a la anterior", s, b, http.StatusConflict, "transferencia_repetida",
+		"Ya hay un cobro por transferencia igual. Fijate si es la misma.")
+	vistas := parecidasDe(t, b, numeroTicket(t, p.dir, venta.ID))
+	cuerpo["transferencias_vistas"] = vistas
 	s, b = p.anaTel.pedir("POST", "/api/caja/ticket/cobrar", cuerpo)
 	quiereError(t, "la siguiente sin PIN", s, b, http.StatusConflict, "pin_requerido", "")
 	delDueno := p.duenoTel.escanear(1)
-	p.duenoTel.cobrar(cobro(delDueno, map[string]any{"medio": "TRANSFERENCIA", "monto_centavos": precioVenta, "cuenta_cobro_id": cuenta}))
+	suya := cobro(delDueno, map[string]any{"medio": "TRANSFERENCIA", "monto_centavos": precioVenta, "cuenta_cobro_id": cuenta})
+	suya["transferencias_vistas"] = vistas
+	p.duenoTel.cobrar(suya)
+	if n := consultar(t, p.dir, `SELECT count(*) FROM log_auditoria l JOIN dispositivo d ON d.id = l.dispositivo_id
+		WHERE l.accion = 'COBRO_OTRA_TRANSFERENCIA' AND l.usuario_id = ? AND l.entidad_id = ? AND d.tipo = 'PWA'`, p.dueno(), delDueno.ID); n != 1 {
+		t.Errorf("auditorías COBRO_OTRA_TRANSFERENCIA = %d; quiero 1", n)
+	}
+}
+
+func numeroTicket(t *testing.T, dir string, venta int64) int {
+	t.Helper()
+	return consultar(t, dir, "SELECT numero_ticket FROM venta WHERE id = ?", venta)
+}
+
+// parecidasDe comprueba la forma del 409 (un cobro a mano de ese ticket y nada más) y devuelve las claves.
+func parecidasDe(t *testing.T, b []byte, ticket int) []string {
+	t.Helper()
+	var r struct {
+		Error struct {
+			Parecidas []map[string]any `json:"parecidas"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil || len(r.Error.Parecidas) != 1 {
+		t.Fatalf("parecidas = %s (%v); quiero 1", b, err)
+	}
+	p := r.Error.Parecidas[0]
+	clave, _ := p["clave"].(string)
+	creado, _ := p["creado"].(string)
+	if _, err := time.Parse(time.RFC3339, creado); err != nil || clave == "" || len(p) != 4 || p["numero_ticket"] != float64(ticket) || p["a_mano"] != true {
+		t.Fatalf("parecida = %v; quiero clave, ticket %d, creado y a_mano", p, ticket)
+	}
+	return []string{clave}
 }
 
 // RF-77, R4: fiado sobre el límite desde el celular (ajuste 7: clientes se abre en esta tanda).

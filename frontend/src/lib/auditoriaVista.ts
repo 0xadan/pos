@@ -88,6 +88,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   COMPROBANTE_REENVIADO: 'Factura corregida y reenviada',
   SERIE_DESTRABADA: 'Serie destrabada',
   RUBRO_CONFIRMADO: 'Rubro confirmado',
+  COBRO_OTRA_TRANSFERENCIA: 'Transferencia igual a otra',
   RUBRO_BORRADO: 'Rubro borrado',
   RESTAURAR_BACKUP: 'Copia de seguridad restaurada',
   BACKUP_CREADO: 'Copia de seguridad creada',

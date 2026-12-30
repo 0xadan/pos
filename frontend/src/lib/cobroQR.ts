@@ -278,7 +278,13 @@ export function crearClienteCobroQR(api: Api) {
         ...camposFiscales(p),
       })
     },
-    confirmarTransferencia: (pagoId: number) => operar(`${RUTA_TRANSFERENCIA}/confirmar`, { pago_id: pagoId }),
+    /** `vistas`: los cobros iguales de los que se dijo «es otra» (RN-03). `pin`: si la transferencia puede ser de otro pago (RN-23). */
+    confirmarTransferencia: (pagoId: number, vistas: readonly string[] = [], pin?: string) =>
+      operar(`${RUTA_TRANSFERENCIA}/confirmar`, {
+        pago_id: pagoId,
+        ...(vistas.length === 0 ? {} : { transferencias_vistas: vistas }),
+        ...(pin === undefined ? {} : { pin }),
+      }),
     verificar: () => operar(`${RUTA}/verificar`),
     cancelar: () => operar(`${RUTA}/cancelar`),
     manual: () => operar(`${RUTA}/manual`),

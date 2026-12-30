@@ -121,6 +121,8 @@
   import type { ItemTicket } from '../lib/ticket'
   import { esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
   import { ventanaPin, type ResultadoPin } from '../stores/ventanaPin.svelte'
+  import { transferenciaRepetida } from '../stores/transferenciaRepetida.svelte'
+  import VentanaTransferenciaRepetida from '../components/cobro/VentanaTransferenciaRepetida.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -993,6 +995,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   function cancelarModalActivo(): void {
     switch (modalActivo(modales.estado, 'cancelar')) {
       case 'pin': return ventanaPin.cancelar()
+      case 'transferenciaRepetida': return transferenciaRepetida.esLaMisma()
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'devolucionesPartes': return modales.cerrarDevolucionesPartes()
@@ -1032,6 +1035,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     }
     switch (cual) {
       case 'pin': return await ventanaPinRef?.confirmar()
+      case 'transferenciaRepetida': return
       case 'operador': return await modalOperadorRef?.confirmar()
       case 'notas': return await modalNotasRef?.confirmar()
       case 'devolucionesPartes': return
@@ -1297,6 +1301,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,
+      repetidaAbierta: transferenciaRepetida.abierta,
     })
   }
 
@@ -1828,6 +1833,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuenta={cobro.cuentas.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
     enviando={cobro.operandoQR}
+    tapada={transferenciaRepetida.abierta || ventanaPin.abierta}
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
     onConfirmar={(id) => void cobro.confirmarTransferencia(id)}
@@ -1999,6 +2005,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
 {#if modales.avisosSaludAbierto}
   <ModalAvisos avisos={saludCaja.avisos} onCerrar={modales.cerrarAvisosSalud} />
+{/if}
+
+{#if transferenciaRepetida.pregunta}
+  <VentanaTransferenciaRepetida pregunta={transferenciaRepetida.pregunta} onEsOtra={transferenciaRepetida.esOtra} onEsLaMisma={transferenciaRepetida.esLaMisma} />
 {/if}
 
 <!-- Ventanita del PIN del Dueño (T-DIS-04 tanda 0): encima de todo, mientras haya un pedido (stores/ventanaPin). -->

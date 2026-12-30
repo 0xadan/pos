@@ -251,7 +251,10 @@ func TestRehacerPago_CuandoNoSePuede(t *testing.T) {
 	}
 	e.noRehace(v, f.PagoID, nil, "comprobante_rechazado", "ARCA rechazó la nota de crédito: resolvela primero en Facturas pendientes.")
 
-	otra, g := e.ventaQueso()
+	// Otro importe: con el mismo, la caja pregunta si es la misma transferencia (T-NUE-154).
+	v2 := e.vender([]itemNC{{"Salame", 310_000}}, e.transf(310_000))
+	e.drenar()
+	otra, g := v2.ID, e.facturas(v2.ID)[0]
 	e.nota(otra, g.ID, 0)
 	e.drenar()
 	e.noRehace(v, g.PagoID, nil, "nada_para_facturar", "") // pago de otra venta

@@ -295,3 +295,116 @@ describe('el aviso de un pago tardío descubierto al escanear', () => {
     expect(a.v.aviso).toBeNull()
   })
 })
+
+// RN-03 (T-NUE-154): con otro cobro igual se pregunta; el celular no cobra hasta que alguien elige.
+describe('¿es la misma transferencia?', () => {
+  const CONFIRMAR = 'POST /api/caja/ticket/cobro-transferencia/confirmar'
+  const repetida = (...claves: string[]) =>
+    json(409, {
+      error: { codigo: 'transferencia_repetida', mensaje: 'x', parecidas: claves.map((clave) => ({ clave, numero_ticket: 6, creado: '2026-12-29T09:59:00.000Z', a_mano: true })) },
+    })
+  const preguntando = (v: ReturnType<typeof crearVenta>) => expect.poll(() => v.repetida?.parecidas.map((p) => p.clave)).toBeDefined()
+  const aMano = async (respuestas: Response[], extra: Record<string, Manejo> = {}) => {
+    const t = await esperando({
+      [CANCELAR]: () => json(200, { cobro: { ...cobroJSON(), estado: 'Cancelado' } }),
+      [ESTADO]: () => estado('EnCurso'),
+      [COBRAR]: () => respuestas.shift()!,
+      ...extra,
+    })
+    t.v.abrirAMano(2)
+    return t
+  }
+
+  it('a mano, «Es otra»: repite el mismo pedido, con el PIN y lo que se vio', async () => {
+    const t = await aMano([repetida('pago-1'), json(200, { venta: ventaJSON('Confirmada'), vuelto_centavos: 0 })])
+    const r = t.v.cargarAMano('9876')
+    await preguntando(t.v)
+    expect(t.v.repetida).toMatchObject({ totalCentavos: TOTAL, parecidas: [{ clave: 'pago-1', numeroTicket: 6, aMano: true }] })
+    expect(t.v.error).toBeNull()
+    expect(t.v.fase).toBe('libre')
+    t.v.responderRepetida(true)
+    expect(await r).toEqual({ ok: true })
+    expect(t.v.fase).toBe('hecha')
+    expect(t.cobrados()).toHaveLength(2)
+    expect(t.cobrados()[1].cuerpo).toEqual({ ...t.cobrados()[0].cuerpo, transferencias_vistas: ['pago-1'] })
+    expect([...t.datos.values()].join()).not.toContain('9876')
+  })
+
+  it('a mano, «Es la misma»: no cobra y se vuelve al cobro', async () => {
+    const t = await aMano([repetida('pago-1')])
+    const r = t.v.cargarAMano('9876')
+    await preguntando(t.v)
+    t.v.responderRepetida(false)
+    expect(await r).toBeNull()
+    expect(t.v.manual).toBeNull()
+    expect(t.v.repetida).toBeNull()
+    expect(t.v.ocupado).toBe(false)
+    expect(t.cobrados()).toHaveLength(1)
+  })
+
+  it('si al volver a la app el ticket ya es otro, «Es otra» no cobra nada', async () => {
+    let id = 41
+    const t = await aMano([repetida('pago-1')], { 'GET /api/caja/ticket': () => json(200, { venta: { ...ventaJSON(), id } }) })
+    const r = t.v.cargarAMano('9876')
+    await preguntando(t.v)
+    id = 42
+    await t.v.entrar()
+    t.v.responderRepetida(true)
+    expect(await r).toBeNull()
+    expect(t.v.error).toBe('El ticket cambió. Revisalo.')
+    expect(t.cobrados()).toHaveLength(1)
+  })
+
+  it('en la espera: «Es la misma» la deja como estaba y «Es otra» confirma', async () => {
+    let cobrada = false
+    const respuestas = [repetida('pago-1'), repetida('pago-1')]
+    const t = await esperando(
+      {
+        [CONFIRMAR]: () => respuestas.shift() ?? ((cobrada = true), json(200, { cobro: { ...cobroJSON(), estado: 'Aprobado' } })),
+        [ESTADO]: () => estado(cobrada ? 'Confirmada' : 'EsperandoPago'),
+      },
+      [9],
+    )
+    let r = t.v.confirmar()
+    await preguntando(t.v)
+    t.v.responderRepetida(false)
+    await r
+    expect(t.v.fase).toBe('espera')
+    expect(t.v.error).toBeNull()
+    r = t.v.confirmar()
+    await preguntando(t.v)
+    t.v.responderRepetida(true)
+    await r
+    expect(t.v.fase).toBe('hecha')
+    expect(t.pedidos.filter((p) => p.ruta === CONFIRMAR).map((p) => p.cuerpo)).toEqual([
+      { pago_id: 9 },
+      { pago_id: 9 },
+      { pago_id: 9, transferencias_vistas: ['pago-1'] },
+    ])
+  })
+
+  it('si puede ser de otro pago, pide el PIN del Dueño y confirma la misma', async () => {
+    let cobrada = false
+    const pin = (codigo: string, mensaje: string, http: number) => json(http, { error: { codigo, mensaje } })
+    const respuestas = [repetida('pago-1'), pin('pin_requerido', 'Ingresá el PIN del Dueño.', 409), pin('pin_formato', 'PIN malo', 400)]
+    const t = await esperando(
+      {
+        [CONFIRMAR]: () => respuestas.shift() ?? ((cobrada = true), json(200, { cobro: { ...cobroJSON(), estado: 'Aprobado' } })),
+        [ESTADO]: () => estado(cobrada ? 'Confirmada' : 'EsperandoPago'),
+      },
+      [9],
+    )
+    const r = t.v.confirmar()
+    await preguntando(t.v)
+    t.v.responderRepetida(true)
+    expect(await r).toMatchObject({ codigo: 'pin_requerido' })
+    expect(t.v.confirmaConPin).toEqual({ pago: 9, vistas: ['pago-1'] })
+    expect(t.v.error).toBeNull()
+    expect(await t.v.confirmar('0000')).toMatchObject({ ok: false, mensaje: 'PIN malo' })
+    expect(t.v.fase).toBe('espera')
+    expect(await t.v.confirmar('9876')).toBeNull()
+    expect(t.v.fase).toBe('hecha')
+    expect(t.v.confirmaConPin).toBeNull()
+    expect(t.pedidos.filter((p) => p.ruta === CONFIRMAR).at(-1)?.cuerpo).toEqual({ pago_id: 9, transferencias_vistas: ['pago-1'], pin: '9876' })
+  })
+})

@@ -56,16 +56,31 @@ func TestCobroDeCuentaAnulado_NoEsUnPagoAnotado(t *testing.T) {
 		}
 		return len(l)
 	}
-	if candidatos() != 1 || manuales() != 1 {
-		t.Fatalf("antes de anular: %d y %d; quiero 1 y 1", candidatos(), manuales())
+	// RN-03, T-NUE-154: el cobro de una deuda también puede ser la misma transferencia que la de una venta.
+	parecidas := func() int {
+		t.Helper()
+		l, err := e.repo.TransferenciasParecidas(e.ctx, e.base.Lector(), dominio.BusquedaParecidas{CuentaCobroID: e.manualID, Monto: montoFiado,
+			Desde: e.reloj.Ahora().Add(-12 * time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range l {
+			if p.NumeroTicket != nil {
+				t.Errorf("un cobro de cuenta no tiene ticket: %d", *p.NumeroTicket)
+			}
+		}
+		return len(l)
+	}
+	if candidatos() != 1 || manuales() != 1 || parecidas() != 1 {
+		t.Fatalf("antes de anular: %d, %d y %d; quiero 1, 1 y 1", candidatos(), manuales(), parecidas())
 	}
 	e.sql(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE pago_id = ?`, pago)
 	e.sql(`UPDATE comprobante_fiscal SET estado = 'Descartado' WHERE pago_id = ?`, pago)
 	if err := e.anularCobro(m, pago); err != nil {
 		t.Fatal(err)
 	}
-	if candidatos() != 0 || manuales() != 0 {
-		t.Errorf("anulado: %d y %d; quiero 0 y 0", candidatos(), manuales())
+	if candidatos() != 0 || manuales() != 0 || parecidas() != 0 {
+		t.Errorf("anulado: %d, %d y %d; quiero 0, 0 y 0", candidatos(), manuales(), parecidas())
 	}
 }
 

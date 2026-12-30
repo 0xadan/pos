@@ -9,6 +9,7 @@
   import Franja from '../componentes/Franja.svelte'
   import Hoja from '../componentes/Hoja.svelte'
   import HojaPin from '../componentes/HojaPin.svelte'
+  import DialogoRepetida from '../componentes/DialogoRepetida.svelte'
   import Icono from '../componentes/Icono.svelte'
   import type { Rol } from '../lib/apiCelular'
   import type { Avisar } from '../lib/avisos'
@@ -230,4 +231,20 @@
     accion={(pin) => venta.cargarAMano(pin)}
     cerrar={() => venta.cerrarAMano()}
   />
+{/if}
+
+{#if venta.confirmaConPin && venta.fase === 'espera'}
+  <HojaPin
+    titulo="Confirmar"
+    nota="Esta transferencia puede ser de otro pago cargado a mano."
+    boton="Confirmar"
+    conPin
+    ocupado={venta.ocupado}
+    accion={(pin) => venta.confirmar(pin)}
+    cerrar={() => venta.cerrarPinConfirmar()}
+  />
+{/if}
+
+{#if venta.repetida}
+  <DialogoRepetida {...venta.repetida} responder={venta.responderRepetida} />
 {/if}

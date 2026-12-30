@@ -340,6 +340,10 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
   .app .esperando .btn { padding: 0 6px; }
 }
 .dialogo { position: absolute; left: var(--e-6); right: var(--e-6); top: 50%; transform: translateY(-50%); z-index: 6; max-height: 90%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--e-3); padding: var(--e-6); background: var(--sup-2); border-radius: var(--r-hoja); }
+/* Encima de una hoja abierta (la del PIN). */
+.velo.encima { z-index: 7; }
+.dialogo.encima { z-index: 8; }
+.dialogo:focus { outline: 0; }
 .dialogo h2 { font-size: var(--l-19); font-weight: 800; }
 .app .dialogo p { font-size: var(--l-14); color: var(--tinta-2); }
 .dialogo > * { flex-shrink: 0; }

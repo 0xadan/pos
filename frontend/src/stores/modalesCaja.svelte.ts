@@ -8,6 +8,7 @@ import { LINEA_PIN, pinRequeridoDe } from '../lib/ventanaPin'
 import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../teclado/modalesCaja'
 import type { TipoAjuste } from '../lib/ticket'
 import { ventanaPin } from './ventanaPin.svelte'
+import { transferenciaRepetida } from './transferenciaRepetida.svelte'
 import type { AvisoVentaCobrada } from './cobroCaja.svelte'
 
 /** Una buena noticia de la caja. `hecho`: algo que ya se hizo (verde); si no, algo que sigue esperando (azul). */
@@ -85,6 +86,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     caja: modalCaja !== null,
     ajuste: modalAjuste !== null,
     pin: ventanaPin.abierta,
+    transferenciaRepetida: transferenciaRepetida.abierta,
     consultarVentas: consultarVentasAbierto,
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,

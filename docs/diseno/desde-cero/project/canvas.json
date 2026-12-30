@@ -1227,6 +1227,13 @@
       "w": 1920,
       "h": 1080,
       "title": "Faltantes · Impuestos historial y stock · 1920×1080"
+    },
+    "K-Transferencia-repetida-1920.dc.html": {
+      "x": 10000,
+      "y": 10256,
+      "w": 1920,
+      "h": 1080,
+      "title": "Cobro · Transferencia repetida · 1920×1080"
     }
   },
   "order": [
@@ -1284,6 +1291,7 @@
     "K-Espera-Point-1920.dc.html",
     "K-Espera-fallas-1920.dc.html",
     "K-Sin-internet-1920.dc.html",
+    "K-Transferencia-repetida-1920.dc.html",
     "K-Mixto-1920.dc.html",
     "K-Mixto-1024.dc.html",
     "K-Mixto-falta-1920.dc.html",

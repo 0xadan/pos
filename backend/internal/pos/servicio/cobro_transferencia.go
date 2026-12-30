@@ -356,8 +356,12 @@ func (s *Servicio) cerrarTransferencia(ctx context.Context, i *IntentoQR) error 
 // venta, PAGO con id_externo mp:<id>, intento Aprobado y VentaConfirmada en una
 // sola transacción. Sin red y sin abrir el cajón. Repetirlo sobre un cobro ya
 // aprobado devuelve la vista sin efectos.
-func (s *Servicio) ConfirmarTransferencia(ctx context.Context, pagoID int64) (CobroQR, error) {
-	c, err := s.operar(ctx, func(i *IntentoQR) error { return s.confirmarTransferencia(ctx, i, pagoID) })
+//
+// Si hay un cobro igual, primero se pregunta (RN-03); si la transferencia es de las que el Dueño tiene que elegir para
+// otro pago, además pide su PIN (RN-23, ADR 0084).
+func (s *Servicio) ConfirmarTransferencia(ctx context.Context, p PedidoConfirmarTransferencia) (CobroQR, error) {
+	pagoID := p.PagoID
+	c, err := s.operar(ctx, func(i *IntentoQR) error { return s.confirmarTransferencia(ctx, i, p) })
 	if err != errSinCobroQR {
 		return c, err
 	}
@@ -395,7 +399,8 @@ func (s *Servicio) confirmadaAntes(ctx context.Context, pagoID int64) (CobroQR, 
 }
 
 // confirmarTransferencia corre con el lock del intento tomado.
-func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pagoID int64) error {
+func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, p PedidoConfirmarTransferencia) error {
+	pagoID := p.PagoID
 	if !esTransferencia(*i) {
 		return errNoEsTransferencia
 	}
@@ -409,6 +414,10 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 	}
 	ctx = context.WithoutCancel(ctx)
 	idExterno := idExternoMP(pagoID)
+	duenoID, err := s.autorizarSiEsDeOtro(ctx, i, r.Candidatas[elegida], p)
+	if err != nil {
+		return err
+	}
 	var (
 		yaUsado    bool
 		guardado   string
@@ -417,7 +426,7 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 		aRevisar   bool
 		restante   dinero.Centavos
 	)
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		yaUsado, guardado, confirmada, parcial, restante, aRevisar = false, "", false, false, 0, false
 		v, err := s.repo.LeerVentaPorID(ctx, tx, i.VentaID)
 		if err != nil {
@@ -447,6 +456,14 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 				return err
 			}
 			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, i.Estado, "", guardado)
+		}
+		// Se vuelve a mirar al escribir: otro pago puede haberse anotado mientras tanto.
+		parecidas, deOtro, err := s.dudasAlConfirmar(ctx, tx, i, r.Candidatas[elegida], p.TransferenciasVistas)
+		if err != nil {
+			return err
+		}
+		if deOtro && duenoID == nil {
+			return errPINTransferenciaDeOtro
 		}
 		nueva.Usadas = nil
 		nueva.Candidatas, nueva.Status, nueva.PagoID = nil, "processed", strconv.FormatInt(pagoID, 10)
@@ -480,6 +497,9 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 				return err
 			}
 			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, intentoTimeout, "", guardado)
+		}
+		if err := s.auditarOtra(ctx, tx, v, parecidas, duenoID); err != nil {
+			return err
 		}
 		if guardado, err = nueva.texto(); err != nil {
 			return err

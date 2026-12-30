@@ -22,6 +22,7 @@ import (
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
@@ -148,6 +149,17 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	if c, ok := errors.AsType[*dominio.CuponRepetido](err); ok {
 		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
 			"codigo": dominio.ErrCuponRepetido.Codigo, "mensaje": c.Mensaje(), "venta_numero_ticket": c.VentaNumeroTicket,
+		}})
+		return
+	}
+	if t, ok := errors.AsType[*dominio.TransferenciaRepetida](err); ok {
+		e := dominio.ErrTransferenciaRepetida
+		parecidas := make([]map[string]any, 0, len(t.Parecidas))
+		for _, p := range t.Parecidas {
+			parecidas = append(parecidas, map[string]any{"clave": p.Clave, "numero_ticket": p.NumeroTicket, "creado": db.Fecha(p.CreadoEn), "a_mano": p.AMano})
+		}
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": e.Codigo, "mensaje": e.Mensaje, "parecidas": parecidas,
 		}})
 		return
 	}

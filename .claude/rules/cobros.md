@@ -36,6 +36,8 @@ Se carga sola al leer o editar un archivo de este tema: cobros con Mercado Pago,
 
   Nunca reintentar un cobro a ciegas.
 
+- **Transferencia repetida** (ADR 0146): al confirmar o cargar a mano una transferencia, si hay otro cobro por transferencia de la misma cuenta y monto en las 12 h anteriores, 409 `transferencia_repetida` y se pregunta. «Es otra» repite el pedido con `transferencias_vistas` y queda `COBRO_OTRA_TRANSFERENCIA`, sin PIN, salvo que la transferencia sea candidata de un pago que espera al Dueño. El cobro de una deuda todavía no pregunta (T-NUE-155).
+
 - **Un pago externo, una venta**: `UNIQUE` sobre el ID externo del pago; en tarjeta Manual, `UNIQUE(cuenta, lote, cupón)` sin contar los cobros de cuenta anulados (ADR 0126). Lote y cupón van los dos o ninguno: se exigen solo con la llave `controlar_lotes` prendida, apagada por defecto (ADR 0132).
 
 ## Mercado Pago

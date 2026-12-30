@@ -118,6 +118,7 @@ export const LINEA_PIN = {
   cajon: 'Abrir el cajón',
   sena: 'Devolver la seña',
   envase: 'Devolver el envase',
+  transferenciaDeOtro: 'La transferencia puede ser de otro pago',
 } as const
 
 export function lineaPinCobroManual(centavos: number): string {

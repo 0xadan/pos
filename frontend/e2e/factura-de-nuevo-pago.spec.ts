@@ -231,7 +231,8 @@ test('CP-83: pago mixto, se ofrece solo lo anulado y se hace de a una', async ({
 })
 
 test('RF-38: con la nota de crédito rechazada, el aviso lleva a Facturas y no ofrece reintentar', async ({ page }) => {
-  const venta = await vender(page, [2_000_000])
+  // Otro reparto que el de la primera prueba: el mismo importe en la misma cuenta pregunta si es la misma transferencia (T-NUE-154).
+  const venta = await vender(page, [1_500_000, 500_000])
   const [factura] = await comprobantes(page, venta)
   await anularPorApi(page, venta, factura.id)
   const modal = await abrirVenta(page, venta)

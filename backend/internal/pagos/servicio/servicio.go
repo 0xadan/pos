@@ -78,6 +78,7 @@ type Repositorio interface {
 	CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
 	CuentaTieneTardioPendiente(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	TransferenciasParecidas(ctx context.Context, q db.Ejecutor, b dominio.BusquedaParecidas) ([]dominio.TransferenciaParecida, error)
 	VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error)
 	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
 	IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error)

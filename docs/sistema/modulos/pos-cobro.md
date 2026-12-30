@@ -21,12 +21,14 @@ en la cuenta del cliente, el stock descontado y un evento `VentaConfirmada`, tod
 
 1. **Lee y valida sin escribir**: turno abierto, venta, cliente, cuentas, montos, lote y cupón si se controlan, y
    la validación fiscal de abajo. Así un error simple aparece antes de pedir el PIN.
-2. **Pide el PIN del Dueño** si hay fiado por encima del límite del cliente, o si un Cajero anota a mano un pago
+2. **Pregunta** si hay una transferencia a mano y ya existe un cobro igual (`transferencia_repetida`;
+   [detalle](../flujos/cobro-transferencia.md#si-ya-hay-un-cobro-igual)). Se repite dentro de la transacción.
+3. **Pide el PIN del Dueño** si hay fiado por encima del límite del cliente, o si un Cajero anota a mano un pago
    digital. Un solo PIN sirve para las dos cosas.
-3. **Llama a la terminal** cuando corresponde (`CobrarTarjeta`). Hoy es siempre la manual: no sale a la red.
-4. **Abre la transacción, vuelve a leer y compara.** Si el ticket cambió, `ticket_modificado`. Si no, valida de
+4. **Llama a la terminal** cuando corresponde (`CobrarTarjeta`). Hoy es siempre la manual: no sale a la red.
+5. **Abre la transacción, vuelve a leer y compara.** Si el ticket cambió, `ticket_modificado`. Si no, valida de
    nuevo, guarda y publica el evento.
-5. **Despierta la cola** ya con la transacción cerrada, para que el cajón se abra enseguida.
+6. **Despierta la cola** ya con la transacción cerrada, para que el cajón se abra enseguida.
 
 Reglas de los montos (`pos/dominio/cobro.go`):
 

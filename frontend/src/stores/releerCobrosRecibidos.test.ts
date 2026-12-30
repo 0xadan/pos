@@ -7,7 +7,7 @@ vi.mock('./sesion.svelte', () => ({ api: {}, sesion: {}, enganches: {} }))
 vi.mock('./espera.svelte', () => ({ espera: { cargar: vi.fn(async () => {}) } }))
 vi.mock('./turno.svelte', () => ({ turno: { cargar: vi.fn(async () => {}) } }))
 vi.mock('./ticket.svelte', () => ({
-  ticket: { estado: { venta: null, codigoError: null }, cobrar: m.cobrar, refrescarSiCliente: vi.fn(async () => {}) },
+  ticket: { estado: { venta: null, codigoError: null, parecidas: null }, cobrar: m.cobrar, refrescarSiCliente: vi.fn(async () => {}) },
 }))
 
 import { crearCobroCaja, type DepsCobroCaja } from './cobroCaja.svelte'

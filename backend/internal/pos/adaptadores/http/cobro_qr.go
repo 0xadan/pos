@@ -8,6 +8,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 )
@@ -179,13 +180,16 @@ func (m *manejador) iniciarCobroTransferencia(w http.ResponseWriter, r *http.Req
 // confirmarTransferencia cierra la venta con la transferencia que eligió el cajero (CP-06).
 func (m *manejador) confirmarTransferencia(w http.ResponseWriter, r *http.Request) {
 	var e struct {
-		PagoID int64 `json:"pago_id"`
+		PagoID               int64            `json:"pago_id"`
+		TransferenciasVistas []string         `json:"transferencias_vistas"`
+		PIN                  registro.Secreto `json:"pin"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.PagoID <= 0 {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la transferencia no son válidos."))
 		return
 	}
-	c, err := m.svc.ConfirmarTransferencia(context.WithoutCancel(r.Context()), e.PagoID)
+	c, err := m.svc.ConfirmarTransferencia(context.WithoutCancel(r.Context()),
+		servicio.PedidoConfirmarTransferencia{PagoID: e.PagoID, TransferenciasVistas: e.TransferenciasVistas, PIN: e.PIN})
 	m.responderCobroQR(w, r, &c, err)
 }
 

@@ -92,3 +92,8 @@ func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCo
 	}
 	return dominio.Candidatas(validos, i.Monto, desde, hasta), nil
 }
+
+// TransferenciasParecidas son los cobros por transferencia ya anotados que pueden ser la misma plata (RN-03, T-NUE-154).
+func (s *Servicio) TransferenciasParecidas(ctx context.Context, q db.Ejecutor, b dominio.BusquedaParecidas) ([]dominio.TransferenciaParecida, error) {
+	return s.repo.TransferenciasParecidas(ctx, q, b)
+}

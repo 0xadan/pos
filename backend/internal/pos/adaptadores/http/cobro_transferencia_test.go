@@ -2,13 +2,14 @@
 // automática, con PagosMP falso y reloj falso. T-PC2-05, tanda 2.
 //
 //	POST /api/caja/ticket/cobro-transferencia {"cuenta_cobro_id","monto_centavos","imprimir"?} → 200 {"cobro"}
-//	POST /api/caja/ticket/cobro-transferencia/confirmar {"pago_id"} → 200 {"cobro"}
+//	POST /api/caja/ticket/cobro-transferencia/confirmar {"pago_id","transferencias_vistas"?,"pin"?} → 200 {"cobro"}
 //	GET /cobro-qr y POST /cobro-qr/{verificar|cancelar|manual} sirven a los dos medios
 //	WS "cobro_qr" suma medio, candidatas [{id, monto_centavos, creado, e2e_fin}] y ventana_hasta
 //	Errores: datos inválidos 400; conflictos 409; sin sesión 401.
 package http_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -150,9 +151,10 @@ func TestRutasTransferencia_HTTP(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	adapt := poscont.Nuevo(cont)
 	ws, integrado := &grabadorWS{}, true
+	esperaDueno := &pagosQueEsperan{Pagos: pospagos.Nuevo(pagos)}
 	svc := posservicio.NuevoCompleto(b, possqlite.NuevoRepositorio(b), adapt, poscat.Nuevo(cat), adapt, adapt,
 		posusuarios.Nuevo(usu), outbox.Nuevo(b, r, logger), r, aud, true, true, "preguntar", "no_imprimir").
-		ConPagos(pospagos.Nuevo(pagos)).
+		ConPagos(esperaDueno).
 		ConCobroQR(pospagos.Nuevo(pagos), func() posservicio.ConfigQR {
 			return posservicio.ConfigQR{Integrado: integrado, Vencimiento: time.Minute, Ventana: posservicio.VentanaDe(3, 5)}
 		}, ws)
@@ -258,7 +260,7 @@ func TestRutasTransferencia_HTTP(t *testing.T) {
 	if c, _ := a.hacer("POST", rutaT+"/confirmar", ptrString(fmt.Sprintf(`{"pago_id":%d}`, k.ID)), nil, false); c != 401 {
 		t.Errorf("confirmar sin sesión = %d", c)
 	}
-	quiero("POST", rutaT+"/confirmar", fmt.Sprintf(`{"pago_id":%d}`, k.ID), 200, "Aprobado")
+	quiero("POST", rutaT+"/confirmar", fmt.Sprintf(`{"pago_id":%d,"transferencias_vistas":["pago-1"],"pin":""}`, k.ID), 200, "Aprobado")
 	if n := contarTransf(t, b, "SELECT count(*) FROM pago WHERE medio = 'TRANSFERENCIA' AND id_externo = ? AND aprobado_manual = 0", fmt.Sprintf("mp:%d", k.ID)); n != 1 {
 		t.Fatalf("pago TRANSFERENCIA mp:%d = %d", k.ID, n)
 	}
@@ -273,6 +275,76 @@ func TestRutasTransferencia_HTTP(t *testing.T) {
 	quiero("POST", rutaT, cuerpo(cuentaMP, 495_000), 200, "EsperandoPago")
 	quiero("POST", rutaQR+"/cancelar", "{}", 200, "Cancelado")
 	quiero("GET", rutaQR, "", 200, "")
+
+	// T-NUE-154: confirmar avisa el cobro igual anotado a mano y lee del cuerpo lo ya visto y el PIN.
+	amano := dominio.TramoCobro{Medio: dominio.MedioTransferencia, MontoCentavos: 495_000, CuentaCobroID: &cuentaMP}
+	if _, err := svc.CobrarTicket(ctx, posservicio.CobrarPedido{Tramos: []dominio.TramoCobro{amano}, TransferenciasVistas: clavesDePagos(t, b)}); err != nil {
+		t.Fatal(err)
+	}
+	r.Avanzar(time.Minute)
+	escanear()
+	quiero("POST", rutaT, cuerpo(cuentaMP, 495_000), 200, "EsperandoPago")
+	if err := svc.SeguirCobrosQR(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.Avanzar(10 * time.Second)
+	if err := svc.SeguirCobrosQR(ctx); err != nil {
+		t.Fatal(err)
+	}
+	v = quiero("GET", rutaQR, "", 200, "EsperandoPago")
+	if len(v.Cobro.Candidatas) != 1 {
+		t.Fatalf("candidatas = %+v; quiero 1", v.Cobro.Candidatas)
+	}
+	confirmar := func(vistas, pin string) (int, string, []string) {
+		t.Helper()
+		codigo, resp, _ := llamar("POST", rutaT+"/confirmar", fmt.Sprintf(`{"pago_id":%d,"transferencias_vistas":%s,"pin":%q}`, v.Cobro.Candidatas[0].ID, vistas, pin))
+		var e struct {
+			Error struct {
+				Codigo    string `json:"codigo"`
+				Parecidas []struct {
+					Clave string `json:"clave"`
+				} `json:"parecidas"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(resp, &e)
+		var claves []string
+		for _, p := range e.Error.Parecidas {
+			claves = append(claves, p.Clave)
+		}
+		return codigo, e.Error.Codigo, claves
+	}
+	codigo, tipo, claves := confirmar("[]", "")
+	if codigo != 409 || tipo != "transferencia_repetida" || len(claves) != 1 {
+		t.Fatalf("confirmar con un cobro igual = %d %s %v; quiero 409 y una clave", codigo, tipo, claves)
+	}
+	vistas := fmt.Sprintf("[%q]", claves[0])
+	esperaDueno.espera = true
+	if codigo, tipo, _ = confirmar(vistas, ""); codigo < 400 || tipo != "pin_requerido" {
+		t.Fatalf("confirmar sin PIN = %d %s; quiero pin_requerido", codigo, tipo)
+	}
+	if codigo, tipo, _ = confirmar(vistas, pinHTTPPrueba); codigo != 200 {
+		t.Fatalf("confirmar con PIN = %d %s; quiero 200", codigo, tipo)
+	}
+}
+
+// clavesDePagos son las claves de todos los pagos: «es otra» para todos.
+func clavesDePagos(t *testing.T, b *db.Base) []string {
+	t.Helper()
+	var out []string
+	for id := 1; id <= contarTransf(t, b, "SELECT COALESCE(max(id), 0) FROM pago"); id++ {
+		out = append(out, fmt.Sprintf("pago-%d", id))
+	}
+	return out
+}
+
+// pagosQueEsperan simula que la transferencia es candidata de otro pago cuya factura espera al Dueño.
+type pagosQueEsperan struct {
+	posservicio.Pagos
+	espera bool
+}
+
+func (p *pagosQueEsperan) EsperaEleccion(context.Context, db.Ejecutor, string) (bool, error) {
+	return p.espera, nil
 }
 
 func ptrString(s string) *string { return &s }

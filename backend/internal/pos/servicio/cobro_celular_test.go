@@ -147,7 +147,7 @@ func TestCobroCelular_QRYTransferenciaNoImprimen(t *testing.T) {
 		e.mpp.agregar(e.pago(5001, t0, totalTransf))
 		e.reloj.Avanzar(5 * time.Second)
 		e.seguir()
-		if _, err := e.pos.ConfirmarTransferencia(cel, 5001); err != nil {
+		if _, err := e.pos.ConfirmarTransferencia(cel, servicio.PedidoConfirmarTransferencia{PagoID: 5001}); err != nil {
 			t.Fatal(err)
 		}
 		e.drenar()
@@ -207,7 +207,7 @@ func TestCobroCelular_NoTocaElVisor(t *testing.T) {
 		e.mpp.agregar(e.pago(5002, e.reloj.Ahora(), totalTransf))
 		e.reloj.Avanzar(5 * time.Second)
 		e.seguir()
-		if _, err := e.pos.ConfirmarTransferencia(cel, 5002); err != nil {
+		if _, err := e.pos.ConfirmarTransferencia(cel, servicio.PedidoConfirmarTransferencia{PagoID: 5002}); err != nil {
 			t.Fatal(err)
 		}
 		sinVisor(t, e.entornoQR)

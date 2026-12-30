@@ -165,6 +165,8 @@ export interface ContextoCaja {
    * la pidió: solo Esc / volver (la cierran) y Enter (Aceptar); las flechas y atajos del modal de abajo no actúan.
    */
   pinAbierto?: boolean
+  /** «¿Es la misma transferencia?» está encima del cobro: solo Esc / volver; Enter acciona el botón enfocado, si hay. */
+  repetidaAbierta?: boolean
 }
 
 export interface EntradaCodigo {
@@ -297,6 +299,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
 
   if (ctx.modalAbierto) {
     if (ctx.enviando) return 'ninguna'
+    if (ctx.repetidaAbierta && (t.repeat || (t.key !== 'Escape' && !esVolver(id, mapa)))) return 'ninguna'
     // En la espera de un cobro una tecla mantenida no repite: Esc apretado no es un segundo Esc (U-063, D10).
     if (ctx.esperandoQR && t.repeat) return 'ninguna'
     if (t.key === 'Escape') return 'cancelar'

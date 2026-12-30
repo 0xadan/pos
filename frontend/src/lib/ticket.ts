@@ -201,6 +201,8 @@ export interface PedidoCobrar {
   rubrosConfirmados?: number[]
   /** CUIT de la C (efectivo/fiado) cuyo rubro faltante se confirmó. */
   rubrosConfirmadosC?: string[]
+  /** Claves de los cobros iguales de los que se dijo «es otra» (RN-03). */
+  transferenciasVistas?: string[]
 }
 
 export interface CuitFacturable {
@@ -770,6 +772,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         receptor?: ReceptorJSON
         rubros_confirmados?: number[]
         rubros_confirmados_c?: string[]
+        transferencias_vistas?: string[]
       } = { pagos: pagosJSON }
       if (p.ventaId !== undefined) cuerpo.venta_id = p.ventaId
       if (p.totalCentavos !== undefined) cuerpo.total_centavos = p.totalCentavos
@@ -777,6 +780,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
       if (p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0) cuerpo.rubros_confirmados = p.rubrosConfirmados
       if (p.rubrosConfirmadosC !== undefined && p.rubrosConfirmadosC.length > 0) cuerpo.rubros_confirmados_c = p.rubrosConfirmadosC
       if (p.cuitFactura !== undefined && p.cuitFactura !== '') cuerpo.cuit_factura = p.cuitFactura
+      if (p.transferenciasVistas !== undefined && p.transferenciasVistas.length > 0) cuerpo.transferencias_vistas = p.transferenciasVistas
       if (p.imprimir !== undefined) cuerpo.imprimir = p.imprimir
       if (p.pin !== undefined) cuerpo.pin = p.pin
 
