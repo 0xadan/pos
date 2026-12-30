@@ -184,6 +184,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0173 | Precio del cajero y cancelar desde la PC la venta de un celular (RF-23, RN-21, 7.2) | aprobada y aplicada (2026-12-29, v3.49) | T-AND1-02 |
 | 0174 | «Cancelar igual» desde la PC, espera de transferencia con dispositivo y `PAGO_CELULAR` (RN-21, 7.2) | aprobada y aplicada (2026-12-29, v3.50) | T-AND1-02 |
 | 0175 | Una transferencia no paga dos ventas sin que alguien lo decida (RN-03, RN-21, RN-23) | aprobada por delegación y aplicada (2026-12-30, v3.51) | T-NUE-154 |
+| 0176 | Una transferencia no paga una venta y una deuda (RN-03, RN-21, RN-23) | aprobada por delegación y aplicada (2026-12-30, v3.52) | T-NUE-155 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 
