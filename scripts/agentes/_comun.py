@@ -258,6 +258,27 @@ def leer_estados_tareas(carpeta: Path) -> list[dict]:
     return res
 
 
+def tareas_sueltas(ruta: Path) -> list[tuple[bool, str, str]]:
+    """Tareas del plan que no son de una etapa (T-NUE, T-CERO): (hecha, id, título). No cuentan para la próxima ni el avance."""
+    texto = ruta.read_text(encoding="utf-8")
+    filas = re.findall(r"^- \[([ xX])\] \*\*(T-[A-Z]+-\d+)\s+(.+?)\*\*", texto, re.M)
+    return [(h != " ", i, t.rstrip(".")) for h, i, t in filas if etapa_de_tarea(i) == "?"]
+
+
+RESUELTAS = ("aprobada", "aceptada", "decidida", "pedida", "aplicada", "reemplazada", "rechazada", "descartada")
+
+
+def sin_resolver(carpeta: Path) -> list[tuple[str, str]]:
+    """Propuestas o decisiones numeradas que esperan al Dueño: (archivo, estado). Un estado raro o ausente también se lista."""
+    res = []
+    for ruta in sorted(carpeta.glob("[0-9]*.md")):
+        m = re.search(r"(?:^|[\s*.-])Estado\**:(.+)$", ruta.read_text(encoding="utf-8"), re.M)
+        estado = m.group(1).replace("*", "").strip() if m else "sin renglón de estado"
+        if not estado.lower().startswith(RESUELTAS):
+            res.append((ruta.name, estado if len(estado) <= 100 else estado[:99] + "…"))
+    return res
+
+
 def salir(mensaje: str, codigo: int = 1) -> None:
     print(mensaje, file=sys.stderr)
     sys.exit(codigo)

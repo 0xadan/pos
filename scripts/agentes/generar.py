@@ -3,7 +3,8 @@
 
 Fuentes (se editan a mano):
   CLAUDE.md                     reglas del proyecto
-  .agents/ORQUESTADOR.md        protocolo
+  .agents/ORQUESTADOR.md        protocolo (índice)
+  .agents/fases/*.md            una fase por archivo
   .agents/roles/*.md            subagentes neutrales
   .agents/flujos/*.md           comandos neutrales
   .agents/skills/<skill>/       skills de dominio (formato Agent Skills)
@@ -146,14 +147,14 @@ Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…
 
 ## Cómo se trabaja en este repositorio
 
-1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
+1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` y, en cada fase, su archivo de `.agents/fases/` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
 2. **Flujos** (`.agents/flujos/<nombre>.md`; en Claude Code, `/pos:<nombre>`): {lista_flujos}.
 3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
    - Editan (de a uno): {roles_edita}.
    - Solo lectura: {roles_lectura}.
 4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`; leer solo las que apliquen a la tarea): {lista_skills}.
 5. **Registro** en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
-6. **Scripts**: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`, `trazabilidad.py --tarea <ID>`, `estado.py`.
+6. **Scripts**: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`, `trazabilidad.py --tarea <ID>`, `estado.py`, `suite.py <comando>` (corre una suite y muestra solo resumen y fallas).
 7. **Nunca**: editar `docs/analisis-funcional.md` (proponer en `docs/propuestas/`), ampliar alcance, saltear paradas, `git push` sin pedido, secretos en repo/logs.
 """
     return {"AGENTS.md": contenido}

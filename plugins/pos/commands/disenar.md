@@ -8,7 +8,7 @@ argument-hint: "<pantalla o ID de tarea; o «<pantalla> cambios: …»>"
 
 # Diseñar $ARGUMENTS
 
-Regla (`.agents/ORQUESTADOR.md` §11): **primero el diseño, después el código.** Caja, cobro, ofertas y cierre los aprueba solo el Dueño.
+Regla (`.agents/fases/pantallas.md`): **primero el diseño, después el código.** Caja, cobro, ofertas y cierre los aprueba solo el Dueño.
 
 ## A. Dibujar
 1. Buscá si la pantalla ya tiene lámina: `docs/diseno/desde-cero/RF-PANTALLA.md` y `project/`. Si la tiene, no se dibuja otra: se programa esa.

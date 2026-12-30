@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,31 @@ class FrenoDeEdiciones(unittest.TestCase):
     def test_deja_editar_lo_demas(self):
         for ruta in ("backend/internal/pos/nuevo.go", "backend/migrations/9999_nueva.sql", "frontend/src/App.svelte", ".agents/ORQUESTADOR.md"):
             self.assertEqual(self.salida(ruta), 0, ruta)
+
+
+class ProtocoloPorFases(unittest.TestCase):
+    """El índice de ORQUESTADOR.md y los archivos de .agents/fases/ dicen lo mismo."""
+
+    def setUp(self):
+        self.indice = (RAIZ / ".agents" / "ORQUESTADOR.md").read_text(encoding="utf-8")
+        self.fases = {p.name: p.read_text(encoding="utf-8") for p in (RAIZ / ".agents" / "fases").glob("*.md")}
+
+    def test_el_indice_nombra_cada_archivo_y_ninguno_que_falte(self):
+        nombrados = set(re.findall(r"`((?:F\d-)?[a-z]+\.md)`", self.indice.split("## 5. Fases")[1].split("\n## ")[0]))
+        self.assertEqual(nombrados, set(self.fases))
+        for n in range(8):
+            self.assertEqual(sum(f.startswith(f"F{n}-") for f in self.fases), 1, n)
+
+    def test_cada_seccion_citada_existe(self):
+        for n in range(1, 13):
+            en_indice = f"\n## {n}. " in self.indice
+            en_fases = [f for f, t in self.fases.items() if re.search(rf"§{n}\b", t.splitlines()[0])]
+            self.assertEqual(en_indice + len(en_fases), 1, f"§{n}")
+
+    def test_las_paradas_y_el_indice_liviano(self):
+        self.assertIn("🛑 PARADA 1", self.fases["F2-plan.md"])
+        self.assertIn("🛑 PARADA 2", self.fases["F7-cierre.md"])
+        self.assertLess(len(self.indice.encode()), 12_000)
 
 
 class TemporalesEnMemoria(unittest.TestCase):

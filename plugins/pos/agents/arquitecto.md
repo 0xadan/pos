@@ -27,7 +27,7 @@ Convertís el análisis en un plan **corto y ejecutable**, sin ampliar el alcanc
 7a. Si cambian rutas, completá «Contrato de la API» (cada ruta con cuerpo, respuesta, errores con su mensaje en rioplatense, PIN o permiso, y eventos de WebSocket).
 7b. Números nuevos (migración, ADR, propuesta): el siguiente libre en `backend/migrations/`, `docs/decisiones/` y `docs/propuestas/`.
 8. Riesgos y alternativas descartadas (1 línea cada una).
-9. Revisores previstos (matriz de `.agents/ORQUESTADOR.md` §6).
+9. Revisores previstos (matriz de `.agents/fases/revisores.md`).
 
 ## Salida
 Las secciones de diseño de `docs/tareas/<ID>/02-plan.md` (plantilla `.agents/plantillas/plan.md`). El plan de pruebas lo completa `qa-pruebas`. Devolvé un resumen de 10 líneas.

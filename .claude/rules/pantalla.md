@@ -20,7 +20,7 @@ Se carga sola al leer o editar un archivo de este tema: cualquier cosa visible, 
 
 ## Diseño
 
-- **Pantallas: primero el diseño, después el código.** El diseño vigente es el lienzo «POS desde cero» (`docs/diseno/desde-cero/`). Lo que no tiene lámina se dibuja y se aprueba antes de programarlo (`/pos:disenar`; caja, cobro, ofertas y cierre, solo el Dueño; `.agents/ORQUESTADOR.md` §11).
+- **Pantallas: primero el diseño, después el código.** El diseño vigente es el lienzo «POS desde cero» (`docs/diseno/desde-cero/`). Lo que no tiene lámina se dibuja y se aprueba antes de programarlo (`/pos:disenar`; caja, cobro, ofertas y cierre, solo el Dueño; `.agents/fases/pantallas.md`).
 - **Interfaz gráfica** (ADR 0028): no depender solo de atajos de teclado; toda pantalla y acción debe ser operable con controles gráficos visibles y cómodos con mouse (botones, menús, paneles, tarjetas), manteniendo los atajos y el lector como aceleradores. La capa visual va separada de la lógica.
 - Mensajes al usuario en español rioplatense, cortos y sin jerga técnica.
 

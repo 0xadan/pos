@@ -32,6 +32,7 @@ Los escenarios Gherkin llevan la etiqueta de su etapa (`@PC-1`, `@PC-4`…). Una
 - `make test-frontend`: Vitest, eslint y svelte-check. En las tandas de pantalla reemplaza a `make test`, que junto con `make lint` se corre una vez, al cierre.
 - `make test-e2e`: Playwright. En verde antes de cerrar una tarea que toque la caja; `SPEC="e2e/<archivo>.spec.ts"` corre solo esas. En el cierre de una pantalla, las de `scripts/agentes/specs_afectadas.py <commit-base> <ID>` (la suite entera si dice `TODAS`). Nunca dos a la vez.
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check` y documentación al día (si falla: `python3 -B scripts/documentacion/generar.py`).
+- `python3 scripts/agentes/suite.py make test`: corre cualquier suite y muestra solo resumen y fallas; la salida entera queda en un archivo.
 - `make build`: binario + frontend compilado en `dist/`.
 
 Detalle (partes en paralelo, topes, candado, CI): `.claude/rules/pruebas.md`.

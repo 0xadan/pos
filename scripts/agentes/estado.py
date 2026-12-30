@@ -5,7 +5,8 @@ Uso:
   estado.py                    # próxima tarea, avance de la etapa y tareas abiertas
   estado.py --tarea T-PC1-05   # detalle de una tarea: IDs que cita con su texto, marcas, pendiente, registro
   estado.py --etapa PC-1       # tareas de una etapa
-  estado.py --completo         # todas las etapas
+  estado.py --completo         # tablero: etapas incompletas, tareas abiertas, próxima y propuestas sin resolver
+  estado.py --todas            # la lista entera: todas las etapas, con lo ya hecho
   estado.py --breve            # 3 líneas (para el inicio de sesión)
   estado.py --json             # salida en JSON
 """
@@ -18,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _comun import cargar_config, leer_documento, leer_estados_tareas, leer_plan, raiz_repo, ruta_cfg, texto_de_id  # noqa: E402
+from _comun import cargar_config, leer_documento, leer_estados_tareas, leer_plan, raiz_repo, ruta_cfg, sin_resolver, tareas_sueltas, texto_de_id  # noqa: E402
 
 ORDEN_ETAPAS = ["PC-1", "PC-2", "PC-3", "DIS", "PC-4", "PC-5", "PC-6", "AND-1", "AND-2", "AND-3"]
 
@@ -46,6 +47,7 @@ def main() -> int:
     ap.add_argument("--tarea")
     ap.add_argument("--etapa")
     ap.add_argument("--completo", action="store_true")
+    ap.add_argument("--todas", action="store_true")
     ap.add_argument("--breve", action="store_true")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -117,17 +119,32 @@ def main() -> int:
             print("\nRegistro: todavía no existe (se crea en F0).")
         return 0
 
-    etapas = ORDEN_ETAPAS if args.completo else [args.etapa.upper()] if args.etapa else [etapa_actual]
+    if args.etapa:
+        etapas = [args.etapa.upper()]
+    elif args.todas:
+        etapas = ORDEN_ETAPAS
+    elif args.completo:
+        etapas = [e for e, (h, n) in av.items() if h < n]
+    else:
+        etapas = [etapa_actual]
     for e in etapas:
         if e not in av:
             continue
         hechas, total = av[e]
         print(f"\n## {e}: {hechas}/{total}")
         for t in [x for x in tareas if x["etapa"] == e]:
-            if args.completo or args.etapa or not t["hecha"] or t is proxima:
+            if args.todas or args.etapa or not t["hecha"] or t is proxima:
                 flecha = "→" if t is proxima else " "
                 print(f" {flecha} [{'x' if t['hecha'] else ' '}] {t['id']} {t['titulo']} {marcas(t)}".rstrip())
-    if not args.etapa:
+    if (args.completo or args.todas) and not args.etapa:
+        sueltas = [s for s in tareas_sueltas(ruta_cfg(raiz, cfg, "plan")) if args.todas or not s[0]]
+        if sueltas:
+            print("\n## Sueltas, fuera de las etapas")
+            for hecha, i, titulo in sueltas:
+                print(f"   [{'x' if hecha else ' '}] {i} {titulo}")
+    if args.completo and not args.todas and not args.etapa:
+        print("\nEtapas completas: " + (", ".join(e for e in av if e not in etapas) or "ninguna") + ". Lista entera: --todas")
+    elif not args.etapa:
         print("\nAvance: " + " · ".join(f"{e} {h}/{n}" for e, (h, n) in av.items()))
     if abiertas:
         print("\nTareas con registro abierto:")
@@ -140,6 +157,11 @@ def main() -> int:
             print(f"  Marcas: {marcas(proxima)}")
         if proxima["bloquea"]:
             print(f"  Pendiente {proxima['bloquea']}: {doc['pendientes'].get(proxima['bloquea'], '?')}")
+    if args.completo and not args.etapa:
+        esperan = [(c, n, e) for c in ("propuestas", "decisiones") for n, e in sin_resolver(ruta_cfg(raiz, cfg, c))]
+        print("\nPropuestas y decisiones sin resolver:" + ("" if esperan else " ninguna"))
+        for c, n, e in esperan:
+            print(f"  {cfg['rutas'][c]}/{n}: {e}")
     return 0
 
 

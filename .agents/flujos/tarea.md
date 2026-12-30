@@ -6,17 +6,17 @@ argumento: "<ID de la tarea, ej. T-PC1-05>"
 
 # Trabajar la tarea {{ARGUMENTOS}}
 
-Sos el **orquestador** (`.agents/roles/orquestador.md`). Seguí `.agents/ORQUESTADOR.md` fase por fase, leyendo cada sección cuando le toca (§12): §1, §4 y §8 al empezar.
+Sos el **orquestador** (`.agents/roles/orquestador.md`). Leé `.agents/ORQUESTADOR.md` al empezar y, en cada fase, solo su archivo de `.agents/fases/` y los que nombra su fila del índice (§5).
 
 Si no se indicó una tarea, corré `python3 scripts/agentes/estado.py`, proponé la primera no tildada y preguntá si arrancamos con esa.
 
 ## Pasos
 1. **F0 Contexto** — Corré `python3 scripts/agentes/estado.py --tarea {{ARGUMENTOS}}`: da la entrada del plan y los IDs que cita. El documento maestro lo lee `analista-requisitos` en F1, no vos. Verificá dependencias, `[Bloquea]`, `[Persona]` y `git status`. Creá `docs/tareas/{{ARGUMENTOS}}/ESTADO.md` desde `.agents/plantillas/estado.md` y anotá el commit base (`git rev-parse HEAD`). Si el registro ya existe, seguí el flujo `retomar`.
 2. **F1 Análisis** — Delegá en `analista-requisitos` (y en `investigador-apis` si hay API externa o librería dudosa). Salida: `01-analisis.md`. Si hay preguntas bloqueantes, pará y preguntá.
-3. **F2 Plan** — Delegá en `arquitecto` y después en `qa-pruebas` (plan de pruebas); si hay pantallas o estados sin lámina, `disenador` los dibuja a la vez que qa (§11). Salida: `02-plan.md` (+ láminas en `docs/diseno/desde-cero/`).
+3. **F2 Plan** — Delegá en `arquitecto` y después en `qa-pruebas` (plan de pruebas); si hay pantallas o estados sin lámina, `disenador` los dibuja a la vez que qa (§11, `.agents/fases/pantallas.md`). Salida: `02-plan.md` (+ láminas en `docs/diseno/desde-cero/`).
    **🛑 Mostrá un resumen del plan (archivos + pruebas, 10–25 líneas) y preguntá "¿Lo apruebo así o cambiamos algo?". Esperá la respuesta.**
-4. **F3 Implementación** — Por tandas (dominio → integración → pantalla, §5 F3), con un subagente nuevo en cada una y pasándole los archivos, secciones del plan e IDs exactos: `qa-pruebas` escribe las pruebas y comprueba que fallan; `dev-backend` y/o `dev-frontend` implementan hasta verde. **En cadena y en paralelo** (§3): mientras dev hace la tanda N, qa escribe la N+1 (mismo mensaje); backend y frontend a la vez cuando las rutas no se pisan. Bitácora en `03-implementacion.md`.
-5. **F4 Revisión** — Elegí los revisores con la matriz (§6), lanzalos en paralelo si tu herramienta puede, consolidá en `04-revision.md`, corregí BLOQUEANTE/IMPORTANTE (máximo 2 rondas).
+4. **F3 Implementación** — Por tandas (dominio → integración → pantalla, `.agents/fases/F3-implementacion.md`), con un subagente nuevo en cada una y pasándole los archivos, secciones del plan e IDs exactos: `qa-pruebas` escribe las pruebas y comprueba que fallan; `dev-backend` y/o `dev-frontend` implementan hasta verde. **En cadena y en paralelo** (§3, `.agents/fases/delegar.md`): mientras dev hace la tanda N, qa escribe la N+1 (mismo mensaje); backend y frontend a la vez cuando las rutas no se pisan. Bitácora en `03-implementacion.md`.
+5. **F4 Revisión** — Elegí los revisores con la matriz (§6, `.agents/fases/revisores.md`), lanzalos en paralelo si tu herramienta puede, consolidá en `04-revision.md`, corregí BLOQUEANTE/IMPORTANTE (máximo 2 rondas).
 6. **F5 Verificación** — Delegá en `verificador`. Salida: `05-verificacion.md` con evidencia.
 7. **F6 Documentación** — Delegá en `documentador`. Salida: CHANGELOG, atajos, ADR/propuestas, `06-cierre.md`.
 8. **F7 Cierre** — **🛑 Presentá qué se hizo, la evidencia, los pasos [Persona] y el mensaje de commit. Preguntá "¿Tildo la tarea y hago el commit?".** Con el sí: tildá en el plan (si queda un paso [Persona], no tildes: `cerrada salvo [Persona]`), `git add` de lo de la tarea (mirá antes `git status`), `git commit`, `ESTADO.md` → cerrada. Sin `git push`.

@@ -8,7 +8,7 @@ Este kit hace que Claude Code trabaje el proyecto siempre igual: una tarea por v
 
 | Fuente (se edita a mano) | Generado (no se edita) |
 | :--- | :--- |
-| `CLAUDE.md` (reglas), `.agents/ORQUESTADOR.md` (protocolo), `.agents/roles/`, `.agents/flujos/`, `.agents/skills/`, `.agents/adaptadores/claude/hooks/`, `.agents/config/agentes.json` | `plugins/pos/` y `.claude-plugin/` (plugin de Claude Code), `AGENTS.md` (otras herramientas) |
+| `CLAUDE.md` (reglas), `.agents/ORQUESTADOR.md` y `.agents/fases/` (protocolo), `.agents/roles/`, `.agents/flujos/`, `.agents/skills/`, `.agents/adaptadores/claude/hooks/`, `.agents/config/agentes.json` | `plugins/pos/` y `.claude-plugin/` (plugin de Claude Code), `AGENTS.md` (otras herramientas) |
 
 Además: `scripts/agentes/` (generador, guardarraíles, trazabilidad, estado, hooks de git) y `docs/tareas/<ID>/` (registro de cada tarea).
 
@@ -152,7 +152,9 @@ Qué detecta: `float` en el backend, redondeo fuera de `shared/dinero`, servidor
 ```bash
 python3 scripts/agentes/estado.py                     # próxima tarea y avance
 python3 scripts/agentes/estado.py --tarea T-PC1-16    # IDs de la tarea con su texto del documento, bloqueos, registro
-python3 scripts/agentes/estado.py --completo          # todas las etapas
+python3 scripts/agentes/estado.py --completo          # tablero: lo incompleto, lo abierto y lo que está sin resolver
+python3 scripts/agentes/estado.py --todas             # todas las etapas, con lo ya hecho
+python3 scripts/agentes/suite.py make test            # corre la suite: resumen y fallas; salida entera a un archivo
 python3 scripts/agentes/trazabilidad.py --tarea T-PC1-16
 python3 scripts/agentes/trazabilidad.py --etapa PC-1 --md
 python3 scripts/agentes/trazabilidad.py --id CP-40
@@ -176,7 +178,7 @@ make test-agentes                                     # pruebas del kit (frenos,
 | Quiero… | Hago… |
 | :--- | :--- |
 | Cambiar cómo trabaja un especialista | Edito `.agents/roles/<rol>.md` → `generar.py` |
-| Agregar un especialista | Copio un rol, cambio `name` (= nombre de archivo), `description`, `modo` (`edita`/`solo_lectura`), `nivel` (`alto`/`medio`/`rapido`), `skills` → `generar.py`. Si es revisor, lo sumo a la matriz de `.agents/ORQUESTADOR.md` §6 |
+| Agregar un especialista | Copio un rol, cambio `name` (= nombre de archivo), `description`, `modo` (`edita`/`solo_lectura`), `nivel` (`alto`/`medio`/`rapido`), `skills` → `generar.py`. Si es revisor, lo sumo a la matriz de `.agents/fases/revisores.md` |
 | Agregar un comando | Nuevo `.agents/flujos/<nombre>.md` con `name`, `description`, `argumento`; uso `{{ARGUMENTOS}}` en el cuerpo → `generar.py` |
 | Agregar conocimiento | Nueva carpeta `.agents/skills/<nombre>/SKILL.md` (`name` = carpeta, `description` ≤ 1024 caracteres que diga cuándo usarla) → `generar.py` |
 | Cambiar modelos o herramientas | `.agents/config/agentes.json` → `generar.py` |

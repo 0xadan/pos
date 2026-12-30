@@ -4,7 +4,8 @@ Guía de uso: `docs/agentes/GUIA.md`.
 
 | Carpeta / archivo | Qué es |
 | :--- | :--- |
-| `ORQUESTADOR.md` | Protocolo de fases, paradas, matriz de revisores, formato de hallazgos |
+| `ORQUESTADOR.md` | Protocolo: principios, roles, registro, cuándo parar e índice de fases |
+| `fases/` | Un archivo por fase (F0 a F7), más `delegar.md`, `revisores.md` y `pantallas.md`. Se lee solo el que toca |
 | `roles/` | Los roles (subagentes) |
 | `flujos/` | Los comandos `/pos:…` (`{{ARGUMENTOS}}` es lo que se escribe al invocarlos) |
 | `skills/<nombre>/` | Skills de dominio (formato Agent Skills) |
