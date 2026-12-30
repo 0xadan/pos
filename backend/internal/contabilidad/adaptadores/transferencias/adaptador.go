@@ -53,6 +53,25 @@ func (a *Adaptador) Usada(ctx context.Context, q db.Ejecutor, idExterno string) 
 	return a.svc.PagoExternoUsado(ctx, q, idExterno)
 }
 
+// Parecidas lista los cobros por transferencia de esa cuenta y monto que pueden ser la misma plata (RN-03).
+func (a *Adaptador) Parecidas(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde time.Time, sinUnir bool) ([]dominio.TransferenciaParecida, error) {
+	ps, err := a.svc.TransferenciasParecidas(ctx, q, pagosdominio.BusquedaParecidas{CuentaCobroID: cuentaID, Monto: monto, Desde: desde, SinIDExterno: sinUnir})
+	if err != nil {
+		return nil, traducir(err)
+	}
+	out := make([]dominio.TransferenciaParecida, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, dominio.TransferenciaParecida(p))
+	}
+	return out, nil
+}
+
+// EsperaEleccion dice si ese pago externo es candidato de un pago a mano que espera que elija el Dueño (RN-23).
+func (a *Adaptador) EsperaEleccion(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
+	espera, err := a.svc.EsperaEleccion(ctx, q, idExterno)
+	return espera, traducir(err)
+}
+
 // Anotar liga el pago con su cobro recibido (RN-23.3).
 func (a *Adaptador) Anotar(ctx context.Context, tx db.Ejecutor, pagoID int64) error {
 	_, err := a.svc.AnotarCobroRecibidoIntegrado(ctx, tx, pagoID)

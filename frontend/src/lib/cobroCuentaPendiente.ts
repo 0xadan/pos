@@ -199,8 +199,11 @@ export function clientesConPendiente(almacen: AlmacenPendiente | null = almacenP
   return ids.filter((id) => leerPendiente(id, almacen) !== null)
 }
 
-/** El pedido para `registrarPago`, con la clave del pendiente; el PIN (si hace falta) lo pone quien llama y nunca se guarda. */
-export function pedidoDelPendiente(p: PendienteCobroCC, pin?: string): PedidoCobroCC {
+/**
+ * El pedido para `registrarPago`, con la clave del pendiente. El PIN y las transferencias vistas los pone quien llama y nunca se
+ * guardan: tras un corte se vuelve a preguntar.
+ */
+export function pedidoDelPendiente(p: PendienteCobroCC, pin?: string, vistas: readonly string[] = []): PedidoCobroCC {
   const q = p.pedido
   return {
     claveSolicitud: p.clave,
@@ -212,6 +215,7 @@ export function pedidoDelPendiente(p: PendienteCobroCC, pin?: string): PedidoCob
     ...(q.medio === 'TARJETA' ? { marcaTarjeta: q.marcaTarjeta, cuotas: q.cuotas, lote: q.lote, cupon: q.cupon } : {}),
     ...(q.receptor !== null ? { receptor: q.receptor } : {}),
     ...extras(q),
+    ...(vistas.length > 0 ? { transferenciasVistas: vistas } : {}),
     ...(pin !== undefined ? { pin } : {}),
   }
 }
@@ -222,7 +226,7 @@ export type ClaseError = 'incierto' | 'clave_repetida' | 'pin' | 'rechazo' | 'no
 const CODIGOS_RECHAZO = new Set([
   'datos_invalidos', 'falta_receptor', 'cliente_inactivo', 'sin_deuda', 'abono_supera_deuda', 'no_disponible',
   'sin_turno', 'cupon_repetido', 'no_existe', 'sin_cuit_facturable', 'cuit_factura_requerido', 'cuit_factura_invalido',
-  'nada_para_facturar',
+  'nada_para_facturar', 'transferencia_repetida',
 ])
 
 function esRechazoDeNegocio(e: ErrorApi): boolean {

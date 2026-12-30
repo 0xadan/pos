@@ -537,6 +537,8 @@ type cobroCCEntrada struct {
 	Cupon         *string `json:"cupon"`
 	// PIN del Dueño: lo pide un Cajero al confirmar un cobro digital a mano (RF-77).
 	PIN registro.Secreto `json:"pin"`
+	// Cobros iguales que ya se mostraron y de los que se dijo que son otra transferencia (RN-03, ADR 0146).
+	TransferenciasVistas []string `json:"transferencias_vistas"`
 	// Clave por envío (ADR 0062 punto 7): obligatoria; repetirla devuelve el primer cobro con 200.
 	ClaveSolicitud *string `json:"clave_solicitud"`
 	// Acepta un monto mayor que la deuda: el resto queda a favor (ADR 0097).
@@ -594,6 +596,7 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		Lote:                     e.Lote,
 		Cupon:                    e.Cupon,
 		PIN:                      e.PIN,
+		TransferenciasVistas:     e.TransferenciasVistas,
 		ClaveSolicitud:           e.ClaveSolicitud,
 	})
 	if err != nil {

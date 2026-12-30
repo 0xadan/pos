@@ -319,6 +319,8 @@ type PedidoCobroCC struct {
 	Imprimir bool
 	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
 	PIN registro.Secreto
+	// TransferenciasVistas: claves de los cobros iguales que ya se mostraron y de los que se dijo que son otra (RN-03).
+	TransferenciasVistas []string
 	// ClaveSolicitud identifica el envío (ADR 0062): repetirla devuelve el primer cobro. nil = sin protección.
 	ClaveSolicitud *string
 }

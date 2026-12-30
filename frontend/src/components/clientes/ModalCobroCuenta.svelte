@@ -12,10 +12,12 @@
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { api } from '../../stores/sesion.svelte'
+  import { transferenciaRepetida } from '../../stores/transferenciaRepetida.svelte'
   import { ventanaPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
   import ModalCobroCC from '../ModalCobroCC.svelte'
   import VentanaPin from '../base/VentanaPin.svelte'
+  import VentanaTransferenciaRepetida from '../cobro/VentanaTransferenciaRepetida.svelte'
 
   interface Props {
     cliente: Cliente
@@ -52,13 +54,17 @@
     const pinAbierto = ventanaPin.pedido !== null && !ventanaPin.oculta
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
-      if (pinAbierto) ventanaPin.cancelar()
+      if (transferenciaRepetida.abierta) transferenciaRepetida.esLaMisma()
+      else if (pinAbierto) ventanaPin.cancelar()
       else if (!(modalRef?.volver() ?? false)) cerrar()
       return
     }
-    if (ev.key !== 'Enter' || ev.target instanceof HTMLButtonElement) return
+    if (ev.key !== 'Enter') return
+    // RN-15: la lectura del lector no confirma, no reintenta ni aprieta el botón enfocado.
+    if (esDeRafaga(ev)) return ev.preventDefault()
+    if (ev.target instanceof HTMLButtonElement) return
     ev.preventDefault()
-    if (esDeRafaga(ev)) return // RN-15: la lectura del lector no confirma ni reintenta
+    if (transferenciaRepetida.abierta) return // Enter no elige si es la misma transferencia (RN-03)
     if (pinAbierto) void ventanaPinRef?.confirmar()
     else if (!ventanaPin.abierta) void modalRef?.confirmar()
   }
@@ -81,6 +87,10 @@
   montoInicialCentavos={deNuevo?.montoCentavos}
   {...deNuevo?.aOtro ? { clientePreseleccionadoId: null, clienteFijo: false, onVerCuenta: undefined } : {}}
 />
+
+{#if transferenciaRepetida.pregunta}
+  <VentanaTransferenciaRepetida pregunta={transferenciaRepetida.pregunta} onEsOtra={transferenciaRepetida.esOtra} onEsLaMisma={transferenciaRepetida.esLaMisma} />
+{/if}
 
 {#if ventanaPin.pedido && !ventanaPin.oculta}
   <VentanaPin

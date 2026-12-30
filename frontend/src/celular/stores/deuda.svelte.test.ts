@@ -261,3 +261,132 @@ describe('«Cargar a mano» al salir de la cuenta', () => {
     expect(a.deuda.manual).toBeNull()
   })
 })
+
+// RN-03, RN-23, T-NUE-155: la misma pregunta que al cobrar una venta.
+describe('¿es la misma transferencia?', () => {
+  const repetida = (clave: string) =>
+    new ErrorApi('transferencia_repetida', 'x', 409, { parecidas: [{ clave, numero_ticket: 6, creado: '2026-12-30T09:59:00.000Z', a_mano: true }] })
+  const HECHO = { pago: { id: 31, monto_centavos: 500 }, cliente: { id: 3, saldo_centavos: 100 }, movimiento: { id: 1 }, saldo_actual_centavos: 100 }
+  const preguntando = (d: ReturnType<typeof crearDeuda>) => expect.poll(() => d.repetida?.parecidas.map((p) => p.clave)).toBeDefined()
+  const conCandidata = { ...espera(), candidatas: [{ id: 77, monto_centavos: 500, creado: '2026-12-30T10:00:00Z', e2e_fin: 'A' }] }
+
+  /** Con la transferencia 77 a la vista. */
+  async function aConfirmar(respuestas: unknown[]) {
+    const a = armar((ruta) => {
+      if (ruta.endsWith('/confirmar')) return respuestas.shift()
+      if (ruta.includes('pagos-cuenta')) return noEsta()
+      return { espera: conCandidata }
+    })
+    await a.cobrar()
+    expect(a.deuda.fase).toBe('espera')
+    return { ...a, confirmados: () => a.envios.filter((e) => e.ruta.endsWith('/confirmar')).map((e) => e.cuerpo) }
+  }
+
+  async function aMano(respuestas: unknown[]) {
+    const a = armar((ruta) => {
+      if (ruta === 'POST /api/clientes/3/pagos') return respuestas.shift()
+      if (ruta.includes('pagos-cuenta')) return noEsta()
+      if (ruta.endsWith('/cancelar')) return { espera: espera('Cancelado') }
+      return { espera: a.posts().some((e) => e.ruta.endsWith('/cancelar')) ? espera('Cancelado') : espera() }
+    })
+    await a.cobrar()
+    a.deuda.abrirAMano(2)
+    return { ...a, pagos: () => a.posts().filter((e) => e.ruta.endsWith('/pagos')).map((e) => e.cuerpo!) }
+  }
+
+  it('a mano, «Es otra»: repite el pedido con el PIN y lo que se vio', async () => {
+    const a = await aMano([repetida('pago-1'), HECHO])
+    const r = a.deuda.cargarAMano('9876')
+    await preguntando(a.deuda)
+    expect(a.deuda.repetida).toMatchObject({ totalCentavos: 500, parecidas: [{ clave: 'pago-1', numeroTicket: 6 }] })
+    a.deuda.responderRepetida(true)
+    expect(await r).toEqual({ ok: true })
+    expect(a.deuda.fase).toBe('hecha')
+    expect(a.pagos()).toHaveLength(2)
+    expect(a.pagos()[1]).toMatchObject({ monto_centavos: 500, medio: 'TRANSFERENCIA', pin: '9876', transferencias_vistas: ['pago-1'] })
+    expect([...a.datos.values()].join()).not.toContain('9876')
+  })
+
+  it('a mano, «Es la misma»: no cobra y vuelve a «Cobrar»', async () => {
+    const a = await aMano([repetida('pago-1')])
+    const r = a.deuda.cargarAMano('9876')
+    await preguntando(a.deuda)
+    a.deuda.responderRepetida(false)
+    expect(await r).toBeNull()
+    expect(a.pagos()).toHaveLength(1)
+    expect(a.deuda).toMatchObject({ fase: 'libre', manual: null, repetida: null, error: null, ocupado: false })
+    expect(a.deuda.pendiente()).toBeNull()
+  })
+
+  it('en la espera: «Es la misma» la deja y «Es otra» confirma', async () => {
+    const a = await aConfirmar([repetida('pago-1'), repetida('pago-1'), HECHO])
+    let r = a.deuda.confirmar()
+    await preguntando(a.deuda)
+    a.deuda.responderRepetida(false)
+    await r
+    expect(a.deuda).toMatchObject({ fase: 'espera', error: null })
+    r = a.deuda.confirmar()
+    await preguntando(a.deuda)
+    a.deuda.responderRepetida(true)
+    await r
+    expect(a.deuda.fase).toBe('hecha')
+    expect(a.confirmados()).toEqual([{ pago_mp_id: 77 }, { pago_mp_id: 77 }, { pago_mp_id: 77, transferencias_vistas: ['pago-1'] }])
+  })
+
+  it('si puede ser de otro pago, pide el PIN del Dueño y confirma la misma', async () => {
+    const a = await aConfirmar([repetida('pago-1'), new ErrorApi('pin_requerido', 'Falta', 409), new ErrorApi('pin_formato', 'PIN malo', 400), HECHO])
+    const r = a.deuda.confirmar()
+    await preguntando(a.deuda)
+    a.deuda.responderRepetida(true)
+    expect(await r).toMatchObject({ codigo: 'pin_requerido' })
+    expect(a.deuda.confirmaConPin).toEqual({ pago: 77, vistas: ['pago-1'] })
+    expect(await a.deuda.confirmar('0000')).toMatchObject({ ok: false, mensaje: 'PIN malo' })
+    expect(await a.deuda.confirmar('9876')).toBeNull()
+    expect(a.deuda).toMatchObject({ fase: 'hecha', confirmaConPin: null })
+    expect(a.confirmados().at(-1)).toEqual({ pago_mp_id: 77, transferencias_vistas: ['pago-1'], pin: '9876' })
+  })
+
+  it('cambiar de persona contesta que es la misma', async () => {
+    const a = await aConfirmar([repetida('pago-1')])
+    const r = a.deuda.confirmar()
+    await preguntando(a.deuda)
+    a.deuda.reiniciar()
+    await r
+    expect(a.deuda.repetida).toBeNull()
+    expect(a.confirmados()).toHaveLength(1)
+  })
+
+  it('al cambiar de persona, la respuesta no pinta la espera de la anterior', async () => {
+    const a = await aConfirmar([repetida('pago-1')])
+    await a.deuda.entrar(3)
+    const r = a.deuda.confirmar()
+    await preguntando(a.deuda)
+    a.deuda.reiniciar()
+    await r
+    expect(a.deuda).toMatchObject({ fase: 'libre', cobro: null, ocupado: false })
+  })
+
+  it('salir con la pregunta abierta contesta que es la misma', async () => {
+    const a = await aConfirmar([repetida('pago-1')])
+    const r = a.deuda.confirmar()
+    await preguntando(a.deuda)
+    a.deuda.salir()
+    await r
+    expect(a.deuda).toMatchObject({ repetida: null, ocupado: false })
+    expect(a.confirmados()).toHaveLength(1)
+  })
+
+  it('la hoja del PIN se cierra si después falla por otra cosa, o al cancelarla', async () => {
+    const pide = () => new ErrorApi('pin_requerido', 'Falta', 409)
+    const a = await aConfirmar([pide(), new ErrorApi('transferencia_usada', 'Esa transferencia ya se usó.', 409), pide()])
+    await a.deuda.confirmar()
+    expect(a.deuda.confirmaConPin).toEqual({ pago: 77, vistas: [] })
+    expect(await a.deuda.confirmar('9876')).toBeNull()
+    expect(a.deuda).toMatchObject({ confirmaConPin: null, error: 'Esa transferencia ya se usó.' })
+    await a.deuda.confirmar()
+    expect(a.deuda.confirmaConPin).not.toBeNull()
+    a.deuda.cerrarPinConfirmar()
+    expect(a.deuda.confirmaConPin).toBeNull()
+    expect(a.confirmados()).toHaveLength(3)
+  })
+})

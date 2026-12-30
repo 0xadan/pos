@@ -128,6 +128,16 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 		}})
 		return
 	}
+	if t, ok := errors.AsType[*dominio.TransferenciaRepetida](err); ok {
+		parecidas := make([]map[string]any, 0, len(t.Parecidas))
+		for _, p := range t.Parecidas {
+			parecidas = append(parecidas, map[string]any{"clave": p.Clave, "numero_ticket": p.NumeroTicket, "creado": db.Fecha(p.CreadoEn), "a_mano": p.AMano})
+		}
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrTransferenciaRepetida.Codigo, "mensaje": dominio.ErrTransferenciaRepetida.Mensaje, "parecidas": parecidas,
+		}})
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		estado := http.StatusConflict
 		switch e.Codigo {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	conttransf "pos/backend/internal/contabilidad/adaptadores/transferencias"
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 )
@@ -121,5 +122,16 @@ func TestTransferenciaRepetida_LlegaUnSoloCobro_NoFacturaDeMas_TNUE154(t *testin
 	e.quiero("con un solo cobro", 2, 2, 0)
 	if estado, pago := e.cobro(9001); estado != "ARevisar" || pago != 0 {
 		t.Fatalf("cobro = %s, pago %d; quiero ARevisar y sin unir", estado, pago)
+	}
+}
+
+// T-NUE-155: el cobro de una deuda le hace la misma pregunta a pagos: 9001 es de un pago que espera al Dueño; otra, no.
+func TestTransferenciaRepetida_LaDeudaSabeCualEsperaAlDueno_TNUE155(t *testing.T) {
+	e := conPagoQueEspera(t)
+	cc := conttransf.Nuevo(e.pagos)
+	for id, quiero := range map[string]bool{"mp:9001": true, "mp:9002": false} {
+		if espera, err := cc.EsperaEleccion(t.Context(), e.base.Lector(), id); err != nil || espera != quiero {
+			t.Errorf("%s = %v, %v; quiero %v", id, espera, err, quiero)
+		}
 	}
 }

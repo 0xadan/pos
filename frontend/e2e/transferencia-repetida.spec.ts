@@ -1,8 +1,8 @@
-// T-NUE-154. RN-03 RN-12 RN-15 RF-08 RF-77: una transferencia no confirma dos ventas. Con otro cobro del mismo importe en
+// T-NUE-154 y T-NUE-155. RN-03 RN-12 RN-15 RF-08 RF-77: una transferencia no confirma dos ventas, ni una venta y una deuda (RF-21). Con otro cobro del mismo importe en
 // la misma cuenta se pregunta «¿Es la misma transferencia?» (láminas K-Transferencia-repetida y 04e). MP falso.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import {
-  ORIGEN, PIN_E2E, PUERTO_E2E, TITULO_COBRO, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, bajarCajeros, contarTonosError, elegirCuenta,
+  LABEL_PAGA_AHORA, ORIGEN, PIN_E2E, PUERTO_E2E, TESTID_COBRAR_CC, TITULO_COBRO, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, bajarCajeros, contarTonosError, elegirClienteCC, elegirCuenta, elegirCuentaCC,
   escanearConLector, esperarConectada, limpiarTicketSiExiste, tonosError,
 } from './ayudas'
 
@@ -181,6 +181,166 @@ async function celularDeCajero(page: Page, browser: Browser): Promise<{ t: Page;
   await expect(t.getByRole('navigation', { name: 'Secciones' })).toBeVisible()
   return { t, context }
 }
+
+/** Un cliente que debe el precio de la venta dos veces. */
+async function deudor(page: Page): Promise<{ id: number; nombre: string }> {
+  const nombre = `Deudor Repetida ${Date.now()}`
+  const r = await post(page, '/api/clientes', { nombre, telefono: null, doc_nro: null, limite_centavos: 5_000_000, saldo_inicial_centavos: 2 * PRECIO }, 201)
+  return { id: (r.cliente as { id: number }).id, nombre }
+}
+
+async function cobrosDe(page: Page, id: number): Promise<number> {
+  const { movimientos } = (await (await page.request.get(`/api/clientes/${id}/movimientos`)).json()) as { movimientos: Array<{ tipo: string }> }
+  return movimientos.filter((m) => m.tipo === 'PAGO').length
+}
+
+const ventanaCC = (page: Page) => page.getByTestId('ventana-cobro-cc')
+
+test('deuda en la caja, a mano: ni Enter ni el lector eligen, Esc vuelve al cobro y «Es otra» cobra', async ({ page }) => {
+  const { cuenta, ticket } = await preparar(page, null)
+  try {
+    const { id } = await deudor(page)
+    const mandados = pedidos(page, `/api/clientes/${id}/pagos`)
+    await page.keyboard.press('Alt+w')
+    const v = ventanaCC(page)
+    await elegirClienteCC(v, id)
+    await v.getByLabel(LABEL_PAGA_AHORA).fill('13100')
+    await v.getByTestId('cc-medio-TRANSFERENCIA').click()
+    await elegirCuentaCC(v, cuenta)
+    await v.getByTestId(TESTID_COBRAR_CC).click()
+    await expect(pregunta(page)).toContainText('Ya hay un cobro por transferencia de $13.100 en esta cuenta:')
+    await expect(pregunta(page).getByTestId('transferencia-parecida')).toHaveText(new RegExp(`Venta ${ticket}.*Cargado a mano`))
+    await foto(page, 'repetida-deuda')
+
+    await page.waitForTimeout(150)
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(150)
+    await escanearConLector(page, EAN)
+    await page.waitForTimeout(150)
+    await expect(pregunta(page)).toBeVisible()
+    expect(mandados).toHaveLength(1)
+
+    await page.keyboard.press('Escape')
+    await expect(pregunta(page)).toHaveCount(0)
+    await expect(v.getByLabel(LABEL_PAGA_AHORA)).toHaveValue('13.100') // el cobro sigue abierto, sin cobrar
+    await expect(v.getByRole('alert')).toHaveCount(0)
+    expect(await cobrosDe(page, id)).toBe(0)
+
+    await v.getByTestId(TESTID_COBRAR_CC).click()
+    await pregunta(page).getByRole('button', { name: 'Es otra: cobrar' }).click()
+    await expect(v.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
+    expect(mandados).toHaveLength(3)
+    expect((mandados[2] as { transferencias_vistas: string[] }).transferencias_vistas).toHaveLength(1)
+    expect(await cobrosDe(page, id)).toBe(1)
+  } finally {
+    await limpiar(page, cuenta)
+  }
+})
+
+test('deuda en la ficha, esperando: Enter no elige, Esc deja la espera y «Es otra» cobra', async ({ page }) => {
+  test.setTimeout(90_000)
+  const { cuenta } = await preparar(page, 'TEST-transf-una')
+  try {
+    const { id } = await deudor(page)
+    const mandados: unknown[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/transferencia\/\d+\/confirmar$/.test(r.url())) mandados.push(r.postDataJSON())
+    })
+    await page.goto(`/#/clientes/${id}`)
+    await page.getByTestId('cobrar-cuenta').click()
+    const v = ventanaCC(page)
+    await v.getByTestId('cc-medio-TRANSFERENCIA').click()
+    await elegirCuentaCC(v, cuenta)
+    await v.getByLabel(LABEL_PAGA_AHORA).fill('13100')
+    await v.getByRole('button', { name: 'Esperar transferencia' }).click()
+    const confirmar = v.getByTestId('cc-espera-confirmar')
+    await expect(confirmar).toBeEnabled({ timeout: 30_000 })
+    // Esc con la confirmación en viaje no cierra el cobro: la pregunta quedaría sin su ventana.
+    let soltar!: () => void
+    const viaje = new Promise<void>((r) => (soltar = r))
+    await page.route(/\/transferencia\/\d+\/confirmar$/, async (r) => {
+      await viaje
+      await r.continue()
+    }, { times: 1 })
+    await confirmar.click()
+    await expect.poll(() => mandados.length).toBe(1)
+    await page.keyboard.press('Escape')
+    soltar()
+    await expect(pregunta(page)).toBeVisible()
+    await expect(v).toBeVisible()
+    await foto(page, 'repetida-deuda-ficha')
+    // Una lectura con el foco en «Es otra» tampoco elige (RN-15).
+    await pregunta(page).getByRole('button', { name: 'Es otra: cobrar' }).focus()
+    await escanearConLector(page, EAN)
+    await page.waitForTimeout(300)
+    await expect(pregunta(page)).toBeVisible()
+    expect(mandados).toHaveLength(1)
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.waitForTimeout(150)
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(300)
+    expect(mandados).toHaveLength(1)
+    await page.keyboard.press('Escape')
+    await expect(pregunta(page)).toHaveCount(0)
+    await expect(confirmar).toBeEnabled()
+    expect(await cobrosDe(page, id)).toBe(0)
+
+    await confirmar.click()
+    await pregunta(page).getByRole('button', { name: 'Es otra: cobrar' }).click()
+    await expect(v.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
+    expect(mandados).toHaveLength(3)
+    expect(await cobrosDe(page, id)).toBe(1)
+  } finally {
+    await limpiar(page, cuenta)
+  }
+})
+
+test('deuda en el celular: Atrás no cobra y «Es otra» cobra con el mismo PIN', async ({ page, browser }) => {
+  test.setTimeout(90_000)
+  const { cuenta, ticket } = await preparar(page, null)
+  const { t, context } = await celularDeCajero(page, browser)
+  try {
+    const { id } = await deudor(page)
+    const mandados = pedidos(t, `/api/clientes/${id}/pagos`)
+    await t.evaluate((i) => (location.hash = `#/mas/clientes/${i}/cobrar`), id)
+    await t.locator('input[name="paga-deuda"]').fill('13100')
+    await t.getByRole('button', { name: 'Transferencia' }).click()
+    const nombre = ((await (await page.request.get('/api/cuentas-cobro')).json()) as { cuentas: Array<{ id: number; nombre: string }> }).cuentas.find((c) => c.id === cuenta)!.nombre
+    const otras = t.locator('h2:has-text("Cuenta que cobra") + .panel button')
+    if ((await otras.count()) > 0) {
+      await otras.click()
+      await t.getByRole('radio', { name: nombre }).click()
+    }
+    await expect(t.getByRole('main').getByText(nombre)).toBeVisible()
+    const cargar = async () => {
+      await t.locator('.pie-fijo-app').getByRole('button').last().click()
+      await t.getByLabel('PIN del Dueño').fill(PIN_E2E)
+      await t.getByRole('dialog', { name: 'Cargar a mano' }).getByRole('button', { name: 'Cargar a mano' }).click()
+    }
+    const dialogo = t.getByRole('alertdialog', { name: '¿Es la misma transferencia?' })
+    await cargar()
+    await expect(dialogo).toContainText(`Venta ${ticket}`)
+    await foto(t, 'repetida-deuda-celular')
+    await t.goBack()
+    await expect(dialogo).toHaveCount(0)
+    await expect(t.getByRole('dialog', { name: 'Cargar a mano' })).toHaveCount(0)
+    expect(mandados).toHaveLength(1)
+    expect(await cobrosDe(page, id)).toBe(0)
+
+    await cargar()
+    await dialogo.getByRole('button', { name: 'Es otra: cobrar' }).click()
+    await expect(t.getByRole('heading', { name: 'Cobro hecho' })).toBeVisible()
+    expect(mandados).toHaveLength(3)
+    expect(await cobrosDe(page, id)).toBe(1)
+  } finally {
+    await context.close()
+    const { dispositivos } = (await (await page.request.get('/api/dispositivos')).json()) as { dispositivos: Array<{ id: number }> }
+    for (const d of dispositivos) await page.request.post(`/api/dispositivos/${d.id}/baja`, con({ pin: PIN_E2E }))
+    await bajarCajeros(page).catch(() => undefined)
+    await page.request.post('/api/operador/salir', con({})).catch(() => undefined)
+    await limpiar(page, cuenta)
+  }
+})
 
 test('celular: Atrás no cobra y «Es otra» cobra con el mismo PIN', async ({ page, browser }) => {
   test.setTimeout(90_000)

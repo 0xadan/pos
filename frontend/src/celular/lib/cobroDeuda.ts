@@ -3,6 +3,7 @@
 // El PIN no se guarda. La clave es una por cliente, sea cual sea el medio (también QR y transferencia buscada), y
 // cambia solo con un cobro terminado, rechazado con seguridad o cancelado.
 import { ErrorApi } from '../../lib/api'
+import { parecidasDe, type TransferenciaParecida } from '../../lib/transferenciaRepetida'
 import type { ApiCelular } from './apiCelular'
 import { textoPinDueno } from './textoPin'
 import { SIN_GUARDAR } from './ventaPendiente'
@@ -27,6 +28,8 @@ export interface PedidoDeuda {
   /** Sin él, efectivo. */
   medio?: MedioAnotado
   cuentaCobroId?: number
+  /** Los cobros iguales de los que se dijo «es otra» (RN-03). */
+  transferenciasVistas?: readonly string[]
   pin?: string
 }
 
@@ -38,7 +41,7 @@ export type ResultadoDeuda =
   | { paso: 'anterior' }
   /** La clave ya la tiene un cobro y no hay pago a la vista. */
   | ({ paso: 'clave_usada' } & ClaveGuardada)
-  | { paso: 'rechazado'; mensaje: string; pin?: { codigo: string; esperaSeg?: number } }
+  | { paso: 'rechazado'; mensaje: string; pin?: { codigo: string; esperaSeg?: number }; parecidas?: TransferenciaParecida[] }
 
 interface Guardado {
   clienteId: number
@@ -158,6 +161,7 @@ export function crearCobroDeuda(op: { api: Pick<ApiCelular, 'pedir'>; almacen: A
           ...(d.efectivoRecibidoCentavos === undefined ? {} : { efectivo_recibido_centavos: d.efectivoRecibidoCentavos }),
           ...(d.medio === undefined ? {} : { medio: d.medio }),
           ...(d.cuentaCobroId === undefined ? {} : { cuenta_cobro_id: d.cuentaCobroId }),
+          ...(d.transferenciasVistas === undefined ? {} : { transferencias_vistas: d.transferenciasVistas }),
           ...(d.pin === undefined ? {} : { pin: d.pin }),
         },
         { esperaMs: ESPERA_DEUDA_MS },
@@ -176,10 +180,12 @@ export function crearCobroDeuda(op: { api: Pick<ApiCelular, 'pedir'>; almacen: A
       if (!(e instanceof ErrorApi) || sinRespuesta(e)) return despues(g, previo)
       // Rechazado sin cobrar. Si la clave ya se había usado sin respuesta, se conserva.
       escribir(previo ? [...sin(d.clienteId), previo] : sin(d.clienteId))
+      const parecidas = parecidasDe(e)
       return {
         paso: 'rechazado',
         mensaje: textoPinDueno(e),
         ...(e.codigo.startsWith('pin_') ? { pin: { codigo: e.codigo, esperaSeg: e.reintentarEnSeg } } : {}),
+        ...(parecidas === null ? {} : { parecidas }),
       }
     }
   }

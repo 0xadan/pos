@@ -669,7 +669,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// «Esperar transferencia» del cobro de cuenta (T-NUE-45, ADR 0102): la misma llave y ventana que la caja.
 	svcContabilidad.ConTransferencias(conttransf.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigTransferencia {
 		c := configQR(vigentes.Actual())
-		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues}
+		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues, TicketMax: c.Ventana.TicketMax}
 	}).ConAvisadorEsperas(difusor)
 	// Cobro de cuenta con el QR de la caja (T-NUE-124, ADR 0128): la misma llave y el mismo vencimiento que en una venta.
 	svcContabilidad.ConCobrosIntegrados(contintegrados.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigIntegrado {

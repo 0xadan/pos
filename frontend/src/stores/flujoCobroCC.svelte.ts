@@ -5,6 +5,8 @@
 //    nada y se borra mientras se espera: un corte ahí no lo registra solo más tarde (RN-21, RF-77);
 //  - 200/201 borran el pendiente y pasan a «hecho» ANTES de avisar a la caja (`alCobrar`), y un error de
 //    `alCobrar` nunca se clasifica: el cobro ya está hecho;
+//  - si hay un cobro por transferencia igual (T-NUE-155), el servidor no cobró: se borra el pendiente y se pregunta. «Es otra»
+//    reenvía con la misma clave; «es la misma» vuelve al formulario;
 //  - desde incierto/revisando solo salen 200, 201 y 409 `clave_repetida`; ante la duda, incierto.
 import { ErrorApi, mensajeError } from '../lib/api'
 import type { PedidoCobroCC, ResultadoCobroCC } from '../lib/clientesApi'
@@ -27,6 +29,8 @@ import {
   type PendienteCobroCC,
 } from '../lib/cobroCuentaPendiente'
 import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
+import { parecidasDe, type TransferenciaParecida } from '../lib/transferenciaRepetida'
+import type { PreguntaRepetida } from './transferenciaRepetida.svelte'
 import type { PedidoPin, ResultadoPin } from './ventanaPin.svelte'
 
 export const AVISO_CAJA_NO_ACTUALIZADA = 'El cobro quedó registrado, pero no se pudo actualizar la pantalla.'
@@ -42,6 +46,8 @@ export interface DependenciasFlujoCC {
   alCobrar: (res: ResultadoCobroCC) => Promise<void> | void
   /** Abre la ventanita del PIN (false si ya hay otra). */
   pedirPin: (p: PedidoPin) => boolean
+  /** «¿Es la misma transferencia?» (RN-03): true si se dijo que es otra. */
+  preguntar: (p: PreguntaRepetida) => Promise<boolean>
   /** ¿Este medio, con este operador, necesita PIN en el reintento? (Cajero + medio digital). */
   exigePin: (medio: PedidoGuardado['medio']) => boolean
   /** Almacén del pendiente; sin definir usa `localStorage`; `null` = sin almacén. */
@@ -68,7 +74,11 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
   let avisoCaja = $state<string | null>(null)
   /** La ventanita del PIN está abierta: el cobro espera al cajero, no a la red (la caja le da el Enter al PIN). */
   let esperandoPin = $state(false)
+  /** Está abierta «¿Es la misma transferencia?»: tampoco se espera a la red. */
+  let preguntando = $state(false)
   // Fuera de la reactividad: no pintan nada.
+  /** Los cobros iguales de los que se dijo «es otra», para este pedido. */
+  let vistas: string[] = []
   let clave: string | null = null
   let creadoEn: string | null = null
   /** Hubo un incierto desde que nació la clave: ya no es el «primer envío». */
@@ -85,6 +95,7 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     clave = null
     creadoEn = null
     huboIncierto = false
+    vistas = []
   }
 
   /** Cobro hecho: se borra el pendiente y se pasa a «hecho» antes de avisar a la caja. */
@@ -109,6 +120,30 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     if (huboIncierto) soltarClave()
     ir('rechazo')
     return { listo: true }
+  }
+
+  /** El servidor no cobró: hay otro cobro por transferencia igual (RN-03). Mientras se pregunta no queda nada guardado. */
+  async function preguntarRepetida(id: number, p: PendienteCobroCC, parecidas: TransferenciaParecida[]): Promise<void> {
+    borrar(id)
+    preguntando = true
+    const esOtra = await deps.preguntar({ parecidas, montoCentavos: p.pedido.montoCentavos })
+    preguntando = false
+    if (!esOtra) {
+      pendiente = null
+      if (huboIncierto) soltarClave()
+      ir('rechazo')
+      return
+    }
+    vistas = parecidas.map((x) => x.clave)
+    try {
+      guardar(id, p)
+    } catch {
+      pendiente = null
+      mensaje = MENSAJE_NO_GUARDADO
+      ir('rechazo')
+      return
+    }
+    await enviar(undefined, true)
   }
 
   function abrirVentanaPin(reintento: boolean): boolean {
@@ -156,8 +191,14 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     const primerEnvio = !huboIncierto
     let res: ResultadoCobroCC
     try {
-      res = await deps.registrarPago(id, pedidoDelPendiente(p, pin))
+      res = await deps.registrarPago(id, pedidoDelPendiente(p, pin, vistas))
     } catch (e) {
+      const parecidas = parecidasDe(e)
+      if (parecidas !== null) {
+        const pregunta = preguntarRepetida(id, p, parecidas)
+        if (pin === undefined) await pregunta // la ventanita del PIN se cierra ya, sin esperar la respuesta
+        return { listo: true }
+      }
       const clase = clasificarError(e, primerEnvio)
       if (clase === 'clave_repetida') {
         ir('repetida')
@@ -226,8 +267,8 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     get reintentaConPin(): boolean { return pendiente !== null && deps.exigePin(pendiente.pedido.medio) },
     /** Hay un envío en curso (todo apagado y ✕ / Esc sin efecto). */
     get cobrando(): boolean { return estado === 'cobrando' },
-    /** Hay una llamada en curso (no solo la ventanita del PIN esperando): lo que la caja usa para frenar el teclado. */
-    get enviandoRed(): boolean { return estado === 'cobrando' && !esperandoPin },
+    /** Hay una llamada en curso (no solo la ventanita del PIN o la pregunta esperando): lo que la caja usa para frenar el teclado. */
+    get enviandoRed(): boolean { return estado === 'cobrando' && !esperandoPin && !preguntando },
     limpiarMensaje(): void {
       mensaje = null
       ultimoError = null
@@ -271,6 +312,7 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
       if (!ir('cobrar')) return
       mensaje = null
       ultimoError = null
+      vistas = []
       clienteId = id
       if (clave === null) {
         clave = claveNueva()

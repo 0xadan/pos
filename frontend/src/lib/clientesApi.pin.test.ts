@@ -54,3 +54,22 @@ describe('registrarPago con pin', () => {
     expect(f).toHaveBeenCalledTimes(1)
   })
 })
+
+// RN-03, RN-23, T-NUE-155: lo que se vio y el PIN del Dueño llegan al servidor; sin ellos el cuerpo queda como antes.
+describe('transferencia repetida', () => {
+  it('cobrar a mano manda las que se vieron', async () => {
+    const { f, api } = clienteCon(respuesta(200, PAGO_JSON), respuesta(200, PAGO_JSON))
+    await api.registrarPago(7, { claveSolicitud: 'k-1', ...PAGO, transferenciasVistas: ['pago-1'] })
+    await api.registrarPago(7, { claveSolicitud: 'k-1', ...PAGO, transferenciasVistas: [] })
+    expect(cuerpoDe(f, 0).transferencias_vistas).toEqual(['pago-1'])
+    expect('transferencias_vistas' in cuerpoDe(f, 1)).toBe(false)
+  })
+  it('confirmar la espera manda las que se vieron y el PIN', async () => {
+    const { f, api } = clienteCon(respuesta(201, PAGO_JSON), respuesta(200, PAGO_JSON))
+    await api.confirmarEsperaCC(7, 4, 9, ['pago-1'], '1234')
+    await api.confirmarEsperaCC(7, 4, 9)
+    expect(f.mock.calls[0][0]).toBe('/api/clientes/7/transferencia/4/confirmar')
+    expect(cuerpoDe(f, 0)).toEqual({ pago_mp_id: 9, transferencias_vistas: ['pago-1'], pin: '1234' })
+    expect(cuerpoDe(f, 1)).toEqual({ pago_mp_id: 9 })
+  })
+})

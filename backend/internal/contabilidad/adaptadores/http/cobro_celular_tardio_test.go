@@ -97,7 +97,7 @@ func TestCobroCelular_ConPagoTardioNoConfirmaLaTransferencia(t *testing.T) {
 	a.mp.poner(c.ID, "processed", 0)
 	a.vueltas(2)
 
-	_, err = a.svc.ConfirmarEsperaCC(cel, a.cliente, e.ID, 900)
+	_, err = a.svc.ConfirmarEsperaCC(cel, a.cliente, e.ID, contabilidaddominio.PedidoConfirmarEspera{PagoMP: 900})
 	var fallo *contabilidaddominio.Error
 	if !errors.As(err, &fallo) || fallo.Codigo != "pago_sin_anotar" {
 		t.Errorf("confirmar = %v; quiero pago_sin_anotar", err)

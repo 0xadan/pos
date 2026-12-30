@@ -30,7 +30,8 @@ cobro: una venta mixta tiene hasta cinco.
   maneja además cuál está elegida, con sus propias `↑`, `↓` y `Enter`. Comparten `components/cobro/MarcoEspera.svelte`
   y `components/cobro/EstadoEspera.svelte`.
 - `components/cobro/VentanaTransferenciaRepetida.svelte` y `stores/transferenciaRepetida.svelte.ts`: «¿Es la misma
-  transferencia?». Va encima del cobro o de la espera. `cobroCaja` espera la respuesta y después, si hace falta, el PIN.
+  transferencia?». Va encima del cobro o de la espera. `cobroCaja` espera la respuesta y después, si hace falta, el PIN;
+  al cobrar una deuda lo hacen `flujoCobroCC` y `esperaCC`.
 - Las cuentas están en `lib/`, sin pantalla: `cobro.ts` (validar), `repartoCobro.ts` (cuánto va a cada pago),
   `tramosCobro.ts` (armar lo que se manda), `fiscalCobro.ts` (rubros y datos del cliente), `cobroQR.ts` (qué botones y
   qué texto en cada estado) y `cobroCajaPuro.ts`.
@@ -103,7 +104,7 @@ Tres stores, uno por camino, que se crean con cada ventana:
 | :--- | :--- | :--- |
 | `flujoCobroCC` | Efectivo y a mano | Guarda el pedido con su clave en el navegador **antes** de mandarlo, sin el PIN |
 | `cobroIntegradoCC` | QR de la caja | Una clave por cobro, que se repite si quedó en duda, y `buscarAbierto`, que retoma el que ya estaba. El servidor registra solo; la pantalla lee cada 2 s |
-| `esperaCC` | Esperar una transferencia | Una clave al empezar la espera. El cajero confirma cuál es; confirmar dos veces da lo mismo |
+| `esperaCC` | Esperar una transferencia | Una clave al empezar la espera. El cajero confirma cuál es; confirmar dos veces da lo mismo. `enviandoRed` no deja cerrar el cobro con la confirmación en viaje |
 
 `flujoCobroCC` recorre estados fijos (`transicion`, en `lib/cobroCuentaPendiente.ts`). Si no se supo si entró, queda en
 «incierto»: al reabrir la ventana de ese cliente, o `Alt+W` sin cliente elegido, reenvía lo mismo con la misma clave.

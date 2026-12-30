@@ -4,11 +4,13 @@ import { ErrorApi, type Api } from '../../lib/api'
 import { crearClienteClientesApi, type EsperaCC } from '../../lib/clientesApi'
 import { comoCobroCaja, cobroCCAbierto, crearClienteCobroIntegradoCC, type CobroIntegradoCC } from '../../lib/cobroIntegradoCC'
 import type { CobroQR } from '../../lib/cobroQR'
+import { parecidasDe, type TransferenciaParecida } from '../../lib/transferenciaRepetida'
 import type { ApiCelular } from '../lib/apiCelular'
 import { textoFallo } from '../lib/avisos'
 import { crearCobroDeuda, sinRespuesta, SIN_COMPROBAR, type ClaveGuardada, type CobroDeuda, type PedidoDeuda } from '../lib/cobroDeuda'
 import { leerCuentasCelular, type Cuenta } from '../lib/cuentasCelular'
 import type { Intento } from '../lib/pantallaCobro'
+import { textoPinDueno } from '../lib/textoPin'
 import { SIN_GUARDAR } from '../lib/ventaPendiente'
 import { CADA_CORTE_MS, CADA_ESPERA_MS, NO_SE_PUDO_CANCELAR, NO_SE_SABE_MS, QR_OCUPADO, type Cobro } from './venta.svelte'
 
@@ -71,6 +73,11 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
   let cobro = $state.raw<CobroQR | null>(null)
   let elegida = $state<number | null>(null)
   let manual = $state.raw<{ cuentaId: number } | null>(null)
+  /** La confirmación que espera el PIN del Dueño. El PIN no se guarda acá. */
+  let confirmaConPin = $state.raw<{ pago: number; vistas: string[] } | null>(null)
+  /** «¿Es la misma transferencia?» (RN-03): la acción que cobra espera la respuesta. */
+  let repetida = $state.raw<{ parecidas: TransferenciaParecida[]; totalCentavos: number } | null>(null)
+  let contestar: ((esOtra: boolean) => void) | null = null
   let tarde = $state(false)
   let hecha = $state.raw<DeudaHecha | null>(null)
   let cliente = $state<number | null>(null)
@@ -150,6 +157,21 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
     cobro = null
     elegida = null
     manual = null
+    confirmaConPin = null
+  }
+
+  /** Las claves de lo que se vio si se dijo que es otra; null si es la misma. */
+  async function esOtra(parecidas: TransferenciaParecida[], totalCentavos: number): Promise<string[] | null> {
+    repetida = { parecidas, totalCentavos }
+    const otra = await new Promise<boolean>((r) => (contestar = r))
+    return otra ? parecidas.map((p) => p.clave) : null
+  }
+
+  function responder(otra: boolean): void {
+    const r = contestar
+    repetida = null
+    contestar = null
+    r?.(otra)
   }
 
   async function terminado(clienteId: number, montoCentavos: number, medio: MedioDeuda, pagoId: number, queda: number): Promise<void> {
@@ -190,7 +212,7 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
 
   // ── Efectivo y a mano ──
 
-  async function anotar(d: PedidoDeuda): Promise<Cobro> {
+  async function anotar(d: PedidoDeuda): Promise<Cobro | null> {
     const medio = d.medio ?? 'EFECTIVO'
     intento = { medio, totalCentavos: d.montoCentavos, hora: Date.now() }
     error = null
@@ -208,6 +230,14 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
         await claveUsada(d.clienteId, r)
         return { ok: true }
       case 'rechazado':
+        if (r.parecidas) {
+          const vistas = await esOtra(r.parecidas, d.montoCentavos)
+          if (vistas !== null) return anotar({ ...d, transferenciasVistas: vistas })
+          // Es la misma: no se cobra nada y se vuelve a «Cobrar».
+          manual = null
+          pasar('libre')
+          return null
+        }
         if (r.pin) return { ok: false, codigo: r.pin.codigo, mensaje: r.mensaje, esperaSeg: r.pin.esperaSeg }
         manual = null
         pasar('libre')
@@ -402,6 +432,16 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
     get manual() {
       return manual
     },
+    get confirmaConPin() {
+      return confirmaConPin
+    },
+    cerrarPinConfirmar(): void {
+      confirmaConPin = null
+    },
+    get repetida() {
+      return repetida
+    },
+    responderRepetida: responder,
     get tarde() {
       return tarde
     },
@@ -439,6 +479,7 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
       programar()
     },
     salir(): void {
+      responder(false)
       vivo = false
       clearTimeout(reloj)
       // La hoja «Cargar a mano» no vuelve a aparecer en otra cuenta.
@@ -451,6 +492,7 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
     },
     /** Cambió la persona: se olvida la pantalla, no lo que falta saber. */
     reiniciar(): void {
+      responder(false)
       vivo = false
       clearTimeout(reloj)
       clearTimeout(relojTarde)
@@ -567,19 +609,40 @@ export function crearDeuda(op: { api: Api & Pick<ApiCelular, 'pedir'>; almacen: 
       })
     },
 
-    async confirmar(): Promise<void> {
+    /** Con `pin`, la confirmación que quedó esperando el PIN del Dueño. */
+    async confirmar(pin?: string): Promise<Cobro | null> {
       const e = esperando()
       const c = cobro?.candidatas ?? []
-      const pago = elegida !== null && c.some((x) => x.id === elegida) ? elegida : c.length === 1 ? c[0].id : null
-      if (ocupado || !e || e.id === null || pago === null) return
-      await ocupando(async () => {
+      const marcada = elegida !== null && c.some((x) => x.id === elegida) ? elegida : c.length === 1 ? c[0].id : null
+      const pago = pin === undefined ? marcada : (confirmaConPin?.pago ?? null)
+      if (ocupado || !e || e.id === null || pago === null) return null
+      return ocupando(async () => {
         error = null
-        try {
-          const r = await clientes.confirmarEsperaCC(e.clienteId, e.id!, pago)
-          await terminado(e.clienteId, r.pago.montoCentavos, 'TRANSFERENCIA', r.pago.id, r.saldoActualCentavos)
-        } catch (err) {
-          error = textoFallo(err)
-          await mirarEspera(e)
+        let vistas = pin === undefined ? [] : (confirmaConPin?.vistas ?? [])
+        for (;;) {
+          try {
+            const r = await clientes.confirmarEsperaCC(e.clienteId, e.id!, pago, vistas, pin)
+            await terminado(e.clienteId, r.pago.montoCentavos, 'TRANSFERENCIA', r.pago.id, r.saldoActualCentavos)
+            return null
+          } catch (err) {
+            const parecidas = parecidasDe(err)
+            if (parecidas !== null) {
+              const de = cliente
+              const otra = await esOtra(parecidas, e.montoCentavos)
+              if (cliente !== de) return null // cambió la persona: esta pantalla ya es de otra
+              if (otra !== null) {
+                vistas = otra
+                continue
+              }
+            } else if (err instanceof ErrorApi && err.codigo.startsWith('pin_')) {
+              confirmaConPin = { pago, vistas }
+              const { codigo, reintentarEnSeg: esperaSeg } = err
+              return { ok: false, codigo, mensaje: codigo === 'pin_incorrecto' ? textoPinDueno(err) : textoFallo(err), ...(esperaSeg === undefined ? {} : { esperaSeg }) }
+            } else error = textoFallo(err)
+            confirmaConPin = null
+            await mirarEspera(e)
+            return null
+          }
         }
       })
     },

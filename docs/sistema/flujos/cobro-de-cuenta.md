@@ -59,12 +59,16 @@ cierre la ventana o se corte la luz, sabe qué quedó sin respuesta.
 Dueño: nadie comprobó que esa plata entró. Si lo pide, no se guardó nada: la pantalla borra el pedido anotado y lo
 vuelve a anotar al mandarlo con el PIN. Así, sin el PIN no se manda solo después.
 
+**Antes del PIN**, si es una transferencia, puede preguntar si es la misma que otro cobro
+([abajo](#si-ya-hay-una-transferencia-igual)).
+
 **5. El servidor cobra**, en `cobrarEnTx` (`backend/internal/contabilidad/servicio/clientes.go`), en una transacción:
 
 - mira la clave. Si ya existe, devuelve ese cobro y termina;
 - comprueba que no haya un QR de ese cliente esperando, que el turno esté abierto y que el cliente exista;
 - valida el importe contra lo que se debe **ahora**, y que la cuenta de cobro acepte ese medio;
 - si hay que facturar, comprueba que estén los datos que pide ARCA;
+- si es una transferencia, vuelve a mirar que no haya otro cobro igual sin decidir;
 - anota el pago en la cuenta y en la caja, y lo reparte entre las deudas;
 - si el pago fue digital, busca si esa plata ya figura en
   [Cobros recibidos](../modulos/pagos-cobros-recibidos.md) y los une;
@@ -79,6 +83,16 @@ hasta que tenga la autorización de ARCA. El comprobante impreso la espera hasta
 efectivo no se factura, salvo con «Hacer factura por este pago». Los detalles están en
 [Qué se factura](../modulos/fiscal-politica.md).
 
+## Si ya hay una transferencia igual
+
+Una transferencia no paga una venta y una deuda, ni dos deudas, sin que alguien lo decida. Es la misma regla que
+[al cobrar una venta](cobro-transferencia.md#si-ya-hay-un-cobro-igual): misma cuenta, mismo monto y 12 horas. El control está en
+`backend/internal/contabilidad/servicio/transferencia_repetida.go`.
+
+- Si la clave ya tiene un cobro, lo devuelve y no pregunta.
+- Mientras se pregunta no queda nada guardado en la PC: el servidor no cobró. «Es otra» repite el pedido con la misma clave.
+- Cerrar la ventana del cobro contesta «Es la misma».
+
 ## Qué pasa si falla acá
 
 | Dónde | Qué pasa | Qué ve el cajero |
@@ -91,6 +105,7 @@ efectivo no se factura, salvo con «Hacer factura por este pago». Los detalles 
 | **Se corta la luz antes de guardar** | No quedó nada, salvo el pedido anotado en la PC | Al abrir la ventana se manda solo, como en la fila de arriba sobre cerrarla |
 | **Se corta la luz después de guardar** | El cobro está. La cola sigue | El cajón abre solo si pasaron menos de 60 segundos. Si no había llegado la respuesta, al abrir la ventana sale «El cobro ya estaba registrado» |
 | **La deuda bajó mientras tanto** | Rechaza si paga más de lo que debe, salvo que se haya confirmado dejar el resto a favor | «El monto a cobrar no puede superar la deuda actual.» La ventana sigue con el saldo viejo: hay que cerrarla y abrirla |
+| **Ya hay otra transferencia igual** | `transferencia_repetida`: no se guarda nada | «¿Es la misma transferencia?» |
 | **Falta el documento para la factura** | No se cobra | Los campos para cargarlo |
 | **No se pudo unir con el cobro recibido** | El cobro queda igual y el problema va a la auditoría | Nada |
 
@@ -118,5 +133,7 @@ Un cobro mal cargado se corrige con «Anular», desde la ficha del cliente
 - `backend/internal/contabilidad/servicio/cobro_cc_digital_test.go`, `cobro_cc_receptor_test.go`,
   `cobro_cc_cajon_test.go` y `cobro_cc_vinculo_test.go`.
 - `backend/internal/contabilidad/adaptadores/http/cobro_cc_clave_test.go`: la clave es obligatoria.
+- `backend/internal/contabilidad/adaptadores/http/transferencia_repetida_test.go` y
+  `backend/cmd/server/transferencia_deuda_test.go`: la misma transferencia en una venta y una deuda.
 - `frontend/src/lib/cobroCuentaPendiente.test.ts`: qué es un rechazo y qué es «no sabemos».
 - `frontend/e2e/cobro-cuenta-clave.spec.ts`, `cobro-cc-receptor.spec.ts` y `cobro-cc-diseno.spec.ts`.

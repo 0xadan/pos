@@ -228,7 +228,12 @@ func TestCelular_DeudaAManoConPIN(t *testing.T) {
 	if n := consultar(t, p.dir, "SELECT count(*) FROM log_auditoria WHERE usuario_id = ? AND autorizado_por = ?", p.anaID, p.dueno()); n < 1 {
 		t.Error("el cobro a mano no quedó auditado a nombre de Ana y autorizado por el Dueño")
 	}
-	s, b = p.anaTel.pedir("POST", rutaCliente(id, "/pagos"), aMano(clave2))
+	// RN-03, T-NUE-155: es igual al anterior. Primero se pregunta; el PIN, después de decir que es otra.
+	siguiente := aMano(clave2)
+	s, b = p.anaTel.pedir("POST", rutaCliente(id, "/pagos"), siguiente)
+	quiereError(t, "el siguiente, igual al anterior", s, b, http.StatusConflict, "transferencia_repetida", "")
+	siguiente["transferencias_vistas"] = []string{"pago-" + itoa(int64(consultar(t, p.dir, "SELECT id FROM pago")))}
+	s, b = p.anaTel.pedir("POST", rutaCliente(id, "/pagos"), siguiente)
 	quiereError(t, "el siguiente sin PIN", s, b, http.StatusConflict, "pin_requerido", "")
 }
 

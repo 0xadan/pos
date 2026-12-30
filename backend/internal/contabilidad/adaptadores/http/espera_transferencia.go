@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -139,13 +140,16 @@ func (m *manejador) confirmarEspera(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e struct {
-		PagoMPID int64 `json:"pago_mp_id"`
+		PagoMPID             int64            `json:"pago_mp_id"`
+		TransferenciasVistas []string         `json:"transferencias_vistas"`
+		PIN                  registro.Secreto `json:"pin"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.PagoMPID <= 0 {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Elegí una transferencia."))
 		return
 	}
-	res, err := m.svc.ConfirmarEsperaCC(r.Context(), cliente, espera, e.PagoMPID)
+	res, err := m.svc.ConfirmarEsperaCC(r.Context(), cliente, espera,
+		dominio.PedidoConfirmarEspera{PagoMP: e.PagoMPID, TransferenciasVistas: e.TransferenciasVistas, PIN: e.PIN})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

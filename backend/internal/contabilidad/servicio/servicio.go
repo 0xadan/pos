@@ -55,7 +55,7 @@ const (
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
 		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionDeudaInicialCorregida, AccionCobroCCAnulado, AccionVinculoCobroFallido,
-		AccionCobroTransferenciaCC, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado, AccionCobroCCReimpreso}
+		AccionCobroTransferenciaCC, AccionCobroOtraTransferencia, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado, AccionCobroCCReimpreso}
 }
 
 // AccionCobroCCReimpreso: se volvió a imprimir el comprobante de un cobro de cuenta (RN-21: sin PIN, auditado).

@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
+	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
 	pagosdominio "pos/backend/internal/pagos/dominio"
 	pagos "pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/shared/db"
@@ -27,6 +29,11 @@ type transfFalsas struct {
 	enMP         []pagosdominio.PagoMP
 	desde, hasta time.Time // última ventana pedida
 	usadas       map[string]bool
+	// T-NUE-155: tope de la búsqueda de cobros iguales (0 = el de siempre) y candidatas que esperan al Dueño.
+	ticketMax     time.Duration
+	esperanElegir []string
+	// Corren una sola vez, después de la primera mirada.
+	alMirarParecidas, alMirarEleccion func()
 }
 
 func (f *transfFalsas) Cuenta(context.Context, db.Ejecutor, int64) error { return nil }
@@ -53,13 +60,37 @@ func (f *transfFalsas) Usada(ctx context.Context, q db.Ejecutor, id string) (boo
 	return n > 0, err
 }
 
+// Parecidas usa la consulta real de pagos.
+func (f *transfFalsas) Parecidas(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde time.Time, sinUnir bool) ([]contabilidaddominio.TransferenciaParecida, error) {
+	ps, err := (&pagossqlite.Repositorio{}).TransferenciasParecidas(ctx, q,
+		pagosdominio.BusquedaParecidas{CuentaCobroID: cuentaID, Monto: monto, Desde: desde, SinIDExterno: sinUnir})
+	var out []contabilidaddominio.TransferenciaParecida
+	for _, p := range ps {
+		out = append(out, contabilidaddominio.TransferenciaParecida(p))
+	}
+	if g := f.alMirarParecidas; g != nil {
+		f.alMirarParecidas = nil
+		g()
+	}
+	return out, err
+}
+
+func (f *transfFalsas) EsperaEleccion(_ context.Context, _ db.Ejecutor, id string) (bool, error) {
+	espera := slices.Contains(f.esperanElegir, id)
+	if g := f.alMirarEleccion; g != nil {
+		f.alMirarEleccion = nil
+		g()
+	}
+	return espera, nil
+}
+
 func (f *transfFalsas) Anotar(context.Context, db.Ejecutor, int64) error { return nil }
 
 func conTransferencias(t *testing.T, integrado bool) (*apiDigital, *transfFalsas) {
 	a := nuevaAPIDigital(t)
 	f := &transfFalsas{a: a}
 	a.svc.ConTransferencias(f, pagos.NuevoControlLimiteMP(), func() servicio.ConfigTransferencia {
-		return servicio.ConfigTransferencia{Integrado: integrado, Antes: 3 * time.Minute, Despues: 5 * time.Minute}
+		return servicio.ConfigTransferencia{Integrado: integrado, Antes: 3 * time.Minute, Despues: 5 * time.Minute, TicketMax: f.ticketMax}
 	})
 	return a, f
 }

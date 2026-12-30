@@ -280,6 +280,8 @@ export interface PedidoCobroCC {
   imprimir?: boolean
   /** T-NUE-44: el importe supera la deuda y el cajero vio que lo que sobra queda a favor. */
   aFavor?: boolean
+  /** Los cobros iguales de los que se dijo «es otra» (RN-03). */
+  transferenciasVistas?: readonly string[]
 }
 
 /** GET /api/clientes/{id}/aptitud-cobro-cc (T-PC3-12): si el facturable del cobro exige receptor. */
@@ -310,7 +312,8 @@ export interface ClienteClientesApi {
   listarEsperasCC(): Promise<EsperaCuenta[]>
   verEsperaCC(id: number): Promise<EsperaCC | null>
   iniciarEsperaCC(id: number, p: PedidoEsperaCC): Promise<EsperaCC>
-  confirmarEsperaCC(id: number, esperaId: number, pagoMpId: number): Promise<ResultadoCobroCC>
+  /** `vistas`: los cobros iguales de los que se dijo «es otra» (RN-03). `pin`: si la transferencia puede ser de otro pago (RN-23). */
+  confirmarEsperaCC(id: number, esperaId: number, pagoMpId: number, vistas?: readonly string[], pin?: string): Promise<ResultadoCobroCC>
   cancelarEsperaCC(id: number, esperaId: number): Promise<EsperaCC>
   revisarEsperaCC(id: number, esperaId: number): Promise<EsperaCC>
 }
@@ -817,6 +820,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       }
       if (p.imprimir) cuerpo.imprimir = true
       if (p.aFavor) cuerpo.a_favor = true
+      if (p.transferenciasVistas?.length) cuerpo.transferencias_vistas = p.transferenciasVistas
       if (p.pin !== undefined) cuerpo.pin = p.pin
       let estado = 0
       const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo, {
@@ -924,10 +928,14 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       return mapearEspera(r.espera)
     },
 
-    async confirmarEsperaCC(id, esperaId, pagoMpId) {
+    async confirmarEsperaCC(id, esperaId, pagoMpId, vistas = [], pin) {
       exigirId(id)
       let estado = 0
-      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/transferencia/${esperaId}/confirmar`, { pago_mp_id: pagoMpId }, {
+      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/transferencia/${esperaId}/confirmar`, {
+        pago_mp_id: pagoMpId,
+        ...(vistas.length === 0 ? {} : { transferencias_vistas: vistas }),
+        ...(pin === undefined ? {} : { pin }),
+      }, {
         signal: AbortSignal.timeout(PLAZO_COBRO_CC_MS),
         alEstado: (e) => {
           estado = e

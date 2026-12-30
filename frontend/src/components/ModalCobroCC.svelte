@@ -28,6 +28,7 @@
   import { crearFlujoCobroCC } from '../stores/flujoCobroCC.svelte'
   import { crearCobroIntegradoCC } from '../stores/cobroIntegradoCC.svelte'
   import { crearEsperaCC } from '../stores/esperaCC.svelte'
+  import { transferenciaRepetida } from '../stores/transferenciaRepetida.svelte'
   import { operador } from '../stores/operador.svelte'
   import { irA } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -96,16 +97,21 @@
     registrarPago: (id, p) => clientesApi.registrarPago(id, p),
     alCobrar: (res) => onCobrado(res),
     pedirPin: (p) => ventanaPin.pedir(p),
+    preguntar: (p) => transferenciaRepetida.preguntar(p),
     exigePin: (m) => m !== 'EFECTIVO' && operador.estado.rol === 'CAJERO',
   })
-  const transferencia = crearEsperaCC(clientesApi, async (id, res, e) => {
-    await flujo.registradoPorEspera(
-      id,
-      { ...SIN_DATOS, montoCentavos: e.montoCentavos, medio: 'TRANSFERENCIA', cuentaCobroId: e.cuentaCobroId, imprimir },
-      deudores.find((d) => d.cliente.id === id)?.cliente.nombre ?? res.cliente.nombre,
-      'Transferencia',
-      res,
-    )
+  const transferencia = crearEsperaCC(clientesApi, {
+    alAprobar: async (id, res, e) => {
+      await flujo.registradoPorEspera(
+        id,
+        { ...SIN_DATOS, montoCentavos: e.montoCentavos, medio: 'TRANSFERENCIA', cuentaCobroId: e.cuentaCobroId, imprimir },
+        deudores.find((d) => d.cliente.id === id)?.cliente.nombre ?? res.cliente.nombre,
+        'Transferencia',
+        res,
+      )
+    },
+    preguntar: (p) => transferenciaRepetida.preguntar(p),
+    pedirPin: (p) => ventanaPin.pedir(p),
   })
   // El QR de la caja: al aprobarse ya está registrado; suena como en una venta y se muestra «Cobro registrado».
   const integrado = crearCobroIntegradoCC(crearClienteCobroIntegradoCC(api), async (c, res) => {
@@ -514,7 +520,7 @@
   })
 
   $effect(() => {
-    onEnviandoChange?.(flujo.enviandoRed || integrado.enviando)
+    onEnviandoChange?.(flujo.enviandoRed || transferencia.enviandoRed || integrado.enviando)
   })
 
   // El rechazo vuelve al formulario con su mensaje; la duda y la clave repetida suenan como error.
@@ -554,6 +560,7 @@
       .catch(() => {})
     return () => {
       desarmarCancelar()
+      if (transferenciaRepetida.abierta) transferenciaRepetida.esLaMisma() // sin la ventana del cobro no hay qué elegir
       if (transferencia.espera !== null && deudorSeleccionado !== null) onSeguimosBuscando?.(deudorSeleccionado.cliente.nombre)
       transferencia.detener()
       integrado.detener()

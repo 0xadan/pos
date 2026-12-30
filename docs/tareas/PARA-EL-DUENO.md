@@ -128,3 +128,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-NUE-140 Correcciones del control final (2026-12-25)
 - **Para decidir, un rótulo:** en «Editar cliente» sigue «Ya debía (saldo inicial)»; en el resto ya dice «deuda inicial». ¿Lo cambiamos por «Ya debía (deuda inicial)»?
 - **Para saber:** si anulás un cobro con tarjeta a mano de un turno ya cerrado, «Lotes de tarjeta» lo descuenta y, si el lote ya estaba controlado, vuelve a la lista. El Cierre Z no cambia.
+
+## T-NUE-155 Una transferencia no paga una venta y una deuda (2026-12-30)
+- **Para probar cuando tengas la caja con Mercado Pago real:** cobrá una venta con una transferencia chica cargada a mano y después cobrá una deuda del mismo importe en la misma cuenta. Tiene que preguntar «¿Es la misma transferencia?». Tocá «Es la misma: volver»: la deuda queda igual.

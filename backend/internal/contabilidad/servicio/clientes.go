@@ -354,6 +354,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	}
 	var autorizo *int64
 	if op, ok := operador.De(ctx); ok && op.Rol == operador.RolCajero && p.Medio != "" && p.Medio != "EFECTIVO" {
+		if err := s.preguntarAntesDelPIN(ctx, p); err != nil {
+			return dominio.ResultadoCobroCC{}, err
+		}
 		id, err := s.autorizarCobroManual(ctx, op.UsuarioID, p.PIN)
 		if err != nil {
 			return dominio.ResultadoCobroCC{}, err
@@ -539,6 +542,13 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			}
 		}
 
+		var parecidas []dominio.TransferenciaParecida
+		if integ == nil {
+			if parecidas, err = s.decidirAMano(ctx, tx, p); err != nil {
+				return err
+			}
+		}
+
 		// Antes de anotar el cobro: ¿lo que paga tiene algo para facturar, fuera cual fuera el medio?
 		hipotetico := facturablePrevio
 		if !facturaElAbono {
@@ -652,6 +662,9 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				Detalle: detalleCobroDigitalCC{ClienteID: clienteID, MovimientoID: movID, Medio: val.Medio,
 					CuentaCobroID: *p.CuentaCobroID, MontoCentavos: val.MontoCentavos, CUIT: cuitCuenta},
 			}); err != nil {
+				return err
+			}
+			if err := s.auditarOtra(ctx, tx, mov, pagoID, disp.ID, parecidas, nil); err != nil {
 				return err
 			}
 			if integ != nil && s.transf != nil {

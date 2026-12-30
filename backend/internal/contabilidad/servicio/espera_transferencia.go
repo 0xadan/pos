@@ -30,6 +30,11 @@ type TransferenciasCC interface {
 	Buscar(ctx context.Context, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.TransferenciaCC, error)
 	// Usada dice si ese pago externo ya está en el registro (RN-12).
 	Usada(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	// Parecidas lista los cobros por transferencia de esa cuenta y monto que pueden ser la misma plata (RN-03); con sinUnir,
+	// solo los cargados a mano sin ID externo.
+	Parecidas(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde time.Time, sinUnir bool) ([]dominio.TransferenciaParecida, error)
+	// EsperaEleccion dice si ese pago externo es candidato de un pago a mano que espera que elija el Dueño (RN-23).
+	EsperaEleccion(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
 	// Anotar liga el pago con su cobro recibido, si Mercado Pago ya lo había informado (RN-23.3).
 	Anotar(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 }
@@ -42,10 +47,12 @@ type CoordinadorMP interface {
 	RegistrarExito(cuentaID int64) (salio bool)
 }
 
-// ConfigTransferencia es la llave de la integración y la ventana de RN-03, leídas al momento.
+// ConfigTransferencia es la llave de la integración y la ventana de RN-03, leídas al momento. TicketMax es hasta cuándo
+// atrás se busca un cobro igual (0 = 12 horas).
 type ConfigTransferencia struct {
 	Integrado      bool
 	Antes, Despues time.Duration
+	TicketMax      time.Duration
 }
 
 type transferencias struct {
@@ -354,18 +361,25 @@ func (s *Servicio) CancelarEsperaCC(ctx context.Context, clienteID, esperaID int
 }
 
 // ConfirmarEsperaCC (CP-06) anota el cobro con la transferencia elegida, en una sola transacción y sin red. Repetirlo
-// devuelve el mismo cobro.
-func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID, pagoMP int64) (dominio.ResultadoCobroCC, error) {
+// devuelve el mismo cobro. Si hay un cobro igual, primero se pregunta (RN-03); si la transferencia es de las que el Dueño
+// tiene que elegir para otro pago, además pide su PIN (RN-23).
+func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID int64, p dominio.PedidoConfirmarEspera) (dominio.ResultadoCobroCC, error) {
 	if s.transf == nil {
 		return dominio.ResultadoCobroCC{}, dominio.ErrTransferenciaApagada
 	}
-	if _, ok := sesion.DispositivoDe(ctx); !ok {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
 		return dominio.ResultadoCobroCC{}, ErrSinDispositivo
+	}
+	pagoMP := p.PagoMP
+	duenoID, err := s.autorizarSiEsDeOtro(ctx, clienteID, esperaID, p)
+	if err != nil {
+		return dominio.ResultadoCobroCC{}, err
 	}
 	idExterno := dominio.IDExternoMP(pagoMP)
 	var out dominio.ResultadoCobroCC
 	var yaUsada bool
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) (err error) {
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) (err error) {
 		yaUsada = false
 		e, err := s.esperaDe(ctx, tx, clienteID, esperaID)
 		if err != nil {
@@ -408,6 +422,14 @@ func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID, p
 			yaUsada = true
 			return s.repo.GuardarCandidatas(ctx, tx, e.ID, slices.Delete(e.Candidatas, i, i+1))
 		}
+		// Se vuelve a mirar al escribir: otro pago puede haberse anotado mientras tanto.
+		parecidas, deOtro, err := s.dudasDeEspera(ctx, tx, e, e.Candidatas[i], p.TransferenciasVistas)
+		if err != nil {
+			return err
+		}
+		if deOtro && duenoID == nil {
+			return dominio.PINRequerido(errPINTransferenciaDeOtro)
+		}
 		cuenta := e.CuentaCobroID
 		out, err = s.cobrarEnTx(ctx, tx, clienteID, dominio.PedidoCobroCC{
 			MontoCentavos: e.MontoCentavos, Medio: "TRANSFERENCIA", CuentaCobroID: &cuenta, Nota: e.Nota, Receptor: e.Receptor,
@@ -419,6 +441,9 @@ func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID, p
 		}
 		if out.Repetido {
 			return dominio.ErrClaveCobroRepetida // la clave ya la usó otro cobro: no se aprueba la espera
+		}
+		if err := s.auditarOtra(ctx, tx, out.Movimiento, out.Pago.ID, disp.ID, parecidas, duenoID); err != nil {
+			return err
 		}
 		return s.repo.AprobarEspera(ctx, tx, e.ID, out.Pago.ID)
 	})

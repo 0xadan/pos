@@ -7,6 +7,7 @@
   import Barra from '../componentes/Barra.svelte'
   import CampoMonto from '../componentes/CampoMonto.svelte'
   import CuentaQueCobra from '../componentes/CuentaQueCobra.svelte'
+  import DialogoRepetida from '../componentes/DialogoRepetida.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
   import HojaPin from '../componentes/HojaPin.svelte'
@@ -175,4 +176,20 @@
     accion={(pin) => releer(deuda.cargarAMano(pin))}
     cerrar={() => deuda.cerrarAMano()}
   />
+{/if}
+
+{#if deuda.confirmaConPin && deuda.fase === 'espera'}
+  <HojaPin
+    titulo="Confirmar"
+    nota="Esta transferencia puede ser de otro pago cargado a mano."
+    boton="Confirmar"
+    conPin
+    ocupado={deuda.ocupado}
+    accion={(pin) => deuda.confirmar(pin)}
+    cerrar={() => deuda.cerrarPinConfirmar()}
+  />
+{/if}
+
+{#if deuda.repetida}
+  <DialogoRepetida {...deuda.repetida} responder={deuda.responderRepetida} />
 {/if}

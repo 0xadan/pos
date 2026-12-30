@@ -76,7 +76,9 @@ guarda en `espera_transferencia_cc`. Hay una sola por cliente.
 importe exacto y no están usadas en otro cobro. No guarda quién la mandó.
 
 **3. El cajero elige.** Con una sola candidata ya viene marcada; con varias, elige. `ConfirmarEsperaCC` vuelve a mirar
-que no esté usada y cobra con `cobrarEnTx`. No sale a la red ni pide PIN.
+que no esté usada y cobra con `cobrarEnTx`. No sale a la red. Si ya hay un cobro igual cargado a mano, pregunta
+[si es la misma](cobro-de-cuenta.md#si-ya-hay-una-transferencia-igual). Pide el PIN del Dueño solo si la transferencia puede ser de
+otro pago que espera que él elija.
 
 **4. Si no aparece**, el sistema deja de buscar solo, pero la espera sigue abierta. «Buscar de nuevo» mira desde que se
 abrió hasta ese momento, con un tope de 12 horas. Si aparece con la

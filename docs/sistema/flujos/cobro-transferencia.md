@@ -81,8 +81,8 @@ cobro por transferencia de esa cuenta y ese monto en las 12 horas anteriores, el
 - **Si la transferencia puede ser de un pago que espera que el Dueño elija**, confirmarla en otra venta pide además su PIN:
   usarla suelta la factura que esperaba.
 
-El control está en `pos/servicio/transferencia_repetida.go` y corre en la misma transacción que cobra. El cobro de una deuda
-no pregunta todavía (T-NUE-155). Los motivos, en `docs/decisiones/0146-transferencia-repetida.md`.
+El control está en `pos/servicio/transferencia_repetida.go` y corre en la misma transacción que cobra. El
+[cobro de una deuda](cobro-de-cuenta.md#si-ya-hay-una-transferencia-igual) pregunta lo mismo. Los motivos, en `docs/decisiones/0146-transferencia-repetida.md`.
 
 ## Salir sin confirmar
 

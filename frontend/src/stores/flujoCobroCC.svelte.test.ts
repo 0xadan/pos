@@ -5,6 +5,7 @@ import type { PedidoCobroCC, ResultadoCobroCC } from '../lib/clientesApi'
 import { PREFIJO_PENDIENTE, leerPendiente, type AlmacenPendiente, type PedidoGuardado } from '../lib/cobroCuentaPendiente'
 import { MENSAJE_NO_GUARDADO } from '../lib/cobroCuentaPendiente'
 import { AVISO_CAJA_NO_ACTUALIZADA, crearFlujoCobroCC, lineaPinReintentoCC } from './flujoCobroCC.svelte'
+import type { PreguntaRepetida } from './transferenciaRepetida.svelte'
 import type { PedidoPin, ResultadoPin } from './ventanaPin.svelte'
 
 class Almacen implements AlmacenPendiente {
@@ -31,15 +32,16 @@ function resultado(ya = false): ResultadoCobroCC {
 }
 const err = (codigo: string, estado: number) => new ErrorApi(codigo, 'mensaje ' + codigo, estado)
 
-interface Armado { almacen: Almacen; llamadas: PedidoCobroCC[]; ventanas: PedidoPin[]; cobrados: ResultadoCobroCC[] }
-function armar(respuestas: Array<ResultadoCobroCC | Error>, opc: { cajero?: boolean; alCobrar?: () => void; pedirPin?: boolean; almacen?: AlmacenPendiente } = {}) {
+interface Armado { almacen: Almacen; llamadas: PedidoCobroCC[]; ventanas: PedidoPin[]; preguntas: PreguntaRepetida[]; cobrados: ResultadoCobroCC[]; enRed: boolean[] }
+function armar(respuestas: Array<ResultadoCobroCC | Error>, opc: { cajero?: boolean; alCobrar?: () => void; pedirPin?: boolean; almacen?: AlmacenPendiente; preguntar?: (p: PreguntaRepetida) => Promise<boolean> } = {}) {
   const almacen = (opc.almacen as Almacen | undefined) ?? new Almacen()
-  const a: Armado = { almacen, llamadas: [], ventanas: [], cobrados: [] }
+  const a: Armado = { almacen, llamadas: [], ventanas: [], preguntas: [], cobrados: [], enRed: [] }
   const cola = [...respuestas]
   const flujo = crearFlujoCobroCC({
     almacen,
     registrarPago: async (_id, p) => {
       a.llamadas.push(p)
+      a.enRed.push(flujo.enviandoRed)
       // El pendiente ya está guardado cuando sale el pedido.
       expect(leerPendiente(7, almacen)?.clave ?? 'sin-pendiente').toBe(p.claveSolicitud)
       const r = cola.shift()
@@ -54,6 +56,10 @@ function armar(respuestas: Array<ResultadoCobroCC | Error>, opc: { cajero?: bool
     pedirPin: (p) => {
       a.ventanas.push(p)
       return opc.pedirPin ?? true
+    },
+    preguntar: (p) => {
+      a.preguntas.push(p)
+      return opc.preguntar?.(p) ?? Promise.resolve(false)
     },
     exigePin: (m) => opc.cajero === true && m !== 'EFECTIVO',
   })
@@ -375,7 +381,7 @@ describe('el cobro está hecho antes de avisar a la caja', () => {
       registrarPago: async () => resultado(),
       alCobrar: () => { visto = { estado: f.estado, pendiente: leerPendiente(7, almacen) !== null } },
       pedirPin: vi.fn(() => true),
-      exigePin: () => false,
+      preguntar: async () => false, exigePin: () => false,
     })
     await f.cobrar(7, PEDIDO, 'María', 'Efectivo')
     expect(visto).toEqual({ estado: 'registrado', pendiente: false })
@@ -411,5 +417,104 @@ describe('RF-21, ADR 0062: cobro desde la ficha con un medio digital (clave_soli
     expect(t.llamadas).toHaveLength(2)
     expect(t.llamadas[1]).toEqual(t.llamadas[0])
     expect(t.flujo.estado).toBe('yaRegistrado')
+  })
+})
+
+// RN-03, RN-12, T-NUE-155: hay otro cobro por transferencia igual; el servidor no cobró y pregunta.
+describe('¿es la misma transferencia?', () => {
+  const repetida = (...claves: string[]) =>
+    new ErrorApi('transferencia_repetida', 'Ya hay un cobro por transferencia igual.', 409, {
+      parecidas: claves.map((clave) => ({ clave, numero_ticket: 6, creado: '2026-12-30T09:59:00.000Z', a_mano: true })),
+    })
+
+  it('«Es otra»: repite el pedido con su clave y lo que se vio; mientras pregunta no queda nada guardado', async () => {
+    let guardado: unknown = 'sin mirar'
+    let enRed = true
+    const t = armar([repetida('pago-1'), resultado()], {
+      preguntar: async () => {
+        guardado = leerPendiente(7, t.almacen)
+        enRed = t.flujo.enviandoRed
+        return true
+      },
+    })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.preguntas).toMatchObject([{ montoCentavos: 1_250_000, parecidas: [{ clave: 'pago-1', numeroTicket: 6, aMano: true }] }])
+    expect(guardado).toBeNull()
+    expect(enRed).toBe(false)
+    expect(t.llamadas).toEqual([t.llamadas[0], { ...t.llamadas[0], transferenciasVistas: ['pago-1'] }])
+    expect(t.flujo.estado).toBe('registrado')
+  })
+
+  it('«Es la misma»: no cobra, no deja nada guardado y vuelve al formulario sin error', async () => {
+    const t = armar([repetida('pago-1'), resultado()])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.llamadas).toHaveLength(1)
+    expect(t.flujo).toMatchObject({ estado: 'formulario', pendiente: null, mensaje: null })
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+    // Lo visto no pasa al cobro siguiente.
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.llamadas[1].transferenciasVistas).toBeUndefined()
+  })
+
+  it('si aparece otro, pregunta de nuevo y manda los dos', async () => {
+    const t = armar([repetida('pago-1'), repetida('pago-2', 'pago-1'), resultado()], { preguntar: async () => true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.preguntas).toHaveLength(2)
+    expect(t.llamadas[2].transferenciasVistas).toEqual(['pago-2', 'pago-1'])
+  })
+
+  it('con un Cajero: primero la pregunta, después el PIN, y el PIN va con lo que se vio', async () => {
+    const t = armar([repetida('pago-1'), err('pin_requerido', 409), resultado()], { cajero: true, preguntar: async () => true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.ventanas).toHaveLength(1)
+    expect(await t.ventanas[0].enviar('1234')).toEqual({ listo: true })
+    expect(t.llamadas[2]).toMatchObject({ transferenciasVistas: ['pago-1'], pin: '1234', claveSolicitud: t.llamadas[0].claveSolicitud })
+    expect(t.flujo.estado).toBe('registrado')
+  })
+
+  it('si aparece mientras se escribe el PIN: la ventanita se cierra y se pregunta', async () => {
+    const t = armar([err('pin_requerido', 409), repetida('pago-1')], { cajero: true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(await t.ventanas[0].enviar('1234')).toEqual({ listo: true })
+    await vi.waitFor(() => expect(t.flujo.estado).toBe('formulario'))
+    expect(t.preguntas).toHaveLength(1)
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('tras un corte, el reintento también pregunta; un corte después de «es otra» conserva lo visto', async () => {
+    const t = armar([err('sin_conexion', 0), repetida('pago-1'), err('sin_conexion', 0), resultado()], { preguntar: async () => true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.flujo.reintentar()
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+    expect(t.almacen.getItem(PREFIJO_PENDIENTE + '7')).not.toContain('pago-1')
+    await t.flujo.reintentar()
+    expect(t.llamadas[3]).toEqual({ ...t.llamadas[0], transferenciasVistas: ['pago-1'] })
+    expect(t.flujo.estado).toBe('registrado')
+  })
+
+  it('tras un corte, «es la misma» suelta la clave: el próximo es otro cobro', async () => {
+    const t = armar([err('sin_conexion', 0), repetida('pago-1'), resultado()])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.flujo.reintentar()
+    expect(t.flujo.estado).toBe('formulario')
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.llamadas[1].claveSolicitud).toBe(t.llamadas[0].claveSolicitud)
+    expect(t.llamadas[2].claveSolicitud).not.toBe(t.llamadas[0].claveSolicitud)
+  })
+
+  it('la ventanita del PIN no espera la respuesta, y el reenvío vuelve a contar como llamada en curso', async () => {
+    let contestar!: (otra: boolean) => void
+    const t = armar([err('pin_requerido', 409), repetida('pago-1'), resultado()], {
+      cajero: true, preguntar: () => new Promise((r) => (contestar = r)),
+    })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(await t.ventanas[0].enviar('1234')).toEqual({ listo: true })
+    expect(t.preguntas).toHaveLength(1)
+    expect(t.flujo.enviandoRed).toBe(false)
+    contestar(true)
+    await vi.waitFor(() => expect(t.llamadas).toHaveLength(3))
+    await vi.waitFor(() => expect(t.flujo.estado).toBe('registrado'))
+    expect(t.enRed).toEqual([true, true, true])
   })
 })
