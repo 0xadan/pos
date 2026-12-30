@@ -50,4 +50,21 @@ describe('cobrosCuenta', () => {
     await s.cargar()
     expect(s.avisos).toEqual([TARDIO])
   })
+
+  it('la primera lectura sirve aunque haya otra en camino: la caja reabre el cobro que esperaba', async () => {
+    let soltar: (l: CobroIntegradoCC[]) => void = () => {}
+    const listar = vi
+      .fn()
+      .mockResolvedValueOnce([ESPERA])
+      .mockReturnValueOnce(new Promise<CobroIntegradoCC[]>((r) => (soltar = r)))
+    const s = crearCobrosCuenta({ listar })
+    const primera = s.cargar()
+    const segunda = s.cargar()
+    await primera
+    expect(s.esperando).toEqual(ESPERA)
+    soltar([TARDIO])
+    await segunda
+    expect(s.esperando).toBeNull()
+    expect(s.avisos).toEqual([TARDIO])
+  })
 })

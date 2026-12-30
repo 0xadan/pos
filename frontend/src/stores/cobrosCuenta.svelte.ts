@@ -8,6 +8,7 @@ import { api } from './sesion.svelte'
 export function crearCobrosCuenta(cliente: Pick<ClienteCobroIntegradoCC, 'listar'>) {
   let lista = $state.raw<CobroIntegradoCC[]>([])
   let lectura = 0
+  let aplicada = 0
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- solo recuerda cuáles ya sonaron, no se pinta
   const sonados = new Set<number>()
   const avisos = $derived(lista.filter((c) => c.tardio === 'PENDIENTE' || c.estado === 'Cancelado'))
@@ -16,7 +17,10 @@ export function crearCobrosCuenta(cliente: Pick<ClienteCobroIntegradoCC, 'listar
     const mia = ++lectura
     try {
       const l = await cliente.listar()
-      if (mia === lectura) lista = l
+      // Una respuesta vieja no pisa a una más nueva. Con otra en camino esta sirve igual: la caja la espera para reabrir el cobro.
+      if (mia < aplicada) return
+      aplicada = mia
+      lista = l
     } catch {
       // se relee con el próximo aviso o al volver la conexión
     }
