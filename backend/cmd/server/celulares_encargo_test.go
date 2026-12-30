@@ -179,6 +179,27 @@ func TestEncargo_PermisoYEncargado_RF94(t *testing.T) {
 	}
 }
 
+// RF-90: el Dueño también le manda el pedido al proveedor desde su celular; nadie más llega a esas rutas.
+func TestPedidoAlProveedor_DesdeElCelularDelDueno_RF90(t *testing.T) {
+	p, marta, _ := conEncargado(t)
+	id := p.borradorDe(t, map[string]any{"producto_id": p.producto("Sal", "NORMAL", 80_000, 50_000), "cantidad_milesimas": 6000, "unidades_por_pack": 1})
+	ver, enviar := fmt.Sprintf("/api/pedidos/%d", id), fmt.Sprintf("/api/pedidos/%d/enviar", id)
+	cuerpo := map[string]any{"incluye_costos": false, "medio": "WHATSAPP"}
+	for _, x := range [][2]string{{"GET", ver}, {"POST", enviar}} {
+		marta.rechazo(x[0], x[1], cuerpo, http.StatusForbidden, "sin_permiso", "")
+		p.anaTel.rechazo(x[0], x[1], cuerpo, http.StatusForbidden, "sin_permiso", "")
+	}
+	if r, _ := p.duenoTel.pide("GET", ver, nil, http.StatusOK); r["telefono_valido"] != true || r["estado"] != "BORRADOR" {
+		t.Fatalf("pedido = %v", r)
+	}
+	r, _ := p.duenoTel.pide("POST", enviar, cuerpo, http.StatusOK)
+	url, _ := r["url_whatsapp"].(string)
+	if r["estado"] != "ENVIADO" || !strings.HasPrefix(url, "https://wa.me/549") || strings.Contains(url, "500") {
+		t.Errorf("enviado = %v; quiero ENVIADO, con enlace y sin costos", r)
+	}
+	p.duenoTel.rechazo("POST", enviar, cuerpo, http.StatusConflict, "pedido_ya_enviado", "")
+}
+
 // RN-21: se manda una sola vez, queda auditado y ya no se puede cambiar.
 func TestEncargo_MandarUnaVez(t *testing.T) {
 	p := conEncargo(t)

@@ -21,7 +21,7 @@ describe('Inicio', () => {
     expect(h).toContain('Marta')
     expect(h).toContain('Hecha')
     expect(h).toContain('7 etiquetas para imprimir')
-    expect(h).toContain('Se acabó un producto')
+    expect(h).toContain('Se acabó o queda poco')
     expect(h).toContain('Dejar una nota del turno')
     expect(h).not.toContain('$')
   })
@@ -45,7 +45,7 @@ describe('Inicio: asistente', () => {
 
 describe('Compras: faltantes', () => {
   it('lista con quién y cuándo, o vacío; sin precios', () => {
-    const h = render(Faltantes, { props: { faltantes: [{ productoId: 1, nombre: 'Aceite Natura 900 ml', detalle: 'Marta · hoy 09:40' }], franja: 'conectado' } }).body
+    const h = render(Faltantes, { props: { faltantes: [{ productoId: 1, nombre: 'Aceite Natura 900 ml', detalle: 'Marta · hoy 09:40', nivel: 'ACABADO' }], franja: 'conectado' } }).body
     expect(h).toContain('Aceite Natura 900 ml')
     expect(h).toContain('Marta · hoy 09:40')
     expect(h).toContain('Anotar un faltante')

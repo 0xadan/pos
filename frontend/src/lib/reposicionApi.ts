@@ -10,6 +10,8 @@ const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, booleano:
 export type TipoReposicion = 'NORMAL' | 'PESABLE'
 export type EstadoPedido = 'BORRADOR' | 'ENVIADO' | 'RECIBIDO' | 'ANULADO'
 
+export type MotivoPedido = 'SE_ACABO' | 'QUEDA_POCO' | 'SE_VENDE'
+
 export interface ItemReposicion {
   productoId: number
   nombre: string
@@ -33,8 +35,10 @@ export interface ItemReposicion {
   stockAvisoMilesimas?: number | null
   /** «Avisar con» del producto (ADR 0086); null si no tiene. */
   stockMinimoMilesimas?: number | null
-  /** Anotado con «Se acabó» (ADR 0118); null si no lo está. */
+  /** Anotado con «Se acabó» o «Queda poco» (ADR 0118); null si no lo está. */
   anotado?: Anotado | null
+  /** Por qué está en la lista (RF-78). */
+  motivo?: MotivoPedido | null
 }
 
 export interface GrupoReposicion {
@@ -51,6 +55,8 @@ export interface GrupoReposicion {
 
 export interface Reposicion {
   dias: number
+  /** Los días salen de la última compra a ese proveedor (RF-18). */
+  desdeUltimaCompra?: boolean
   desdeFecha: string
   hastaFecha: string
   grupos: GrupoReposicion[]
@@ -185,6 +191,7 @@ function mapearItemRepo(v: unknown): ItemReposicion {
     stockAvisoMilesimas: typeof o.stock_aviso_milesimas === 'number' && Number.isSafeInteger(o.stock_aviso_milesimas) ? o.stock_aviso_milesimas : null,
     stockMinimoMilesimas: typeof o.stock_minimo_milesimas === 'number' && Number.isSafeInteger(o.stock_minimo_milesimas) ? o.stock_minimo_milesimas : null,
     anotado: o.anotado == null ? null : mapearAnotado(o.anotado),
+    motivo: o.motivo === 'SE_ACABO' || o.motivo === 'QUEDA_POCO' || o.motivo === 'SE_VENDE' ? o.motivo : null,
   }
 }
 
@@ -206,6 +213,7 @@ function mapearReposicion(v: unknown): Reposicion {
   const o = obj(v)
   return {
     dias: entero(o.dias),
+    desdeUltimaCompra: o.desde_ultima_compra === true,
     desdeFecha: texto(o.desde_fecha),
     hastaFecha: texto(o.hasta_fecha),
     grupos: lista(o.grupos).map(mapearGrupo),

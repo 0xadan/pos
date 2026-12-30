@@ -110,8 +110,15 @@ describe('reposicion (RF-18)', () => {
     const anotado = { anotado_en: '2026-12-25T12:00:00.000Z', usuario_id: 2, usuario_nombre: 'Marta' }
     const g = { ...repo.grupos[0], items: [{ ...itemRepo, anotado }, itemRepo], anotados: 1, anotados_fuera_del_borrador: 1 }
     const r = await clienteCon(() => json(200, { ...repo, grupos: [g, repo.grupos[1]] })).cliente.reposicion()
-    expect(r.grupos[0].items.map((i) => i.anotado)).toEqual([{ anotadoEn: anotado.anotado_en, usuarioNombre: 'Marta' }, null])
+    expect(r.grupos[0].items.map((i) => i.anotado)).toEqual([{ anotadoEn: anotado.anotado_en, usuarioNombre: 'Marta', nivel: 'ACABADO' }, null])
     expect(r.grupos.map((x) => x.anotadosFueraDelBorrador)).toEqual([1, 0])
+  })
+
+  it('RF-18, RF-78: trae el motivo, el nivel y si mira desde la última compra', async () => {
+    const poco = { ...itemRepo, motivo: 'QUEDA_POCO', anotado: { anotado_en: '2026-12-25T12:00:00.000Z', usuario_id: 2, usuario_nombre: 'Marta', nivel: 'POCO' } }
+    const r = await clienteCon(() => json(200, { ...repo, desde_ultima_compra: true, grupos: [{ ...repo.grupos[0], items: [poco, itemRepo] }] })).cliente.reposicion()
+    expect(r.desdeUltimaCompra).toBe(true)
+    expect(r.grupos[0].items.map((i) => [i.motivo, i.anotado?.nivel])).toEqual([['QUEDA_POCO', 'POCO'], [null, undefined]])
   })
 
   it('mapea los grupos, el sin proveedor y los ítems a camelCase', async () => {

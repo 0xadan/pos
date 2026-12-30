@@ -63,3 +63,43 @@ describe('guardar un pedido', () => {
     await expect(c.descartar(4)).resolves.toBeUndefined()
   })
 })
+
+// T-AND2-03 tanda 3, RF-78, RF-90: mandar la compra.
+describe('mandar un pedido', () => {
+  const datos = { compradorId: 3, tope: 25_000_000, efectivo: 25_000_000, consultarDesde: 1000, conCostos: true }
+  it('guardar devuelve el pedido y lleva el motivo y lo sugerido', async () => {
+    const { c, pedidos } = falso([pedido, pedido])
+    expect(await c.guardar(9, [{ ...yerba, motivo: 'SE_ACABO', sugerida: 5000 }], null)).toBe(4)
+    expect(await c.guardar(9, [yerba], 4)).toBe(4)
+    expect(pedidos[0].cuerpo?.items).toEqual([{ producto_id: 1, cantidad_milesimas: 1000, unidades_por_pack: 1, motivo: 'SE_ACABO', cantidad_sugerida_milesimas: 5000 }])
+  })
+  it('CP-106: si se corta, repite la clave; con otros datos usa otra', async () => {
+    const corte = new ErrorApi('sin_conexion', 'x', 0)
+    const { c, pedidos } = falso([corte, {}, {}])
+    await expect(c.encargar(4, datos)).rejects.toThrow()
+    await c.encargar(4, datos)
+    await c.encargar(5, datos)
+    expect(pedidos.map((p) => [p.ruta, p.cuerpo?.clave_solicitud])).toEqual([
+      ['/api/pedidos/4/encargar', 'clave-1'], ['/api/pedidos/4/encargar', 'clave-1'], ['/api/pedidos/5/encargar', 'clave-2'],
+    ])
+    expect(pedidos[0].cuerpo).toEqual({ comprador_id: 3, tope_centavos: 25_000_000, efectivo_centavos: 25_000_000, consultar_desde_pb: 1000, incluye_costos: true, clave_solicitud: 'clave-1' })
+  })
+  it('quiénes pueden y lo de la última vez; quien ya no puede no queda elegido', async () => {
+    const compradores = [{ id: 1, nombre: 'Adán', rol: 'DUENO' }, { id: 3, nombre: 'Marta', rol: 'CAJERO' }]
+    const ultimo = { comprador_id: 3, tope_centavos: 100, efectivo_centavos: 50, consultar_desde_pb: 1500, incluye_costos: false }
+    const { c } = falso([
+      { compradores, ultimo, consultar_desde_pb: 1000 },
+      { compradores: compradores.slice(0, 1), ultimo, consultar_desde_pb: 1000 },
+      { compradores, ultimo: null, consultar_desde_pb: 1000 },
+    ])
+    expect(await c.opciones()).toEqual({ compradores: [{ id: 1, nombre: 'Adán', dueno: true }, { id: 3, nombre: 'Marta', dueno: false }], elegido: { compradorId: 3, tope: 100, efectivo: 50, consultarDesde: 1500, conCostos: false } })
+    expect((await c.opciones()).elegido).toEqual({ compradorId: 1, tope: 100, efectivo: 50, consultarDesde: 1500, conCostos: false })
+    expect((await c.opciones()).elegido).toEqual({ compradorId: null, tope: null, efectivo: null, consultarDesde: 1000, conCostos: true })
+  })
+  it('RF-90: por WhatsApp va sin costos y devuelve el enlace', async () => {
+    const { c, pedidos } = falso([{ telefono_valido: true }, { url_whatsapp: 'https://wa.me/549?text=x' }])
+    expect(await c.tieneTelefono(4)).toBe(true)
+    expect(await c.enviar(4)).toBe('https://wa.me/549?text=x')
+    expect(pedidos[1]).toEqual({ metodo: 'POST', ruta: '/api/pedidos/4/enviar', cuerpo: { incluye_costos: false, medio: 'WHATSAPP' } })
+  })
+})

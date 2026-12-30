@@ -5,6 +5,7 @@
 // 3. Sale de acá solo cuando la PC contestó que está, o cuando alguien la descarta (CP-115).
 import { ErrorApi } from '../../lib/api'
 import { POR_ENVIO, leToca, paraEnviar, type AlmacenAnotaciones, type Anotacion, type DatosAnotacion, type TipoAnotacion } from '../lib/anotaciones'
+import type { NivelFaltante } from '../../lib/faltantesApi'
 import type { ApiCelular, Rol } from '../lib/apiCelular'
 
 /** Un lote de 50 por una conexión lenta. */
@@ -160,6 +161,12 @@ export function crearAnotaciones(op: {
     buscar: (clave: string): Anotacion | undefined => lista.find((a) => a.clave === clave),
     /** Ese producto ya está anotado y sin subir. */
     tiene: (tipo: TipoAnotacion, productoId: number): boolean => pendientes().some((a) => a.tipo === tipo && a.datos.producto_id === productoId),
+
+    /** Lo último que se anotó de ese producto y todavía no subió. */
+    nivelAnotado(productoId: number): NivelFaltante | null {
+      const a = pendientes().findLast((x) => x.tipo === 'FALTANTE' && x.datos.producto_id === productoId)
+      return a === undefined ? null : (a.datos.nivel ?? 'ACABADO')
+    },
 
     /** Devuelve la clave. Falla si el celular no la pudo guardar. */
     async anotar(n: Nueva): Promise<string> {

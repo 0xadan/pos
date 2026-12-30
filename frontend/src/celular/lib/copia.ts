@@ -310,7 +310,7 @@ export function fichaDe(c: Copia, id: number, conCosto: boolean, ahora: Date): F
     etiqueta: null,
     oferta: ofertaDe(c, p, ahora),
     anterior: null,
-    faltanteDesde: null,
+    faltante: null,
     categoriaId: p.categoria_id,
     proveedor: conCosto ? (c.partes.proveedores.find((x) => x.id === p.proveedor_id)?.nombre ?? null) : null,
     vendido7: null,

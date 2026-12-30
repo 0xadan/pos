@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Lámina 04f §7: armar un pedido, verlo, cambiarlo y descartarlo. Lo manda el Dueño, en la PC.
+  // Lámina 04f §7: el Encargado arma un pedido, lo ve, lo cambia y lo descarta. Lo manda el Dueño (PedidoSugerido).
   import { onDestroy, onMount } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import type { Api } from '../../lib/api'
@@ -7,6 +7,7 @@
   import { crearClienteProductos } from '../../lib/productosApi'
   import BuscarProducto from '../componentes/BuscarProducto.svelte'
   import Confirmar from '../componentes/Confirmar.svelte'
+  import ElegirProveedor from '../componentes/ElegirProveedor.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import EsperaAlDueno from '../componentes/EsperaAlDueno.svelte'
   import Fallo from '../componentes/Fallo.svelte'
@@ -66,14 +67,12 @@
   let renglones = $state.raw<Renglon[]>([])
   let faltantes = $state.raw<{ id: number; nombre: string; pesable: boolean }[]>([])
   const marcados = new SvelteSet<number>()
-  let filtro = $state('')
   let error = $state<string | null>(null)
   let ocupado = $state(false)
   let fallo = $state<FalloSimple | null>(null)
   let guardado = $state(false)
   let pendiente: (() => void) | null = null
 
-  const visibles = $derived((proveedores ?? []).filter((p) => p.nombre.toLowerCase().includes(filtro.trim().toLowerCase())))
   const enPedido = (productoId: number) => renglones.some((r) => r.productoId === productoId)
   const aSumar = $derived(faltantes.filter((f) => marcados.has(f.id) && !enPedido(f.id)))
   const titulo = $derived(id === null ? 'Armar un pedido' : 'Pedido')
@@ -203,7 +202,7 @@
     const a = proveedor
     const lineas = renglones
     void hacer(
-      () => pedidos.guardar(a.id, lineas, id),
+      async () => void (await pedidos.guardar(a.id, lineas, id)),
       () => {
         enviadoA = a.nombre
         guardado = true
@@ -227,33 +226,7 @@
 {:else if fallo}
   <Fallo {titulo} {franja} {fallo} probar={() => pendiente?.()} volver={() => (fallo = null)} />
 {:else if paso === 'proveedor'}
-  <PantallaSimple titulo="Armar un pedido" {franja}>
-    <p class="paso">Paso 1 de 2</p>
-    <h2 class="pregunta">¿A qué proveedor?</h2>
-    {#if error}
-      <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>
-      <button type="button" class="btn borde ancho" onclick={() => void cargar()}>Probar de nuevo</button>
-    {/if}
-    {#if proveedores === null}
-      {#if !error}<Esqueleto />{/if}
-    {:else if proveedores.length === 0}
-      <div class="vacio"><Icono nombre="camion" /><b>No hay proveedores cargados</b></div>
-    {:else}
-      {#if proveedores.length > 8}
-        <label class="campo">
-          <span>Buscar proveedor</span>
-          <span class="caja"><input type="search" name="proveedor" autocomplete="off" bind:value={filtro} /></span>
-        </label>
-      {/if}
-      <div class="panel">
-        {#each visibles as p (p.id)}
-          <button type="button" class="renglon" onclick={() => void elegirProveedor(p)}>
-            <Icono nombre="camion" /><span class="t"><b>{p.nombre}</b></span><Icono nombre="ir" clase="ir" />
-          </button>
-        {/each}
-      </div>
-    {/if}
-  </PantallaSimple>
+  <ElegirProveedor {proveedores} {franja} {error} reintentar={() => void cargar()} elegir={(p) => void elegirProveedor(p)} />
 {:else if paso === 'productos'}
   <PantallaSimple {titulo} {franja}>
     <p class="paso">Paso 2 de 2</p>

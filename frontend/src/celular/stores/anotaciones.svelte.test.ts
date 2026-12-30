@@ -63,6 +63,17 @@ describe('anotar', () => {
     await q.subir()
     expect(pedir).not.toHaveBeenCalled()
   })
+  it('RF-18: vale el último nivel anotado, y deshacerlo vuelve al anterior', async () => {
+    rol = null
+    const q = await abrir()
+    expect(q.nivelAnotado(7)).toBeNull()
+    await q.anotar({ tipo: 'FALTANTE', nombre: 'Yerba', datos: { producto_id: 7 } })
+    expect(q.nivelAnotado(7)).toBe('ACABADO')
+    const clave = await q.anotar({ tipo: 'FALTANTE', nombre: 'Yerba', datos: { producto_id: 7, nivel: 'POCO' } })
+    expect([q.nivelAnotado(7), q.nivelAnotado(8)]).toEqual(['POCO', null])
+    await q.deshacer(clave)
+    expect(q.nivelAnotado(7)).toBe('ACABADO')
+  })
   it('si el celular no la pudo guardar, falla y no dice que está', async () => {
     const q = await abrir()
     discoLleno = true

@@ -1,12 +1,14 @@
 <script lang="ts">
-  // Lámina 04d «Compras»: los faltantes anotados. Sin costos ni importes.
+  // Láminas 04d y 04m §5 «Compras»: los faltantes anotados. Sin costos ni importes.
   import { getContext } from 'svelte'
+  import type { NivelFaltante } from '../../lib/faltantesApi'
   import Barra from '../componentes/Barra.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fab from '../componentes/Fab.svelte'
   import Franja from '../componentes/Franja.svelte'
   import Icono from '../componentes/Icono.svelte'
   import PestanasCompras from '../componentes/PestanasCompras.svelte'
+  import SelloMotivo from '../componentes/SelloMotivo.svelte'
 
   let {
     faltantes,
@@ -18,7 +20,7 @@
     /** Pedidos y Ofertas al lado (Dueño y Encargado). */
     conPestanas?: boolean
     /** null mientras carga. */
-    faltantes: { productoId: number; nombre: string; detalle: string }[] | null
+    faltantes: { productoId: number; nombre: string; detalle: string; nivel: NivelFaltante }[] | null
     franja: 'conectado' | 'sin_red'
     error?: string | null
     reintentar?: () => void
@@ -27,6 +29,9 @@
   // En la vista simple no es «Compras» y no hay botón flotante: abajo están «Volver» e «Inicio».
   const enSimple = getContext<(() => boolean) | undefined>('celular-simple')
   const simple = $derived(enSimple?.() ?? false)
+
+  let ver = $state<NivelFaltante | null>(null)
+  const deNivel = (n: NivelFaltante | null) => (faltantes ?? []).filter((f) => n === null || f.nivel === n)
 
   const anotar = () => (location.hash = '#/productos')
 </script>
@@ -46,10 +51,14 @@
       <button type="button" class="btn borde" onclick={anotar}><Icono nombre="sumar" />Anotar un faltante</button>
     </div>
   {:else}
-    {#if !conPestanas}<h2 class="rotulo primero">Faltantes · {faltantes.length}</h2>{/if}
+    <div class="chips fila" role="group" aria-label="Qué mirar">
+      {#each [[null, 'Todos'], ['ACABADO', 'Se acabó'], ['POCO', 'Queda poco']] as const as [n, texto] (texto)}
+        <button type="button" class="chip" aria-pressed={ver === n} onclick={() => (ver = n)}>{#if ver === n}<Icono nombre="tilde" />{/if}{texto} · {deNivel(n).length}</button>
+      {/each}
+    </div>
     <div class="panel">
-      {#each faltantes as f (f.productoId)}
-        <a class="renglon" href="#/productos/{f.productoId}"><Icono nombre="falta" /><span class="t"><b>{f.nombre}</b><small>{f.detalle}</small></span><Icono nombre="ir" clase="ir" /></a>
+      {#each deNivel(ver) as f (f.productoId)}
+        <a class="renglon largo" href="#/productos/{f.productoId}"><span class="t"><b>{f.nombre}</b><small>{f.detalle}</small><SelloMotivo motivo={f.nivel === 'POCO' ? 'QUEDA_POCO' : 'SE_ACABO'} /></span><Icono nombre="ir" clase="ir" /></a>
       {/each}
     </div>
     <button type="button" class="btn borde ancho" onclick={anotar}><Icono nombre="sumar" />Anotar un faltante</button>

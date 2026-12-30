@@ -387,7 +387,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/pedidos | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go listarPedidos |
 | /api/pedidos | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go crearPedido |
 | /api/pedidos/encargo/opciones | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go opcionesEncargo |
-| /api/pedidos/{id} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go verPedido |
+| /api/pedidos/{id} | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go verPedido |
 | /api/pedidos/{id} | PUT | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go modificarPedido |
 | /api/pedidos/{id}/anular | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go anularPedido |
 | /api/pedidos/{id}/comparacion | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go compararPedido |
@@ -395,7 +395,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/pedidos/{id}/encargar | POST | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go encargarPedido |
 | /api/pedidos/{id}/encargo | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go verEncargo |
 | /api/pedidos/{id}/encargo/fotos/{foto} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go fotoEncargo |
-| /api/pedidos/{id}/enviar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go enviarPedido |
+| /api/pedidos/{id}/enviar | POST | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go enviarPedido |
 | /api/pedidos/{id}/recibido | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go pedidoRecibido |
 | /api/primer-uso | GET | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go verPrimerUso |
 | /api/primer-uso/terminado | POST | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go terminarPrimerUso |

@@ -2,6 +2,7 @@
   // Vista simple (lámina 04f §2): el precio, el costo (sin ganancia) y lo que se puede hacer. Una cosa por pantalla.
   import { untrack } from 'svelte'
   import { ErrorApi, type Api } from '../../lib/api'
+  import type { NivelFaltante } from '../../lib/faltantesApi'
   import Confirmar from '../componentes/Confirmar.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Fallo from '../componentes/Fallo.svelte'
@@ -45,6 +46,9 @@
   let ficha = $state.raw<Ficha | null>(null)
   let error = $state<string | null>(null)
   let paso = $state<'ficha' | 'precio' | 'faltante' | 'etiqueta' | 'costos' | 'listo'>('ficha')
+  /** El que se tocó en la ficha. */
+  let nivel = $state<NivelFaltante>('ACABADO')
+  const tituloNivel = $derived(nivel === 'POCO' ? 'Queda poco' : 'Se acabó')
   let hecho = $state('')
   /** Quedó en el celular: sube solo (RN-29). */
   let enCola = $state<TipoDeProducto | null>(null)
@@ -83,7 +87,8 @@
     fallo = null
     ocupado = true
     try {
-      if (!anotaciones.tiene(tipo, producto)) await anotarProducto(anotaciones, tipo, ficha!)
+      const esta = tipo === 'FALTANTE' ? anotaciones.nivelAnotado(producto) === nivel : anotaciones.tiene(tipo, producto)
+      if (!esta) await anotarProducto(anotaciones, tipo, ficha!, nivel)
       hecho = tipo === 'FALTANTE' ? 'Anotado en el celular' : 'Etiqueta pedida'
       enCola = tipo
       paso = 'listo'
@@ -101,10 +106,10 @@
     fallo = null
     enCola = null
     try {
-      if (anotar) await catalogo.anotarFaltante(producto)
+      if (anotar) await catalogo.anotarFaltante(producto, nivel)
       else await catalogo.quitarFaltante(producto)
       await cargar()
-      hecho = anotar ? 'Anotado en faltantes' : 'Quitado de faltantes'
+      hecho = anotar ? (nivel === 'POCO' ? 'Anotado: queda poco' : 'Anotado en faltantes') : 'Quitado de faltantes'
       paso = 'listo'
     } catch (e) {
       if (seCorto(e) && anotar) return await anotarSinRed('FALTANTE')
@@ -114,6 +119,19 @@
     }
   }
 </script>
+
+{#snippet niveles()}
+  {#each [['POCO', 'alerta', 'Queda poco'], ['ACABADO', 'falta', 'Se acabó']] as const as [n, icono, texto] (n)}
+    <button
+      type="button"
+      class="btn borde"
+      onclick={() => {
+        nivel = n
+        paso = 'faltante'
+      }}><Icono nombre={icono} />{texto}</button
+    >
+  {/each}
+{/snippet}
 
 {#if ficha && paso === 'precio'}
   <CambiarPrecioSimple {ficha} {productos} {franja} cambio={() => void cargar()} imprimir={() => (paso = 'etiqueta')} />
@@ -135,15 +153,15 @@
 {:else if ficha && paso === 'costos'}
   <CompararCostos {api} id={producto} nombre={ficha.nombre} {franja} />
 {:else if ficha && paso === 'listo'}
-  <Listo titulo={enCola === 'ETIQUETA' ? 'Etiqueta' : 'Se acabó'} {franja} texto={hecho} detalle={ficha.nombre} aviso={enCola ? 'Sube solo cuando vuelva la conexión.' : undefined} />
+  <Listo titulo={enCola === 'ETIQUETA' ? 'Etiqueta' : tituloNivel} {franja} texto={hecho} detalle={ficha.nombre} aviso={enCola ? 'Sube solo cuando vuelva la conexión.' : undefined} />
 {:else if ficha && paso === 'faltante'}
   {#if fallo}
-    <Fallo titulo="Se acabó" {franja} {fallo} probar={() => void faltante(ficha!.faltanteDesde === null)} />
-  {:else if ficha.faltanteDesde === null}
+    <Fallo titulo={tituloNivel} {franja} {fallo} probar={() => void faltante(ficha!.faltante?.nivel !== nivel)} />
+  {:else if ficha.faltante?.nivel !== nivel}
     <Confirmar
-      titulo="Se acabó"
+      titulo={tituloNivel}
       {franja}
-      pregunta="¿Anotar que se acabó?"
+      pregunta={nivel === 'POCO' ? '¿Anotar que queda poco?' : '¿Anotar que se acabó?'}
       sobre={ficha.nombre}
       boton={{ texto: 'Sí, anotar', icono: 'tilde' }}
       {ocupado}
@@ -153,7 +171,7 @@
     </Confirmar>
   {:else}
     <Confirmar
-      titulo="Se acabó"
+      titulo={tituloNivel}
       {franja}
       pregunta="Ya está anotado"
       sobre={ficha.nombre}
@@ -181,8 +199,8 @@
       {#if ficha.deCopia}
         {#if !ficha.sinPrecioFijo}
           <div class="opciones">
-            <button type="button" class="btn borde" onclick={() => (paso = 'etiqueta')}><Icono nombre="etiqueta" />Etiqueta</button>
-            <button type="button" class="btn borde" onclick={() => (paso = 'faltante')}><Icono nombre="falta" />Se acabó</button>
+            <button type="button" class="btn borde solo" onclick={() => (paso = 'etiqueta')}><Icono nombre="etiqueta" />Etiqueta</button>
+            {@render niveles()}
           </div>
         {/if}
       {:else if puedeCambiar}
@@ -196,8 +214,8 @@
       {/if}
       {#if !ficha.deCopia}
         <div class="opciones">
-          <button type="button" class="btn borde" onclick={() => (paso = 'etiqueta')}><Icono nombre="imprimir" />Etiqueta</button>
-          <button type="button" class="btn borde" onclick={() => (paso = 'faltante')}><Icono nombre="falta" />Se acabó</button>
+          <button type="button" class="btn borde solo" onclick={() => (paso = 'etiqueta')}><Icono nombre="imprimir" />Etiqueta</button>
+          {@render niveles()}
         </div>
         {#if rol !== 'CAJERO'}
           <button type="button" class="btn borde ancho" onclick={() => (paso = 'costos')}><Icono nombre="lista" />Comparar costos</button>

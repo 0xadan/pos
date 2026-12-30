@@ -29,6 +29,7 @@
   import OfertaBorrador from './vistas/OfertaBorrador.svelte'
   import Ofertas from './vistas/Ofertas.svelte'
   import PedidoBorrador from './vistas/PedidoBorrador.svelte'
+  import PedidoSugerido from './vistas/PedidoSugerido.svelte'
   import Pedidos from './vistas/Pedidos.svelte'
   import { crearClienteOfertas } from './lib/ofertasCelular'
   import { crearClientePedidos } from './lib/pedidosCelular'
@@ -329,16 +330,30 @@
         <Ofertas {ofertas} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
       {:else if dePedidos && enBorrador}
         {#key partes[1]}
-          <PedidoBorrador
-            id={Number(partes[1]) > 0 ? Number(partes[1]) : null}
-            api={app.api}
-            pedidos={pedidosApi}
-            {catalogo}
-            yo={vista.operador.nombre}
-            franja={vista.franja}
-            {avisar}
-            listado={listado('pedidos')}
-          />
+          {#if rol === 'DUENO'}
+            <PedidoSugerido
+              id={Number(partes[1]) > 0 ? Number(partes[1]) : null}
+              api={app.api}
+              pedidos={pedidosApi}
+              {catalogo}
+              yo={vista.operador}
+              franja={vista.franja}
+              {avisar}
+              listado={listado('pedidos')}
+              mandada={() => compras.actualizar()}
+            />
+          {:else}
+            <PedidoBorrador
+              id={Number(partes[1]) > 0 ? Number(partes[1]) : null}
+              api={app.api}
+              pedidos={pedidosApi}
+              {catalogo}
+              yo={vista.operador.nombre}
+              franja={vista.franja}
+              {avisar}
+              listado={listado('pedidos')}
+            />
+          {/if}
         {/key}
       {:else if dePedidos}
         <Pedidos pedidos={pedidosApi} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />

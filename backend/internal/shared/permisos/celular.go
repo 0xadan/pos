@@ -111,6 +111,8 @@ var Celular = map[string]Acceso{
 	"GET /api/pedidos/encargo/opciones":    SoloDueno,
 	"POST /api/pedidos/{id}/encargar":      SoloDueno,
 	"GET /api/pedidos/{id}/encargo":        SoloDueno,
+	"GET /api/pedidos/{id}":                SoloDueno, // y al proveedor, por WhatsApp (RF-90)
+	"POST /api/pedidos/{id}/enviar":        SoloDueno,
 	"GET /api/celular/copia/compras":       ConOperador,
 	"POST /api/celular/compras/{id}/fotos": ConOperador,
 

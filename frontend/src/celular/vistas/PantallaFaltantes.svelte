@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { Api } from '../../lib/api'
-  import { crearClienteFaltantes } from '../../lib/faltantesApi'
+  import { crearClienteFaltantes, type NivelFaltante } from '../../lib/faltantesApi'
   import { cuandoVisible } from '../../lib/fechaAR'
   import { crearClienteProductos } from '../../lib/productosApi'
   import { textoFallo } from '../lib/avisos'
@@ -9,7 +9,7 @@
 
   let { api, franja, conPestanas = false }: { api: Api; franja: 'conectado' | 'sin_red'; conPestanas?: boolean } = $props()
 
-  let lista = $state.raw<{ productoId: number; nombre: string; detalle: string }[] | null>(null)
+  let lista = $state.raw<{ productoId: number; nombre: string; detalle: string; nivel: NivelFaltante }[] | null>(null)
   let error = $state<string | null>(null)
 
   async function cargar(): Promise<void> {
@@ -25,6 +25,7 @@
         .map((f) => ({
           productoId: f.productoId,
           nombre: f.nombre,
+          nivel: f.nivel,
           detalle: `${f.usuarioNombre} · ${cuandoVisible(new Date(f.anotadoEn)).replace(/^(Hoy|Ayer)/, (d) => d.toLowerCase())}`,
         }))
     } catch (e) {

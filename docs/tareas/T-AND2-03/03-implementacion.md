@@ -16,12 +16,20 @@
 - Capturas comparadas con las láminas (inicio, lista, más caro, pasado del tope, terminar, sin costos, reemplazo), a 360×800 y en claro. **Sin mirar:** tema oscuro, 412×915, vista simple, «Vi una oferta» y «gastó más de lo que le dieron».
 - Controles del 2026-12-30: `make test` y `make lint` en verde. Las 10 specs e2e del celular: 42 pasaron y 1 falló (la de arriba); corregida, se corrió de nuevo junto con `celular-anotar`. La suite e2e entera falta: `specs_afectadas.py` pide `TODAS` y va al cierre.
 
+## Tanda 3: celular del Dueño (hecha)
+- Láminas nuevas `04n-pantallas.html` (8), aprobadas por delegación.
+- `lib/pedidoSugerido.ts`, `vistas/PedidoSugerido.svelte`, `componentes/HojaMandar.svelte` y `ElegirProveedor.svelte` (sacado de `PedidoBorrador`). «Queda poco» en la ficha común y simple, Faltantes, Inicio y la cola.
+- Backend: solo permisos. `GET /api/pedidos/{id}` y `POST /api/pedidos/{id}/enviar`, abiertas al Dueño en el celular.
+- Las pruebas fueron primero y fallaron por lo que faltaba (Vitest, Go y vistas); la e2e `celular-mandar.spec.ts` se escribió después del código.
+- Capturas contra las láminas a 360×800, en claro. Corregido: una aclaración en rojo, filtros en dos renglones y un botón pegado al borde. **Sin mirar:** tema oscuro, 412×915 y vista simple.
+- Controles del 2026-12-30: `make test` y `make lint` en verde. Specs `celular*`, `compras-reposicion` y `se-acabo`: 60 pasaron y falló `celular-mandar` (la prueba borraba mal un importe precargado); corregida, pasó junto con `celular-compra`. La suite e2e entera sigue para el cierre.
+- Cobertura floja, para el revisor de pruebas: «Queda poco» sin conexión y en la vista simple no tienen e2e; «Voy yo» desde esta pantalla, tampoco.
+
 ## Láminas
 - Las 17 de `docs/diseno/android/04m-pantallas.html`, aprobadas por delegación; ya dice que se puede terminar sin foto.
 - Las 7 de `docs/diseno/desde-cero/propuestas-2026-12-30-compra-encargada/` siguen **sin mirar ni aprobar**. Antes de aprobarlas, corregir en `gen.py` la nota de `H-Usuarios-hace-las-compras`: dice que no se puede apagar el permiso con una compra en curso, y sí se puede (DELEGADO). Después, volver a generarlas.
 
-## Para las tandas 3 y 4
-- Hoy la pantalla muestra cualquier marca como «Se acabó»: hay que mirar `anotado.nivel` en Reposición (PC) y en el celular. En Inicio el botón pasa a «Se acabó o queda poco».
-- Tanda 3, celular del Dueño: lista sugerida con motivo y «Mandar la compra» (láminas `04b` y `04m`), y «Queda poco». «Voy yo» ya se puede hacer con la pantalla de la tanda 2.
+## Para la tanda 4
+- Reposición en la PC todavía muestra cualquier marca como «Se acabó»: `anotado.nivel`, `motivo` y `desdeUltimaCompra` ya llegan en `lib/reposicionApi.ts`; el cliente de PC no manda el motivo al guardar (`CuerpoPedido`).
 - Tanda 4, PC: permiso «Hace las compras», mandar la compra, «Queda poco», ver la compra terminada y leer la boleta desde sus fotos.
 - F6: propuesta 0182 (maestro 7.2, v3.58), CHANGELOG y reglas.

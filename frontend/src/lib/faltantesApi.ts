@@ -7,8 +7,12 @@ import { validadores } from './respuesta'
 
 const { invalido } = validadores()
 
-/** Quién anotó el producto y cuándo. */
+/** «Se acabó» o «Queda poco». */
+export type NivelFaltante = 'ACABADO' | 'POCO'
+
+/** Quién anotó el producto, cuándo y cuánto falta. */
 export interface Anotado {
+  nivel: NivelFaltante
   anotadoEn: string
   usuarioNombre: string
 }
@@ -19,14 +23,15 @@ export interface Faltante extends Anotado {
 
 export interface ClienteFaltantes {
   listar(): Promise<Faltante[]>
-  anotar(productoId: number): Promise<Faltante>
+  /** Sin nivel, «Se acabó». Con el otro nivel reemplaza la marca que haya. */
+  anotar(productoId: number, nivel?: NivelFaltante): Promise<Faltante>
   quitar(productoId: number): Promise<void>
 }
 
 export function mapearAnotado(v: unknown): Anotado {
   const o = (v ?? {}) as Record<string, unknown>
   if (typeof o.anotado_en !== 'string' || Number.isNaN(Date.parse(o.anotado_en)) || typeof o.usuario_nombre !== 'string') throw invalido()
-  return { anotadoEn: o.anotado_en, usuarioNombre: o.usuario_nombre }
+  return { anotadoEn: o.anotado_en, usuarioNombre: o.usuario_nombre, nivel: o.nivel === 'POCO' ? 'POCO' : 'ACABADO' }
 }
 
 function mapearFaltante(v: unknown): Faltante {
@@ -42,8 +47,8 @@ export function crearClienteFaltantes(api: Api): ClienteFaltantes {
       if (!Array.isArray(r)) throw invalido()
       return r.map(mapearFaltante)
     },
-    async anotar(id) {
-      return mapearFaltante(await api.pedir<unknown>('POST', `/api/productos/${id}/faltante`))
+    async anotar(id, nivel = 'ACABADO') {
+      return mapearFaltante(await api.pedir<unknown>('POST', `/api/productos/${id}/faltante`, nivel === 'ACABADO' ? undefined : { nivel }))
     },
     async quitar(id) {
       await api.pedir<void>('DELETE', `/api/productos/${id}/faltante`)

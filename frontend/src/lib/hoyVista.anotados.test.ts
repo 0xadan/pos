@@ -5,7 +5,7 @@ import type { ItemReposicion, Reposicion } from './reposicionApi'
 
 const item = (productoId: number, extra: Partial<ItemReposicion> = {}): ItemReposicion =>
   ({ productoId, nombre: `P${productoId}`, tipo: 'NORMAL', vendidoMilesimas: 0, cantidadSugeridaMilesimas: 1000, unidadesPorPack: 1, ...extra }) as ItemReposicion
-const anotado = { anotadoEn: '2026-12-25T12:00:00Z', usuarioNombre: 'Marta' }
+const anotado = { anotadoEn: '2026-12-25T12:00:00Z', usuarioNombre: 'Marta', nivel: 'ACABADO' as const }
 
 it('los anotados van antes que los de stock bajo, también los que no tienen proveedor', () => {
   const r = {

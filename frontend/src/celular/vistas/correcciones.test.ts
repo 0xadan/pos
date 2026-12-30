@@ -37,7 +37,7 @@ describe('notas del turno solas', () => {
   it('las notas y dejar una, sin lo demás del Inicio', () => {
     const h = render(Inicio, { props: { soloNotas: true, notas: [], etiquetas: 3, franja: 'conectado', hecha: nada, guardarNota: nada } }).body
     for (const t of ['Notas del turno', 'No hay notas', 'Dejar una nota del turno']) expect(h).toContain(t)
-    for (const t of ['para imprimir', 'Se acabó un producto', 'Escanear']) expect(h).not.toContain(t)
+    for (const t of ['para imprimir', 'Se acabó o queda poco', 'Escanear']) expect(h).not.toContain(t)
   })
 })
 

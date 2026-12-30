@@ -2,6 +2,7 @@
   // Láminas 04 y 04d «Ficha»: todo a la vista. El Cajero no ve costo ni ganancia (el backend no se los manda).
   import { onMount, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
+  import type { NivelFaltante } from '../../lib/faltantesApi'
   import { cuandoVisible } from '../../lib/fechaAR'
   import Barra from '../componentes/Barra.svelte'
   import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
@@ -80,11 +81,11 @@
   })
 
   /** Sin conexión, o si se corta justo: queda en el celular y sube solo (RN-29). */
-  async function anotarSinRed(tipo: TipoDeProducto): Promise<void> {
-    if (!ficha || anotaciones.tiene(tipo, producto)) return
+  async function anotarSinRed(tipo: TipoDeProducto, nivel?: NivelFaltante): Promise<void> {
+    if (!ficha || (tipo === 'FALTANTE' ? anotaciones.nivelAnotado(producto) === nivel : anotaciones.tiene(tipo, producto))) return
     ocupado = true
     try {
-      const deshacer = await anotarProducto(anotaciones, tipo, ficha)
+      const deshacer = await anotarProducto(anotaciones, tipo, ficha, nivel)
       avisar(`${tipo === 'FALTANTE' ? 'Anotado' : 'Etiqueta pedida'}. ${SUBE_SOLO}`, deshacerCon(avisar, deshacer))
     } catch (e) {
       avisar(textoFallo(e))
@@ -108,21 +109,29 @@
     }
   }
 
-  async function faltante(anotar: boolean, conDeshacer = true): Promise<void> {
+  /** null: ya hay. «Deshacer» vuelve a como estaba. */
+  async function faltante(nivel: NivelFaltante | null, conDeshacer = true): Promise<void> {
+    const antes = ficha?.faltante?.nivel ?? null
     ocupado = true
     try {
-      if (anotar) await catalogo.anotarFaltante(producto)
-      else await catalogo.quitarFaltante(producto)
+      if (nivel === null) await catalogo.quitarFaltante(producto)
+      else await catalogo.anotarFaltante(producto, nivel)
       await cargar()
-      if (conDeshacer) avisar(anotar ? 'Anotado en Faltantes' : 'Quitado de Faltantes', () => void faltante(!anotar, false))
+      if (conDeshacer) avisar(nivel === null ? 'Quitado de Faltantes' : nivel === 'POCO' ? 'Anotado: queda poco' : 'Anotado en Faltantes', () => void faltante(antes, false))
     } catch (e) {
-      if (seCorto(e) && anotar) return await anotarSinRed('FALTANTE')
+      if (seCorto(e) && nivel !== null) return await anotarSinRed('FALTANTE', nivel)
       avisar(textoFallo(e))
     } finally {
       ocupado = false
     }
   }
 </script>
+
+{#snippet niveles(puesto: NivelFaltante | null, anotar: (n: NivelFaltante) => void)}
+  {#each [['POCO', 'alerta', 'Queda poco'], ['ACABADO', 'falta', 'Se acabó']] as const as [nivel, icono, texto] (nivel)}
+    <button type="button" class="btn borde" disabled={ocupado || puesto === nivel} onclick={() => anotar(nivel)}><Icono nombre={puesto === nivel ? 'tilde' : icono} />{texto}</button>
+  {/each}
+{/snippet}
 
 <Barra titulo="Producto" atras={() => history.back()} />
 <Franja estado={franja} />
@@ -149,10 +158,10 @@
         <button type="button" class="btn borde ancho" onclick={() => void cargar()}>Probar de nuevo</button>
       {/if}
       {#if !ficha.sinPrecioFijo}
-        {@const [pedida, anotado] = [anotaciones.tiene('ETIQUETA', id), anotaciones.tiene('FALTANTE', id)]}
+        {@const pedida = anotaciones.tiene('ETIQUETA', id)}
         <div class="opciones acciones-ficha">
-          <button type="button" class="btn borde" disabled={ocupado || pedida} onclick={() => void anotarSinRed('ETIQUETA')}><Icono nombre={pedida ? 'tilde' : 'etiqueta'} />Pedir etiqueta</button>
-          <button type="button" class="btn borde" disabled={ocupado || anotado} onclick={() => void anotarSinRed('FALTANTE')}><Icono nombre={anotado ? 'tilde' : 'falta'} />Se acabó</button>
+          <button type="button" class="btn borde solo" disabled={ocupado || pedida} onclick={() => void anotarSinRed('ETIQUETA')}><Icono nombre={pedida ? 'tilde' : 'etiqueta'} />Pedir etiqueta</button>
+          {@render niveles(anotaciones.nivelAnotado(id), (n) => void anotarSinRed('FALTANTE', n))}
         </div>
       {/if}
     {:else if puedeCambiar}
@@ -170,12 +179,11 @@
     {/if}
     {#if !ficha.deCopia}
       <div class="opciones acciones-ficha">
-        <button type="button" class="btn borde" disabled={ocupado} onclick={() => void imprimir()}><Icono nombre="imprimir" />Imprimir etiqueta</button>
-        {#if ficha.faltanteDesde === null}
-          <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(true)}><Icono nombre="falta" />Se acabó</button>
-        {:else}
-          <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(false)}><Icono nombre="tilde" />Ya hay</button>
+        <button type="button" class="btn borde" class:solo={ficha.faltante === null} disabled={ocupado} onclick={() => void imprimir()}><Icono nombre="imprimir" />Imprimir etiqueta</button>
+        {#if ficha.faltante !== null}
+          <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(null)}><Icono nombre="tilde" />Ya hay</button>
         {/if}
+        {#if !ficha.sinPrecioFijo}{@render niveles(ficha.faltante?.nivel ?? null, (n) => void faltante(n))}{/if}
       </div>
     {/if}
     {#if cotizaciones}
@@ -187,9 +195,10 @@
       {/if}
     {/if}
     <div class="panel datos">
-      {#if ficha.faltanteDesde !== null}
+      {#if ficha.faltante !== null}
+        {@const poco = ficha.faltante.nivel === 'POCO'}
         <div class="dato">
-          <span>Faltante</span><b class="estado aten"><Icono nombre="falta" />Anotado {cuandoVisible(new Date(ficha.faltanteDesde)).replace('Hoy', 'hoy')}</b>
+          <span>Faltante</span><b class="estado aten"><Icono nombre={poco ? 'alerta' : 'falta'} />{poco ? 'Queda poco' : 'Se acabó'} · {cuandoVisible(new Date(ficha.faltante.desde)).replace('Hoy', 'hoy')}</b>
         </div>
       {/if}
       {#if ficha.stock !== null}<div class="dato"><span>Stock</span><b>{ficha.stock}</b></div>{/if}

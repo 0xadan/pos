@@ -445,6 +445,8 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .antes-ahora > svg { color: var(--tinta-2); margin-bottom: 3px; }
 .accion-simple { flex: none; display: flex; flex-direction: column; gap: var(--e-2); padding: var(--e-3) var(--e-4) 0; background: var(--sup-2); border-top: 1px solid var(--linea); }
 .accion-simple + .pie-simple { border-top: 0; }
+/* En la vista común no hay pie debajo. */
+.accion-simple:not(:has(+ .pie-simple)) { padding-bottom: calc(var(--e-3) + env(safe-area-inset-bottom, 0px)); }
 .pie-simple { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-2); min-height: 76px; padding: var(--e-2) var(--e-4) max(12px, env(safe-area-inset-bottom, 12px)); background: var(--sup-2); border-top: 1px solid var(--linea); }
 .app .pie-simple .btn { padding-left: 8px; padding-right: 8px; }
 .pie-simple.persona { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
@@ -509,3 +511,10 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .opciones.tres .btn { padding: 0 4px; gap: 4px; }
 .app .btn.borde.elegida { background: var(--cont-primario); border-color: var(--primario); color: var(--sobre-cont-primario); }
 .app .dato b.mayor { font-size: var(--l-19); }
+/* La lista sugerida del Dueño (láminas 04b y 04n). */
+.renglon.sugerido { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 10px; padding-bottom: 10px; }
+.renglon.sugerido .t b { white-space: normal; }
+.renglon.sugerido .fin { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); }
+.renglon.sugerido .contador { margin-left: auto; }
+.campo .aclara { margin-top: 4px; font-size: var(--l-12); color: var(--tinta-2); }
+.app .btn-icono.con-borde { border: 1.5px solid var(--borde-ctl); }

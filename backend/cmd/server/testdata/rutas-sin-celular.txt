@@ -102,7 +102,6 @@ GET /api/pagos-pendientes
 GET /api/pagos-pendientes/avisos
 GET /api/pagos-pendientes/{id}
 GET /api/pedidos
-GET /api/pedidos/{id}
 GET /api/pedidos/{id}/comparacion
 GET /api/pedidos/{id}/encargo/fotos/{foto}
 GET /api/primer-uso
@@ -282,7 +281,6 @@ POST /api/pagos-pendientes/{id}/reabrir
 POST /api/pedidos
 POST /api/pedidos/{id}/anular
 POST /api/pedidos/{id}/descartar
-POST /api/pedidos/{id}/enviar
 POST /api/pedidos/{id}/recibido
 POST /api/primer-uso/terminado
 POST /api/productos

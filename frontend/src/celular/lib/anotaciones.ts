@@ -1,4 +1,5 @@
 // Lo que se anota sin conexión con el local (RN-29): qué es, cómo se muestra y cómo viaja. Nada mueve plata ni precios.
+import type { NivelFaltante } from '../../lib/faltantesApi'
 import type { NombreIcono } from '../iconos'
 import type { Rol } from './apiCelular'
 import type { Resultado } from './compra'
@@ -21,6 +22,8 @@ export interface DatosAnotacion {
   unidades_por_pack?: number
   precio_pack_centavos?: number
   texto?: string
+  /** De un faltante; sin él, «Se acabó». */
+  nivel?: NivelFaltante
   pedido_id?: number
   item_id?: number
   resultado?: Resultado
@@ -81,7 +84,7 @@ export const ICONO: Record<TipoAnotacion, NombreIcono> = { FALTANTE: 'falta', ET
 export function titulo(a: Anotacion, rol: Rol | null): string {
   switch (a.tipo) {
     case 'FALTANTE':
-      return `Se acabó ${a.nombre}`
+      return `${a.datos.nivel === 'POCO' ? 'Queda poco' : 'Se acabó'} ${a.nombre}`
     case 'ETIQUETA':
       return `Etiqueta de ${a.nombre}`
     case 'COSTO_VISTO':

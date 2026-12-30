@@ -200,6 +200,8 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"GET /api/pedidos/encargo/opciones", "GET", "/api/pedidos/encargo/opciones"},
 		{"POST /api/pedidos/{id}/encargar", "POST", "/api/pedidos/1/encargar"},
 		{"GET /api/pedidos/{id}/encargo", "GET", "/api/pedidos/1/encargo"},
+		{"GET /api/pedidos/{id}", "GET", "/api/pedidos/1"},
+		{"POST /api/pedidos/{id}/enviar", "POST", "/api/pedidos/1/enviar"},
 		// Solo quien tiene «Hace las compras» (RF-94); con el permiso, TestEncargo_*.
 		{"GET /api/celular/copia/compras", "GET", "/api/celular/copia/compras"},
 		{"POST /api/celular/compras/{id}/fotos", "POST", "/api/celular/compras/1/fotos"},

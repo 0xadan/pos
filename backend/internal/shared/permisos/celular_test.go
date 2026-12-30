@@ -356,6 +356,8 @@ func TestCelular_ListaExacta(t *testing.T) {
 		"GET /api/pedidos/encargo/opciones":    permisos.SoloDueno,
 		"POST /api/pedidos/{id}/encargar":      permisos.SoloDueno,
 		"GET /api/pedidos/{id}/encargo":        permisos.SoloDueno,
+		"GET /api/pedidos/{id}":                permisos.SoloDueno,
+		"POST /api/pedidos/{id}/enviar":        permisos.SoloDueno,
 		"GET /api/celular/copia/compras":       permisos.ConOperador,
 		"POST /api/celular/compras/{id}/fotos": permisos.ConOperador,
 	}

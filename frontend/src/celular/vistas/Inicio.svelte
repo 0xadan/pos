@@ -115,7 +115,7 @@
   {/if}
   <h2 class="rotulo" class:primero={notas.length === 0 && etiquetas === 0 && !(esperan && esperan.ofertas + esperan.pedidos > 0)}>Anotar</h2>
   <div class="panel">
-    <a class="renglon" href="#/productos"><Icono nombre="falta" /><span class="t"><b>Se acabó un producto</b></span><Icono nombre="ir" clase="ir" /></a>
+    <a class="renglon" href="#/productos"><Icono nombre="falta" /><span class="t"><b>Se acabó o queda poco</b></span><Icono nombre="ir" clase="ir" /></a>
     {#if !encargado}{@render dejarNota()}{/if}
   </div>
   {#if asistente}<a class="btn tonal ancho" href="#/asistente"><Icono nombre="asistente" />Preguntale al asistente</a>{/if}

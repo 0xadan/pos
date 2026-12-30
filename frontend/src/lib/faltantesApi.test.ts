@@ -13,7 +13,7 @@ function clienteCon(estado: number, cuerpo?: unknown) {
 describe('cliente de «Se acabó» (RF-18, CP-87)', () => {
   it('lista las marcas vigentes', async () => {
     const { cliente, fetch } = clienteCon(200, [MARCA])
-    expect(await cliente.listar()).toEqual([{ productoId: 12, anotadoEn: MARCA.anotado_en, usuarioNombre: 'Marta' }])
+    expect(await cliente.listar()).toEqual([{ productoId: 12, anotadoEn: MARCA.anotado_en, usuarioNombre: 'Marta', nivel: 'ACABADO' }])
     expect(fetch.mock.calls[0][0]).toBe('/api/faltantes')
   })
 
@@ -26,6 +26,12 @@ describe('cliente de «Se acabó» (RF-18, CP-87)', () => {
     const q = clienteCon(204)
     await q.cliente.quitar(12)
     expect(q.fetch.mock.calls[0]).toMatchObject(['/api/productos/12/faltante', { method: 'DELETE' }])
+  })
+
+  it('RF-18: «Queda poco» va con su nivel y vuelve con él', async () => {
+    const { cliente, fetch } = clienteCon(201, { ...MARCA, nivel: 'POCO' })
+    expect((await cliente.anotar(12, 'POCO')).nivel).toBe('POCO')
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ nivel: 'POCO' })
   })
 
   it('una respuesta que no se entiende es un error, no una marca rota', async () => {

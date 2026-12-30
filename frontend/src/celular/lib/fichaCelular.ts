@@ -5,7 +5,7 @@ import { formatearKg, formatearKgCorto, formatearPantalla, precioCada100g } from
 import { crearClienteEtiquetas } from '../../lib/etiquetasApi'
 import { crearClienteEAN } from '../../lib/ean'
 import { diaMesDeFecha } from '../../lib/fechaAR'
-import { crearClienteFaltantes } from '../../lib/faltantesApi'
+import { crearClienteFaltantes, type NivelFaltante } from '../../lib/faltantesApi'
 import { restarDias, fechaEnAR } from '../../lib/periodo'
 import { crearClienteProductos, type Producto } from '../../lib/productosApi'
 import type { Rol } from './apiCelular'
@@ -66,7 +66,7 @@ export interface Ficha {
   etiqueta: { pendiente: true } | { pendiente: false; impresaEn: string } | null
   oferta: string | null
   anterior: string | null
-  faltanteDesde: string | null
+  faltante: { desde: string; nivel: NivelFaltante } | null
   categoriaId: number
   /** Los dos, solo para el Dueño; si no, null. */
   proveedor: string | null
@@ -173,6 +173,7 @@ export function crearCatalogo(api: Api, rol: Rol) {
             ? plata(o.precio_oferta_centavos)
             : 'Ninguna vigente'
       const pesable = p.tipo === 'PESABLE'
+      const marca = anotados?.find((f) => f.productoId === id)
       let stock: string | null = null
       // Al Encargado no se le muestra el stock (lámina 04f).
       if (p.stockMilesimas !== null && rol !== 'ENCARGADO') {
@@ -196,7 +197,7 @@ export function crearCatalogo(api: Api, rol: Rol) {
         etiqueta,
         oferta,
         anterior,
-        faltanteDesde: anotados?.find((f) => f.productoId === id)?.anotadoEn ?? null,
+        faltante: marca ? { desde: marca.anotadoEn, nivel: marca.nivel } : null,
         categoriaId: p.categoriaId,
         proveedor: rol === 'DUENO' ? (p.proveedorNombre ?? null) : null,
         vendido7: typeof vendido !== 'number' ? null : pesable ? formatearKg(vendido) : `${vendido / 1000} u`,
@@ -222,7 +223,7 @@ export function crearCatalogo(api: Api, rol: Rol) {
       return null
     },
 
-    anotarFaltante: (id: number) => faltantes.anotar(id),
+    anotarFaltante: (id: number, nivel: NivelFaltante) => faltantes.anotar(id, nivel),
     quitarFaltante: (id: number) => faltantes.quitar(id),
     pendientes: () => etiquetas.pendientes(),
   }
