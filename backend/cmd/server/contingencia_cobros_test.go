@@ -175,8 +175,11 @@ func TestSinSistema_Tarjeta(t *testing.T) {
 	mp := v.conCuentaMP("qr")
 	banco := v.cuentaManual("Payway", "tarjeta")
 	hora := haceHoras(2)
-	r := v.duenoTel.pasar(lote(v.ventaCel("k-mp", hora, montoSinSistema, digital("TARJETA", mp)),
-		v.ventaCel("k-banco", hora, 250_000, digital("TARJETA", banco))))
+	l := lote(v.ventaCel("k-mp", hora, montoSinSistema, digital("TARJETA", mp)), v.ventaCel("k-banco", hora, 250_000, digital("TARJETA", banco)))
+	if _, rev := v.duenoTel.revisar(l); !rev[0].EsperaCobro || rev[1].EsperaCobro {
+		t.Errorf("revisar = %+v; quiero que espere solo la de Mercado Pago", rev)
+	}
+	r := v.duenoTel.pasar(l)
 	quiereEstados(t, r, "pasada", "pasada")
 	if !r[0].Esperando || r[1].Esperando {
 		t.Errorf("respuesta = %+v; quiero que espere solo la de Mercado Pago", r)

@@ -26,6 +26,12 @@ func (a *Adaptador) CobrosPosibles(ctx context.Context, q db.Ejecutor, cuentaID 
 	return out, nil
 }
 
+// EsperaCobro dice si la venta va a esperar su cobro para facturarse.
+func (a *Adaptador) EsperaCobro(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago) (bool, error) {
+	espera, err := a.svc.EsperaCobro(ctx, q, cuentaID, medio == dominio.MedioTarjeta)
+	return espera, traducirError(err)
+}
+
 // UnirSinSistema deja esperando los pagos digitales que tienen que esperar y une los que no dejan dudas.
 func (a *Adaptador) UnirSinSistema(ctx context.Context, tx db.Ejecutor, pagos []servicio.PagoSinSistema) error {
 	lista := make([]pagosservicio.PagoDeVentaSinSistema, 0, len(pagos))

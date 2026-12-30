@@ -245,9 +245,30 @@ func TestCopia_OfertasVigentes_RF24(t *testing.T) {
 		}
 		o := l[yogures]
 		clavesDe(t, quien, o, "id", "titulo", "tipo", "precio_centavos", "cantidad_minima", "descuento_centavos", "descuento_pb",
-			"vigencia_desde", "vigencia_hasta", "dias_semana", "items")
-		campos(t, quien, o, map[string]any{"tipo": "CANTIDAD", "precio_centavos": 350_000, "cantidad_minima": 2})
+			"vigencia_desde", "vigencia_hasta", "dias_semana", "mezcla", "items")
+		campos(t, quien, o, map[string]any{"tipo": "CANTIDAD", "precio_centavos": 350_000, "cantidad_minima": 2, "mezcla": false})
 		clavesDe(t, "ítem", lista(t, o, "items")[0], "producto_id", "cantidad_milesimas", "rol")
+	}
+}
+
+// RF-95: una oferta de grupo viaja marcada, para que el celular sume entre sí sus productos como la caja.
+func TestCopia_OfertaDeGrupo_RF95(t *testing.T) {
+	p, _, _ := conEncargado(t)
+	cola := p.producto("Gaseosa Cola 1,5 L", "NORMAL", 200_000, 100_000)
+	s, b := p.post("/api/grupos-precio", map[string]any{"nombre": "Gaseosas 1,5 L", "producto_id": cola})
+	if s != http.StatusCreated {
+		t.Fatalf("grupo = %d %s", s, b)
+	}
+	grupo := idDe(t, b, "")
+	s, b = p.post("/api/ofertas", ofertaBody("2 gaseosas a $3.500", "CANTIDAD", nil,
+		map[string]any{"precio_centavos": 350_000, "cantidad_minima": 2, "grupo_precio_id": grupo}))
+	if s != http.StatusCreated {
+		t.Fatalf("oferta del grupo = %d %s", s, b)
+	}
+	r, crudo := p.anaTel.pide("GET", "/api/celular/copia/ofertas", nil, http.StatusOK)
+	o := porID(lista(t, r, "ofertas"))[idDe(t, b, "oferta")]
+	if o == nil || o["mezcla"] != true || len(lista(t, o, "items")) != 1 {
+		t.Fatalf("ofertas = %s", crudo)
 	}
 }
 
@@ -319,4 +340,16 @@ func TestCopia_QuienPuede(t *testing.T) {
 		s, b := sinNadie.pedir("GET", ruta, nil)
 		quiereError(t, "sin operador "+ruta, s, b, http.StatusForbidden, "sin_operador", "")
 	}
+}
+
+// RF-95: lo que hace falta para vender sin conexión viaja con el estado de la caja. Sin PIN ni secretos.
+func TestCajaCelular_OpcionesDeVenta_RF95(t *testing.T) {
+	env, dir := envCelulares(t)
+	escribirFeaturesCobro(t, env["POS_DIR_CONFIG"], map[string]any{"controlar_lotes": true, "agrupar_escaneos": false})
+	p := conCelulares(t, arrancarCelulares(t, env, dir))
+	r, _ := p.anaTel.pide("GET", "/api/celular/caja", nil, http.StatusOK)
+	clavesDe(t, "caja", r, "turno_abierto", "fiado_habilitado", "controlar_lotes", "agrupar_escaneos", "balanza")
+	campos(t, "caja", r, map[string]any{"controlar_lotes": true, "agrupar_escaneos": false})
+	b, _ := r["balanza"].(map[string]any)
+	campos(t, "balanza", b, map[string]any{"plu_digitos": 5, "valor": "importe", "valor_digitos": 5, "decimales": 0})
 }

@@ -11,12 +11,11 @@ Pruebas: `backend/cmd/server/contingencia_test.go`, `contingencia_cobros_test.go
 `pos/dominio/contingencia_test.go`, `hardware/dominio/cierre_test.go` y `frontend/src/lib/cobroVentaSinSistema.test.ts`.
 
 ## Falta, en orden
-1. **Láminas.** Celular en `docs/diseno/android/04h-pantallas.html`: quién vende, vender y cobrar, ventas guardadas, marcar por error,
-   pasar a la caja y pasos del Point. PC: avisos y renglón del Cierre, y venta sin cobro en «Elegir transferencia».
-2. **Tanda 4, celular.** Motor `backend/internal/pos/dominio/ofertas*.go` a TypeScript en `frontend/src/celular/lib/ofertas/`, con vectores
-   generados por Go; `lib/ventaSinSistema.ts`; `lib/ventasIDB.ts` (base `pos-ventas`, que la baja no borra: CP-122);
-   `stores/sinSistema.svelte.ts`; las vistas. La copia de datos suma los nombres del Dueño y los Cajeros, sin PIN ni Encargados.
-   La hora de la venta es la de abrir «Cobrar». El id `celular` lo genera la app una sola vez y no cambia al vincular de nuevo.
+1. **Láminas: hechas y aprobadas** (04h y `propuestas-2026-12-30-sin-sistema`).
+2. **Tanda 4, celular.** Hecho: `lib/ofertas/` con 391 tickets de `testdata/ofertas/ticket.json`; `mezcla` en la copia de ofertas;
+   `GET /api/celular/caja` da lotes, agrupar y balanza; `espera_cobro` en «revisar». Los nombres salen de `GET /api/celular/personas`.
+   Falta: `lib/ventaSinSistema.ts`, `lib/ventasIDB.ts` (base `pos-ventas`, que la baja no borra: CP-122), `stores/sinSistema.svelte.ts` y las
+   vistas. La hora de la venta es la de abrir «Cobrar». El id `celular` se genera una sola vez y no cambia al vincular de nuevo.
 3. **Tanda 4, PC.** `components/cierre/` y `pendientes/ElegirTransferencia.svelte`.
 4. **Tanda 5.** `frontend/e2e/celular-sin-sistema.spec.ts`: HU-24, CP-109, CP-112, CP-120 y CP-121.
 5. **F4.** Revisores sobre todo el diff desde el commit base; el backend todavía no lo miró ninguno.

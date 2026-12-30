@@ -131,17 +131,26 @@ func (s *Servicio) ImprimirVentaCelular(ctx context.Context, ventaID int64) (Res
 	return res, nil
 }
 
-// CajaCelular dice si hay turno abierto y si se puede fiar.
-func (s *Servicio) CajaCelular(ctx context.Context) (turnoAbierto, fiado bool, err error) {
-	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+// OpcionesCelular es lo que un celular necesita saber de la caja para vender, también sin conexión (RF-95).
+type OpcionesCelular struct {
+	TurnoAbierto, Fiado, ControlarLotes, AgruparEscaneos bool
+	// Balanza es el formato de las etiquetas de la balanza; nil: no se leen.
+	Balanza *dominio.FormatoBalanza
+}
+
+// CajaCelular dice si hay turno abierto y cómo se vende.
+func (s *Servicio) CajaCelular(ctx context.Context) (OpcionesCelular, error) {
+	out := OpcionesCelular{Fiado: s.fiadoEnabled(), AgruparEscaneos: s.agruparEscaneos(), Balanza: s.formatoDeBalanza(),
+		ControlarLotes: s.controlarLotes == nil || s.controlarLotes()}
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		_, err := s.turno.ExigirTurnoAbierto(ctx, q)
 		return err
 	})
 	switch {
 	case err == nil:
-		turnoAbierto = true
+		out.TurnoAbierto = true
 	case errors.Is(err, dominio.ErrSinTurno):
 		err = nil
 	}
-	return turnoAbierto, s.fiadoEnabled(), err
+	return out, err
 }

@@ -110,6 +110,8 @@ type EstadoSinSistema struct{ Unida, Esperando bool }
 // CobrosSinSistema une los pagos digitales con sus cobros recibidos. Nunca llama a Mercado Pago.
 type CobrosSinSistema interface {
 	CobrosPosibles(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago, monto dinero.Centavos, hora time.Time) ([]CobroPosible, error)
+	// EsperaCobro: si no, la venta se factura al pasarla.
+	EsperaCobro(ctx context.Context, q db.Ejecutor, cuentaID int64, medio dominio.MedioPago) (bool, error)
 	// UnirSinSistema corre en la transacción que pasa las ventas, con todos los pagos ya guardados: deja esperando a los que
 	// tienen que esperar y une los que no dejan dudas.
 	UnirSinSistema(ctx context.Context, tx db.Ejecutor, pagos []PagoSinSistema) error
@@ -145,6 +147,7 @@ type VentaEnRevision struct {
 	Motivo       string
 	SuperaLimite bool
 	Precios      []PrecioDistinto
+	EsperaCobro  bool // no se factura hasta que aparezca su cobro
 	Cobros       []CobroPosible
 }
 
@@ -239,6 +242,9 @@ func (s *Servicio) mirarVenta(ctx context.Context, q db.Ejecutor, v dominio.Vent
 		fiado[cliente.ID] += v.Total
 	}
 	if v.EsDigital() && s.sinSistema != nil {
+		if r.EsperaCobro, err = s.sinSistema.EsperaCobro(ctx, q, *v.CuentaCobroID, v.Medio); err != nil || !r.EsperaCobro {
+			return err
+		}
 		r.Cobros, err = s.sinSistema.CobrosPosibles(ctx, q, *v.CuentaCobroID, v.Medio, v.Total, v.Hora)
 	}
 	return err

@@ -15,17 +15,19 @@ type itemCopiaSalida struct {
 }
 
 type ofertaCopiaSalida struct {
-	ID                int64             `json:"id"`
-	Titulo            string            `json:"titulo"`
-	Tipo              string            `json:"tipo"`
-	PrecioCentavos    int64             `json:"precio_centavos"`
-	CantidadMinima    int64             `json:"cantidad_minima"`
-	DescuentoCentavos int64             `json:"descuento_centavos"`
-	DescuentoPB       int64             `json:"descuento_pb"`
-	VigenciaDesde     string            `json:"vigencia_desde"`
-	VigenciaHasta     string            `json:"vigencia_hasta"`
-	DiasSemana        []int             `json:"dias_semana"`
-	Items             []itemCopiaSalida `json:"items"`
+	ID                int64  `json:"id"`
+	Titulo            string `json:"titulo"`
+	Tipo              string `json:"tipo"`
+	PrecioCentavos    int64  `json:"precio_centavos"`
+	CantidadMinima    int64  `json:"cantidad_minima"`
+	DescuentoCentavos int64  `json:"descuento_centavos"`
+	DescuentoPB       int64  `json:"descuento_pb"`
+	VigenciaDesde     string `json:"vigencia_desde"`
+	VigenciaHasta     string `json:"vigencia_hasta"`
+	DiasSemana        []int  `json:"dias_semana"`
+	// Mezcla: es de un grupo de precio; por cantidad, sus productos se suman entre sí (RF-95).
+	Mezcla bool              `json:"mezcla"`
+	Items  []itemCopiaSalida `json:"items"`
 }
 
 // copiaOfertas es lo que el celular guarda para consultar sin conexión (RF-24): sin margen ni quién la armó.
@@ -40,7 +42,7 @@ func (m *manejador) copiaOfertas(w http.ResponseWriter, r *http.Request) {
 		s := ofertaCopiaSalida{ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), PrecioCentavos: int64(o.PrecioCentavos),
 			CantidadMinima: o.CantidadMinima, DescuentoCentavos: int64(o.DescuentoCentavos), DescuentoPB: int64(o.DescuentoPB),
 			VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
-			DiasSemana: dominio.ListaDias(o.DiasSemana), Items: []itemCopiaSalida{}}
+			DiasSemana: dominio.ListaDias(o.DiasSemana), Mezcla: o.DeGrupo(), Items: []itemCopiaSalida{}}
 		for _, it := range o.Items {
 			s.Items = append(s.Items, itemCopiaSalida{it.ProductoID, int64(it.CantidadMilesimas), string(it.Rol)})
 		}

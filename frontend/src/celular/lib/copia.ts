@@ -41,6 +41,8 @@ export interface OfertaCopia {
   vigencia_hasta: string
   /** 1 = lunes … 7 = domingo; vacío = todos. */
   dias_semana: number[]
+  /** De un grupo de precio: por cantidad, sus productos se suman entre sí. Una copia vieja no lo trae. */
+  mezcla?: boolean
   items: { producto_id: number; cantidad_milesimas: number; rol: string }[]
 }
 
@@ -212,7 +214,7 @@ export function porCodigo(c: Copia, codigos: string[], origen: 'lector' | 'tecla
   return null
 }
 
-function rigeEn(o: OfertaCopia, ahora: Date): boolean {
+export function rigeEn(o: OfertaCopia, ahora: Date): boolean {
   if (ahora < new Date(o.vigencia_desde) || ahora > new Date(o.vigencia_hasta)) return false
   if (o.dias_semana.length === 0) return true
   // El día de la semana de la fecha en Buenos Aires, sin depender de la zona del teléfono.

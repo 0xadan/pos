@@ -36,7 +36,8 @@ type ventaRevisada struct {
 		CobradoCentavos int64  `json:"cobrado_centavos"`
 		ActualCentavos  int64  `json:"actual_centavos"`
 	} `json:"precios"`
-	Cobros []struct {
+	EsperaCobro bool `json:"espera_cobro"`
+	Cobros      []struct {
 		ID int64 `json:"id"`
 	} `json:"cobros"`
 }

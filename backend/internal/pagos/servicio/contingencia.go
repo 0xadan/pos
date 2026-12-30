@@ -17,6 +17,13 @@ type PagoDeVentaSinSistema struct {
 	CobroElegido          *int64
 }
 
+// EsperaCobro dice si un pago de esa cuenta tiene que esperar su cobro. Una terminal que no es de Mercado Pago no tiene cobro
+// que esperar: es una tarjeta a mano como cualquiera (RN-28.6).
+func (s *Servicio) EsperaCobro(ctx context.Context, q db.Ejecutor, cuentaID int64, tarjeta bool) (bool, error) {
+	c, ok, err := s.repo.ObtenerCuenta(ctx, q, cuentaID)
+	return !tarjeta || !ok || c.VerCobros, err
+}
+
 // CobrosParaVentaSinSistema son los cobros recibidos que pueden ser esa venta, antes de pasarla.
 func (s *Servicio) CobrosParaVentaSinSistema(ctx context.Context, q db.Ejecutor, cuentaID int64, medio string, monto dinero.Centavos, hora time.Time) ([]dominio.CobroRecibido, error) {
 	return s.repo.CandidatosSinSistema(ctx, q, dominio.PagoTransferenciaManual{CuentaCobroID: cuentaID, Medio: medio, Monto: monto,
@@ -30,12 +37,11 @@ func (s *Servicio) UnirVentasSinSistema(ctx context.Context, tx db.Ejecutor, pag
 	var cuentas []int64
 	retenidos := make([]PagoDeVentaSinSistema, 0, len(pagos))
 	for _, p := range pagos {
-		c, ok, err := s.repo.ObtenerCuenta(ctx, tx, p.CuentaCobroID)
+		espera, err := s.EsperaCobro(ctx, tx, p.CuentaCobroID, p.Tarjeta)
 		if err != nil {
 			return err
 		}
-		// Una terminal que no es de Mercado Pago no tiene cobro que esperar: es una tarjeta a mano como cualquiera.
-		if p.Tarjeta && ok && !c.VerCobros {
+		if !espera {
 			if _, err := s.repo.VincularTransferenciaManual(ctx, tx, p.PagoID, s.ventanaVinculo); err != nil {
 				return err
 			}

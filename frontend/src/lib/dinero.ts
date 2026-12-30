@@ -345,3 +345,26 @@ export function costoUnitarioDePack(costoPackCentavos: number, unidades: number)
   if (unidades < 1) throw new RangeError(`unidades inválidas: ${unidades}`)
   return aEnteroSeguro(dividirRedondeandoBig(BigInt(costoPackCentavos), BigInt(unidades)), 'costoUnitarioDePack')
 }
+
+/** a×b/d truncado hacia cero, con el producto en BigInt (RN-08, RN-25): como dinero.MultiplicarDividirHaciaCero. */
+export function multiplicarDividirHaciaCero(a: number, b: number, d: number): number {
+  exigirEnteroSeguro(a, 'a')
+  exigirEnteroSeguro(b, 'b')
+  exigirEnteroSeguro(d, 'd')
+  if (d <= 0) throw new RangeError('divisor no positivo')
+  return aEnteroSeguro((BigInt(a) * BigInt(b)) / BigInt(d), 'multiplicarDividirHaciaCero')
+}
+
+/**
+ * Reparte un ajuste según los importes (RN-08), como dinero.Prorratear: cada parte truncada hacia cero y el resto al
+ * peso mayor (empate: el primero). La suma es exactamente el ajuste.
+ */
+export function prorratear(ajuste: number, pesos: readonly number[]): number[] {
+  if (pesos.length === 0 || pesos.some((p) => !Number.isSafeInteger(p) || p < 0)) throw new RangeError('pesos de prorrateo inválidos')
+  const total = pesos.reduce((s, p) => s + p, 0)
+  if (total === 0) throw new RangeError('pesos de prorrateo inválidos')
+  const mayor = pesos.reduce((m, p, i) => (p > pesos[m] ? i : m), 0)
+  const partes = pesos.map((p) => multiplicarDividirHaciaCero(ajuste, p, total))
+  partes[mayor] += ajuste - partes.reduce((s, p) => s + p, 0)
+  return partes
+}

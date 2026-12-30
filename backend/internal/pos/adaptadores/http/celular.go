@@ -40,13 +40,34 @@ func reglasDeCelular(r *http.Request, ventaID, total *int64) (bool, error) {
 	return true, nil
 }
 
+type balanzaSalida struct {
+	Prefijos     []string `json:"prefijos"`
+	PLUDigitos   int      `json:"plu_digitos"`
+	Valor        string   `json:"valor"`
+	ValorDigitos int      `json:"valor_digitos"`
+	Decimales    int      `json:"decimales"`
+}
+
+type cajaCelularSalida struct {
+	TurnoAbierto    bool `json:"turno_abierto"`
+	Fiado           bool `json:"fiado_habilitado"`
+	ControlarLotes  bool `json:"controlar_lotes"`
+	AgruparEscaneos bool `json:"agrupar_escaneos"`
+	// Para leer sin conexión las etiquetas de la balanza (RF-95); null: no se leen.
+	Balanza *balanzaSalida `json:"balanza"`
+}
+
 func (m *manejador) cajaCelular(w http.ResponseWriter, r *http.Request) {
-	turno, fiado, err := m.svc.CajaCelular(r.Context())
+	c, err := m.svc.CajaCelular(r.Context())
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]bool{"turno_abierto": turno, "fiado_habilitado": fiado})
+	out := cajaCelularSalida{TurnoAbierto: c.TurnoAbierto, Fiado: c.Fiado, ControlarLotes: c.ControlarLotes, AgruparEscaneos: c.AgruparEscaneos}
+	if b := c.Balanza; b != nil {
+		out.Balanza = &balanzaSalida{Prefijos: b.Prefijos, PLUDigitos: b.PLUDigitos, Valor: b.Valor, ValorDigitos: b.ValorDigitos, Decimales: b.Decimales}
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
 // idDeVenta lee {id}; uno que no es un número no existe.
