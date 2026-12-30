@@ -35,13 +35,15 @@ const (
 func Acciones() []string {
 	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado, AccionPINDuenoRestablecido,
 		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado,
-		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado, AccionUsuarioReactivado}
+		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado, AccionUsuarioReactivado,
+		AccionUsuarioVistaSimple}
 }
 
 // Valores de la tabla usuario.
 const (
 	rolDueno      = operador.RolDueno
 	rolCajero     = operador.RolCajero
+	rolEncargado  = operador.RolEncargado
 	nombreDueno   = "Dueño"
 	entidadAudito = "usuario"
 )
@@ -69,6 +71,8 @@ type Usuario struct {
 	// y UltimoIngreso, si no se sabe.
 	BloqueadoHasta *time.Time
 	UltimoIngreso  *time.Time
+	// VistaSimple cambia solo cómo se ve el celular, nunca los permisos (RF-99). Solo viene en los listados y en el alta.
+	VistaSimple bool
 }
 
 // Servicio maneja al Dueño y su PIN.
@@ -352,8 +356,8 @@ type detalleRechazo struct {
 //
 //   - Dueño verificado en este dispositivo y sin SiemprePIN: autoriza sin PIN (Exento).
 //   - Sin Dueño, o Dueño inactivo: ErrSinDueno. Dueño sin PIN: ErrPINSinConfigurar.
-//   - Bloqueado: ErrPINBloqueado. Con un Cajero operando, los intentos y el bloqueo
-//     cuentan contra ese Cajero (supuesto 11), no contra el Dueño.
+//   - Bloqueado: ErrPINBloqueado. Con un Cajero o un Encargado operando, los intentos y el bloqueo
+//     cuentan contra quien opera (supuesto 11), no contra el Dueño.
 //   - PIN vacío (sin SiemprePIN): ErrPINRequerido, sin auditoría.
 //   - Formato inválido: ErrFormatoPIN, auditado, sin intento. Incorrecto: ErrPINIncorrecto,
 //     auditado, suma un intento; el 5.º bloquea 5 minutos.
@@ -382,7 +386,7 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 		return Autorizacion{}, ErrPINRequerido
 	}
 	sujeto := d.ID
-	if op, ok := operador.De(ctx); ok && op.Rol == rolCajero && op.UsuarioID != 0 {
+	if op, ok := operador.De(ctx); ok && op.Rol != rolDueno && op.UsuarioID != 0 {
 		sujeto = op.UsuarioID
 	}
 	p := pedido{

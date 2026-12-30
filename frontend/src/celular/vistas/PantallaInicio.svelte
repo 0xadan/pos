@@ -4,10 +4,17 @@
   import { crearClienteNotasTurno, type NotaTurno } from '../../lib/notasTurnoApi'
   import type { ApiCelular } from '../lib/apiCelular'
   import { textoFallo, type Avisar } from '../lib/avisos'
-  import { cargarInicio } from '../lib/inicioCelular'
+  import { cargarInicio, cargarInicioEncargado } from '../lib/inicioCelular'
   import Inicio from './Inicio.svelte'
 
-  let { api, franja, avisar }: { api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar } = $props()
+  let {
+    api,
+    franja,
+    avisar,
+    encargado = false,
+  }: { api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean } = $props()
+
+  let esperan = $state.raw<{ ofertas: number; pedidos: number } | undefined>(undefined)
 
   const notasApi = $derived(crearClienteNotasTurno(api as Api))
   let notas = $state.raw<NotaTurno[]>([])
@@ -15,6 +22,12 @@
 
   async function cargar(): Promise<void> {
     try {
+      if (encargado) {
+        const r = await cargarInicioEncargado(api)
+        etiquetas = r.etiquetas
+        esperan = r
+        return
+      }
       const r = await cargarInicio(api)
       notas = r.notas
       etiquetas = r.etiquetas
@@ -48,4 +61,4 @@
   }
 </script>
 
-<Inicio {notas} {etiquetas} {franja} hecha={(id) => void hecha(id)} {guardarNota} />
+<Inicio {notas} {etiquetas} {franja} {encargado} {esperan} hecha={(id) => void hecha(id)} {guardarNota} />

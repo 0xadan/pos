@@ -14,7 +14,12 @@
     franja,
     hecha,
     guardarNota,
+    encargado = false,
+    esperan = undefined,
   }: {
+    /** Lámina 04f: sin notas del turno, con lo que espera al Dueño. */
+    encargado?: boolean
+    esperan?: { ofertas: number; pedidos: number }
     notas: NotaTurno[]
     etiquetas: number
     franja: 'conectado' | 'sin_red'
@@ -62,12 +67,29 @@
       </a>
     </div>
   {/if}
-  <h2 class="rotulo" class:primero={notas.length === 0 && etiquetas === 0}>Anotar</h2>
+  {#if esperan && esperan.ofertas + esperan.pedidos > 0}
+    <h2 class="rotulo" class:primero={etiquetas === 0}>Esperan al Dueño</h2>
+    <div class="panel">
+      {#if esperan.ofertas > 0}
+        <a class="renglon" href="#/compras/ofertas">
+          <Icono nombre="oferta" /><span class="t"><b>{esperan.ofertas === 1 ? '1 oferta' : `${esperan.ofertas} ofertas`}</b></span><Icono nombre="ir" clase="ir" />
+        </a>
+      {/if}
+      {#if esperan.pedidos > 0}
+        <a class="renglon" href="#/compras/pedidos">
+          <Icono nombre="camion" /><span class="t"><b>{esperan.pedidos === 1 ? '1 pedido' : `${esperan.pedidos} pedidos`}</b></span><Icono nombre="ir" clase="ir" />
+        </a>
+      {/if}
+    </div>
+  {/if}
+  <h2 class="rotulo" class:primero={notas.length === 0 && etiquetas === 0 && !(esperan && esperan.ofertas + esperan.pedidos > 0)}>Anotar</h2>
   <div class="panel">
     <a class="renglon" href="#/productos"><Icono nombre="falta" /><span class="t"><b>Se acabó un producto</b></span><Icono nombre="ir" clase="ir" /></a>
-    <button type="button" class="renglon" onclick={() => (escribiendo = true)}>
-      <Icono nombre="lapiz" /><span class="t"><b>Dejar una nota del turno</b></span><Icono nombre="ir" clase="ir" />
-    </button>
+    {#if !encargado}
+      <button type="button" class="renglon" onclick={() => (escribiendo = true)}>
+        <Icono nombre="lapiz" /><span class="t"><b>Dejar una nota del turno</b></span><Icono nombre="ir" clase="ir" />
+      </button>
+    {/if}
   </div>
 </main>
 <Fab />

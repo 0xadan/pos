@@ -26,6 +26,10 @@ export interface AltaCelular {
   precioCentavos: number
   categoriaId: number
   marca?: string
+  /** RF-92: sin IVA para sumar (0), el costo ya es el final. Solo Dueño y Encargado. */
+  costoCentavos?: number
+  costoIvaPb?: number
+  costoOtrosImpuestosPb?: number
 }
 
 export interface Impresion {
@@ -165,20 +169,22 @@ export function crearProductosCelular(api: Pick<ApiCelular, 'pedir'>, nuevaClave
       }
     },
 
-    async crearProducto(a: AltaCelular): Promise<{ etiquetaId: number | null }> {
+    async crearProducto(a: AltaCelular): Promise<{ etiquetaId: number | null; productoId?: number }> {
       const datos = {
         ...(a.codigo ? { codigo: a.codigo } : {}),
         nombre: a.nombre,
         precio_centavos: a.precioCentavos,
         categoria_id: a.categoriaId,
         ...(a.marca ? { marca: a.marca } : {}),
+        ...(a.costoCentavos === undefined ? {} : { costo_centavos: a.costoCentavos, costo_iva_pb: a.costoIvaPb ?? 0 }),
+        ...(a.costoCentavos === undefined || a.costoOtrosImpuestosPb === undefined ? {} : { costo_otros_impuestos_pb: a.costoOtrosImpuestosPb }),
       }
-      const r = await api.pedir<{ etiqueta_id: number | null }>('POST', '/api/celular/productos', {
+      const r = await api.pedir<{ producto?: { id: number }; etiqueta_id: number | null }>('POST', '/api/celular/productos', {
         ...datos,
         clave_solicitud: delAlta.clave(datos),
       })
       delAlta.cerrar()
-      return { etiquetaId: r.etiqueta_id }
+      return { etiquetaId: r.etiqueta_id, ...(r.producto ? { productoId: r.producto.id } : {}) }
     },
 
     /** «+5 %», «+10 %», «+15 %»: el precio lo calcula el servidor, con el múltiplo (RF-40). */

@@ -1,7 +1,7 @@
 <script lang="ts">
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import { operador } from '../../stores/operador.svelte'
-  // Alta de un cajero (T-PC4-02 tanda 4; RN-21, RF-32; lámina H-Usuario-nuevo-y-PIN). «Repetí el PIN» lo valida la
+  // Alta de un cajero o un encargado (T-PC4-02, T-AND1-04; RN-21, RF-26, RF-32; lámina H-Usuario-nuevo-encargado). «Repetí el PIN» lo valida la
   // pantalla (la API recibe un solo PIN). El PIN del Dueño puede escribirse acá; vacío, con el Dueño verificado no hace
   // falta y, si el backend igual lo pide, `pedirPin` abre la ventana. 409 `nombre_repetido` va bajo Nombre.
   import { ErrorApi } from '../../lib/api'
@@ -11,7 +11,8 @@
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import CampoPin from '../base/CampoPin.svelte'
-  import ListaElegir from '../base/ListaElegir.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import ElegirOpcion from '../cobro/ElegirOpcion.svelte'
   import Ventana from '../base/Ventana.svelte'
   import type { PedirPin } from './comun'
   import { recuperarFoco } from './foco'
@@ -39,7 +40,11 @@
   // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
   const sinPin = $derived(pinDirecto(operador.operador))
   let pinDueno = $state('')
-  let rol = $state('CAJERO')
+  let rol = $state<'CAJERO' | 'ENCARGADO'>('CAJERO')
+  const ROLES = [
+    { id: 'CAJERO', nombre: 'Cajero', detalle: 'Usa la caja y el celular.' },
+    { id: 'ENCARGADO', nombre: 'Encargado', detalle: 'Usa solo el celular.' },
+  ] as const
   let ocupado = $state(false)
   let errorNombre = $state('')
   let errorPin = $state('')
@@ -60,9 +65,10 @@
     ocupado = true
     const n = nombre.trim()
     const p = pin
+    const r = rol
     try {
-      if (pinDueno !== '') await cliente.crear(n, p, pinDueno)
-      else if (!(await pedirPin((d) => cliente.crear(n, p, d)))) return
+      if (pinDueno !== '') await cliente.crear(n, p, pinDueno, r)
+      else if (!(await pedirPin((d) => cliente.crear(n, p, d, r)))) return
       await alCrear()
       onCerrar()
     } catch (e) {
@@ -90,9 +96,10 @@
   testid="usuario-alta"
 >
   <form id="form-usuario-alta" class="flex flex-col gap-3" onsubmit={(ev) => void crear(ev)} novalidate>
-    <div class="flex items-start gap-2">
-      <Campo class="flex-1" rotulo="Nombre" maxlength={40} data-foco-inicial bind:value={nombre} error={errorNombre || null} />
-      <ListaElegir class="flex-1" rotulo="Qué puede" bind:value={rol} opciones={[{ id: 'CAJERO', nombre: 'Cajero' }]} />
+    <Campo rotulo="Nombre" maxlength={40} data-foco-inicial bind:value={nombre} error={errorNombre || null} />
+    <div class="flex flex-col gap-0.75">
+      <span class="text-minimo font-semibold text-tinta-suave" aria-hidden="true">Qué es</span>
+      <ElegirOpcion horizontal opciones={ROLES} elegido={rol} onElegir={(id) => (rol = id)} etiqueta="Qué es" />
     </div>
     <div class="flex gap-6">
       <label class="flex flex-col gap-0.75">
@@ -107,6 +114,7 @@
     {#if errorPin}
       <ErrorCampo como="p" detalle icono={14}>{errorPin}</ErrorCampo>
     {/if}
+    {#if rol === 'ENCARGADO'}<Aviso tipo="info" titulo="Entra con la vista simple prendida." texto="Se apaga después, desde la lista." testid="usuario-alta-vista-simple" />{/if}
     {#if !sinPin}<PinEnVentana texto="Crear un usuario pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />{/if}
     {#if errorGeneral || aviso}
       <ErrorCampo como="p" detalle icono={14}>{errorGeneral || aviso}</ErrorCampo>

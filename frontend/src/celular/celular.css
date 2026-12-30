@@ -370,3 +370,70 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .cuenta-fija { flex: none; padding: var(--e-3) var(--e-4); background: var(--sup-1); border-bottom: 1px solid var(--linea); display: flex; flex-direction: column; gap: 6px; }
 .cuenta-fija .n { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); font-size: var(--l-12); color: var(--tinta-2); font-weight: 600; }
 .cuenta-fija .n b { font-size: var(--l-22); font-weight: 800; color: var(--tinta); letter-spacing: -0.02em; }
+
+/* ───────── Vista simple (RF-99), de docs/diseno/android/sistema.css: agranda la letra y los controles con los tokens ───── */
+.app.simple {
+  --l-12: .875rem; --l-14: 1.0625rem; --l-16: 1.125rem; --l-19: 1.375rem; --l-22: 1.625rem; --l-32: 2.25rem; --l-40: 2.75rem;
+  --alto-btn: 56px; --alto-btn-pri: 64px; --alto-campo: 64px; --alto-renglon: 64px;
+}
+/* Sin barra de abajo no hay riel. */
+.app.simple { flex-direction: column; }
+.app.simple .btn { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; padding-top: 8px; padding-bottom: 8px; }
+.app.simple .btn svg { width: 24px; height: 24px; }
+.app.simple .renglon { padding-top: 10px; padding-bottom: 10px; }
+.app.simple .renglon .t b, .app.simple .renglon .t small { white-space: normal; text-wrap: balance; }
+.app.simple .franja { min-height: 32px; }
+.app.simple .franja .t { white-space: normal; }
+.app.simple .buscador .caja { min-height: var(--alto-campo); }
+.app.simple .campo.importe input { font-size: var(--l-32); }
+.app.simple .caja-aviso { font-size: var(--l-14); }
+.app.simple .caja-aviso b { font-size: var(--l-16); }
+.app.simple .caja-aviso svg { width: 22px; height: 22px; flex: none; }
+.app.simple .dato { align-items: baseline; padding: 10px 0; font-size: var(--l-16); }
+.app.simple .dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.app.simple .vacio { max-width: none; }
+.app.simple .vacio svg { width: 48px; height: 48px; }
+.app.simple .vacio b { font-size: var(--l-19); }
+.app.simple .vacio .btn svg { width: 24px; height: 24px; color: inherit; stroke-width: 2; }
+.app.simple .vacio .hecho svg { color: var(--listo); }
+.app.simple .vacio .hecho.mal svg { color: var(--tinta-2); }
+.app.simple .casilla { width: 28px; height: 28px; }
+.app .paso { font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); }
+.app .pregunta { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+.app .sobre { font-size: var(--l-16); font-weight: 600; }
+.app.simple .chips.altas { padding-top: 12px; }
+.app.simple .chips.altas .chip { height: 48px; }
+.botones-grandes { display: flex; flex-direction: column; gap: var(--e-3); }
+.botones-grandes.llena { flex: 1 1 auto; min-height: 0; }
+.app .boton-grande {
+  display: flex; align-items: center; gap: var(--e-4); width: 100%; min-height: 72px; padding: 10px 14px 10px 18px;
+  background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-panel);
+  font-size: var(--l-22); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15;
+}
+.botones-grandes.llena .boton-grande { flex: 1 1 72px; max-height: 104px; }
+.app .boton-grande:active { background: color-mix(in srgb, var(--primario) 10%, var(--sup-1)); }
+.app .boton-grande > svg:first-child { width: 36px; height: 36px; color: var(--primario); stroke-width: 1.8; }
+.app .boton-grande > svg.ir { width: 24px; height: 24px; color: var(--tinta-2); }
+.boton-grande .t { flex: 1; min-width: 0; }
+.boton-grande .t small { display: block; margin-top: 2px; font-size: var(--l-12); font-weight: 500; letter-spacing: 0; color: var(--tinta-2); }
+.app .boton-grande[aria-checked='true'] { background: var(--cont-primario); color: var(--sobre-cont-primario); border-color: var(--primario); }
+.antes-ahora { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: var(--e-2); padding: 14px; }
+.antes-ahora div { min-width: 0; }
+.antes-ahora small { display: block; font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); }
+.antes-ahora b { display: block; font-size: var(--l-19); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.antes-ahora .ahora b { font-size: var(--l-22); font-weight: 900; }
+.app .antes-ahora > svg { color: var(--tinta-2); margin-bottom: 3px; }
+.accion-simple { flex: none; display: flex; flex-direction: column; gap: var(--e-2); padding: var(--e-3) var(--e-4) 0; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.accion-simple + .pie-simple { border-top: 0; }
+.pie-simple { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-2); min-height: 76px; padding: var(--e-2) var(--e-4) max(12px, env(safe-area-inset-bottom, 12px)); background: var(--sup-2); border-top: 1px solid var(--linea); }
+.app .pie-simple .btn { padding-left: 8px; padding-right: 8px; }
+.pie-simple.persona { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.pie-simple .quien { display: flex; align-items: center; gap: var(--e-2); min-width: 0; font-size: var(--l-16); font-weight: 800; line-height: 1.2; }
+.app .pie-simple .quien svg { color: var(--primario); }
+.pie-simple .quien small { display: block; font-size: var(--l-12); font-weight: 500; color: var(--tinta-2); }
+.app.simple .visor .arriba h1 { flex: 1; padding-left: 12px; font-size: var(--l-19); font-weight: 800; }
+.app.simple .visor .pista { font-size: var(--l-16); }
+.app.simple .visor .btn.borde { background: transparent; border-color: rgba(255, 255, 255, .7); color: #FFFFFF; }
+.app.simple .visor + .pie-simple { background: #070C14; border-top-color: rgba(255, 255, 255, .2); }
+.app.simple .visor + .pie-simple .btn.borde { background: transparent; border-color: rgba(255, 255, 255, .7); color: #FFFFFF; }
+.app.simple .visor + .pie-simple :focus-visible { outline-color: #FFC627; }

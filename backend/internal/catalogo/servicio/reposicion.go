@@ -49,6 +49,7 @@ type FiltroPedidos struct {
 	ProveedorID int64
 	DesdeID     int64
 	Limite      int
+	UsuarioID   int64 // 0 = de cualquiera
 }
 
 // ItemPedidoNuevo es un renglón listo para guardar, con el nombre del producto de ese momento.

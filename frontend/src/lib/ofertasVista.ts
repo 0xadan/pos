@@ -538,3 +538,8 @@ export function textoSinGuardar(modo: ModoFicha, sucio: boolean): string | null 
   if (!sucio || modo === 'terminada') return null
   return modo === 'nueva' ? 'Sin guardar' : 'Cambios sin guardar'
 }
+
+/** «La armó Marta» en un borrador que no armó quien mira (el Dueño), para revisarlo antes de activarlo (CP-126). */
+export function textoArmadaPor(o: { estado: string; armadaPor?: string }, yo: string | undefined): string | null {
+  return o.estado === 'BORRADOR' && o.armadaPor !== undefined && o.armadaPor !== yo ? `La armó ${o.armadaPor}` : null
+}

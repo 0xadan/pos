@@ -51,8 +51,10 @@ export interface Ficha {
   pesable: boolean
   sinPrecioFijo: boolean
   precio: number | null
-  /** Solo para el Dueño y con costo cargado; si no, null. */
+  /** Solo para el Dueño y el Encargado, con costo cargado; si no, null. */
   costo: number | null
+  /** La ganancia y el precio sugerido, solo para el Dueño (RN-30). */
+  conGanancia: boolean
   codigo: string | null
   rubro: string
   stock: string | null
@@ -166,7 +168,8 @@ export function crearCatalogo(api: Api, rol: Rol) {
             : 'Ninguna vigente'
       const pesable = p.tipo === 'PESABLE'
       let stock: string | null = null
-      if (p.stockMilesimas !== null) {
+      // Al Encargado no se le muestra el stock (lámina 04f).
+      if (p.stockMilesimas !== null && rol !== 'ENCARGADO') {
         const saldo = p.stockMilesimas < 0 ? `-${formatearKg(-p.stockMilesimas)}` : formatearKg(p.stockMilesimas)
         stock = pesable ? saldo : `${p.stockMilesimas / 1000} u`
         if (rol === 'DUENO' && p.stockMinimo != null) stock += ` · avisar con ${pesable ? formatearKgCorto(p.stockMinimo * 1000) : p.stockMinimo}`
@@ -177,7 +180,8 @@ export function crearCatalogo(api: Api, rol: Rol) {
         pesable,
         sinPrecioFijo: p.tipo === 'PRECIO_LIBRE',
         precio: precioDe(p),
-        costo: rol === 'DUENO' && p.costoCentavos > 0 ? p.costoCentavos : null,
+        costo: rol !== 'CAJERO' && p.costoCentavos > 0 ? p.costoCentavos : null,
+        conGanancia: rol === 'DUENO',
         codigo,
         rubro: rubroDe(r, p.categoriaId),
         stock,

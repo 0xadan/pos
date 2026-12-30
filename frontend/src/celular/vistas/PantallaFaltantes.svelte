@@ -7,7 +7,7 @@
   import { textoFallo } from '../lib/avisos'
   import Faltantes from './Faltantes.svelte'
 
-  let { api, franja }: { api: Api; franja: 'conectado' | 'sin_red' } = $props()
+  let { api, franja, conPestanas = false }: { api: Api; franja: 'conectado' | 'sin_red'; conPestanas?: boolean } = $props()
 
   let lista = $state.raw<{ productoId: number; nombre: string; detalle: string }[] | null>(null)
   let error = $state<string | null>(null)
@@ -34,4 +34,4 @@
   onMount(() => void cargar())
 </script>
 
-<Faltantes faltantes={lista} {franja} {error} reintentar={() => void cargar()} />
+<Faltantes faltantes={lista} {franja} {error} {conPestanas} reintentar={() => void cargar()} />

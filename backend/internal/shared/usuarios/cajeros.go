@@ -15,9 +15,12 @@ import (
 
 const maxNombre = 40
 
-// CrearCajero da de alta un Cajero con PIN y audita USUARIO_CREADO (RF-26 PC-4).
-// aut es la autorización del Dueño (RequierePIN); operadorID es quien opera.
-func (s *Servicio) CrearCajero(ctx context.Context, nombre string, pin registro.Secreto, aut Autorizacion, operadorID, dispositivoID int64) (Usuario, error) {
+// CrearUsuario da de alta un Cajero o un Encargado con PIN y audita USUARIO_CREADO (RF-26, RF-99). El Encargado nace
+// con la vista simple. aut es la autorización del Dueño (RequierePIN); operadorID es quien opera.
+func (s *Servicio) CrearUsuario(ctx context.Context, rol, nombre string, pin registro.Secreto, aut Autorizacion, operadorID, dispositivoID int64) (Usuario, error) {
+	if rol != rolCajero && rol != rolEncargado {
+		return Usuario{}, ErrRolInvalido
+	}
 	nombre = strings.TrimSpace(nombre)
 	if n := utf8.RuneCountInString(nombre); n < 1 || n > maxNombre {
 		return Usuario{}, ErrNombreInvalido
@@ -49,8 +52,9 @@ func (s *Servicio) CrearCajero(ctx context.Context, nombre string, pin registro.
 			return ErrNombreRepetido
 		}
 		ahora := db.Fecha(s.reloj.Ahora())
-		r, err := tx.ExecContext(ctx, `INSERT INTO usuario (nombre, rol, pin_hash, activo, created_at, updated_at)
-			VALUES (?, ?, ?, 1, ?, ?)`, nombre, rolCajero, phc, ahora, ahora)
+		simple := rol == rolEncargado
+		r, err := tx.ExecContext(ctx, `INSERT INTO usuario (nombre, rol, pin_hash, activo, created_at, updated_at, vista_simple)
+			VALUES (?, ?, ?, 1, ?, ?, ?)`, nombre, rol, phc, ahora, ahora, simple)
 		if err != nil {
 			return fmt.Errorf("crear el Cajero: %w", err)
 		}
@@ -58,8 +62,8 @@ func (s *Servicio) CrearCajero(ctx context.Context, nombre string, pin registro.
 		if err != nil {
 			return fmt.Errorf("crear el Cajero: %w", err)
 		}
-		u = Usuario{ID: id, Nombre: nombre, Rol: rolCajero, TienePIN: true, Activo: true}
-		return s.auditarUsuario(ctx, tx, AccionUsuarioCreado, aut, operadorID, dispositivoID, id, map[string]string{"nombre": nombre})
+		u = Usuario{ID: id, Nombre: nombre, Rol: rol, TienePIN: true, Activo: true, VistaSimple: simple}
+		return s.auditarUsuario(ctx, tx, AccionUsuarioCreado, aut, operadorID, dispositivoID, id, map[string]string{"nombre": nombre, "rol": rol})
 	})
 	if err != nil {
 		return Usuario{}, err
@@ -76,7 +80,14 @@ func (s *Servicio) auditarUsuario(ctx context.Context, tx db.Ejecutor, accion st
 	return err
 }
 
-// cajeroActivo trae el rol de un usuario activo; ErrNoExiste si no hay; ErrEsDueno si es el Dueño.
+// esEncargado dice si ese usuario es un Encargado, para nombrarlo bien en un mensaje.
+func (s *Servicio) esEncargado(ctx context.Context, id int64) bool {
+	var n int
+	err := s.base.Lector().QueryRowContext(ctx, "SELECT count(*) FROM usuario WHERE id = ? AND rol = ?", id, rolEncargado).Scan(&n)
+	return err == nil && n == 1
+}
+
+// cajeroActivo confirma un usuario activo que no es el Dueño (Cajero o Encargado): ErrNoExiste si no hay; ErrEsDueno.
 func cajeroActivo(ctx context.Context, tx db.Ejecutor, id int64) error {
 	var rol string
 	err := tx.QueryRowContext(ctx, "SELECT rol FROM usuario WHERE id = ? AND activo = 1 AND deleted_at IS NULL", id).Scan(&rol)
@@ -260,7 +271,7 @@ func (s *Servicio) ListarConBajas(ctx context.Context) ([]Usuario, error) {
 
 func (s *Servicio) listar(ctx context.Context, conBajas bool) ([]Usuario, error) {
 	rows, err := s.base.Lector().QueryContext(ctx, `SELECT id, nombre, rol, pin_hash IS NOT NULL, bloqueado_hasta,
-		activo, ultimo_ingreso FROM usuario WHERE (activo = 1 OR ?) AND deleted_at IS NULL
+		activo, ultimo_ingreso, vista_simple FROM usuario WHERE (activo = 1 OR ?) AND deleted_at IS NULL
 		ORDER BY (rol <> 'DUENO'), activo DESC, nombre COLLATE NOCASE, id`, conBajas)
 	if err != nil {
 		return nil, fmt.Errorf("listar usuarios: %w", err)
@@ -271,7 +282,7 @@ func (s *Servicio) listar(ctx context.Context, conBajas bool) ([]Usuario, error)
 	for rows.Next() {
 		var u Usuario
 		var h, ingreso sql.NullString
-		if err := rows.Scan(&u.ID, &u.Nombre, &u.Rol, &u.TienePIN, &h, &u.Activo, &ingreso); err != nil {
+		if err := rows.Scan(&u.ID, &u.Nombre, &u.Rol, &u.TienePIN, &h, &u.Activo, &ingreso, &u.VistaSimple); err != nil {
 			return nil, fmt.Errorf("listar usuarios: %w", err)
 		}
 		if h.Valid {

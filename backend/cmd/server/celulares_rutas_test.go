@@ -119,15 +119,15 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 
 		"POST /api/celular/productos/{id}/precio-subido": permisos.ConOperador,
 
-		"GET /api/ofertas/carteles":         permisos.SoloDueno,
+		"GET /api/ofertas/carteles":         permisos.DuenoOEncargado,
 		"GET /api/ofertas/{id}/cartel":      permisos.SoloDueno,
-		"GET /api/carteles":                 permisos.SoloDueno,
+		"GET /api/carteles":                 permisos.DuenoOEncargado,
 		"GET /api/carteles/modelos":         permisos.SoloDueno,
 		"GET /api/carteles/modelos/{id}":    permisos.SoloDueno,
 		"GET /api/carteles/modelos-fijos":   permisos.SoloDueno,
-		"POST /api/carteles/imprimir":       permisos.SoloDueno,
-		"POST /api/carteles/{id}/imprimir":  permisos.SoloDueno,
-		"POST /api/carteles/{id}/descartar": permisos.SoloDueno,
+		"POST /api/carteles/imprimir":       permisos.DuenoOEncargado,
+		"POST /api/carteles/{id}/imprimir":  permisos.DuenoOEncargado,
+		"POST /api/carteles/{id}/descartar": permisos.DuenoOEncargado,
 
 		"GET /api/caja/busqueda":                              permisos.ConOperador,
 		"GET /api/caja/ticket":                                permisos.ConOperador,
@@ -152,6 +152,22 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 		"GET /api/celular/cuentas-cobro":                      permisos.ConOperador,
 		"GET /api/celular/ventas/{id}":                        permisos.ConOperador,
 		"POST /api/celular/ventas/{id}/imprimir":              permisos.ConOperador,
+
+		// T-AND1-04: ofertas, pedidos y costos del Encargado y del Dueño.
+		"GET /api/celular/ofertas":                 permisos.DuenoOEncargado,
+		"GET /api/celular/ofertas/{id}":            permisos.DuenoOEncargado,
+		"POST /api/celular/ofertas/simular":        permisos.DuenoOEncargado,
+		"POST /api/celular/ofertas":                permisos.DuenoOEncargado,
+		"PUT /api/celular/ofertas/{id}":            permisos.DuenoOEncargado,
+		"POST /api/celular/ofertas/{id}/descartar": permisos.DuenoOEncargado,
+		"GET /api/celular/proveedores":             permisos.DuenoOEncargado,
+		"GET /api/celular/pedidos":                 permisos.DuenoOEncargado,
+		"GET /api/celular/pedidos/{id}":            permisos.DuenoOEncargado,
+		"POST /api/celular/pedidos":                permisos.DuenoOEncargado,
+		"PUT /api/celular/pedidos/{id}":            permisos.DuenoOEncargado,
+		"POST /api/celular/pedidos/{id}/descartar": permisos.DuenoOEncargado,
+		"GET /api/celular/productos/{id}/costos":   permisos.DuenoOEncargado,
+		"POST /api/catalogo/costo-con-impuestos":   permisos.DuenoOEncargado,
 	}
 	if !maps.Equal(permisos.Celular, quiero) {
 		t.Errorf("permisos.Celular = %v\nquiero %v", permisos.Celular, quiero)

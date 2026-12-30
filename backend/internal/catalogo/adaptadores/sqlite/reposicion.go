@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -222,6 +223,10 @@ func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio
 		consulta += " AND pe.proveedor_id = ?"
 		args = append(args, f.ProveedorID)
 	}
+	if f.UsuarioID > 0 {
+		consulta += " AND pe.usuario_id = ?"
+		args = append(args, f.UsuarioID)
+	}
 	if f.DesdeID > 0 {
 		consulta += " AND pe.id < ?"
 		args = append(args, f.DesdeID)
@@ -304,6 +309,44 @@ func (*Repositorio) InsertarPedido(ctx context.Context, q db.Ejecutor, proveedor
 		return 0, err
 	}
 	return id, insertarRenglones(ctx, q, id, items, ahora)
+}
+
+// SolicitudPedidoDeClave busca el pedido que dejó esa clave de solicitud y la huella de su pedido.
+func (*Repositorio) SolicitudPedidoDeClave(ctx context.Context, q db.Ejecutor, clave string) (int64, string, bool, error) {
+	var id int64
+	var huella string
+	err := q.QueryRowContext(ctx, "SELECT id, huella_solicitud FROM pedido_proveedor WHERE clave_solicitud = ?", clave).Scan(&id, &huella)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, nil
+	}
+	return id, huella, err == nil, err
+}
+
+// FijarSolicitudPedido guarda la clave y la huella del pedido del celular que creó el borrador.
+func (*Repositorio) FijarSolicitudPedido(ctx context.Context, q db.Ejecutor, id int64, clave, huella string) error {
+	if _, err := q.ExecContext(ctx, "UPDATE pedido_proveedor SET clave_solicitud = ?, huella_solicitud = ? WHERE id = ?",
+		clave, huella, id); err != nil {
+		return fmt.Errorf("guardar la clave del pedido: %w", err)
+	}
+	return nil
+}
+
+// UltimaCompraDe devuelve la compra sin anular más nueva del producto; nil si nunca se compró.
+func (*Repositorio) UltimaCompraDe(ctx context.Context, q db.Ejecutor, productoID int64) (*dominio.UltimaCompra, error) {
+	var u dominio.UltimaCompra
+	var costo int64
+	err := q.QueryRowContext(ctx, `SELECT pr.nombre, c.fecha, ci.costo_unitario_centavos
+		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id JOIN proveedor pr ON pr.id = c.proveedor_id
+		WHERE ci.producto_id = ? AND NOT EXISTS (SELECT 1 FROM compra_anulacion a WHERE a.compra_id = c.id)
+		ORDER BY c.fecha DESC, c.id DESC LIMIT 1`, productoID).Scan(&u.ProveedorNombre, &u.Fecha, &costo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("leer la última compra: %w", err)
+	}
+	u.CostoUnitarioCentavos = dinero.Centavos(costo)
+	return &u, nil
 }
 
 // ReemplazarBorrador cambia la marca de costos y todos los renglones de un BORRADOR.

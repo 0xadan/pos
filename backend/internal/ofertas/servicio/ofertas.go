@@ -52,6 +52,8 @@ type Oferta struct {
 	Origen string
 	// AsistentePasoID: ver Guardada.
 	AsistentePasoID *int64
+	ArmadaPorID     int64
+	ArmadaPor       string
 	Vigente         bool
 	Evaluacion      dominio.Evaluacion
 	CreatedAt       time.Time
@@ -172,6 +174,7 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 	}
 	ahora := s.ahora()
 	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, AsistentePasoID: g.AsistentePasoID, Evaluacion: ev,
+		ArmadaPorID: g.ArmadaPorID, ArmadaPor: g.ArmadaPor,
 		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, nil
 }
@@ -299,7 +302,7 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 			}
 		}
 		var err error
-		id, err = s.repo.Insertar(ctx, tx, Guardada{Oferta: o, Estado: estado, Origen: origen}, s.ahora())
+		id, err = s.repo.Insertar(ctx, tx, Guardada{Oferta: o, Estado: estado, Origen: origen, ArmadaPorID: operador.ID(ctx, 0)}, s.ahora())
 		if err != nil {
 			return err
 		}
@@ -325,6 +328,13 @@ func errFinalizada(mensaje string) error {
 // Modificar edita una oferta BORRADOR o ACTIVA. Con ventas solo admite cambiar el título
 // y acortar el fin de la vigencia (AD-5).
 func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Oferta, error) {
+	return s.modificar(ctx, id, p, nil, nil)
+}
+
+// modificar es Modificar con un control sobre la oferta guardada, que corre al leerla (puede ajustar el pedido) y otra
+// vez dentro de la transacción de escritura, y algo más que se hace en esa transacción.
+func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, control func(Guardada, *PedidoOferta) error,
+	tras func(tx db.Ejecutor, o dominio.Oferta) error) (Oferta, error) {
 	var (
 		g      Guardada
 		o      dominio.Oferta
@@ -337,6 +347,11 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 			return err
 		} else if !ok {
 			return errNoExiste()
+		}
+		if control != nil {
+			if err := control(g, &p); err != nil {
+				return err
+			}
 		}
 		if g.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")
@@ -368,6 +383,12 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		if !ok {
 			return errNoExiste()
 		}
+		if control != nil {
+			pedido := p
+			if err := control(actual, &pedido); err != nil {
+				return err
+			}
+		}
 		if actual.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")
 		}
@@ -378,6 +399,11 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		}
 		if err := s.repo.Actualizar(ctx, tx, Guardada{ID: id, Oferta: o}, s.ahora()); err != nil {
 			return err
+		}
+		if tras != nil {
+			if err := tras(tx, o); err != nil {
+				return err
+			}
 		}
 		return s.auditarPiso(ctx, tx, aut, id, o, ev, "edicion")
 	})

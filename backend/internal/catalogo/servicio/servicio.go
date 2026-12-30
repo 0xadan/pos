@@ -26,6 +26,8 @@ const (
 	AccionCostoCambiado  = "COSTO_CAMBIADO"
 	// AccionPrecioBajoRechazado: desde un celular, un Cajero quiso un precio por debajo del costo (RN-21, sin PIN).
 	AccionPrecioBajoRechazado = "PRECIO_BAJO_RECHAZADO"
+	// AccionPedidoBorrador: el Encargado armó, cambió o descartó un pedido desde el celular (RF-99).
+	AccionPedidoBorrador = "PEDIDO_BORRADOR"
 	// AccionPrecioPackCambiado: alta con precio, cambio, quita o movida de un
 	// código con precio de pack. Va solo a la auditoría, no a HISTORIAL_PRECIO
 	// (decisión del Dueño, parte b).
@@ -55,7 +57,8 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionPrecioBajoRechazado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
-		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
+		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado,
+		AccionPedidoBorrador}
 }
 
 // entidadProducto es LOG_AUDITORIA.entidad de los cambios de precio.
@@ -358,6 +361,11 @@ type Repositorio interface {
 	InsertarPedido(ctx context.Context, q db.Ejecutor, proveedorID, usuarioID int64, incluyeCostos bool, items []ItemPedidoNuevo, ahora time.Time) (int64, error)
 	// ReemplazarBorrador cambia la marca de costos y todos los renglones; false si ya no es BORRADOR.
 	ReemplazarBorrador(ctx context.Context, q db.Ejecutor, id int64, incluyeCostos bool, items []ItemPedidoNuevo, ahora time.Time) (bool, error)
+	// SolicitudPedidoDeClave y FijarSolicitudPedido: la clave de un pedido armado en el celular (RF-99).
+	SolicitudPedidoDeClave(ctx context.Context, q db.Ejecutor, clave string) (id int64, huella string, hay bool, err error)
+	FijarSolicitudPedido(ctx context.Context, q db.Ejecutor, id int64, clave, huella string) error
+	// UltimaCompraDe es la compra sin anular más nueva del producto (nil = nunca).
+	UltimaCompraDe(ctx context.Context, q db.Ejecutor, productoID int64) (*dominio.UltimaCompra, error)
 	// DescartarBorrador borra renglones y cabecera de un BORRADOR; false si ya no lo es.
 	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.

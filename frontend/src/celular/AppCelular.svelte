@@ -1,12 +1,15 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onMount, setContext, untrack } from 'svelte'
   import { crearClienteCarteles } from '../lib/cartelesApi'
   import Barra from './componentes/Barra.svelte'
+  import PieSimple from './componentes/PieSimple.svelte'
   import Esqueleto from './componentes/Esqueleto.svelte'
   import Franja from './componentes/Franja.svelte'
   import Icono from './componentes/Icono.svelte'
   import Secciones from './componentes/Secciones.svelte'
+  import { conMas, puedeVer } from './lib/accesoCelular'
   import { crearAvisoFlotante, type Aviso } from './lib/avisos'
+  import { cargarCostos } from './lib/costosCelular'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
   import { crearCatalogo } from './lib/fichaCelular'
   import { crearCobrosApp } from './stores/cobrosApp'
@@ -14,6 +17,18 @@
   import { SECCIONES, seccionDe } from './secciones'
   import type { Celular } from './stores/celular.svelte'
   import Alta from './vistas/Alta.svelte'
+  import AltaSimple from './vistas/AltaSimple.svelte'
+  import EtiquetasSimple from './vistas/EtiquetasSimple.svelte'
+  import FichaSimple from './vistas/FichaSimple.svelte'
+  import InicioSimple from './vistas/InicioSimple.svelte'
+  import CartelesSimple from './vistas/CartelesSimple.svelte'
+  import OfertaBorrador from './vistas/OfertaBorrador.svelte'
+  import Ofertas from './vistas/Ofertas.svelte'
+  import PedidoBorrador from './vistas/PedidoBorrador.svelte'
+  import Pedidos from './vistas/Pedidos.svelte'
+  import { crearClienteOfertas } from './lib/ofertasCelular'
+  import { crearClientePedidos } from './lib/pedidosCelular'
+  import VerPrecio from './vistas/VerPrecio.svelte'
   import Avisos from './vistas/Avisos.svelte'
   import Clientes from './vistas/Clientes.svelte'
   import CobrarDeuda from './vistas/CobrarDeuda.svelte'
@@ -38,6 +53,11 @@
 
   // svelte-ignore state_referenced_locally
   const { almacen, venta, deuda } = crearCobrosApp(app.api)
+  // Viven acá para que un reintento repita la clave aunque se haya cambiado de pantalla.
+  // svelte-ignore state_referenced_locally
+  const ofertas = crearClienteOfertas(app.api, () => crypto.randomUUID())
+  // svelte-ignore state_referenced_locally
+  const pedidosApi = crearClientePedidos(app.api, () => crypto.randomUUID())
   let quien: number | null = null
   $effect(() => {
     const id = app.vista.pantalla === 'secciones' ? (app.vista.operador?.usuarioId ?? null) : null
@@ -48,6 +68,8 @@
         venta.reiniciar()
         deuda.reiniciar()
       }
+      // El Encargado no cobra: lo que haya quedado en el celular es de otra persona.
+      else if (app.vista.operador?.rol === 'ENCARGADO') return
       // Quedó un cobro sin saber o en espera: se vuelve ahí.
       else if (venta.pendiente() !== null) location.hash = '#/mas/vender'
       else if (deuda.pendiente() !== null) location.hash = `#/mas/clientes/${deuda.pendiente()}/cobrar`
@@ -55,19 +77,29 @@
   })
 
   let hash = $state(location.hash)
-  const seccion = $derived(SECCIONES.find((s) => s.id === seccionDe(hash))!)
-  const vista = $derived(app.vista)
+    const vista = $derived(app.vista)
   const sinRed = $derived(vista.franja === 'sin_red')
-  const partes = $derived(hash.replace(/^#\//, '').split('/'))
+  const rol = $derived(vista.operador?.rol ?? 'CAJERO')
+  const simple = $derived(vista.pantalla === 'secciones' && vista.operador?.vistaSimple === true)
+  const pedidas = $derived(hash.replace(/^#\//, '').split('/'))
+  setContext('celular-simple', () => simple)
+  // Lo que esa persona no puede ver vuelve a Inicio.
+  const partes = $derived(puedeVer(rol, pedidas) ? pedidas : ['inicio'])
+  // Ofertas y Pedidos entran por Compras en la vista común.
+  const seccion = $derived(SECCIONES.find((s) => s.id === seccionDe(`#/${partes.join('/')}`))!)
   const escaner = $derived(partes[0] === 'escanear')
   const vendiendo = $derived(partes[0] === 'mas' && partes[1] === 'vender')
-  const rol = $derived(vista.operador?.rol ?? 'CAJERO')
+  const deOfertas = $derived(partes[0] === 'ofertas' || partes[1] === 'ofertas')
+  const dePedidos = $derived(partes[0] === 'pedidos' || partes[1] === 'pedidos')
+  // Adentro de una oferta o un pedido no está la barra de abajo.
+  const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1])
+  const listado = (que: 'ofertas' | 'pedidos') => (simple ? `#/${que}` : `#/compras/${que}`)
   // Las pantallas de «Más» que no llevan la barra de abajo.
   const deMas = $derived(partes[0] === 'mas' && ['clientes', 'cobros', 'avisos'].includes(partes[1]))
 
   let cuentasMas = $state.raw<CuentasMas>({})
   $effect(() => {
-    if (vista.operador && seccion.id === 'mas' && !partes[1]) {
+    if (vista.operador && conMas(rol) && seccion.id === 'mas' && !partes[1]) {
       const como = rol
       untrack(() => void cargarCuentasMas(app.api, como, almacen).then((c) => (cuentasMas = c)))
     }
@@ -85,9 +117,11 @@
   const flotante = crearAvisoFlotante((a) => (aviso = a))
   const avisar = flotante.avisar
   // Donde hay botones abajo (vender, la cámara, el alta) los avisos van arriba.
-  const avisoArriba = $derived(escaner || vendiendo || partes[1] === 'nuevo')
+  const avisoArriba = $derived(simple || escaner || vendiendo || partes[1] === 'nuevo')
 
   function alNavegar(): void {
+    // Al salir del alta se olvida con qué se había empezado.
+    if (hash.startsWith('#/productos/nuevo') && !location.hash.startsWith('#/productos/nuevo')) previo = {}
     hash = location.hash
     flotante.navego()
   }
@@ -105,7 +139,7 @@
 
 <svelte:window onhashchange={alNavegar} />
 
-<div class="app">
+<div class="app" class:simple>
   <div class="columna">
     {#if app.verInstalar && vista.pantalla === 'secciones'}
       <Instalar conBoton={app.puedeInstalar} reciente={false} instalar={() => void app.instalar()} seguir={app.dejarInstalar} />
@@ -137,15 +171,69 @@
         cambiar={() => void app.cambiarDePersona()}
       />
     {:else if vista.operador}
-      {#if escaner}
+      {#if deOfertas && enBorrador}
+        {#key partes[1]}
+          <OfertaBorrador
+            id={Number(partes[1]) > 0 ? Number(partes[1]) : null}
+            api={app.api}
+            {ofertas}
+            {catalogo}
+            yo={vista.operador.nombre}
+            franja={vista.franja}
+            {avisar}
+            listado={listado('ofertas')}
+          />
+        {/key}
+      {:else if deOfertas}
+        <Ofertas {ofertas} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
+      {:else if dePedidos && enBorrador}
+        {#key partes[1]}
+          <PedidoBorrador
+            id={Number(partes[1]) > 0 ? Number(partes[1]) : null}
+            api={app.api}
+            pedidos={pedidosApi}
+            {catalogo}
+            yo={vista.operador.nombre}
+            franja={vista.franja}
+            {avisar}
+            listado={listado('pedidos')}
+          />
+        {/key}
+      {:else if dePedidos}
+        <Pedidos pedidos={pedidosApi} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
+      {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}
+        <CartelesSimple api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
+      {:else if escaner}
         <Escaner modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : 'Consultar'} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
         <Vender {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
+      {:else if simple && partes[0] === 'precio'}
+        <VerPrecio {partes} franja={vista.franja} {catalogo} {nuevo} />
+      {:else if simple && partes[0] === 'productos' && partes[1] === 'nuevo'}
+        <AltaSimple api={app.api} {previo} {rol} {catalogo} productos={app.productos} franja={vista.franja} />
+      {:else if simple && partes[0] === 'productos' && Number(partes[1]) > 0}
+        {#key partes[1]}
+          <FichaSimple api={app.api} id={Number(partes[1])} {rol} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+        {/key}
+      {:else if simple && partes[0] === 'productos'}
+        <VerPrecio partes={['precio', 'buscar']} franja={vista.franja} {catalogo} {nuevo} />
+      {:else if simple && partes[0] === 'imprimir' && partes[1] !== 'carteles'}
+        <EtiquetasSimple {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+      {:else if simple && (seccion.id === 'inicio' || seccion.id === 'compras' || (seccion.id === 'mas' && !conMas(rol)))}
+        <InicioSimple operador={vista.operador} franja={vista.franja} cambiar={() => void app.cambiarDePersona()} {avisar} />
       {:else if seccion.id === 'productos' && partes[1] === 'nuevo'}
-        <Alta {previo} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+        <Alta api={app.api} {rol} {previo} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
       {:else if seccion.id === 'productos' && Number(partes[1]) > 0}
         {#key partes[1]}
-          <Ficha id={Number(partes[1])} {rol} {catalogo} productos={app.productos} franja={vista.franja} {avisar} />
+          <Ficha
+            id={Number(partes[1])}
+            {rol}
+            {catalogo}
+            productos={app.productos}
+            franja={vista.franja}
+            {avisar}
+            costos={rol === 'ENCARGADO' ? async () => (await cargarCostos(app.api, Number(partes[1]))).cotizaciones : undefined}
+          />
         {/key}
       {:else if seccion.id === 'productos'}
         <Productos {catalogo} franja={vista.franja} {nuevo} />
@@ -156,7 +244,7 @@
           {catalogo}
           productos={app.productos}
           franja={vista.franja}
-          ofertas={rol === 'DUENO' ? async () => (await crearClienteCarteles(app.api, app.fetch).vigentes()).carteles.length : undefined}
+          ofertas={rol !== 'CAJERO' ? async () => (await crearClienteCarteles(app.api, app.fetch).vigentes()).carteles.length : undefined}
         />
       {:else if seccion.id === 'mas' && partes[1] === 'clientes' && Number(partes[2]) > 0 && partes[3] === 'cobrar'}
         {#key partes[2]}
@@ -176,6 +264,7 @@
         <Barra titulo={seccion.texto} />
         <Franja estado={vista.franja} />
         <Mas
+          {simple}
           operador={vista.operador}
           nombre={vista.nombre ?? ''}
           vinculado={vista.vinculado}
@@ -185,13 +274,14 @@
           cuentas={cuentasMas}
         />
       {:else if seccion.id === 'compras'}
-        <PantallaFaltantes api={app.api} franja={vista.franja} />
+        <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio api={app.api} franja={vista.franja} {avisar} />
+        <PantallaInicio api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} />
       {/if}
+      {#if simple && seccion.id === 'mas' && conMas(rol) && !vendiendo}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !app.verInstalar && !escaner && !vendiendo && !deMas && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !vendiendo && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
   {#if aviso && vista.operador}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>

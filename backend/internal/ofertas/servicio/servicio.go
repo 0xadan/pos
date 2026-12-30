@@ -16,12 +16,15 @@ import (
 	"pos/backend/internal/shared/reloj"
 )
 
+// AccionOfertaBorrador: el Encargado armó, cambió o descartó un borrador desde el celular (RF-99, RN-21).
+const AccionOfertaBorrador = "OFERTA_BORRADOR"
+
 // AccionOfertaBajoPiso es la acción de auditoría de una oferta guardada o activada
 // bajo el piso de margen con el PIN del Dueño (RN-25, RN-21).
 const AccionOfertaBajoPiso = "OFERTA_BAJO_PISO"
 
 // Acciones devuelve las acciones de auditoría que usa el módulo.
-func Acciones() []string { return []string{AccionOfertaBajoPiso} }
+func Acciones() []string { return []string{AccionOfertaBajoPiso, AccionOfertaBorrador} }
 
 // ErrSinDispositivo: el pedido no vino de un dispositivo emparejado.
 var ErrSinDispositivo = dominio.NuevoError("sin_dispositivo", "Este equipo no está emparejado.")
@@ -56,8 +59,11 @@ type Guardada struct {
 	Origen string
 	// AsistentePasoID es el paso del asistente que armó el borrador (T-PC6-09); nil si no nació de uno.
 	AsistentePasoID *int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// ArmadaPorID es quien la dio de alta (0 = una anterior a ese dato) y ArmadaPor, su nombre (RF-99).
+	ArmadaPorID int64
+	ArmadaPor   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Conflicto es un producto que ya está en otra oferta ACTIVA con vigencia superpuesta.
@@ -82,6 +88,9 @@ type Aviso struct {
 // Repositorio persiste las ofertas y sus avisos. Todo corre en el ejecutor de quien llama.
 type Repositorio interface {
 	Insertar(ctx context.Context, q db.Ejecutor, g Guardada, ahora time.Time) (int64, error)
+	// SolicitudDeClave busca la oferta que dejó esa clave de solicitud y la huella de su pedido (RF-99).
+	SolicitudDeClave(ctx context.Context, q db.Ejecutor, clave string) (id int64, huella string, hay bool, err error)
+	FijarSolicitud(ctx context.Context, q db.Ejecutor, id int64, clave, huella string) error
 	// Actualizar reescribe los campos y los ítems (no el estado ni el origen).
 	Actualizar(ctx context.Context, q db.Ejecutor, g Guardada, ahora time.Time) error
 	ActualizarTituloYHasta(ctx context.Context, q db.Ejecutor, id int64, titulo string, hasta, ahora time.Time) error

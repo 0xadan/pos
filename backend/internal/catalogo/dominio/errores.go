@@ -91,6 +91,8 @@ var (
 	ErrNoEstaEnGrupo     = &Error{"no_esta_en_grupo", "Ese producto no está en este grupo."}
 	ErrProductoEnGrupo   = &Error{"producto_en_grupo", "Sacalo del grupo de precio antes de cambiarle el tipo."}
 	ErrConfirmarGrupo    = &Error{"confirmar_grupo", "Confirmá el cambio de precio del grupo."}
+	ErrPrecioBajoCosto   = &Error{"precio_bajo_costo", "El precio queda por debajo del costo. No se creó."}
+	ErrPedidoNoExiste    = &Error{CodigoNoExiste, "Ese pedido no existe."}
 	ErrExtrasSoloDueno   = &Error{"sin_permiso", "El IVA del costo y el grupo los carga solo el Dueño."}
 	ErrGrupoSoloDueno    = &Error{"sin_permiso", "El precio del grupo lo cambia solo el Dueño."}
 	ErrPackSoloDueno     = &Error{"sin_permiso", "El precio del pack lo cambia solo el Dueño."}

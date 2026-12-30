@@ -17,7 +17,7 @@ import (
 func TestCrearCajero_AltaAuditadaSinPIN(t *testing.T) {
 	e := nuevoEntorno(t)
 	dueno := e.duenoConPIN()
-	u, err := e.svc.CrearCajero(t.Context(), "  Ana  ", registro.Secreto(pinCajero),
+	u, err := e.svc.CrearUsuario(t.Context(), "CAJERO", "  Ana  ", registro.Secreto(pinCajero),
 		usuarios.Autorizacion{AutorizadoPor: dueno}, dueno, e.caja)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestCrearCajero_Validaciones(t *testing.T) {
 	dueno := e.duenoConPIN()
 	aut := usuarios.Autorizacion{AutorizadoPor: dueno}
 	crear := func(nombre, pin string) error {
-		_, err := e.svc.CrearCajero(t.Context(), nombre, registro.Secreto(pin), aut, dueno, e.caja)
+		_, err := e.svc.CrearUsuario(t.Context(), "CAJERO", nombre, registro.Secreto(pin), aut, dueno, e.caja)
 		return err
 	}
 	for _, n := range []string{"", "   ", strings.Repeat("a", 41)} {

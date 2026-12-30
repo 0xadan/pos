@@ -1,0 +1,162 @@
+<script lang="ts">
+  // Vista simple (lámina 04f §2): el precio, el costo (sin ganancia) y lo que se puede hacer. Una cosa por pantalla.
+  import { onMount } from 'svelte'
+  import type { Api } from '../../lib/api'
+  import Confirmar from '../componentes/Confirmar.svelte'
+  import Esqueleto from '../componentes/Esqueleto.svelte'
+  import Fallo from '../componentes/Fallo.svelte'
+  import Icono from '../componentes/Icono.svelte'
+  import PantallaSimple from '../componentes/PantallaSimple.svelte'
+  import type { Rol } from '../lib/apiCelular'
+  import { textoFallo, type Avisar } from '../lib/avisos'
+  import { falloSimple, type FalloSimple } from '../lib/falloSimple'
+  import { plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
+  import { atrasDe } from '../lib/pasos.svelte'
+  import type { ProductosCelular } from '../lib/productosCelular'
+  import CambiarPrecioSimple from './CambiarPrecioSimple.svelte'
+  import CompararCostos from './CompararCostos.svelte'
+  import ImprimirEtiquetas from './ImprimirEtiquetas.svelte'
+
+  let {
+    api,
+    id,
+    rol,
+    catalogo,
+    productos,
+    franja,
+    avisar,
+  }: {
+    api: Pick<Api, 'pedir'>
+    id: number
+    rol: Rol
+    catalogo: Catalogo
+    productos: ProductosCelular
+    franja: 'conectado' | 'sin_red'
+    avisar: Avisar
+  } = $props()
+
+  // svelte-ignore state_referenced_locally
+  const producto = id
+
+  let ficha = $state.raw<Ficha | null>(null)
+  let error = $state<string | null>(null)
+  let paso = $state<'ficha' | 'precio' | 'faltante' | 'etiqueta' | 'costos'>('ficha')
+  let ocupado = $state(false)
+  let fallo = $state<FalloSimple | null>(null)
+
+  // Lo que mueve otros productos lo cambia solo el Dueño.
+  const delGrupo = $derived(ficha !== null && ficha.grupo !== null && rol !== 'DUENO')
+  const puedeCambiar = $derived(ficha !== null && !ficha.sinPrecioFijo && ficha.precio !== null && !delGrupo)
+
+  atrasDe(
+    () => paso !== 'ficha',
+    () => {
+      paso = 'ficha'
+      fallo = null
+    },
+  )
+
+  async function cargar(): Promise<void> {
+    error = null
+    try {
+      ficha = await catalogo.ficha(producto)
+    } catch (e) {
+      error = textoFallo(e)
+    }
+  }
+  onMount(() => void cargar())
+
+  async function faltante(anotar: boolean): Promise<void> {
+    if (ocupado) return
+    ocupado = true
+    fallo = null
+    try {
+      if (anotar) await catalogo.anotarFaltante(producto)
+      else await catalogo.quitarFaltante(producto)
+      await cargar()
+      paso = 'ficha'
+      avisar(anotar ? 'Anotado' : 'Quitado de Faltantes')
+    } catch (e) {
+      fallo = falloSimple(e)
+    } finally {
+      ocupado = false
+    }
+  }
+</script>
+
+{#if ficha && paso === 'precio'}
+  <CambiarPrecioSimple {ficha} {productos} {franja} cambio={() => void cargar()} imprimir={() => (paso = 'etiqueta')} />
+{:else if ficha && paso === 'etiqueta'}
+  <ImprimirEtiquetas
+    {franja}
+    {productos}
+    renglones={[{ nombre: ficha.nombre, precio: ficha.precio === null ? '' : plata(ficha.precio) }]}
+    ids={async () => [(await productos.encolarEtiqueta(producto)).id]}
+  />
+{:else if ficha && paso === 'costos'}
+  <CompararCostos {api} id={producto} nombre={ficha.nombre} {franja} />
+{:else if ficha && paso === 'faltante'}
+  {#if fallo}
+    <Fallo titulo="Se acabó" {franja} {fallo} probar={() => void faltante(ficha!.faltanteDesde === null)} />
+  {:else if ficha.faltanteDesde === null}
+    <Confirmar
+      titulo="Se acabó"
+      {franja}
+      pregunta="¿Anotar que se acabó?"
+      sobre={ficha.nombre}
+      boton={{ texto: 'Sí, anotar', icono: 'tilde' }}
+      {ocupado}
+      confirmar={() => void faltante(true)}
+    >
+      <p class="nota">Queda en la lista de faltantes.</p>
+    </Confirmar>
+  {:else}
+    <Confirmar
+      titulo="Se acabó"
+      {franja}
+      pregunta="Ya está anotado"
+      sobre={ficha.nombre}
+      boton={{ texto: 'Quitar de faltantes', icono: 'tilde' }}
+      {ocupado}
+      confirmar={() => void faltante(false)}
+    />
+  {/if}
+{:else}
+  <PantallaSimple titulo="Producto" {franja}>
+    {#if ficha}
+      <div class="cab-prod">
+        <b>{ficha.nombre}</b>{#if ficha.codigo}<small>{ficha.codigo}</small>{/if}
+      </div>
+      <div class="placa grande">
+        <small>{ficha.pesable ? 'Precio por kilo' : 'Precio'}</small>
+        <strong>{ficha.precio === null ? 'Sin precio fijo' : plata(ficha.precio)}</strong>
+      </div>
+      {#if rol !== 'CAJERO'}
+        <div class="panel datos">
+          <div class="dato grande"><span>Costo</span><b>{ficha.costo === null ? 'Sin cargar' : plata(ficha.costo)}</b></div>
+        </div>
+      {/if}
+      {#if puedeCambiar}
+        <button type="button" class="btn lleno principal ancho" onclick={() => (paso = 'precio')}><Icono nombre="lapiz" />Cambiar precio</button>
+      {:else if delGrupo && ficha.grupo}
+        <div class="caja-aviso info" role="status">
+          <b><Icono nombre="error" />Este precio lo cambia solo el Dueño</b>{ficha.grupo.cantidad > 1
+            ? `Comparte precio con otros ${ficha.grupo.cantidad - 1} productos.`
+            : 'Está en un grupo de precio.'}
+        </div>
+      {/if}
+      <div class="opciones">
+        <button type="button" class="btn borde" onclick={() => (paso = 'etiqueta')}><Icono nombre="imprimir" />Etiqueta</button>
+        <button type="button" class="btn borde" onclick={() => (paso = 'faltante')}><Icono nombre="falta" />Se acabó</button>
+      </div>
+      {#if rol !== 'CAJERO'}
+        <button type="button" class="btn borde ancho" onclick={() => (paso = 'costos')}><Icono nombre="lista" />Comparar costos</button>
+      {/if}
+    {:else if error}
+      <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>
+      <button type="button" class="btn borde ancho" onclick={() => void cargar()}>Probar de nuevo</button>
+    {:else}
+      <Esqueleto />
+    {/if}
+  </PantallaSimple>
+{/if}

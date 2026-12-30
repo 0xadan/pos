@@ -132,6 +132,7 @@ var lecturasPermitidas = []string{
 	"ofertas lee grupo_precio",
 	"ofertas lee item_venta",
 	"ofertas lee modelo_cartel",
+	"ofertas lee usuario",
 	"pagos lee anulacion_cobro_cc",
 	"pagos lee cargo_cc_facturacion",
 	"pagos lee cliente",

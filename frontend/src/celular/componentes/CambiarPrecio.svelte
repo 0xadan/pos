@@ -57,9 +57,9 @@
     }
   }
 
-  // La ficha trae el costo solo para el Dueño: sin costo no se pide nada.
+  // El sugerido es del Dueño: sin costo, o para el Encargado, no se pide nada.
   let sugerido = $state<number | null>(null)
-  onMount(() => void productos.precioSugerido(ficha.costo, ficha.categoriaId).then((p) => (sugerido = p)))
+  onMount(() => void productos.precioSugerido(ficha.conGanancia ? ficha.costo : null, ficha.categoriaId).then((p) => (sugerido = p)))
 
   async function guardar(): Promise<void> {
     if (!valido || precio === null || guardando || calculando) return
@@ -143,7 +143,7 @@
     {#if texto.trim() !== '' && precio === null}
       <p class="fallo" role="alert">No se entiende el importe.</p>
     {:else if ficha.costo !== null && !preguntaGrupo}
-      <p class="chica">Costo {plata(ficha.costo)}{valido && precio !== null ? ` · ${ganancia(precio, ficha.costo)}` : ''}</p>
+      <p class="chica">Costo {plata(ficha.costo)}{valido && precio !== null && ficha.conGanancia ? ` · ${ganancia(precio, ficha.costo)}` : ''}</p>
     {/if}
   </form>
   <!-- Con el aviso del grupo, la lámina no dibuja ni el costo ni los porcentajes. -->

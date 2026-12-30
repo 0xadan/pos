@@ -152,7 +152,8 @@
     // Los nombres son informativos: sin ellos, «—».
     if (!soloPrecio)
       crearClienteOperador(api)
-      .listarUsuarios()
+      // Con las bajas vienen también los encargados: sus cambios de precio salen con nombre.
+      .listarUsuarios(true)
       .then((us) => {
         if (vigente) usuarios = Object.fromEntries(us.map((u) => [u.id, u.nombre]))
       })

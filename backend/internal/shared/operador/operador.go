@@ -12,16 +12,17 @@ import (
 // el Dueño.
 var ErrSinOperador = errors.New("sin operador")
 
-// Roles de un operador (usuario.rol).
+// Roles de un operador (usuario.rol). El Encargado opera solo desde un celular (RF-99).
 const (
-	RolDueno  = "DUENO"
-	RolCajero = "CAJERO"
+	RolDueno     = "DUENO"
+	RolCajero    = "CAJERO"
+	RolEncargado = "ENCARGADO"
 )
 
 // Operador es quien está operando un dispositivo.
 type Operador struct {
 	UsuarioID       int64
-	Rol             string // "DUENO" o "CAJERO"
+	Rol             string // "DUENO", "CAJERO" o "ENCARGADO"
 	DispositivoID   int64
 	DuenoVerificado bool // el Dueño entró con su PIN en este dispositivo
 }

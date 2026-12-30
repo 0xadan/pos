@@ -1,8 +1,8 @@
 <script lang="ts">
-  // «Usuarios y PIN» (T-PC4-02 tanda 4; RN-21, RF-32; lámina H-Usuarios-y-PIN): solo con el Dueño verificado. Tabla con
-  // todos, los permisos del cajero elegido (lo que puede sin el PIN del Dueño, ADR 0087) y lo que vale para todos. Los
-  // modales de alta, PIN y baja los abre y los pinta Configuración (fuera del fondo inerte). Los dados de baja se ven
-  // en gris con «Reactivar».
+  // «Usuarios y PIN» (T-PC4-02, T-AND1-04; RN-21, RF-26, RF-32, RF-99; láminas H-Usuarios-y-PIN y H-Usuarios-encargado):
+  // solo con el Dueño verificado. Tabla con todos, la vista simple del celular de cada activo y, a la derecha, los
+  // permisos del cajero elegido (ADR 0087) o lo que puede un encargado, que no tiene tildes. Los modales de alta, PIN,
+  // baja y vista simple los abre y los pinta Configuración (fuera del fondo inerte). Los de baja, en gris con «Reactivar».
   import { onMount } from 'svelte'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import { horaBloqueo } from '../../lib/operador'
@@ -32,6 +32,7 @@
     abrirAlta,
     abrirCambioPin,
     abrirBaja,
+    abrirVistaSimple,
   }: {
     /** null mientras carga. */
     usuarios: UsuarioLista[] | null
@@ -42,6 +43,7 @@
     abrirAlta: (origen: HTMLElement) => void
     abrirCambioPin: (u: UsuarioLista, origen: HTMLElement) => void
     abrirBaja: (u: UsuarioLista, origen: HTMLElement) => void
+    abrirVistaSimple: (u: UsuarioLista, origen: HTMLElement) => void
   } = $props()
 
   const paneles = crearClienteConfiguracionPaneles(api)
@@ -49,14 +51,17 @@
   const todos = $derived(
     [...(usuarios ?? [])].sort((a, b) => Number(b.rol === 'DUENO') - Number(a.rol === 'DUENO') || Number(activo(b)) - Number(activo(a)) || a.nombre.localeCompare(b.nombre, 'es')),
   )
-  const cajeros = $derived(todos.filter((u) => u.rol !== 'DUENO' && activo(u)))
+  const activos = $derived(todos.filter(activo))
+  // Cajeros y encargados activos: los que se eligen en la tabla.
+  const personas = $derived(activos.filter((u) => u.rol !== 'DUENO'))
+  const ROL = { DUENO: 'Dueño', CAJERO: 'Cajero', ENCARGADO: 'Encargado' } as const
 
   function bloqueadoHasta(u: UsuarioLista): string | null {
     if (u.bloqueadoHasta === null) return null
     const hasta = new Date(u.bloqueadoHasta)
     return hasta.getTime() > Date.now() ? horaBloqueo(hasta) : null
   }
-  const bloqueados = $derived(cajeros.filter((u) => bloqueadoHasta(u) !== null))
+  const bloqueados = $derived(personas.filter((u) => bloqueadoHasta(u) !== null))
 
   function entro(u: UsuarioLista): string {
     if (u.ultimoIngreso === undefined) return '—'
@@ -77,9 +82,9 @@
   const desbloquear = (u: UsuarioLista): Promise<void> => accion(() => pedirPin((pin) => paneles.desbloquearCajero(u.id, pin)))
   const reactivar = (u: UsuarioLista): Promise<void> => accion(() => pedirPin((pin) => paneles.reactivarUsuario(u.id, pin)))
 
-  // Permisos del cajero elegido (el primero si no se eligió ninguno).
+  // El elegido (sin elegir, el primer cajero) y, si es cajero, sus permisos.
   let elegidoId = $state<number | null>(null)
-  const elegido = $derived(cajeros.find((u) => u.id === elegidoId) ?? cajeros[0])
+  const elegido = $derived(personas.find((u) => u.id === elegidoId) ?? personas.find((u) => u.rol === 'CAJERO') ?? personas[0])
   let permisos = $state<PermisosCajero | null>(null)
   let errorPermisos = $state('')
   let guardado = $state(false)
@@ -105,7 +110,7 @@
   }
   let pedidoDe: number | null = null
   $effect(() => {
-    const id = elegido?.id ?? null
+    const id = elegido?.rol === 'CAJERO' ? elegido.id : null
     if (id === pedidoDe) return
     pedidoDe = id
     permisos = null
@@ -143,6 +148,20 @@
     permisos = { ...permisos, [clave]: v }
     guardado = false
   }
+
+  const PUEDE_ENCARGADO: readonly [string, 'si' | 'no'][] = [
+    ['Ver y comparar precios y costos', 'si'],
+    ['Cargar productos, con su costo', 'si'],
+    ['Cambiar un precio de venta', 'si'],
+    ['Imprimir etiquetas y carteles', 'si'],
+    ['Armar ofertas y pedidos, en borrador', 'si'],
+    ['Anotar faltantes', 'si'],
+    ['Activar una oferta o mandar un pedido', 'no'],
+    ['Cambiar un costo o dar de baja', 'no'],
+    ['Vender, cobrar y la caja', 'no'],
+    ['Ganancias, ventas, clientes y cierres', 'no'],
+    ['Configuración', 'no'],
+  ]
 
   // [qué, el cajero]: «si», «no» o «pin». El Dueño puede todo.
   const PARA_TODOS: readonly [string, 'si' | 'no' | 'pin'][] = [
@@ -202,10 +221,10 @@
               >
                 <td class="h-11 px-3 {esElegido ? 'font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''}">
                   {#if u.rol !== 'DUENO' && activo(u)}
-                    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-bold" aria-pressed={esElegido} title="Ver sus permisos" onclick={() => elegirCajero(u.id)}>{u.nombre}</button>
+                    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-bold" aria-pressed={esElegido} title={u.rol === 'ENCARGADO' ? 'Ver qué puede hacer' : 'Ver sus permisos'} onclick={() => elegirCajero(u.id)}>{u.nombre}</button>
                   {:else}{u.nombre}{/if}
                 </td>
-                <td class="px-3">{u.rol === 'DUENO' ? 'Dueño' : 'Cajero'}</td>
+                <td class="px-3">{ROL[u.rol]}</td>
                 <td class="px-3 whitespace-nowrap">
                   {#if !activo(u)}<Estado tono="apagado" texto="De baja" />
                   {:else if b}<Estado tono="error" texto="Bloqueado" />
@@ -230,57 +249,98 @@
           </tbody>
         </table>
       </div>
-      {#if cajeros.length === 0}
+      {#if personas.length === 0}
         <p class="m-0 text-control text-tinta-suave" data-testid="usuarios-vacio">Todavía no hay cajeros.</p>
       {/if}
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">El PIN tiene de 4 a 8 números.</p>
+    {#if usuarios !== null && !error}
+      <h3 class="m-0 mt-1 border-b border-linea pb-1 text-detalle font-bold text-azul">Vista simple del celular</h3>
+      <div role="group" aria-label="Vista simple del celular" class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-2">
+        {#each activos as u (u.id)}
+          <!-- La llave no cambia sola: abre la ventana que dice qué va a pasar y pide el PIN. -->
+          <AjusteLlave
+            titulo={u.nombre}
+            etiqueta="Vista simple de {u.nombre}"
+            prendida={u.vistaSimple === true}
+            onCambiar={() => abrirVistaSimple(u, document.activeElement as HTMLElement)}
+            testid="vista-simple-{u.id}"
+          />
+        {/each}
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">Botones y letra grandes. No cambia lo que cada uno puede hacer. Prenderla o apagarla pide el PIN del Dueño.</p>
+    {/if}
   </Panel>
 
   <div class="flex min-w-0 flex-col gap-3 overflow-y-auto">
-    {#if elegido}
-      <Panel titulo="Permisos de {elegido.nombre}" class="shrink-0" testid="usuario-permisos">
-        {#if permisos}
-          <AjusteLlave titulo="Hacer descuentos" detalle={permisos.descuentos ? 'Sin pedirte el PIN.' : 'Cada descuento pide tu PIN.'} prendida={permisos.descuentos} onCambiar={(v) => cambiar('descuentos', v)} />
-          <AjusteLlave titulo="Abrir el cajón sin venta" detalle={permisos.abrirCajon ? 'Queda anotado cada vez.' : 'Abrir el cajón pide tu PIN.'} prendida={permisos.abrirCajon} onCambiar={(v) => cambiar('abrirCajon', v)} />
-          <AjusteLlave titulo="Hacer devoluciones" detalle={permisos.devoluciones ? 'Sin pedirte el PIN, salvo lo de abajo.' : 'Cada devolución pide tu PIN.'} prendida={permisos.devoluciones} onCambiar={(v) => cambiar('devoluciones', v)} />
-        {:else if !errorPermisos}
-          <Cargando role="status" class="text-control" />
-        {/if}
-        <div class="flex items-center gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control">
-          <Icono nombre="info" tamano={18} class="text-azul" />
-          <span class="min-w-0 flex-1"><b>Aun con permiso, la devolución pide tu PIN</b> <span class="text-tinta-suave">si anula la venta entera o si lo devuelto pasa la mitad del total. Devolver una seña o un envase lo pide siempre.</span></span>
+    {#if elegido?.rol === 'ENCARGADO'}
+      <Panel titulo="Igual para todos los encargados" class="shrink-0" testid="usuario-encargado">
+        <Aviso tipo="info" titulo="{elegido.nombre} usa solo el celular." texto="No aparece al cambiar de operador en la caja y su PIN no sirve acá." />
+        <div class="overflow-hidden rounded-bloque border border-linea">
+          <table class="w-full border-collapse text-control" aria-label="Lo que puede un encargado">
+            <thead class="bg-azul text-left text-detalle text-white">
+              <tr>
+                <th class="h-6.5 px-3"><span class="sr-only">Qué</span></th>
+                <th class="w-23 px-3 font-bold">Encargado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each PUEDE_ENCARGADO as [que, puede] (que)}
+                <tr class="border-b border-linea-renglon last:border-b-0">
+                  <th class="h-8 px-3 text-left font-normal">{que}</th>
+                  <td class="px-3"><Estado tono={ROTULOS[puede].tono} texto={ROTULOS[puede].texto} /></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
-        {#if errorPermisos}<Aviso tipo="error" titulo={errorPermisos} rol="alert" />{/if}
-        <div class="flex items-center justify-end gap-3">
-          {#if guardado}<span role="status" class="flex items-center gap-1.5 text-control font-semibold text-listo"><Icono nombre="listo" tamano={16} />Guardado.</span>{/if}
-          <Boton variante="principal" data-testid="usuario-permisos-guardar" disabled={permisos === null} onclick={() => void guardarPermisos()}>Guardar los permisos de {elegido.nombre}</Boton>
+        <p class="m-0 text-detalle text-tinta-suave">Nada de esto se habilita con el PIN del Dueño. Un encargado no tiene permisos para prender o apagar.</p>
+      </Panel>
+    {:else}
+      {#if elegido}
+        <Panel titulo="Permisos de {elegido.nombre}" class="shrink-0" testid="usuario-permisos">
+          {#if permisos}
+            <AjusteLlave titulo="Hacer descuentos" detalle={permisos.descuentos ? 'Sin pedirte el PIN.' : 'Cada descuento pide tu PIN.'} prendida={permisos.descuentos} onCambiar={(v) => cambiar('descuentos', v)} />
+            <AjusteLlave titulo="Abrir el cajón sin venta" detalle={permisos.abrirCajon ? 'Queda anotado cada vez.' : 'Abrir el cajón pide tu PIN.'} prendida={permisos.abrirCajon} onCambiar={(v) => cambiar('abrirCajon', v)} />
+            <AjusteLlave titulo="Hacer devoluciones" detalle={permisos.devoluciones ? 'Sin pedirte el PIN, salvo lo de abajo.' : 'Cada devolución pide tu PIN.'} prendida={permisos.devoluciones} onCambiar={(v) => cambiar('devoluciones', v)} />
+          {:else if !errorPermisos}
+            <Cargando role="status" class="text-control" />
+          {/if}
+          <div class="flex items-center gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control">
+            <Icono nombre="info" tamano={18} class="text-azul" />
+            <span class="min-w-0 flex-1"><b>Aun con permiso, la devolución pide tu PIN</b> <span class="text-tinta-suave">si anula la venta entera o si lo devuelto pasa la mitad del total. Devolver una seña o un envase lo pide siempre.</span></span>
+          </div>
+          {#if errorPermisos}<Aviso tipo="error" titulo={errorPermisos} rol="alert" />{/if}
+          <div class="flex items-center justify-end gap-3">
+            {#if guardado}<span role="status" class="flex items-center gap-1.5 text-control font-semibold text-listo"><Icono nombre="listo" tamano={16} />Guardado.</span>{/if}
+            <Boton variante="principal" data-testid="usuario-permisos-guardar" disabled={permisos === null} onclick={() => void guardarPermisos()}>Guardar los permisos de {elegido.nombre}</Boton>
+          </div>
+        </Panel>
+      {/if}
+      <Panel titulo="Igual para todos los cajeros" class="shrink-0">
+        <div class="overflow-hidden rounded-bloque border border-linea">
+          <table class="w-full border-collapse text-control" aria-label="Igual para todos los cajeros">
+            <thead class="bg-azul text-left text-detalle text-white">
+              <tr>
+                <th class="h-6.5 px-3"><span class="sr-only">Qué</span></th>
+                <th class="w-23 px-3 font-bold">Cajero</th>
+                <th class="w-17 px-3 font-bold">Dueño</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each PARA_TODOS as [que, cajero] (que)}
+                <tr class="border-b border-linea-renglon last:border-b-0">
+                  <th class="h-8 px-3 text-left font-normal">{que}</th>
+                  <td class="px-3"><Estado tono={ROTULOS[cajero].tono} texto={ROTULOS[cajero].texto} /></td>
+                  <td class="px-3"><Estado tono="listo" texto="Sí" /></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
+        <p class="m-0 text-detalle text-tinta-suave">«Con PIN»: lo hace el cajero si ponés tu PIN en el momento.</p>
       </Panel>
     {/if}
-    <Panel titulo="Igual para todos los cajeros" class="shrink-0">
-      <div class="overflow-hidden rounded-bloque border border-linea">
-        <table class="w-full border-collapse text-control" aria-label="Igual para todos los cajeros">
-          <thead class="bg-azul text-left text-detalle text-white">
-            <tr>
-              <th class="h-6.5 px-3"><span class="sr-only">Qué</span></th>
-              <th class="w-23 px-3 font-bold">Cajero</th>
-              <th class="w-17 px-3 font-bold">Dueño</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each PARA_TODOS as [que, cajero] (que)}
-              <tr class="border-b border-linea-renglon last:border-b-0">
-                <th class="h-8 px-3 text-left font-normal">{que}</th>
-                <td class="px-3"><Estado tono={ROTULOS[cajero].tono} texto={ROTULOS[cajero].texto} /></td>
-                <td class="px-3"><Estado tono="listo" texto="Sí" /></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <p class="m-0 text-detalle text-tinta-suave">«Con PIN»: lo hace el cajero si ponés tu PIN en el momento.</p>
-    </Panel>
   </div>
 </SeccionConfig>
 

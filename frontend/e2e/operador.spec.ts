@@ -352,3 +352,26 @@ test('operador: RN-15 el lector se ignora con error en la lista y en el paso del
     await bajaCajero(page, cajero)
   }
 })
+
+// @AND-1 CP-127, RF-26, RN-30 (T-AND1-04): el Encargado usa solo el celular.
+test('operador: @AND-1 CP-127 el encargado no figura en el cambio de operador ni entra por la API', async ({ page }) => {
+  await prepararCaja(page)
+  await bajarCajeros(page)
+  const nombre = `Enc${letrasAlAzar(8)}`
+  const pin = '6183'
+  const r = await page.request.post('/api/usuarios', { headers: { Origin: ORIGEN }, data: { nombre, rol: 'ENCARGADO', pin_cajero: pin, pin: PIN_E2E } })
+  expect(r.status(), await r.text()).toBe(201)
+  const { usuario } = (await r.json()) as { usuario: Cajero }
+  try {
+    const modal = await abrirConU(page)
+    await expect(filaOperador(modal, 'Dueño')).toBeVisible()
+    await expect(filaOperador(modal, nombre)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    const entrar = await page.request.post('/api/operador', { headers: { Origin: ORIGEN }, data: { usuario_id: usuario.id, pin } })
+    expect(entrar.status()).toBe(403)
+    expect(((await entrar.json()) as { error: { codigo: string } }).error.codigo).toBe('pin_incorrecto')
+  } finally {
+    await bajaCajero(page, usuario)
+  }
+})

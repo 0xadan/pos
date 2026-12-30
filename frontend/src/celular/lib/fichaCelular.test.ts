@@ -101,3 +101,15 @@ describe('el nombre por el código', () => {
     expect(await armar('CAJERO', {}).catalogo.nombrePorCodigo('7790040133402')).toBeNull()
   })
 })
+
+describe('ficha del Encargado (RN-30, lámina 04f)', () => {
+  it('ve el costo sin ganancia; no ve lo vendido, el proveedor ni el stock, y no pide ventas', async () => {
+    const { catalogo, pedidos } = armar('ENCARGADO', { '/api/productos/7': producto({ proveedor_nombre: 'Lácteos del Sur', stock_milesimas: 3000 }) })
+    expect(await catalogo.ficha(7)).toMatchObject({ costo: 1_350_000, conGanancia: false, proveedor: null, vendido7: null, stock: null })
+    expect(pedidos).not.toContain(`GET ${RESUMEN}`)
+  })
+  it('el Dueño ve la ganancia', async () => {
+    const { catalogo } = armar('DUENO', { '/api/productos/7': producto({}) })
+    expect(await catalogo.ficha(7)).toMatchObject({ conGanancia: true })
+  })
+})

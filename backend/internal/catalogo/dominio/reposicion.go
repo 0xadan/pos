@@ -183,6 +183,13 @@ type ResumenPedido struct {
 	Llega         *string
 }
 
+// UltimaCompra es la compra más nueva de un producto.
+type UltimaCompra struct {
+	ProveedorNombre       string
+	Fecha                 string // AAAA-MM-DD
+	CostoUnitarioCentavos dinero.Centavos
+}
+
 // Medios por los que se manda un pedido.
 const (
 	MedioWhatsApp = "WHATSAPP"

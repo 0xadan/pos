@@ -13,6 +13,7 @@
     filtrar,
     marca,
     ordenarLista,
+    textoArmadaPor,
     textoCantidadCorta,
     TEXTO_TIPO,
     textoFechas,
@@ -24,6 +25,7 @@
     yaTermino,
   } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import { precargarOferta } from '../../stores/ofertaPrecargada'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
   import Boton from '../base/Boton.svelte'
@@ -222,12 +224,14 @@
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}
             {@const kilo = textoPrecioKilo(o)}
+            {@const armo = textoArmadaPor(o, operador.operador?.nombre)}
             {#if col.id === 'oferta'}
               <span class="flex min-w-0 items-baseline gap-2" data-id={o.id} data-estado={o.estado}>
                 <a class="min-w-0 truncate text-tinta no-underline hover:underline" href={hrefGestion('ofertas', o.id)} tabindex="-1" data-testid="oferta-abrir" title={o.titulo} onclick={(ev) => ev.stopPropagation()}>{o.titulo}</a>
                 {#if kilo !== null}<span class="num shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-precio-kilo">{kilo}</span>{/if}
                 {#if m === 'costo-estimado'}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-marca" data-marca={m}>costo estimado</span>{/if}
                 {#if o.origen === 'ASISTENTE'}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
+                {#if armo !== null}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-armada-por">{armo}</span>{/if}
               </span>
             {:else if col.id === 'tipo'}
               <span class="font-normal">{TEXTO_TIPO[o.tipo]}</span>

@@ -71,7 +71,7 @@ func estadoDe(codigo string) int {
 	switch codigo {
 	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato:
 		return http.StatusBadRequest
-	case dominio.CodigoPINIncorrecto:
+	case dominio.CodigoPINIncorrecto, dominio.CodigoSinPermiso:
 		return http.StatusForbidden
 	case dominio.CodigoNoExiste:
 		return http.StatusNotFound

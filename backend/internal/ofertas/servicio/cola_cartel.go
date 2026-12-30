@@ -189,6 +189,9 @@ func (s *Servicio) ComprobarVersion(ctx context.Context, ofertaID *int64, versio
 // comprobarCartel es ComprobarVersion con el modelo subido: la versión de un cartel con modelo es la de la oferta
 // combinada con el modelo (dominio.VersionConModelo, ADR 0078), y el modelo tiene que seguir activo.
 func (s *Servicio) comprobarCartel(ctx context.Context, ofertaID, modeloID *int64, version string) (string, error) {
+	if esEncargado(ctx) && (ofertaID == nil || modeloID != nil) {
+		return "", errSoloActivas()
+	}
 	if modeloID != nil {
 		if ofertaID == nil {
 			return "", dominio.DatosInvalidos("Un modelo propio se usa con una oferta, no con la lista.")
@@ -210,6 +213,9 @@ func (s *Servicio) comprobarCartel(ctx context.Context, ofertaID, modeloID *int6
 	o, err := s.Oferta(ctx, *ofertaID)
 	if err != nil {
 		return "", err
+	}
+	if esEncargado(ctx) && (o.Estado != EstadoActiva || s.ahora().Before(o.VigenciaDesde) || !s.ahora().Before(o.VigenciaHasta)) {
+		return "", errSoloActivas()
 	}
 	if string(o.Estado) != dominio.EstadoOfertaActiva || !s.ahora().Before(o.VigenciaHasta) {
 		return "", errNoImprimible()
@@ -252,6 +258,9 @@ func (s *Servicio) altoModelo(ctx context.Context, id int64) (int, error) {
 func (s *Servicio) EncolarEImprimirConModelo(ctx context.Context, png []byte, copias int, ofertaID, modeloID *int64, version string) (ResultadoCartel, error) {
 	if s.cola.repo == nil || s.cola.imp == nil {
 		return ResultadoCartel{}, errSinCola
+	}
+	if esEncargado(ctx) && (ofertaID == nil || modeloID != nil) {
+		return ResultadoCartel{}, errSoloActivas()
 	}
 	if copias < 1 || copias > MaxCopiasCartel {
 		return ResultadoCartel{}, dominio.DatosInvalidos("Las copias van de 1 a 10.")

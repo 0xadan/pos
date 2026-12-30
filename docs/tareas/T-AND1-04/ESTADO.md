@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | Tanda 1 (rol y permisos): pruebas y código |
+| Fase actual | F4 — revisión |
+| Próximo paso | e2e de las pantallas nuevas y F4 (revisores) |
 | Plan aprobado | sí, por delegación (2026-12-30) |
 | Commit base | 8435790d2a5a21ed6db89f0ca51b0c8937263403 |
 | Etapa | AND-1 |

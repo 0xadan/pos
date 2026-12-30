@@ -51,12 +51,12 @@ const fallo = async (p: Promise<unknown>): Promise<ErrorApi> => {
 describe('pedidos del contrato', () => {
   it('sesion, personas, vincular y salir', async () => {
     const { api, pedido } = armar(
-      respuesta(200, { nombre: 'Celular de Marta', operador: { usuario_id: 2, nombre: 'Marta', rol: 'CAJERO' } }),
+      respuesta(200, { nombre: 'Celular de Marta', operador: { usuario_id: 2, nombre: 'Marta', rol: 'ENCARGADO', vista_simple: true } }),
       respuesta(200, { personas: [{ id: 1, nombre: 'Adán', rol: 'DUENO' }] }),
       respuesta(201, { nombre: 'Celular de Marta' }),
       respuesta(204),
     )
-    expect(await api.sesion()).toEqual({ nombre: 'Celular de Marta', operador: { usuarioId: 2, nombre: 'Marta', rol: 'CAJERO' } })
+    expect(await api.sesion()).toEqual({ nombre: 'Celular de Marta', operador: { usuarioId: 2, nombre: 'Marta', rol: 'ENCARGADO', vistaSimple: true } })
     expect(await api.personas()).toEqual([{ id: 1, nombre: 'Adán', rol: 'DUENO' }])
     expect(await api.vincular('482913', 'Celular de Marta')).toEqual({ nombre: 'Celular de Marta' })
     await api.salir()

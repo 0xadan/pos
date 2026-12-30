@@ -27,14 +27,15 @@ func esClaveCosto(k string) bool {
 	return false
 }
 
-// filtrador buferiza las respuestas JSON para sacarles las claves de costo; el
-// resto pasa tal cual.
+// filtrador buferiza las respuestas JSON para sacarles las claves que diga sacar;
+// el resto pasa tal cual.
 type filtrador struct {
 	http.ResponseWriter
 	estado   int
 	buf      bytes.Buffer
 	decidido bool
 	json     bool
+	sacar    func(clave string) bool
 }
 
 func (f *filtrador) decidir(estado int) {
@@ -71,7 +72,7 @@ func (f *filtrador) terminar() {
 		return
 	}
 	cuerpo := f.buf.Bytes()
-	if limpio, ok := sacarCostos(cuerpo); ok {
+	if limpio, ok := sacarClaves(cuerpo, f.sacar); ok {
 		cuerpo = limpio
 	}
 	f.Header().Set("Content-Length", strconv.Itoa(len(cuerpo)))
@@ -81,16 +82,16 @@ func (f *filtrador) terminar() {
 	}
 }
 
-// sacarCostos quita las claves de ClavesCosto a todos los niveles. ok es false
+// sacarClaves quita a todos los niveles las claves que diga sacar. ok es false
 // si no es JSON (se devuelve tal cual) o si no había nada que sacar.
-func sacarCostos(cuerpo []byte) ([]byte, bool) {
+func sacarClaves(cuerpo []byte, sacar func(string) bool) ([]byte, bool) {
 	var v any
 	dec := json.NewDecoder(bytes.NewReader(cuerpo))
 	dec.UseNumber()
 	if dec.Decode(&v) != nil {
 		return nil, false
 	}
-	if !limpiar(v) {
+	if !limpiar(v, sacar) {
 		return nil, false
 	}
 	var out bytes.Buffer
@@ -102,24 +103,24 @@ func sacarCostos(cuerpo []byte) ([]byte, bool) {
 	return out.Bytes(), true
 }
 
-// limpiar borra las claves de costo; devuelve si cambió algo.
-func limpiar(v any) bool {
+// limpiar borra las claves que diga sacar; devuelve si cambió algo.
+func limpiar(v any, sacar func(string) bool) bool {
 	cambio := false
 	switch x := v.(type) {
 	case map[string]any:
 		for k, h := range x {
-			if esClaveCosto(k) {
+			if sacar(k) {
 				delete(x, k)
 				cambio = true
 				continue
 			}
-			if limpiar(h) {
+			if limpiar(h, sacar) {
 				cambio = true
 			}
 		}
 	case []any:
 		for _, h := range x {
-			if limpiar(h) {
+			if limpiar(h, sacar) {
 				cambio = true
 			}
 		}

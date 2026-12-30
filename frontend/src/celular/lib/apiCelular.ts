@@ -6,7 +6,7 @@ import { ErrorApi, crearApi } from '../../lib/api'
 export const ESPERA_MS = 8000
 export const SIN_CONEXION_LOCAL = 'Sin conexión con el local.'
 
-export type Rol = 'DUENO' | 'CAJERO'
+export type Rol = 'DUENO' | 'CAJERO' | 'ENCARGADO'
 
 export interface Persona {
   id: number
@@ -18,6 +18,8 @@ export interface Operador {
   usuarioId: number
   nombre: string
   rol: Rol
+  /** RF-99: solo viene cuando está prendida. */
+  vistaSimple?: boolean
 }
 
 export interface Sesion {
@@ -29,6 +31,7 @@ interface OperadorCrudo {
   usuario_id: number
   nombre: string
   rol: Rol
+  vista_simple?: boolean
 }
 
 export interface OpcionesCelular {
@@ -37,7 +40,12 @@ export interface OpcionesCelular {
   alEstado?: (estado: number) => void
 }
 
-const operador = (o: OperadorCrudo): Operador => ({ usuarioId: o.usuario_id, nombre: o.nombre, rol: o.rol })
+const operador = (o: OperadorCrudo): Operador => ({
+  usuarioId: o.usuario_id,
+  nombre: o.nombre,
+  rol: o.rol,
+  ...(o.vista_simple === true ? { vistaSimple: true } : {}),
+})
 
 export function crearApiCelular(op: { fetch: typeof fetch; alNoVinculado: () => void }) {
   let llave: string | null = null

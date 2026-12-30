@@ -28,6 +28,7 @@
   import PinDueno from '../components/configuracion/PinDueno.svelte'
   import UsuarioAlta from '../components/configuracion/UsuarioAlta.svelte'
   import UsuarioBaja from '../components/configuracion/UsuarioBaja.svelte'
+  import UsuarioVistaSimple from '../components/configuracion/UsuarioVistaSimple.svelte'
   import UsuarioCambioPin from '../components/configuracion/UsuarioCambioPin.svelte'
   import Usuarios from '../components/configuracion/Usuarios.svelte'
   import { GUARDADO, GUARDADO_SIN_APLICAR, SIN_CAMBIOS, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type GuardarVarias, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
@@ -130,7 +131,7 @@
   // Usuarios (T-PC4-02 tanda 4): la lista y los modales de alta, cambio de PIN y baja, fuera del fondo inerte.
   let usuarios = $state<UsuarioLista[] | null>(null)
   let errorUsuarios = $state(false)
-  let enUsuario = $state<{ tipo: 'alta' | 'pin' | 'baja'; usuario: UsuarioLista | null; origen: HTMLElement } | null>(null)
+  let enUsuario = $state<{ tipo: 'alta' | 'pin' | 'baja' | 'vista'; usuario: UsuarioLista | null; origen: HTMLElement } | null>(null)
   // Frase del backup (T-PC6-14, solo Dueño): estado de la tarjeta y su modal (con su PIN), fuera del fondo inerte.
   let fraseEstado = $state<EstadoFrase | null>(null)
   let fraseNoCarga = $state(false)
@@ -184,7 +185,7 @@
     origen?.focus()
   }
 
-  function abrirUsuario(tipo: 'alta' | 'pin' | 'baja', usuario: UsuarioLista | null, origen: HTMLElement): void {
+  function abrirUsuario(tipo: 'alta' | 'pin' | 'baja' | 'vista', usuario: UsuarioLista | null, origen: HTMLElement): void {
     avisoLector = ''
     enUsuario = { tipo, usuario, origen }
   }
@@ -456,6 +457,7 @@
               recargar={cargarUsuarios}
               {pedirPin}
               abrirAlta={(o) => abrirUsuario('alta', null, o)}
+              abrirVistaSimple={(u, o) => abrirUsuario('vista', u, o)}
               abrirCambioPin={(u, o) => abrirUsuario('pin', u, o)}
               abrirBaja={(u, o) => abrirUsuario('baja', u, o)}
             />
@@ -547,6 +549,15 @@
       <UsuarioAlta cliente={operadorApi} {pedirPin} alCrear={cargarUsuarios} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarUsuario()} />
     {:else if enUsuario.usuario && enUsuario.tipo === 'pin'}
       <UsuarioCambioPin
+        cliente={operadorApi}
+        usuario={enUsuario.usuario}
+        {pedirPin}
+        alGuardar={cargarUsuarios}
+        aviso={pedido === null ? avisoLector : ''}
+        onCerrar={() => void cerrarUsuario()}
+      />
+    {:else if enUsuario.usuario && enUsuario.tipo === 'vista'}
+      <UsuarioVistaSimple
         cliente={operadorApi}
         usuario={enUsuario.usuario}
         {pedirPin}

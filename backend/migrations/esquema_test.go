@@ -252,7 +252,8 @@ func TestEsquema_Columnas(t *testing.T) {
 			{"puede_descuentos", "INTEGER", 1, 0}, // 0073
 			{"puede_abrir_cajon", "INTEGER", 1, 0},
 			{"puede_devoluciones", "INTEGER", 1, 0},
-			{"ultimo_ingreso", "TEXT", 0, 0}, // 0099
+			{"ultimo_ingreso", "TEXT", 0, 0},  // 0099
+			{"vista_simple", "INTEGER", 1, 0}, // 0137
 		},
 		"dispositivo": {
 			{"id", "INTEGER", -1, 1},

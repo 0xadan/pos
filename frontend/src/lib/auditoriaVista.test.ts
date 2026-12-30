@@ -47,6 +47,18 @@ describe('rótulos de acción', () => {
   it('un código sin rótulo sale con guiones a espacios y mayúscula inicial', () => {
     expect(rotuloAccion('ALGO_NUEVO_RARO')).toBe('Algo nuevo raro')
   })
+  it('RF-26 RF-99 RN-30 (T-AND1-04): la vista simple y los borradores del celular tienen rótulo', () => {
+    expect(rotuloAccion('USUARIO_VISTA_SIMPLE')).toBe('Vista simple cambiada')
+    expect(rotuloAccion('OFERTA_BORRADOR')).toBe('Oferta en borrador')
+    expect(rotuloAccion('PEDIDO_BORRADOR')).toBe('Pedido en borrador')
+  })
+  it('RN-21 (T-AND1-04): el detalle de la vista simple se lee «Antes» y «Después»; el de un borrador, sin claves internas', () => {
+    const lineas = (d: Record<string, unknown>) => itemsDetalle(d).map((i) => `${i.rotulo}: ${i.lineas.join(', ')}`)
+    expect(lineas({ antes: true, despues: false })).toEqual(['Antes: Sí', 'Después: No'])
+    expect(lineas({ accion: 'edicion', titulo: 'Yerba', precio_centavos: 210000 })).toEqual(['Acción: Cambio', 'Título: Yerba', 'Precio: $2.100'])
+    expect(lineas({ accion: 'descarte' })).toEqual(['Acción: Descarte'])
+    expect(lineas({ rol: 'ENCARGADO' })).toEqual(['Rol: Encargado'])
+  })
   it('RF-26 RN-21: el PIN puesto con la frase tiene su nombre (0126)', () => {
     expect(rotuloAccion('PIN_DUENO_RESTABLECIDO')).toBe('PIN del Dueño restablecido con la contraseña de las copias')
   })

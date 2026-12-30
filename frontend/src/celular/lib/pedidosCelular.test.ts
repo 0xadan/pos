@@ -1,0 +1,65 @@
+// T-AND1-04 tanda 4b, RF-90, RF-99: los pedidos en borrador del celular (lámina 04f §7).
+import { describe, expect, it } from 'vitest'
+import { ErrorApi } from '../../lib/api'
+import { cambiarCantidad, crearClientePedidos, sinCosto, textoCantidad, textoProductos, type Renglon } from './pedidosCelular'
+
+const yerba: Renglon = { productoId: 1, nombre: 'Yerba', pesable: false, cantidad: 1000, pack: 1, piezas: null, costo: 300_000 }
+const queso: Renglon = { productoId: 2, nombre: 'Queso', pesable: true, cantidad: 9000, pack: 1, piezas: 2, costo: null }
+
+function falso(respuestas: Array<unknown>) {
+  const pedidos: Array<{ metodo: string; ruta: string; cuerpo: Record<string, unknown> | undefined }> = []
+  let n = 0
+  const api = {
+    async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
+      pedidos.push({ metodo, ruta, cuerpo: cuerpo as Record<string, unknown> })
+      const r = respuestas.shift()
+      if (r instanceof Error) throw r
+      return r as T
+    },
+  }
+  return { c: crearClientePedidos(api, () => `clave-${++n}`), pedidos }
+}
+const pedido = { pedido: { id: 4, proveedor_id: 9, proveedor_nombre: 'Vital', armado_por: 'Marta', total_costo_estimado_centavos: null, updated_at: '', items: [] } }
+
+describe('cantidades', () => {
+  it('suma de a una o de a un pack; en cero el renglón se va', () => {
+    expect(cambiarCantidad([yerba], 1, 1)[0].cantidad).toBe(2000)
+    expect(cambiarCantidad([{ ...yerba, cantidad: 12_000, pack: 12 }], 1, 1)[0].cantidad).toBe(24_000)
+    expect(cambiarCantidad([yerba], 1, -1)).toEqual([])
+  })
+  it('por peso va por kilo y, al cambiarlo, deja de decir las piezas', () => {
+    expect(textoCantidad(queso)).toBe('2 piezas')
+    const [r] = cambiarCantidad([queso], 2, 1)
+    expect(r).toMatchObject({ cantidad: 10_000, piezas: null })
+    expect(textoCantidad(r)).toBe('10 kg')
+    expect(textoCantidad({ ...yerba, cantidad: 12_000 })).toBe('12')
+  })
+  it('textos', () => {
+    expect(textoProductos(1)).toBe('1 producto')
+    expect(textoProductos(4)).toBe('4 productos')
+    expect(sinCosto([yerba])).toBeNull()
+    expect(sinCosto([yerba, queso])).toBe('1 producto sin costo: no entra en la cuenta')
+  })
+})
+
+describe('guardar un pedido', () => {
+  it('repite la clave al reintentar y la renueva al cambiar el pedido', async () => {
+    const corte = new ErrorApi('sin_conexion', 'x', 0)
+    const { c, pedidos } = falso([corte, corte, pedido])
+    await expect(c.guardar(9, [yerba], null)).rejects.toThrow()
+    await expect(c.guardar(9, [yerba], null)).rejects.toThrow()
+    await c.guardar(9, [yerba, queso], null)
+    expect(pedidos.map((p) => p.cuerpo?.clave_solicitud)).toEqual(['clave-1', 'clave-1', 'clave-2'])
+    expect(pedidos[2].cuerpo?.items).toEqual([
+      { producto_id: 1, cantidad_milesimas: 1000, unidades_por_pack: 1 },
+      { producto_id: 2, cantidad_milesimas: 9000, unidades_por_pack: 1, piezas: 2 },
+    ])
+  })
+  it('al cambiarlo va por PUT sin clave; descartar lo que no está es como hecho', async () => {
+    const { c, pedidos } = falso([pedido, new ErrorApi('no_existe', 'x', 404)])
+    await c.guardar(9, [yerba], 4)
+    expect(pedidos[0]).toMatchObject({ metodo: 'PUT', ruta: '/api/celular/pedidos/4' })
+    expect(pedidos[0].cuerpo).not.toHaveProperty('clave_solicitud')
+    await expect(c.descartar(4)).resolves.toBeUndefined()
+  })
+})

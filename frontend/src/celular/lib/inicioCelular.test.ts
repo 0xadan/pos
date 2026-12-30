@@ -3,7 +3,7 @@
 // Contrato (frontend/src/celular/lib/inicioCelular.ts):
 //   cargarInicio(api: Pick<ApiCelular,'pedir'>): Promise<{ notas: NotaTurno[]; etiquetas: number }>
 import { describe, expect, it } from 'vitest'
-import { cargarInicio } from './inicioCelular'
+import { cargarInicio, cargarInicioEncargado } from './inicioCelular'
 
 const etiqueta = (id: number) => ({
   id,
@@ -30,5 +30,21 @@ describe('datos de Inicio', () => {
     expect(r.etiquetas).toBe(2)
     expect(r.notas.map((n) => n.texto)).toEqual(['Llamar al sodero.'])
     expect(pedidos.sort()).toEqual(['GET /api/etiquetas?estado=PENDIENTE', 'GET /api/notas-turno?estado=pendientes'])
+  })
+})
+
+describe('Inicio común del Encargado (lámina 04f)', () => {
+  it('etiquetas y lo que espera al Dueño; nunca notas, avisos ni ventas', async () => {
+    const pedidos: string[] = []
+    const r = await cargarInicioEncargado({
+      pedir: async <T>(metodo: string, ruta: string): Promise<T> => {
+        pedidos.push(`${metodo} ${ruta}`)
+        if (ruta === '/api/celular/ofertas') return { ofertas: [{ id: 1 }, { id: 2 }] } as T
+        if (ruta === '/api/celular/pedidos') throw new Error('todavía no')
+        return [etiqueta(1)] as T
+      },
+    })
+    expect(r).toEqual({ etiquetas: 1, ofertas: 2, pedidos: 0 })
+    expect(pedidos.sort()).toEqual(['GET /api/celular/ofertas', 'GET /api/celular/pedidos', 'GET /api/etiquetas?estado=PENDIENTE'])
   })
 })

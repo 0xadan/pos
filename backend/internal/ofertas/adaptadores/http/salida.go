@@ -69,6 +69,8 @@ type ofertaSalida struct {
 	UpdatedAt         string           `json:"updated_at"`
 	// CartelColgado: se imprimió un cartel y no se marcó como sacado (propuesta 0134).
 	CartelColgado bool `json:"cartel_colgado"`
+	// ArmadaPor es el nombre de quien la dio de alta; null en las anteriores a ese dato (RF-99).
+	ArmadaPor *string `json:"armada_por"`
 	// SePisaCon son las otras ofertas activas que comparten un producto en esas fechas.
 	SePisaCon []pisadaSalida `json:"se_pisa_con,omitempty"`
 	// Solo en el detalle: «venías vendiendo» y «necesitás N por día».
@@ -102,6 +104,14 @@ func aRitmo(r *servicio.Ritmo) *ritmoSalida {
 		return nil
 	}
 	return &ritmoSalida{VendiaPorDiaMilesimas: int64(r.VendiaPorDia), NecesitaPorDiaMilesimas: nulable(int64(r.NecesitaPorDia))}
+}
+
+// texto devuelve nil para la cadena vacía.
+func texto(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // nulable devuelve nil para el cero (ausente en la oferta).
@@ -140,6 +150,6 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
 		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Grupo: aGrupo(o.Oferta), Evaluacion: aEvaluacion(o.Evaluacion),
-		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt),
+		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt), ArmadaPor: texto(o.ArmadaPor),
 	}
 }

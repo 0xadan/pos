@@ -14,7 +14,7 @@ describe('textoErrorOperador', () => {
   it('sin_permiso y nombre_repetido: texto del dibujo, no el del backend', () => {
     expect(TEXTO_SIN_PERMISO).toBe('Solo el Dueño puede hacer esto.')
     expect(textoErrorOperador(new ErrorApi('sin_permiso', 'Esto lo puede hacer solo el Dueño.', 403))).toBe('Solo el Dueño puede hacer esto.')
-    expect(textoErrorOperador(new ErrorApi('nombre_repetido', 'Ya hay un usuario activo con ese nombre.', 409))).toBe('Ya hay un cajero con ese nombre.')
+    expect(textoErrorOperador(new ErrorApi('nombre_repetido', 'Ya hay un usuario activo con ese nombre.', 409))).toBe('Ya hay alguien con ese nombre.')
   })
   it.each([
     ['pin_formato', 400, 'El PIN tiene que tener de 4 a 8 números.'],

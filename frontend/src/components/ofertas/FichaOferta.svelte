@@ -16,6 +16,7 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { EvaluacionOferta, Oferta, Ritmo, SePisa, TipoOferta, CuerpoOferta } from '../../lib/ofertasApi'
   import {
+    textoArmadaPor,
     cuerpoForzado,
     cuerpoOferta,
     erroresOferta,
@@ -755,6 +756,7 @@
     return { tono: 'listo', texto: 'Vigente' }
   })
   // El nombre va en el campo «Título», justo abajo: acá no se repite.
+  const armo = $derived(oferta === null ? null : textoArmadaPor(oferta, operador.operador?.nombre))
   const titulo = $derived(modo === 'nueva' ? 'Oferta nueva' : 'Oferta')
   const activa = $derived(modo === 'activa' || modo === 'con-ventas')
   const sinGuardar = $derived(textoSinGuardar(modo, sucio))
@@ -837,6 +839,7 @@
         <h2 class="m-0 min-w-0 flex-1 truncate text-panel font-extrabold" id="titulo-oferta">{titulo}</h2>
         {#if estadoCabecera}<Estado tono={estadoCabecera.tono} texto={estadoCabecera.texto} testid="oferta-estado-ficha" />{/if}
         {#if oferta?.origen === 'ASISTENTE'}<span class="text-detalle text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
+        {#if armo !== null}<span class="text-detalle text-tinta-suave" data-testid="oferta-armada-por">{armo}</span>{/if}
         <Guardado visible={ok} testid="oferta-ok" />
         {#if sinGuardar !== null}
           <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● {sinGuardar}</span>

@@ -75,7 +75,7 @@ func TestRestablecerPINDueno_Rechazos_RN21(t *testing.T) {
 		}, usuarios.ErrSinDueno},
 		{"el de un cajero", "2468", func(e *entorno) {
 			id := e.duenoConPIN()
-			if _, err := e.svc.CrearCajero(t.Context(), "Ana", "2468", usuarios.Autorizacion{AutorizadoPor: id}, id, e.caja); err != nil {
+			if _, err := e.svc.CrearUsuario(t.Context(), "CAJERO", "Ana", "2468", usuarios.Autorizacion{AutorizadoPor: id}, id, e.caja); err != nil {
 				t.Fatal(err)
 			}
 		}, usuarios.ErrPINRepetido},

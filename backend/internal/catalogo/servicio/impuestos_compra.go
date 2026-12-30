@@ -80,18 +80,24 @@ func (s *Servicio) resolverCostoNeto(ctx context.Context, tx db.Ejecutor, d domi
 	return d, nil
 }
 
-// sumarIVATx convierte el costo sin IVA del alta rápida en el costo final con su desglose (RF-92).
-func (s *Servicio) sumarIVATx(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto, iva dinero.PuntosBasicos) (dominio.DatosProducto, error) {
+// sumarIVATx convierte el costo sin impuestos del alta rápida en el costo final con su desglose (RF-92). Con otros
+// impuestos se guardan los porcentajes sueltos, como en la ficha de la PC.
+func (s *Servicio) sumarIVATx(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto, iva, otros dinero.PuntosBasicos) (dominio.DatosProducto, error) {
 	if err := dominio.ValidarIVA(iva); err != nil {
 		return d, err
 	}
 	if d.CostoCentavos <= 0 {
-		return d, dominio.DatosInvalidos("Para sumar el IVA, escribí el costo.")
+		return d, dominio.DatosInvalidos("Para sumar los impuestos, escribí el costo.")
 	}
 	neto := d.CostoCentavos
-	res, err := dominio.CalcularCostoConImpuestos(neto, iva, 0)
+	res, err := dominio.CalcularCostoConImpuestos(neto, iva, otros)
 	if err != nil {
 		return d, err
+	}
+	if otros != 0 {
+		d.CostoCentavos, d.CostoNetoCentavos = res.Final, &neto
+		d.CostoPorcentajes = &dominio.PorcentajesCosto{IVAPB: iva, OtrosPB: otros}
+		return s.resolverCostoNeto(ctx, tx, d)
 	}
 	activos, err := s.repo.ListarImpuestosCompra(ctx, tx)
 	if err != nil {

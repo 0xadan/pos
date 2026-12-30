@@ -308,7 +308,7 @@ func TestDispositivos_BajaConElDuenoVerificado(t *testing.T) {
 func TestDispositivos_CajeroNo(t *testing.T) {
 	a := nuevaAPIDisp(t)
 	v := a.vincular("Celu")
-	ana, err := a.usu.CrearCajero(t.Context(), "Ana", "4321", usuarios.Autorizacion{AutorizadoPor: a.dueno}, a.dueno, a.caja)
+	ana, err := a.usu.CrearUsuario(t.Context(), "CAJERO", "Ana", "4321", usuarios.Autorizacion{AutorizadoPor: a.dueno}, a.dueno, a.caja)
 	if err != nil {
 		t.Fatal(err)
 	}

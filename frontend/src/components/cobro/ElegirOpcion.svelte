@@ -16,12 +16,14 @@
     onElegir: (id: T) => void
     /** Nombre accesible del grupo. */
     etiqueta: string
+    /** Las tarjetas una al lado de la otra (dos opciones cortas). */
+    horizontal?: boolean
   }
-  const { opciones, elegido, onElegir, etiqueta }: Props = $props()
+  const { opciones, elegido, onElegir, etiqueta, horizontal = false }: Props = $props()
   const grupo = $props.id()
 </script>
 
-<div role="radiogroup" aria-label={etiqueta} class="flex flex-col gap-1.5">
+<div role="radiogroup" aria-label={etiqueta} class={horizontal ? 'flex gap-2 [&>label]:min-w-0 [&>label]:flex-1' : 'flex flex-col gap-1.5'}>
   {#each opciones as o (o.id)}
     {@const si = o.id === elegido}
     <label

@@ -31,7 +31,7 @@ func (e *entorno) cajero(nombre string) usuarios.Usuario {
 		e.t.Fatal(err)
 	}
 	e.pinPropio++
-	u, err := e.svc.CrearCajero(e.t.Context(), nombre, registro.Secreto(strconv.Itoa(70_000+e.pinPropio)),
+	u, err := e.svc.CrearUsuario(e.t.Context(), "CAJERO", nombre, registro.Secreto(strconv.Itoa(70_000+e.pinPropio)),
 		usuarios.Autorizacion{AutorizadoPor: d.ID}, d.ID, e.caja)
 	if err != nil {
 		e.t.Fatalf("CrearCajero: %v", err)

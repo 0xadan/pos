@@ -35,6 +35,8 @@ var (
 	ErrNombreRepetido   error = errUsuario("Ya hay un usuario activo con ese nombre.")
 	ErrNoExiste         error = errUsuario("Ese cajero no existe o ya está dado de baja.")
 	ErrEsDueno          error = errUsuario("Al Dueño no se lo da de baja.")
+	ErrSoloCajero       error = errUsuario("Estos permisos son solo de los cajeros.")
+	ErrRolInvalido      error = errUsuario("Ese rol no existe.")
 	ErrSinDueno               = errors.New("no hay usuario Dueño")
 	ErrHashInvalido           = errors.New("pin_hash con formato inválido")
 )

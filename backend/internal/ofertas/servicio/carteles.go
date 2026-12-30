@@ -7,8 +7,19 @@ import (
 
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/reloj"
 )
+
+// El Encargado imprime carteles solo de ofertas activas y vigentes (RF-16, RN-30).
+func esEncargado(ctx context.Context) bool {
+	op, ok := operador.De(ctx)
+	return ok && op.Rol == operador.RolEncargado
+}
+
+func errSoloActivas() error {
+	return dominio.NuevoError(dominio.CodigoSinPermiso, "Solo se imprimen carteles de ofertas activas.")
+}
 
 // Topes de los carteles en lote (RF-16).
 const (
@@ -64,6 +75,9 @@ func errLote() error {
 // CartelesPorIDs arma las partes de hasta 20 ofertas, en el orden pedido y sin repetir. Una que no existe
 // corta con no_existe.
 func (s *Servicio) CartelesPorIDs(ctx context.Context, ids []int64) (LoteCarteles, error) {
+	if esEncargado(ctx) { // solo las vigentes (RN-30)
+		return LoteCarteles{}, errSoloActivas()
+	}
 	if len(ids) < 1 || len(ids) > MaxCartelesLote {
 		return LoteCarteles{}, errLote()
 	}

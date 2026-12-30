@@ -11,10 +11,12 @@ import (
 	"testing"
 )
 
-func pngDeCartel(t *testing.T) []byte {
+func pngDeCartel(t *testing.T) []byte { return pngDeAlto(t, 120) }
+
+func pngDeAlto(t *testing.T, alto int) []byte {
 	t.Helper()
 	var b bytes.Buffer
-	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 576, 120))); err != nil {
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 576, alto))); err != nil {
 		t.Fatal(err)
 	}
 	return b.Bytes()

@@ -47,12 +47,15 @@ func Aplicar(u Usuarios, mux *http.ServeMux) http.Handler {
 			return
 		}
 		r = r.WithContext(operador.Con(r.Context(), op))
-		if op.Rol != operador.RolCajero || r.URL.Path == rutaWS {
+		switch {
+		case op.Rol == operador.RolDueno, op.Rol == operador.RolCajero && r.URL.Path == rutaWS:
 			mux.ServeHTTP(w, r)
-			return
+		case op.Rol == operador.RolCajero:
+			_, patron := mux.Handler(r)
+			atenderCajero(w, r, mux, patron)
+		default: // la caja falla cerrada: un Encargado u otro rol no entra ni a /ws (RN-30)
+			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjSinPermiso)
 		}
-		_, patron := mux.Handler(r)
-		atenderCajero(w, r, mux, patron)
 	})
 }
 
@@ -79,7 +82,7 @@ func atenderCajero(w http.ResponseWriter, r *http.Request, mux *http.ServeMux, p
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(cuerpo), r.Body), r.Body}
 	}
-	fw := &filtrador{ResponseWriter: w}
+	fw := &filtrador{ResponseWriter: w, sacar: esClaveCosto}
 	mux.ServeHTTP(fw, r)
 	fw.terminar()
 }

@@ -101,7 +101,23 @@ describe('operadorApi: usuarios (RN-21)', () => {
   it('crear: POST /api/usuarios con nombre, pin_cajero y pin del Dueño (vacío con verificado)', async () => {
     const { c, f } = cliente(json(201, { usuario: { id: 4, nombre: 'Lucas', rol: 'CAJERO', bloqueado_hasta: null } }))
     expect(await c.crear('Lucas', '4321', '')).toEqual({ id: 4, nombre: 'Lucas', rol: 'CAJERO', bloqueadoHasta: null })
-    expect(cuerpoDe(f)).toEqual({ nombre: 'Lucas', pin_cajero: '4321', pin: '' })
+    expect(cuerpoDe(f)).toEqual({ nombre: 'Lucas', rol: 'CAJERO', pin_cajero: '4321', pin: '' })
+  })
+  // RF-26 (T-AND1-04): el rol elegido viaja y el encargado llega con la vista simple prendida.
+  it('crear: un encargado manda rol ENCARGADO y mapea vista_simple', async () => {
+    const { c, f } = cliente(json(201, { usuario: { id: 5, nombre: 'Elsa', rol: 'ENCARGADO', bloqueado_hasta: null, vista_simple: true } }))
+    expect(await c.crear('Elsa', '4321', '7391', 'ENCARGADO')).toEqual({ id: 5, nombre: 'Elsa', rol: 'ENCARGADO', bloqueadoHasta: null, vistaSimple: true })
+    expect(cuerpoDe(f)).toEqual({ nombre: 'Elsa', rol: 'ENCARGADO', pin_cajero: '4321', pin: '7391' })
+  })
+  // RF-99, RN-21 (T-AND1-04): prender o apagar la vista simple.
+  it('fijarVistaSimple: PUT /api/usuarios/{id}/vista-simple con vista_simple y pin', async () => {
+    const { c, f } = cliente(json(204), json(204))
+    await expect(c.fijarVistaSimple(3, false, '7391')).resolves.toBeUndefined()
+    await c.fijarVistaSimple(3, true, '')
+    expect(f.mock.calls[0]![0]).toBe('/api/usuarios/3/vista-simple')
+    expect(f.mock.calls[0]![1]!.method).toBe('PUT')
+    expect(cuerpoDe(f)).toEqual({ vista_simple: false, pin: '7391' })
+    expect(cuerpoDe(f, 1)).toEqual({ vista_simple: true, pin: '' })
   })
   it('crear: 409 nombre_repetido', async () => {
     const { c } = cliente(json(409, { error: { codigo: 'nombre_repetido', mensaje: 'Ya hay un usuario activo con ese nombre.' } }))

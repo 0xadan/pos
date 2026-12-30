@@ -49,5 +49,7 @@ export async function imprimirYa(productos: ProductosCelular, ids: number[]): Pr
 }
 
 export function textoFallo(e: unknown, sinConexion = 'Sin conexión con el local.'): string {
+  // Lámina 04f «Sin permiso».
+  if (e instanceof ErrorApi && e.codigo === 'sin_permiso' && e.message.startsWith('Un encargado')) return 'Esto lo hace solo el Dueño'
   return e instanceof ErrorApi && e.codigo === 'sin_conexion' ? sinConexion : mensajeError(e)
 }

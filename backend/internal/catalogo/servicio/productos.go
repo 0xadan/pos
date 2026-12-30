@@ -577,7 +577,9 @@ type DatosProductoRapido struct {
 	CostoCentavos       dinero.Centavos
 	// IVAPB es el IVA a sumarle a CostoCentavos (0 = ya es el final, RF-92); GrupoPrecioID suma el producto a un
 	// grupo (RF-93), y ConfirmarDiferencia acepta tomar su precio y costo. Solo el Dueño.
-	IVAPB               dinero.PuntosBasicos
+	IVAPB dinero.PuntosBasicos
+	// OtrosPB son los otros impuestos, además del IVA; los manda solo el alta desde el celular.
+	OtrosPB             dinero.PuntosBasicos
 	GrupoPrecioID       *int64
 	ConfirmarDiferencia bool
 }
@@ -661,11 +663,13 @@ func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor,
 	if err != nil {
 		return ProductoRapido{}, err
 	}
-	if op, ok := operador.De(ctx); ok && op.Rol != operador.RolDueno && (d.IVAPB != 0 || d.GrupoPrecioID != nil) {
+	// El IVA del costo también lo carga el Encargado (RN-30); el grupo, solo el Dueño.
+	if op, ok := operador.De(ctx); ok && op.Rol != operador.RolDueno &&
+		(d.GrupoPrecioID != nil || ((d.IVAPB != 0 || d.OtrosPB != 0) && op.Rol != operador.RolEncargado)) {
 		return ProductoRapido{}, dominio.ErrExtrasSoloDueno
 	}
-	if d.IVAPB != 0 {
-		if dp, err = s.sumarIVATx(ctx, tx, dp, d.IVAPB); err != nil {
+	if d.IVAPB != 0 || d.OtrosPB != 0 {
+		if dp, err = s.sumarIVATx(ctx, tx, dp, d.IVAPB, d.OtrosPB); err != nil {
 			return ProductoRapido{}, err
 		}
 	}

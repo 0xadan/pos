@@ -33,6 +33,10 @@ export const ICONOS = {
   etiqueta: '<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/>',
   lista: '<path d="m4 7 1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M11 7h9M11 13h9M11 19h9"/>',
   campana: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20h4"/>',
+  oferta: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  camion: '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  reloj: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  calendario: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',
 } as const
 
 export type NombreIcono = keyof typeof ICONOS

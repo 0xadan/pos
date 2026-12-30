@@ -18,10 +18,11 @@ import (
 type Acceso int
 
 const (
-	Publica     Acceso = iota + 1 // sin vincular
-	Vinculado                     // celular vinculado, con o sin operador
-	ConOperador                   // Cajero o Dueño elegido
-	SoloDueno                     // Dueño con su llave
+	Publica         Acceso = iota + 1 // sin vincular
+	Vinculado                         // celular vinculado, con o sin operador
+	ConOperador                       // Cajero, Encargado o Dueño elegido (el Encargado, además, por Encargado)
+	SoloDueno                         // Dueño con su llave
+	DuenoOEncargado                   // Dueño con su llave o Encargado
 )
 
 // Celular son los patrones exactos del mux abiertos al celular.
@@ -65,16 +66,33 @@ var Celular = map[string]Acceso{
 	"GET /api/productos/{id}/ventas-resumen": SoloDueno,
 	"POST /api/catalogo/precio-sugerido":     SoloDueno,
 
-	// Tanda 3: carteles de oferta. En la caja el Cajero tampoco entra; publicar y editar modelos quedan en la PC.
-	"GET /api/ofertas/carteles":         SoloDueno,
+	// Tanda 3: carteles de oferta. En la caja el Cajero tampoco entra; publicar y editar modelos quedan en la PC. El
+	// Encargado imprime solo de ofertas activas y vigentes (lo controla el servicio).
+	"GET /api/ofertas/carteles":         DuenoOEncargado,
 	"GET /api/ofertas/{id}/cartel":      SoloDueno,
-	"GET /api/carteles":                 SoloDueno,
+	"GET /api/carteles":                 DuenoOEncargado,
 	"GET /api/carteles/modelos":         SoloDueno,
 	"GET /api/carteles/modelos/{id}":    SoloDueno,
 	"GET /api/carteles/modelos-fijos":   SoloDueno,
-	"POST /api/carteles/imprimir":       SoloDueno,
-	"POST /api/carteles/{id}/imprimir":  SoloDueno,
-	"POST /api/carteles/{id}/descartar": SoloDueno,
+	"POST /api/carteles/imprimir":       DuenoOEncargado,
+	"POST /api/carteles/{id}/imprimir":  DuenoOEncargado,
+	"POST /api/carteles/{id}/descartar": DuenoOEncargado,
+
+	// T-AND1-04: borradores de ofertas y pedidos y comparación de costos.
+	"GET /api/celular/ofertas":                 DuenoOEncargado,
+	"GET /api/celular/ofertas/{id}":            DuenoOEncargado,
+	"POST /api/celular/ofertas/simular":        DuenoOEncargado,
+	"POST /api/celular/ofertas":                DuenoOEncargado,
+	"PUT /api/celular/ofertas/{id}":            DuenoOEncargado,
+	"POST /api/celular/ofertas/{id}/descartar": DuenoOEncargado,
+	"GET /api/celular/proveedores":             DuenoOEncargado,
+	"GET /api/celular/pedidos":                 DuenoOEncargado,
+	"GET /api/celular/pedidos/{id}":            DuenoOEncargado,
+	"POST /api/celular/pedidos":                DuenoOEncargado,
+	"PUT /api/celular/pedidos/{id}":            DuenoOEncargado,
+	"POST /api/celular/pedidos/{id}/descartar": DuenoOEncargado,
+	"GET /api/celular/productos/{id}/costos":   DuenoOEncargado,
+	"POST /api/catalogo/costo-con-impuestos":   DuenoOEncargado, // la cuenta del costo del alta (RF-92)
 
 	// Tanda 4: vender, con un solo medio. Sin QR pasado a mano, Point, espera, descuentos ni cajón.
 	"GET /api/caja/busqueda":                              ConOperador,
@@ -139,8 +157,8 @@ type UsuariosCelular interface {
 }
 
 // AplicarCelular envuelve al mux de la entrada de celulares. Va detrás de sesion.IdentificarCelular. rutas es Celular
-// (se recibe para probar los accesos que todavía no tienen rutas). Solo ConOperador y SoloDueno miran al operador: así
-// Vinculado y /ws no reinician los 15 minutos del Dueño.
+// (se recibe para probar los accesos que todavía no tienen rutas). Solo los accesos con operador lo miran: así Vinculado
+// y /ws no reinician los 15 minutos del Dueño.
 func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, patron := mux.Handler(r)
@@ -158,7 +176,7 @@ func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeM
 		case Vinculado:
 			mux.ServeHTTP(w, r)
 			return
-		case ConOperador, SoloDueno:
+		case ConOperador, SoloDueno, DuenoOEncargado:
 		default:
 			servidor.ResponderError(w, http.StatusForbidden, "no_desde_celular", msjNoDesdeCelular)
 			return
@@ -171,16 +189,25 @@ func AplicarCelular(u UsuariosCelular, rutas map[string]Acceso, mux *http.ServeM
 		case err != nil:
 			servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
 			return
-		case acceso == SoloDueno && op.Rol != operador.RolDueno:
-			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjSinPermiso)
-			return
 		}
 		r = r.WithContext(operador.Con(r.Context(), op))
-		if op.Rol == operador.RolDueno {
+		switch op.Rol {
+		case operador.RolDueno:
 			mux.ServeHTTP(w, r)
-			return
+		case operador.RolCajero:
+			if acceso != ConOperador {
+				servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjSinPermiso)
+				return
+			}
+			atenderCajero(w, r, mux, patron)
+		case operador.RolEncargado:
+			if !Encargado[patron] {
+				servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjNoEncargado)
+				return
+			}
+			atenderEncargado(w, r, mux)
+		default:
+			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", msjSinPermiso)
 		}
-		// Cualquier rol que no sea el Dueño recibe lo del Cajero.
-		atenderCajero(w, r, mux, patron)
 	})
 }

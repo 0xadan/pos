@@ -1,6 +1,6 @@
 <script lang="ts">
   // La cámara (láminas 04 y 04d): modos Consultar y Etiqueta. Se apaga al ocultar la app y al salir.
-  import { onMount } from 'svelte'
+  import { getContext, onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import Barra from '../componentes/Barra.svelte'
   import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
@@ -11,6 +11,7 @@
   import type { ItemTicket } from '../../lib/ticket'
   import type { VentaCelular } from '../stores/venta.svelte'
   import Icono from '../componentes/Icono.svelte'
+  import PieSimple from '../componentes/PieSimple.svelte'
   import type { Rol } from '../lib/apiCelular'
   import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Aviso, type Avisar } from '../lib/avisos'
   import { crearCamara, leerCuadro } from '../lib/camara'
@@ -20,23 +21,29 @@
 
   type Modo = 'Consultar' | 'Etiqueta'
 
+  const enSimple = getContext<(() => boolean) | undefined>('celular-simple')
+
   let {
-    modoInicial,
-    rol,
+    modoInicial = 'Consultar',
+    rol = 'CAJERO',
     catalogo,
-    productos,
-    avisar,
-    nuevo,
+    productos = undefined,
+    avisar = () => {},
+    nuevo = () => {},
     venta = undefined,
+    simple = undefined,
   }: {
+    /** Vista simple (lámina 04f): la cámara hace una sola cosa; cada lectura la resuelve quien la abrió. */
+    simple?: { titulo: string; leido: (codigos: string[], origen: 'lector' | 'teclado') => Promise<void> }
     /** Vendiendo (lámina 04e): un solo modo, cada lectura suma al ticket. */
     venta?: VentaCelular
-    modoInicial: Modo
-    rol: Rol
+    modoInicial?: Modo
+    rol?: Rol
     catalogo: Catalogo
-    productos: ProductosCelular
-    avisar: Avisar
-    nuevo: (previo: { codigo: string; fijo: boolean; nombre?: string; sugerido?: boolean }) => void
+    /** Siempre viene, salvo en la vista simple. */
+    productos?: ProductosCelular
+    avisar?: Avisar
+    nuevo?: (previo: { codigo: string; fijo: boolean; nombre?: string; sugerido?: boolean }) => void
   } = $props()
 
   const CADA_MS = 150
@@ -143,6 +150,12 @@
   async function atender(codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
     if (venta) return sumarAlTicket(venta, codigo, origen)
     try {
+      if (simple) {
+        navigator.vibrate?.(60)
+        pausaHasta = Date.now() + 2000
+        await simple.leido(codigo.length === 12 ? [codigo, `0${codigo}`] : [codigo], origen)
+        return null
+      }
       // Un UPC-A también puede estar guardado con el cero adelante.
       const p = await catalogo.porCodigo(codigo.length === 12 ? [codigo, `0${codigo}`] : [codigo], origen)
       if (p === null) {
@@ -157,7 +170,7 @@
         consulta = await catalogo.ficha(p.id)
         return null
       }
-      if (!sumadas.has(p.id)) sumadas.set(p.id, await productos.encolarEtiqueta(p.id))
+      if (!sumadas.has(p.id)) sumadas.set(p.id, await productos!.encolarEtiqueta(p.id))
       mostrar(`${p.nombre} · agregada`, () => void sacar(p.id))
       return null
     } catch (e) {
@@ -202,7 +215,7 @@
     const et = sumadas.get(id)
     if (!et) return
     try {
-      await productos.deshacerEtiqueta(et)
+      await productos!.deshacerEtiqueta(et)
       sumadas.delete(id)
       toast = null
       lecturas.olvidar()
@@ -214,7 +227,7 @@
 
   async function imprimirSumadas(): Promise<void> {
     imprimiendo = true
-    const salida = await imprimirYa(productos, [...sumadas.values()].map((e) => e.id))
+    const salida = await imprimirYa(productos!, [...sumadas.values()].map((e) => e.id))
     imprimiendo = false
     if (salida !== null) sumadas.clear()
     mostrar(salida === null ? SIN_IMPRIMIR : salida || 'Etiquetas impresas')
@@ -223,8 +236,8 @@
   async function imprimirUna(f: Ficha): Promise<void> {
     imprimiendo = true
     try {
-      const et = await productos.encolarEtiqueta(f.id)
-      const salida = await imprimirYa(productos, [et.id])
+      const et = await productos!.encolarEtiqueta(f.id)
+      const salida = await imprimirYa(productos!, [et.id])
       mostrar(salida === null ? SIN_IMPRIMIR : salida || 'Etiqueta impresa')
     } catch (e) {
       mostrar(textoFallo(e))
@@ -303,8 +316,12 @@
     <div class="visor">
       <video bind:this={video} autoplay muted playsinline></video>
       <div class="arriba">
-        <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={() => history.back()}><Icono nombre="cerrar" /></button>
-        <span class="sep"></span>
+        {#if simple}
+          <h1>{simple.titulo}</h1>
+        {:else}
+          <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={() => history.back()}><Icono nombre="cerrar" /></button>
+          <span class="sep"></span>
+        {/if}
         {#if venta}<span class="cuenta">{enTicket === 1 ? '1 producto' : `${enTicket} productos`}</span>{/if}
         {#if modo === 'Etiqueta'}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
         <button
@@ -314,10 +331,15 @@
           disabled={linterna === 'no'}
           onclick={() => void alternarLinterna()}><Icono nombre="linterna" /></button
         >
-        <button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>
+        {#if !simple}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
       </div>
       <div class="marco"></div>
       <p class="pista">{modo === 'Consultar' ? 'Apuntá al código de barras' : 'Cada lectura suma una etiqueta'}</p>
+      {#if simple}
+        <div class="pie-fijo">
+          <button type="button" class="btn borde ancho" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
+        </div>
+      {/if}
       {#if venta && !lectura && enTicket > 0}
         <div class="pie-fijo">
           <button type="button" class="btn lleno principal ancho" onclick={alTicket}>Ver el ticket · {plata(venta.ticket?.totalFinalCentavos ?? 0)}</button>
@@ -330,7 +352,7 @@
           </button>
         </div>
       {/if}
-      {#if !venta}
+      {#if !venta && !simple}
         <div class="modos" role="group" aria-label="Modo de la cámara">
           {#each ['Consultar', 'Etiqueta'] as const as m (m)}
             <button
@@ -347,7 +369,7 @@
       {/if}
     </div>
   {:else if pantalla === 'negado'}
-    <Barra titulo="Sin permiso de cámara" atras={() => history.back()} />
+    <Barra titulo="Sin permiso de cámara" atras={simple ? undefined : () => history.back()} />
     <main class="cuerpo amplio">
       <h2 class="rotulo primero">Cómo darlo</h2>
       <ol class="pasos">
@@ -363,7 +385,7 @@
       <button type="button" class="btn lleno principal crece" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
     </div>
   {:else}
-    <Barra titulo="Escanear" atras={() => history.back()} />
+    <Barra titulo={simple?.titulo ?? 'Escanear'} atras={simple ? undefined : () => history.back()} />
     <main class="cuerpo">
       {#if pantalla === 'cargando'}
         <Esqueleto texto="Abriendo la cámara…" />
@@ -400,7 +422,7 @@
       {#if errorMano}<p class="fallo" role="alert"><Icono nombre="error" />{errorMano}</p>{/if}
       {#snippet pie()}
         <button type="button" class="btn lleno principal" disabled={codigoMano.trim() === ''} onclick={() => void buscarAMano()}>
-          {venta ? 'Sumar' : modo === 'Consultar' ? 'Buscar' : 'Agregar etiqueta'}
+          {venta ? 'Sumar' : simple || modo === 'Consultar' ? 'Buscar' : 'Agregar etiqueta'}
         </button>
       {/snippet}
     </Hoja>
@@ -433,7 +455,7 @@
   {:else if consulta && cambiando}
     <CambiarPrecio
       ficha={consulta}
-      {productos}
+      productos={productos!}
       avisar={(texto, deshacer) => avisar(texto, deshacer)}
       cerrar={() => (cambiando = false)}
       cambio={() => {
@@ -467,6 +489,8 @@
       </div>
     </Hoja>
   {/if}
+
+  {#if simple && enSimple?.() !== false}<PieSimple />{/if}
 
   {#if toast}
     <div class="aviso arriba" role="status">

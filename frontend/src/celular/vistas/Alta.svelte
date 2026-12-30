@@ -1,24 +1,32 @@
 <script lang="ts">
   // Lámina 04d «Alta rápida»: nombre, precio, rubro y categoría. Solo productos por unidad.
   import { onMount } from 'svelte'
+  import type { Api } from '../../lib/api'
+  import { IVA_PB_DEFECTO, otrosPbDeTexto } from '../../lib/costoImpuestos'
   import type { Categoria, Rubro } from '../../lib/productosApi'
   import Barra from '../componentes/Barra.svelte'
   import CampoMonto from '../componentes/CampoMonto.svelte'
   import Franja from '../componentes/Franja.svelte'
   import Icono from '../componentes/Icono.svelte'
+  import ImpuestosCosto from '../componentes/ImpuestosCosto.svelte'
   import Llave from '../componentes/Llave.svelte'
   import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Avisar } from '../lib/avisos'
-  import type { Catalogo } from '../lib/fichaCelular'
+  import type { Rol } from '../lib/apiCelular'
+  import { plata, type Catalogo } from '../lib/fichaCelular'
   import { leerMonto } from '../lib/montoCampo'
   import type { ProductosCelular } from '../lib/productosCelular'
 
   let {
+    api,
+    rol,
     previo,
     catalogo,
     productos,
     franja,
     avisar,
   }: {
+    api: Pick<Api, 'pedir'>
+    rol: Rol
     /** «fijo»: el código viene de la cámara y no se cambia. */
     previo: { codigo?: string; nombre?: string; fijo?: boolean; sugerido?: boolean }
     catalogo: Catalogo
@@ -44,7 +52,19 @@
   const precio = $derived(leerMonto(texto))
   const delRubro = $derived(categorias.filter((c) => c.rubroId === rubro))
   const codigoMal = $derived(repetido !== null && repetido.codigo === codigo.trim())
-  const listo = $derived(nombre.trim() !== '' && precio !== null && precio > 0 && categoria !== null && !codigoMal)
+
+  // El costo es opcional y el Cajero no lo ve (RN-30).
+  const conCosto = $derived(rol !== 'CAJERO')
+  let textoCosto = $state('')
+  let sumar = $state(false)
+  let ivaPb = $state<number>(IVA_PB_DEFECTO)
+  let otros = $state('0')
+  let sumado = $state<number | null>(null)
+  const neto = $derived(!conCosto || textoCosto.trim() === '' ? null : leerMonto(textoCosto))
+  const final = $derived(neto === null ? null : sumar ? sumado : neto)
+  const bajo = $derived(precio !== null && final !== null && final > precio)
+  const costoListo = $derived(!conCosto || textoCosto.trim() === '' || (neto !== null && neto > 0 && final !== null))
+  const listo = $derived(nombre.trim() !== '' && precio !== null && precio > 0 && categoria !== null && !codigoMal && costoListo && !bajo)
 
   async function cargar(): Promise<void> {
     error = null
@@ -85,7 +105,9 @@
     guardando = true
     error = null
     try {
-      const r = await productos.crearProducto({ codigo: codigo.trim() || undefined, nombre: nombre.trim(), precioCentavos: precio, categoriaId: categoria })
+      const costo =
+        neto === null ? {} : { costoCentavos: neto, costoIvaPb: sumar ? ivaPb : 0, costoOtrosImpuestosPb: sumar ? (otrosPbDeTexto(otros) ?? 0) : 0 }
+      const r = await productos.crearProducto({ codigo: codigo.trim() || undefined, nombre: nombre.trim(), precioCentavos: precio, categoriaId: categoria, ...costo })
       const salida = !imprimir || r.etiquetaId === null ? '' : await imprimirYa(productos, [r.etiquetaId])
       avisar(salida === null ? SIN_IMPRIMIR : salida || 'Producto guardado')
       history.back()
@@ -142,6 +164,30 @@
         {/each}
       </div>
     </div>
+  {/if}
+  {#if conCosto}
+    <div>
+      <label class="campo importe" class:mal={bajo}>
+        <span>Costo (opcional)</span>
+        <span class="caja"><span class="u" aria-hidden="true">$</span><CampoMonto name="costo" bind:value={textoCosto} aria-invalid={bajo} /></span>
+      </label>
+      {#if textoCosto.trim() !== '' && neto === null}<p class="fallo" role="alert">No se entiende el importe.</p>{/if}
+    </div>
+    {#if neto !== null}
+      <div>
+        <h2 class="rotulo primero" id="alta-impuestos">¿El costo ya tiene los impuestos?</h2>
+        <div class="chips" role="group" aria-labelledby="alta-impuestos">
+          <button type="button" class="chip" aria-pressed={!sumar} onclick={() => (sumar = false)}>
+            {#if !sumar}<Icono nombre="tilde" />{/if}Ya es el precio final
+          </button>
+          <button type="button" class="chip" aria-pressed={sumar} onclick={() => (sumar = true)}>
+            {#if sumar}<Icono nombre="tilde" />{/if}Falta sumar impuestos
+          </button>
+        </div>
+      </div>
+      {#if sumar}<ImpuestosCosto {api} {neto} bind:ivaPb bind:otros bind:final={sumado} />{/if}
+    {/if}
+    {#if bajo}<p class="fallo" role="alert"><Icono nombre="error" />El precio ({plata(precio ?? 0)}) queda por debajo de este costo. Cambiá uno de los dos.</p>{/if}
   {/if}
   <Llave texto="Imprimir la etiqueta ahora" bind:puesta={imprimir} />
   {#if error}

@@ -885,7 +885,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		tareas.anotar("acceso desde celulares", celulares.abrir(dependenciasCelulares{
 			sesion: svcSesion, celulares: svcCelulares, usuarios: ini.usuarios, difusor: difusor,
 			modulos: []servidor.Registrador{rutasCatalogo, rutasPOS, rutasPagos, rutasContabilidad, rutasOfertas, rutasHardware,
-				rutasCatalogoCelular, poshttp.RutasCelular(svcPOS, logger),
+				rutasCatalogoCelular, ofertashttp.RutasCelular(svcOfertas, logger), poshttp.RutasCelular(svcPOS, logger),
 				contabilidadhttp.RutasCelular(svcContabilidad, logger),
 				pagoshttp.RutasCelular(svcPagos, func() bool { return vigentes.Actual().MPIntegracionEnabled }, logger)}}))
 	}

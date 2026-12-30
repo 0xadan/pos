@@ -4,6 +4,7 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
   import Icono from '../componentes/Icono.svelte'
+  import { rotuloRol } from '../lib/accesoCelular'
   import type { Persona } from '../lib/apiCelular'
   import { textoPin } from '../lib/textoPin'
   import CampoDelPin from './CampoDelPin.svelte'
@@ -60,7 +61,7 @@
       <div class="panel" role="radiogroup" aria-label="¿Quién sos?">
         {#each personas as p (p.id)}
           <button type="button" class="renglon" class:elegido={p.id === elegida} role="radio" aria-checked={p.id === elegida} onclick={() => elegir(p.id)}>
-            <Icono nombre="persona" /><span class="t"><b>{p.nombre}</b><small>{p.rol === 'DUENO' ? 'Dueño' : 'Cajero'}</small></span>
+            <Icono nombre="persona" /><span class="t"><b>{p.nombre}</b><small>{rotuloRol(p.rol)}</small></span>
             {#if p.id === elegida}<Icono nombre="tilde" />{/if}
           </button>
         {/each}

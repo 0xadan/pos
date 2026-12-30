@@ -184,7 +184,6 @@ POST /api/carteles/pdf
 POST /api/catalogo/aumento
 POST /api/catalogo/aumento/previsualizar
 POST /api/catalogo/categorizacion/aplicar
-POST /api/catalogo/costo-con-impuestos
 POST /api/catalogo/importar/starpos
 POST /api/catalogo/importar/starpos/analizar
 POST /api/catalogo/importar/starpos/exportar
@@ -362,6 +361,7 @@ PUT /api/proveedores/{id}/pedido-minimo
 PUT /api/rubros/{id}
 PUT /api/rubros/{id}/ajustes
 PUT /api/usuarios/{id}/permisos
+PUT /api/usuarios/{id}/vista-simple
 PUT /api/ventas/{id}/nota
 PUT /api/ventas/{id}/sena
 

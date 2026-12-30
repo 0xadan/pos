@@ -247,7 +247,7 @@ func TestRestablecerPIN_IntentosDelPIN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ini.usuarios.CrearCajero(t.Context(), "Ana", "2468", usuarios.Autorizacion{AutorizadoPor: id}, id, caja); err != nil {
+	if _, err := ini.usuarios.CrearUsuario(t.Context(), "CAJERO", "Ana", "2468", usuarios.Autorizacion{AutorizadoPor: id}, id, caja); err != nil {
 		t.Fatal(err)
 	}
 	if err := ini.base.Cerrar(); err != nil {

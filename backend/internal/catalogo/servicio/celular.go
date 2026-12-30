@@ -72,7 +72,11 @@ type AltaCelular struct {
 	Marca       *string
 	CategoriaID int64
 	Precio      dinero.Centavos
-	Clave       string
+	// Costo es opcional (0 = sin costo). IVAPB y OtrosPB son los impuestos a sumarle (0 y 0 = ya es el final, RF-92).
+	Costo   dinero.Centavos
+	IVAPB   dinero.PuntosBasicos
+	OtrosPB dinero.PuntosBasicos
+	Clave   string
 }
 
 // ResultadoAltaCelular es el producto creado; Repetida = la clave ya se había usado y no se creó nada.
@@ -338,8 +342,8 @@ func (s *Servicio) anotarPrecioBajo(ctx context.Context, pedido PrecioCelular) {
 const maxSubaCelularPB = 10_000
 
 // PrecioSubido calcula el precio de los botones «+5 %»: el mismo redondeo que un aumento por porcentaje de la PC
-// (RF-40), sobre el precio que se ve (el del kilo en un pesable). No guarda nada. El piso de costo vale solo para el
-// Dueño: al Cajero ese número le diría el costo, y el guardado ya se lo rechaza.
+// (RF-40), sobre el precio que se ve (el del kilo en un pesable). No guarda nada. El piso de costo vale para quien ve
+// el costo (Dueño y Encargado): al Cajero ese número le diría el costo, y el guardado ya se lo rechaza.
 func (s *Servicio) PrecioSubido(ctx context.Context, productoID int64, porcentaje dinero.PuntosBasicos, desde dinero.Centavos) (dinero.Centavos, error) {
 	if porcentaje < 1 || porcentaje > maxSubaCelularPB || desde <= 0 || desde > dinero.MaxImporteCentavos {
 		return 0, dominio.DatosInvalidos("Los datos enviados no son válidos.")
@@ -355,7 +359,7 @@ func (s *Servicio) PrecioSubido(ctx context.Context, productoID int64, porcentaj
 		return 0, dominio.ErrSinPrecioFijo
 	}
 	var costo dinero.Centavos
-	if op, ok := operador.De(ctx); ok && op.Rol == operador.RolDueno {
+	if op, ok := operador.De(ctx); ok && (op.Rol == operador.RolDueno || op.Rol == operador.RolEncargado) {
 		costo = p.CostoCentavos
 	}
 	v, err := dominio.CalcularAumento(desde, costo,
@@ -375,7 +379,14 @@ func (s *Servicio) AltaDesdeCelular(ctx context.Context, a AltaCelular) (Resulta
 	if a.Precio <= 0 {
 		return res, dominio.DatosInvalidos("El precio tiene que ser mayor a $0.")
 	}
-	huella, err := huellaCelular(solicitudAlta, a.Codigo, a.Nombre, a.Marca, a.CategoriaID, a.Precio)
+	if a.Costo < 0 || a.Costo > dinero.MaxImporteCentavos {
+		return res, dominio.DatosInvalidos("El costo no es válido.")
+	}
+	datos := []any{solicitudAlta, a.Codigo, a.Nombre, a.Marca, a.CategoriaID, a.Precio}
+	if a.Costo != 0 || a.IVAPB != 0 || a.OtrosPB != 0 { // sin costo, las claves de antes siguen valiendo
+		datos = append(datos, a.Costo, a.IVAPB, a.OtrosPB)
+	}
+	huella, err := huellaCelular(datos...)
 	if err != nil {
 		return res, err
 	}
@@ -392,7 +403,7 @@ func (s *Servicio) AltaDesdeCelular(ctx context.Context, a AltaCelular) (Resulta
 		}
 		if a.Codigo != "" {
 			creado, err := s.CrearProductoConCodigoTx(ctx, tx, DatosProductoRapido{Codigo: a.Codigo, Nombre: a.Nombre,
-				Marca: a.Marca, CategoriaID: a.CategoriaID, PrecioVentaCentavos: a.Precio})
+				Marca: a.Marca, CategoriaID: a.CategoriaID, PrecioVentaCentavos: a.Precio, CostoCentavos: a.Costo, IVAPB: a.IVAPB, OtrosPB: a.OtrosPB})
 			if err != nil {
 				return err
 			}
@@ -400,15 +411,28 @@ func (s *Servicio) AltaDesdeCelular(ctx context.Context, a AltaCelular) (Resulta
 		} else {
 			precio := a.Precio
 			d, err := dominio.ValidarProducto(dominio.DatosProducto{Nombre: a.Nombre, Marca: a.Marca,
-				CategoriaID: a.CategoriaID, Tipo: dominio.TipoNormal, PrecioVentaCentavos: &precio})
+				CategoriaID: a.CategoriaID, Tipo: dominio.TipoNormal, PrecioVentaCentavos: &precio, CostoCentavos: a.Costo})
 			if err != nil {
 				return err
+			}
+			if a.IVAPB != 0 || a.OtrosPB != 0 {
+				if d, err = s.sumarIVATx(ctx, tx, d, a.IVAPB, a.OtrosPB); err != nil {
+					return err
+				}
 			}
 			p, err := s.crearProductoTx(ctx, tx, d, nil)
 			if err != nil {
 				return err
 			}
 			id = p.ID
+		}
+		creado, err := s.repo.LeerProducto(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		// RN-30: nunca por debajo del costo final, tampoco el Dueño desde el celular.
+		if creado.CostoCentavos > a.Precio {
+			return dominio.ErrPrecioBajoCosto
 		}
 		if res.EtiquetaID, _, err = s.etiquetasPendientesDe(ctx, tx, dominio.Producto{ID: id}); err != nil {
 			return err

@@ -52,6 +52,6 @@ export function textoErrorOperador(e: unknown): string {
   if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
   if (e.codigo === 'sin_conexion') return MENSAJE_SIN_CONEXION
   if (e.codigo === 'sin_permiso') return TEXTO_SIN_PERMISO
-  if (e.codigo === 'nombre_repetido') return 'Ya hay un cajero con ese nombre.'
+  if (e.codigo === 'nombre_repetido') return 'Ya hay alguien con ese nombre.'
   return e.message
 }

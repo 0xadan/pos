@@ -12,5 +12,7 @@ export const SECCIONES = [
 export type IdSeccion = (typeof SECCIONES)[number]['id']
 
 export function seccionDe(hash: string): IdSeccion {
+  // Ofertas y Pedidos entran por Compras (lámina 04f).
+  if (/^#\/(ofertas|pedidos)(\/|$)/.test(hash)) return 'compras'
   return SECCIONES.find((s) => hash === `#/${s.id}` || hash.startsWith(`#/${s.id}/`))?.id ?? 'inicio'
 }

@@ -23,6 +23,8 @@ const (
 	msjPINCajero      = "El PIN del cajero tiene que tener de 4 a 8 números."
 	msjSinSesion      = "Esta pantalla no está emparejada. Pedile al Dueño que la empareje."
 	msjPINDuenoEsAca  = "El PIN del Dueño se cambia en Configuración."
+	msjPINEncargado   = "El PIN del encargado tiene que tener de 4 a 8 números."
+	msjSoloCajero     = "Estos permisos son solo de los cajeros."
 )
 
 type manejador struct {
@@ -51,6 +53,7 @@ func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/usuarios/{id}/reactivar", m.reactivar)
 		mux.HandleFunc("GET /api/usuarios/{id}/permisos", m.verPermisos)
 		mux.HandleFunc("PUT /api/usuarios/{id}/permisos", m.fijarPermisos)
+		mux.HandleFunc("PUT /api/usuarios/{id}/vista-simple", m.fijarVistaSimple)
 	}
 }
 
@@ -68,10 +71,11 @@ type usuarioJSON struct {
 	BloqueadoHasta *string `json:"bloqueado_hasta"`
 	Activo         bool    `json:"activo"`
 	UltimoIngreso  *string `json:"ultimo_ingreso"`
+	VistaSimple    bool    `json:"vista_simple"`
 }
 
 func aUsuarioJSON(u Usuario) usuarioJSON {
-	j := usuarioJSON{ID: u.ID, Nombre: u.Nombre, Rol: u.Rol, Activo: u.Activo}
+	j := usuarioJSON{ID: u.ID, Nombre: u.Nombre, Rol: u.Rol, Activo: u.Activo, VistaSimple: u.VistaSimple}
 	if u.UltimoIngreso != nil {
 		f := db.Fecha(*u.UltimoIngreso)
 		j.UltimoIngreso = &f
@@ -233,7 +237,9 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 	// La caja elige operador de esta misma lista: las bajas y el último ingreso son solo del Dueño.
 	esDueno := op.Rol == rolDueno
 	listar := m.svc.ListarActivos
-	if esDueno && r.URL.Query().Get("incluir_bajas") == "1" {
+	// Sin pedir las bajas no van los encargados: no operan la caja y ningún cliente los tiene que ofrecer (CP-127).
+	todos := esDueno && r.URL.Query().Get("incluir_bajas") == "1"
+	if todos {
 		listar = m.svc.ListarConBajas
 	}
 	lista, err := listar(r.Context())
@@ -243,6 +249,9 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]usuarioJSON, 0, len(lista))
 	for _, u := range lista {
+		if !todos && u.Rol == rolEncargado {
+			continue
+		}
 		if !esDueno {
 			u.UltimoIngreso = nil
 		}
@@ -275,6 +284,7 @@ func (m *manejador) autorizar(w http.ResponseWriter, r *http.Request, op operado
 
 type pedidoCrear struct {
 	Nombre    string           `json:"nombre"`
+	Rol       string           `json:"rol"` // CAJERO (por defecto) o ENCARGADO
 	PINCajero registro.Secreto `json:"pin_cajero"`
 	PIN       registro.Secreto `json:"pin"`
 }
@@ -289,11 +299,21 @@ func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
 		m.datosInvalidos(w)
 		return
 	}
+	rol, msjPIN := p.Rol, msjPINCajero
+	switch rol {
+	case "", rolCajero:
+		rol = rolCajero
+	case rolEncargado:
+		msjPIN = msjPINEncargado
+	default:
+		m.datosInvalidos(w)
+		return
+	}
 	aut, ok := m.autorizar(w, r, op, AccionUsuarioCreado, p.PIN)
 	if !ok {
 		return
 	}
-	u, err := m.svc.CrearCajero(r.Context(), p.Nombre, p.PINCajero, aut, op.UsuarioID, op.DispositivoID)
+	u, err := m.svc.CrearUsuario(r.Context(), rol, p.Nombre, p.PINCajero, aut, op.UsuarioID, op.DispositivoID)
 	if ResponderBloqueado(w, err) {
 		return
 	}
@@ -304,13 +324,13 @@ func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrNombreInvalido):
 		servidor.ResponderError(w, http.StatusBadRequest, "nombre_invalido", ErrNombreInvalido.Error())
 	case errors.Is(err, ErrFormatoPIN):
-		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", msjPINCajero)
+		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", msjPIN)
 	case errors.Is(err, ErrNombreRepetido):
 		servidor.ResponderError(w, http.StatusConflict, "nombre_repetido", ErrNombreRepetido.Error())
 	case errors.Is(err, ErrPINRepetido):
 		servidor.ResponderError(w, http.StatusConflict, "pin_repetido", ErrPINRepetido.Error())
 	default:
-		m.interno(w, "crear el Cajero", err)
+		m.interno(w, "crear el usuario", err)
 	}
 }
 
@@ -337,6 +357,8 @@ func (m *manejador) errorUsuario(w http.ResponseWriter, err error, msjDueno stri
 		servidor.ResponderError(w, http.StatusConflict, "pin_repetido", ErrPINRepetido.Error())
 	case errors.Is(err, ErrNoExiste):
 		servidor.ResponderError(w, http.StatusNotFound, "no_existe", ErrNoExiste.Error())
+	case errors.Is(err, ErrSoloCajero):
+		servidor.ResponderError(w, http.StatusConflict, "solo_cajero", msjSoloCajero)
 	case errors.Is(err, ErrEsDueno):
 		servidor.ResponderError(w, http.StatusConflict, "es_dueno", msjDueno)
 	case errors.Is(err, ErrFormatoPIN):
@@ -395,6 +417,10 @@ func (m *manejador) cambiarPIN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := m.svc.CambiarPINCajero(r.Context(), id, p.PINNuevo, aut, op.UsuarioID, op.DispositivoID); err != nil {
+		if errors.Is(err, ErrFormatoPIN) && m.svc.esEncargado(r.Context(), id) {
+			servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", msjPINEncargado)
+			return
+		}
 		m.errorUsuario(w, err, msjPINDuenoEsAca)
 		return
 	}
@@ -506,4 +532,33 @@ func (m *manejador) reactivar(w http.ResponseWriter, r *http.Request) {
 	default:
 		m.errorUsuario(w, err, "El Dueño no se da de baja.")
 	}
+}
+
+// fijarVistaSimple prende o apaga la vista simple de una persona con el PIN del Dueño (RF-99, RN-21).
+func (m *manejador) fijarVistaSimple(w http.ResponseWriter, r *http.Request) {
+	op, ok := m.operadorActual(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	var p struct {
+		VistaSimple *bool            `json:"vista_simple"`
+		PIN         registro.Secreto `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &p); err != nil || p.VistaSimple == nil {
+		m.datosInvalidos(w)
+		return
+	}
+	aut, ok := m.autorizar(w, r, op, AccionUsuarioVistaSimple, p.PIN)
+	if !ok {
+		return
+	}
+	if err := m.svc.FijarVistaSimple(r.Context(), id, *p.VistaSimple, aut, op.UsuarioID, op.DispositivoID); err != nil {
+		m.errorUsuario(w, err, ErrEsDueno.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -16,7 +16,7 @@ const (
 	tipoCelular           = "PWA" // dispositivo.tipo de un celular
 )
 
-// OperadorDe dice quién opera un dispositivo: el Cajero guardado o, con NULL, el
+// OperadorDe dice quién opera un dispositivo: el Cajero guardado (en un celular, también el Encargado) o, con NULL, el
 // Dueño (verificado solo si entró con su PIN desde que arrancó el servicio). En un
 // celular (PWA) NULL no es el Dueño: da operador.ErrSinOperador (ver celular.go).
 func (s *Servicio) OperadorDe(ctx context.Context, dispositivoID int64) (operador.Operador, error) {
@@ -31,13 +31,13 @@ func (s *Servicio) OperadorDe(ctx context.Context, dispositivoID int64) (operado
 		var rol string
 		err := s.base.Lector().QueryRowContext(ctx,
 			"SELECT rol FROM usuario WHERE id = ? AND activo = 1 AND deleted_at IS NULL", id.Int64).Scan(&rol)
-		if err == nil && (tipo != tipoCelular || rol == rolCajero) {
+		if err == nil && (rol == rolCajero || (tipo == tipoCelular && rol == rolEncargado)) {
 			return operador.Operador{UsuarioID: id.Int64, Rol: rol, DispositivoID: dispositivoID}, nil
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return operador.Operador{}, fmt.Errorf("buscar el operador: %w", err)
 		}
-		// Operador dado de baja sin limpiar: en la caja vuelve el Dueño.
+		// Baja sin limpiar, o un Encargado guardado en la caja: vuelve el Dueño.
 	}
 	if tipo == tipoCelular {
 		return operador.Operador{}, operador.ErrSinOperador
@@ -98,8 +98,22 @@ func (s *Servicio) OlvidarVerificacion(dispositivoID int64) {
 	s.mu.Unlock()
 }
 
+// PersonaDe devuelve el nombre del usuario y si usa la vista simple; vacío si no existe.
+func (s *Servicio) PersonaDe(ctx context.Context, usuarioID int64) (string, bool, error) {
+	var nombre string
+	var simple bool
+	err := s.base.Lector().QueryRowContext(ctx, "SELECT nombre, vista_simple FROM usuario WHERE id = ?", usuarioID).Scan(&nombre, &simple)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("buscar la persona: %w", err)
+	}
+	return nombre, simple, nil
+}
+
 // CambiarOperador pone como operador del dispositivo al usuario elegido, con SU
-// PIN. Inexistente, inactivo o sin PIN dan ErrPINIncorrecto. No se audita el éxito
+// PIN. Inexistente, inactivo, sin PIN o Encargado (no opera la caja, CP-127) dan ErrPINIncorrecto. No se audita el éxito
 // (los rechazos sí). Pasar al Dueño lo deja verificado; pasar a un Cajero, no.
 func (s *Servicio) CambiarOperador(ctx context.Context, dispositivoID, usuarioID int64, pin registro.Secreto) (operador.Operador, error) {
 	rol, err := s.identificar(ctx, dispositivoID, usuarioID, pin)
@@ -126,6 +140,10 @@ func (s *Servicio) identificar(ctx context.Context, dispositivoID, usuarioID int
 	rol, phc, err := s.credencial(ctx, usuarioID)
 	if err != nil {
 		return "", err
+	}
+	// Antes de verificar: sin Argon2, sin intento y sin auditoría, igual que un id inexistente.
+	if rol == rolEncargado {
+		return "", ErrPINIncorrecto
 	}
 	if err := s.verificarPIN(ctx, pedido{
 		accion: accionCambiarOperador, actorID: usuarioID, dispositivo: dispositivoID, pin: pin,

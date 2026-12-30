@@ -240,3 +240,28 @@ describe('subir por porcentaje (RF-40)', () => {
     await expect(p.precioSubido(7, 500, 485_000)).rejects.toMatchObject({ codigo: 'respuesta_invalida' })
   })
 })
+
+describe('alta con costo (T-AND1-04)', () => {
+  it('manda el costo y el IVA, devuelve el producto y repite la clave si no hubo respuesta', async () => {
+    const { p, pedidos } = armar('sin_red', json(201, { producto: { id: 44 }, etiqueta_id: 9 }))
+    const alta = { nombre: 'Galletitas', precioCentavos: 235_000, categoriaId: 2, costoCentavos: 150_000, costoIvaPb: 2100 }
+    await expect(p.crearProducto(alta)).rejects.toMatchObject({ codigo: 'sin_conexion' })
+    expect(await p.crearProducto(alta)).toEqual({ etiquetaId: 9, productoId: 44 })
+    expect(pedidos[1].cuerpo).toEqual({ nombre: 'Galletitas', precio_centavos: 235_000, categoria_id: 2, costo_centavos: 150_000, costo_iva_pb: 2100, clave_solicitud: 'clave-1' })
+  })
+})
+
+describe('alta con otros impuestos (T-AND1-04)', () => {
+  it('manda el neto, el IVA y los otros: el costo final lo arma el servidor', async () => {
+    const enviados: unknown[] = []
+    const api = {
+      async pedir<T>(_m: string, _r: string, cuerpo?: unknown): Promise<T> {
+        enviados.push(cuerpo)
+        return { etiqueta_id: null } as T
+      },
+    }
+    await crearProductosCelular(api, () => 'clave-x').crearProducto({ nombre: 'Galletitas', precioCentavos: 235_000, categoriaId: 2, costoCentavos: 120_000, costoIvaPb: 2100, costoOtrosImpuestosPb: 300 })
+    expect(enviados[0]).toMatchObject({ costo_centavos: 120_000, costo_iva_pb: 2100, costo_otros_impuestos_pb: 300 })
+  })
+})
+

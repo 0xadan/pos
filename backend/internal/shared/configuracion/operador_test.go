@@ -14,7 +14,7 @@ import (
 // como autorizado_por al Dueño que puso su PIN.
 func TestGuardar_ConCajeroOperandoAuditaAlCajero(t *testing.T) {
 	e := normal(t)
-	c, err := e.usu.CrearCajero(t.Context(), "Ana", registro.Secreto("4321"),
+	c, err := e.usu.CrearUsuario(t.Context(), "CAJERO", "Ana", registro.Secreto("4321"),
 		usuarios.Autorizacion{AutorizadoPor: e.dueno}, e.dueno, 1)
 	if err != nil {
 		t.Fatal(err)

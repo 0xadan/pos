@@ -46,10 +46,25 @@ func leerPermisos(ctx context.Context, q db.Ejecutor, id int64) (Permisos, error
 	return p, nil
 }
 
-// PermisosDe devuelve los permisos de un cajero activo (ErrNoExiste; ErrEsDueno si es el Dueño).
+// soloCajero es cajeroActivo para lo que no vale para el Encargado: ErrSoloCajero.
+func soloCajero(ctx context.Context, q db.Ejecutor, id int64) error {
+	if err := cajeroActivo(ctx, q, id); err != nil {
+		return err
+	}
+	var rol string
+	if err := q.QueryRowContext(ctx, "SELECT rol FROM usuario WHERE id = ?", id).Scan(&rol); err != nil {
+		return fmt.Errorf("buscar el usuario: %w", err)
+	}
+	if rol != rolCajero {
+		return ErrSoloCajero
+	}
+	return nil
+}
+
+// PermisosDe devuelve los permisos de un cajero activo (ErrNoExiste; ErrEsDueno si es el Dueño; ErrSoloCajero).
 func (s *Servicio) PermisosDe(ctx context.Context, id int64) (Permisos, error) {
 	q := s.base.Lector()
-	if err := cajeroActivo(ctx, q, id); err != nil {
+	if err := soloCajero(ctx, q, id); err != nil {
 		return Permisos{}, err
 	}
 	return leerPermisos(ctx, q, id)
@@ -58,7 +73,7 @@ func (s *Servicio) PermisosDe(ctx context.Context, id int64) (Permisos, error) {
 // FijarPermisos reemplaza los permisos de un cajero y audita el cambio (RN-21). aut es la autorización del Dueño.
 func (s *Servicio) FijarPermisos(ctx context.Context, id int64, p Permisos, aut Autorizacion, operadorID, dispositivoID int64) error {
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if err := cajeroActivo(ctx, tx, id); err != nil {
+		if err := soloCajero(ctx, tx, id); err != nil {
 			return err
 		}
 		antes, err := leerPermisos(ctx, tx, id)

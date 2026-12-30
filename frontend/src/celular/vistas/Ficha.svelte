@@ -7,8 +7,10 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Franja from '../componentes/Franja.svelte'
   import Icono from '../componentes/Icono.svelte'
+  import ListaCostos from '../componentes/ListaCostos.svelte'
   import type { Rol } from '../lib/apiCelular'
   import { imprimirYa, textoFallo, SIN_IMPRIMIR, type Avisar } from '../lib/avisos'
+  import type { Cotizacion } from '../lib/costosCelular'
   import { cuando, ganancia, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
   import type { ProductosCelular } from '../lib/productosCelular'
 
@@ -19,7 +21,10 @@
     productos,
     franja,
     avisar,
+    costos = undefined,
   }: {
+    /** Encargado (lámina 04f): el costo en las listas, en la misma ficha. */
+    costos?: () => Promise<Cotizacion[]>
     id: number
     rol: Rol
     catalogo: Catalogo
@@ -37,8 +42,10 @@
   let cambiando = $state(false)
   let ocupado = $state(false)
 
-  // El Cajero no cambia un precio que mueve otros productos.
+  // Solo el Dueño cambia un precio que mueve otros productos.
   const puedeCambiar = $derived(ficha !== null && !ficha.sinPrecioFijo && ficha.precio !== null && (rol === 'DUENO' || ficha.grupo === null))
+
+  let cotizaciones = $state.raw<Cotizacion[] | null>(null)
 
   async function cargar(): Promise<void> {
     error = null
@@ -48,7 +55,13 @@
       error = textoFallo(e)
     }
   }
-  onMount(() => void cargar())
+  onMount(() => {
+    void cargar()
+    void costos?.().then(
+      (c) => (cotizaciones = c),
+      () => {},
+    )
+  })
 
   async function imprimir(): Promise<void> {
     ocupado = true
@@ -90,12 +103,18 @@
       <small>{ficha.pesable ? 'Precio por kilo' : 'Precio de venta'}</small>
       <strong>{ficha.precio === null ? 'Sin precio fijo' : plata(ficha.precio)}</strong>
       {#if ficha.pesable && ficha.precio !== null}<em>{los100g(ficha.precio)}</em>{/if}
-      {#if rol === 'DUENO' && ficha.costo !== null && ficha.precio !== null}
-        <em>Costo {plata(ficha.costo)}{ficha.pesable ? ' el kilo' : ''} · {ganancia(ficha.precio, ficha.costo)}</em>
+      {#if ficha.costo !== null && ficha.precio !== null}
+        <em>Costo {plata(ficha.costo)}{ficha.pesable ? ' el kilo' : ''}{ficha.conGanancia ? ` · ${ganancia(ficha.precio, ficha.costo)}` : ''}</em>
       {/if}
     </div>
     {#if puedeCambiar}
       <button type="button" class="btn lleno principal ancho" onclick={() => (cambiando = true)}><Icono nombre="lapiz" />Cambiar precio</button>
+    {:else if rol === 'ENCARGADO' && ficha.grupo !== null}
+      <div class="caja-aviso info" role="status">
+        <b><Icono nombre="error" />Este precio lo cambia solo el Dueño</b>{ficha.grupo.cantidad > 1
+          ? `Comparte precio con otros ${ficha.grupo.cantidad - 1} productos.`
+          : 'Está en un grupo de precio.'}
+      </div>
     {:else if rol === 'CAJERO' && ficha.grupo !== null}
       <div class="caja-aviso apagado" role="status">
         <b><Icono nombre="apagado" />{ficha.grupo.cantidad > 1 ? `Comparte precio con otros ${ficha.grupo.cantidad - 1}` : 'Está en un grupo de precio'}</b>Lo cambia el Dueño.
@@ -109,6 +128,14 @@
         <button type="button" class="btn borde" disabled={ocupado} onclick={() => void faltante(false)}><Icono nombre="tilde" />Ya hay</button>
       {/if}
     </div>
+    {#if cotizaciones}
+      <h2 class="rotulo">Costo en las listas</h2>
+      {#if cotizaciones.length === 0}
+        <p class="nota">No hay listas de este producto</p>
+      {:else}
+        <ListaCostos {cotizaciones} />
+      {/if}
+    {/if}
     <div class="panel datos">
       {#if ficha.faltanteDesde !== null}
         <div class="dato">

@@ -3,6 +3,9 @@ package dominio
 // CodigoDatosInvalidos es el código de un error de validación de la oferta.
 const CodigoDatosInvalidos = "datos_invalidos"
 
+// CodigoSinPermiso: quien opera no puede hacer eso (RN-30).
+const CodigoSinPermiso = "sin_permiso"
+
 // Error es un error de dominio con código estable y mensaje para el usuario.
 type Error struct {
 	Codigo  string

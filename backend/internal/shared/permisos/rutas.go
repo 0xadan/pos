@@ -7,6 +7,7 @@ var Vedadas = map[string]bool{
 	"POST /api/dispositivos/codigo":                          true,
 	"POST /api/dispositivos/codigo/anular":                   true,
 	"POST /api/dispositivos/{id}/baja":                       true,
+	"PUT /api/usuarios/{id}/vista-simple":                    true, // T-AND1-04: solo el Dueño
 	"POST /api/clientes/{id}/baja":                           true, // lienzo L-Sin-turno: la baja de un cliente es solo del Dueño
 	"GET /api/lotes-tarjeta":                                 true, // RN-21, RN-22: «solo el Dueño»
 	"POST /api/lotes-tarjeta/controlar":                      true,
@@ -232,6 +233,20 @@ var Permitidas = map[string]bool{
 	"POST /api/celular/productos":                    true,
 	"POST /api/celular/productos/{id}/precio":        true,
 	"POST /api/celular/productos/{id}/precio-subido": true,
+	// T-AND1-04: borradores y costos, solo Dueño y Encargado.
+	"GET /api/celular/ofertas":                 true,
+	"GET /api/celular/ofertas/{id}":            true,
+	"POST /api/celular/ofertas/simular":        true,
+	"POST /api/celular/ofertas":                true,
+	"PUT /api/celular/ofertas/{id}":            true,
+	"POST /api/celular/ofertas/{id}/descartar": true,
+	"GET /api/celular/proveedores":             true,
+	"GET /api/celular/pedidos":                 true,
+	"GET /api/celular/pedidos/{id}":            true,
+	"POST /api/celular/pedidos":                true,
+	"PUT /api/celular/pedidos/{id}":            true,
+	"POST /api/celular/pedidos/{id}/descartar": true,
+	"GET /api/celular/productos/{id}/costos":   true,
 	// Tanda 4: vender desde el celular.
 	"GET /api/celular/caja":                  true,
 	"GET /api/celular/cuentas-cobro":         true,

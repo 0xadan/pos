@@ -61,6 +61,10 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   USUARIO_PIN_CAMBIADO: 'Cambio de PIN de usuario',
   USUARIO_BLOQUEADO: 'Usuario bloqueado',
   USUARIO_DESACTIVADO: 'Usuario dado de baja',
+  // Encargado y vista simple (T-AND1-04).
+  USUARIO_VISTA_SIMPLE: 'Vista simple cambiada',
+  OFERTA_BORRADOR: 'Oferta en borrador',
+  PEDIDO_BORRADOR: 'Pedido en borrador',
   COBRO_POINT_MANUAL: 'Cobro con tarjeta a mano',
   CUOTAS_DISTINTAS: 'Cuotas distintas a las elegidas',
   DISPOSITIVO_VINCULADO: 'Celular vinculado',
@@ -133,7 +137,7 @@ const GRUPOS_ACCION: readonly (readonly [string, RegExp])[] = [
   ['Cobros y clientes', /^(COBRO|PAGO_QR|PAGO_CC|VINCULO|CUENTA_COBRO|CUOTAS|LOTE_|FIADO|LIMITE_FIADO|DEUDA|PARTE_COBRO|FACTURACION_COBROS)/],
   ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_)/],
   ['Caja y turno', /^(CAJON|RETIRO|INGRESO|PAGO_PROVEEDOR|PAGO_PENDIENTE|TURNO|CIERRE)/],
-  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|OFERTA|RUBRO)/],
+  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|OFERTA|PEDIDO|RUBRO)/],
   ['Usuarios y PIN', /^(USUARIO|PIN_|DISPOSITIVO)/],
   ['Sistema y copias', /^(CONFIGURACION|BACKUP|RESTAURAR|ACTUALIZACION|VOLVER)/],
 ]
@@ -195,6 +199,7 @@ const ACENTOS: Readonly<Record<string, string>> = {
   decision: 'Decisión',
   despues: 'Después',
   accion: 'Acción',
+  titulo: 'Título',
   operacion: 'Operación',
   cuenta_cobro: 'Cuenta de cobro',
   cobro_recibido: 'Cobro recibido n.º',
@@ -226,7 +231,10 @@ const VALORES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     comision: 'Comisión',
     alta: 'Alta',
     modificacion: 'Cambio',
+    edicion: 'Cambio',
+    descarte: 'Descarte',
   },
+  rol: { CAJERO: 'Cajero', ENCARGADO: 'Encargado' },
   // Lo que cambió en los datos fiscales, con el nombre que tiene en pantalla.
   campos: {
     domicilio: 'Domicilio',

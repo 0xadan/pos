@@ -43,6 +43,7 @@ function clienteFalso(op: { obtener?: Array<Operador | Error>; cambiar?: () => P
     crear: vi.fn(),
     baja: vi.fn(),
     cambiarPin: vi.fn(),
+    fijarVistaSimple: vi.fn(),
   } satisfies ClienteOperador
 }
 

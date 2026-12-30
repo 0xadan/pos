@@ -26,7 +26,8 @@ func NuevoRepositorio(base *db.Base) *Repositorio { return &Repositorio{base: ba
 
 const columnas = `id, titulo, tipo, estado, origen, precio_centavos, cantidad_minima, descuento_centavos,
 	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, asistente_paso_id, dias_semana, grupo_precio_id,
-	COALESCE((SELECT gp.nombre FROM grupo_precio gp WHERE gp.id = grupo_precio_id), '')`
+	COALESCE((SELECT gp.nombre FROM grupo_precio gp WHERE gp.id = grupo_precio_id), ''), COALESCE(armada_por_usuario_id, 0),
+	COALESCE((SELECT u.nombre FROM usuario u WHERE u.id = armada_por_usuario_id), '')`
 
 func nulo(n int64) any {
 	if n == 0 {
@@ -43,11 +44,12 @@ func (r *Repositorio) Insertar(ctx context.Context, q db.Ejecutor, g servicio.Gu
 		origen = "MANUAL"
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO oferta (titulo, tipo, estado, origen, precio_centavos, cantidad_minima,
-		descuento_centavos, descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, dias_semana, grupo_precio_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		descuento_centavos, descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, dias_semana, grupo_precio_id,
+		armada_por_usuario_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		g.Titulo, string(g.Tipo), string(g.Estado), origen, nulo(int64(g.PrecioCentavos)), nulo(g.CantidadMinima),
 		nulo(int64(g.DescuentoCentavos)), nulo(int64(g.DescuentoPB)), int64(g.MargenMinimoPB),
-		db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta), f, f, int64(g.DiasSemana), nulo(g.Grupo.ID))
+		db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta), f, f, int64(g.DiasSemana), nulo(g.Grupo.ID), nulo(g.ArmadaPorID))
 	if err != nil {
 		return 0, fmt.Errorf("insertar oferta: %w", err)
 	}
@@ -64,6 +66,25 @@ func (r *Repositorio) insertarItems(ctx context.Context, q db.Ejecutor, id int64
 			VALUES (?, ?, ?, ?)`, id, it.ProductoID, int64(it.CantidadMilesimas), string(it.Rol)); err != nil {
 			return fmt.Errorf("insertar ítem de oferta: %w", err)
 		}
+	}
+	return nil
+}
+
+// SolicitudDeClave busca la oferta que dejó esa clave de solicitud.
+func (r *Repositorio) SolicitudDeClave(ctx context.Context, q db.Ejecutor, clave string) (int64, string, bool, error) {
+	var id int64
+	var huella string
+	err := q.QueryRowContext(ctx, `SELECT id, huella_solicitud FROM oferta WHERE clave_solicitud = ?`, clave).Scan(&id, &huella)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, nil
+	}
+	return id, huella, err == nil, err
+}
+
+// FijarSolicitud guarda la clave y la huella del pedido que dio de alta la oferta.
+func (r *Repositorio) FijarSolicitud(ctx context.Context, q db.Ejecutor, id int64, clave, huella string) error {
+	if _, err := q.ExecContext(ctx, `UPDATE oferta SET clave_solicitud = ?, huella_solicitud = ? WHERE id = ?`, clave, huella, id); err != nil {
+		return fmt.Errorf("guardar la clave de la oferta: %w", err)
 	}
 	return nil
 }
@@ -131,7 +152,7 @@ func leer(f escaneable) (servicio.Guardada, error) {
 		dias                        int64
 	)
 	if err := f.Scan(&g.ID, &g.Titulo, &tipo, &estado, &g.Origen, &precio, &cant, &descC, &descPB, &margen,
-		&desde, &hasta, &creada, &modif, &paso, &dias, &grupo, &g.Grupo.Nombre); err != nil {
+		&desde, &hasta, &creada, &modif, &paso, &dias, &grupo, &g.Grupo.Nombre, &g.ArmadaPorID, &g.ArmadaPor); err != nil {
 		return g, err
 	}
 	g.Tipo, g.Estado = dominio.TipoOferta(tipo), servicio.Estado(estado)

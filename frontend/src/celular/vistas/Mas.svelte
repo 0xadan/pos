@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fechaDMA4 } from '../../lib/fechaAR'
   import Icono from '../componentes/Icono.svelte'
+  import { conMas, rotuloRol } from '../lib/accesoCelular'
   import type { Operador } from '../lib/apiCelular'
   import type { CuentasMas } from '../lib/cuentasMas'
 
@@ -12,6 +13,7 @@
     cambiar,
     instalar,
     cuentas = {},
+    simple = false,
   }: {
     operador: Operador
     nombre: string
@@ -20,41 +22,47 @@
     cambiar: () => void
     instalar: () => void
     cuentas?: CuentasMas
+    /** Vista simple: lo demás ya está en el Inicio (lámina 04f). */
+    simple?: boolean
   } = $props()
 </script>
 
 <main class="cuerpo">
-  <div class="panel">
-    <a class="renglon" href="#/mas/vender"><Icono nombre="cobro" /><span class="t"><b>Vender</b></span><Icono nombre="ir" clase="ir" /></a>
-    <a class="renglon" href="#/mas/clientes">
-      <Icono nombre="persona" /><span class="t"><b>Clientes y fiado</b>{#if cuentas.deben}<small>{cuentas.deben === 1 ? '1 debe' : `${cuentas.deben} deben`}</small>{/if}</span><Icono nombre="ir" clase="ir" />
-    </a>
-    <a class="renglon" href="#/mas/cobros">
-      <Icono nombre="lista" /><span class="t"><b>Cobros recibidos</b>{#if cuentas.aRevisar}<small>{cuentas.aRevisar} a revisar</small>{/if}</span><Icono nombre="ir" clase="ir" />
-    </a>
-    {#if operador.rol === 'DUENO'}
-      <a class="renglon" href="#/mas/avisos">
-        <Icono nombre="campana" /><span class="t"><b>Avisos</b>{#if cuentas.sinVer}<small>{cuentas.sinVer} sin ver</small>{/if}</span><Icono nombre="ir" clase="ir" />
-      </a>
-    {/if}
-  </div>
-  <h2 class="rotulo">Quién está</h2>
-  <div class="panel">
-    <div class="renglon">
-      <Icono nombre="persona" /><span class="t"><b>{operador.nombre}</b><small>{operador.rol === 'DUENO' ? 'Dueño' : 'Cajero'}</small></span>
-    </div>
-  </div>
-  <button type="button" class="btn borde ancho" onclick={cambiar}>Cambiar de persona</button>
-  <h2 class="rotulo">Este celular</h2>
-  <div class="panel datos">
-    <div class="dato"><span>Nombre</span><b>{nombre}</b></div>
-    {#if vinculado !== null}<div class="dato"><span>Vinculado</span><b>{fechaDMA4(new Date(vinculado))}</b></div>{/if}
-  </div>
-  {#if !instalada}
+  {#if conMas(operador.rol)}
     <div class="panel">
-      <button type="button" class="renglon" onclick={instalar}>
-        <Icono nombre="celular" /><span class="t"><b>Instalar la app</b></span><Icono nombre="ir" clase="ir" />
-      </button>
+      <a class="renglon" href="#/mas/vender"><Icono nombre="cobro" /><span class="t"><b>Vender</b></span><Icono nombre="ir" clase="ir" /></a>
+      <a class="renglon" href="#/mas/clientes">
+        <Icono nombre="persona" /><span class="t"><b>Clientes y fiado</b>{#if cuentas.deben}<small>{cuentas.deben === 1 ? '1 debe' : `${cuentas.deben} deben`}</small>{/if}</span><Icono nombre="ir" clase="ir" />
+      </a>
+      <a class="renglon" href="#/mas/cobros">
+        <Icono nombre="lista" /><span class="t"><b>Cobros recibidos</b>{#if cuentas.aRevisar}<small>{cuentas.aRevisar} a revisar</small>{/if}</span><Icono nombre="ir" clase="ir" />
+      </a>
+      {#if operador.rol === 'DUENO'}
+        <a class="renglon" href="#/mas/avisos">
+          <Icono nombre="campana" /><span class="t"><b>Avisos</b>{#if cuentas.sinVer}<small>{cuentas.sinVer} sin ver</small>{/if}</span><Icono nombre="ir" clase="ir" />
+        </a>
+      {/if}
     </div>
+  {/if}
+  {#if !simple}
+    <h2 class="rotulo" class:primero={!conMas(operador.rol)}>Quién está</h2>
+    <div class="panel">
+      <div class="renglon">
+        <Icono nombre="persona" /><span class="t"><b>{operador.nombre}</b><small>{rotuloRol(operador.rol)}</small></span>
+      </div>
+    </div>
+    <button type="button" class="btn borde ancho" onclick={cambiar}>Cambiar de persona</button>
+    <h2 class="rotulo">Este celular</h2>
+    <div class="panel datos">
+      <div class="dato"><span>Nombre</span><b>{nombre}</b></div>
+      {#if vinculado !== null}<div class="dato"><span>Vinculado</span><b>{fechaDMA4(new Date(vinculado))}</b></div>{/if}
+    </div>
+    {#if !instalada}
+      <div class="panel">
+        <button type="button" class="renglon" onclick={instalar}>
+          <Icono nombre="celular" /><span class="t"><b>Instalar la app</b></span><Icono nombre="ir" clase="ir" />
+        </button>
+      </div>
+    {/if}
   {/if}
 </main>

@@ -8,7 +8,7 @@
 //     [data-testid="usuario-fila"] (el Dueño con «Cambiar el PIN»; cada cajero con «Cambiar el PIN» y «Dar de baja»).
 //     Botón «Usuario nuevo».
 //   - Alta: role="dialog" «Usuario nuevo» con «Nombre», «PIN», «Repetí el PIN» y «Crear el usuario» (deshabilitado hasta
-//     tener un nombre y de 4 a 8 números). 409: «Ya hay un cajero con ese nombre.» bajo Nombre. «Repetí el PIN»
+//     tener un nombre y de 4 a 8 números). 409: «Ya hay alguien con ese nombre.» bajo Nombre. «Repetí el PIN»
 //     distinto: «Los dos PIN no coinciden.» sin llamar a la API.
 //   - Cambio de PIN: dialog «Cambiar el PIN de <nombre>» con «PIN nuevo», «Repetí el PIN» y «Cambiar el PIN».
 //   - Baja: dialog «¿Dar de baja a <nombre>?» con «Dar de baja». Con el Dueño verificado no se pinta la ventana del PIN.
@@ -55,7 +55,10 @@ async function crearCajero(page: Page): Promise<Cajero> {
 }
 
 async function bajaPorNombre(page: Page, nombre: string): Promise<void> {
-  for (const u of await usuarios(page)) if (u.nombre === nombre) await page.request.post(`/api/usuarios/${u.id}/baja`, con({ pin: PIN_E2E }))
+  // Con las bajas vienen también los encargados (la lista por defecto no los trae).
+  const r = await page.request.get('/api/usuarios?incluir_bajas=1')
+  const todos = ((await r.json()) as { usuarios: Array<{ id: number; nombre: string }> }).usuarios
+  for (const u of todos) if (u.nombre === nombre) await page.request.post(`/api/usuarios/${u.id}/baja`, con({ pin: PIN_E2E }))
 }
 
 async function operarComo(page: Page, id: number, pin: string): Promise<void> {
@@ -138,7 +141,7 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
     await region(page).getByRole('button', { name: 'Usuario nuevo', exact: true }).click()
     await llenarAlta(alta, nombre, '5827')
     await alta.getByRole('button', { name: 'Crear el usuario', exact: true }).click()
-    await expect(alta.getByRole('alert').filter({ hasText: 'Ya hay un cajero con ese nombre.' })).toBeVisible()
+    await expect(alta.getByRole('alert').filter({ hasText: 'Ya hay alguien con ese nombre.' })).toBeVisible()
     await expect(alta.getByLabel('Nombre', { exact: true })).toHaveAttribute('aria-invalid', 'true')
     await alta.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(alta).toHaveCount(0)
@@ -290,5 +293,63 @@ test('usuarios: @PC-4 RN-21 Dueño verificado guarda en Configuración sin venta
     if (c.valores.nombre_fantasia !== original) {
       await page.request.put('/api/configuracion/comercio', con({ huella: c.huella, valores: { ...c.valores, nombre_fantasia: original }, pin: PIN_E2E }))
     }
+  }
+})
+
+// @AND-1 RF-26, RF-99, RN-30: alta de un Encargado, lo que puede, su vista simple y la baja (T-AND1-04).
+test('usuarios: @AND-1 RF-26 RF-99 alta de un encargado, vista simple prendida y apagarla', async ({ page }) => {
+  await prepararCaja(page)
+  const nombre = `Enc${letrasAlAzar(8)}`
+  try {
+    await bajarCajeros(page)
+    await operarComo(page, await idDueno(page), PIN_E2E)
+    await recargar(page)
+    await abrirUsuarios(page)
+
+    await region(page).getByRole('button', { name: 'Usuario nuevo', exact: true }).click()
+    const alta = page.getByRole('dialog', { name: 'Usuario nuevo', exact: true })
+    await expect(alta.getByRole('radio', { name: /^Cajero/ })).toBeChecked()
+    await expect(alta).not.toContainText('Entra con la vista simple prendida.')
+    await alta.getByRole('radio', { name: /^Encargado/ }).check()
+    await expect(alta).toContainText('Entra con la vista simple prendida.')
+    await llenarAlta(alta, nombre, '6183')
+    await alta.getByRole('button', { name: 'Crear el usuario', exact: true }).click()
+    await expect(alta).toHaveCount(0)
+    await expect(fila(page, nombre)).toContainText('Encargado')
+
+    await fila(page, nombre).getByRole('button', { name: nombre, exact: true }).click()
+    const derecha = page.getByTestId('usuario-encargado')
+    await expect(derecha).toContainText(`${nombre} usa solo el celular.`)
+    await expect(derecha).toContainText('Activar una oferta o mandar un pedido')
+    await expect(page.getByTestId('usuario-permisos')).toHaveCount(0)
+
+    // Los botones de cada renglón entran enteros, sin desplazamiento de costado.
+    for (const [width, height] of [[1920, 1080], [1366, 768], [1024, 768]]) {
+      await page.setViewportSize({ width, height })
+      const sobra = await region(page)
+        .getByRole('table', { name: 'Usuarios', exact: true })
+        .evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)
+      expect(sobra, `${width}×${height}`).toBeLessThanOrEqual(0)
+    }
+
+    const llave = region(page).getByRole('switch', { name: `Vista simple de ${nombre}`, exact: true })
+    await expect(llave).toBeChecked()
+    await llave.click()
+    const ventana = page.getByRole('dialog', { name: `Apagar la vista simple de ${nombre}`, exact: true })
+    await expect(ventana).toContainText(`${nombre} va a ver la app del celular con el menú de siempre.`)
+    await ventana.getByRole('button', { name: 'Volver', exact: true }).click()
+    await expect(ventana).toHaveCount(0)
+    await expect(llave).toBeChecked()
+    await llave.click()
+    await ventana.getByRole('button', { name: 'Apagar', exact: true }).click()
+    await expect(ventana).toHaveCount(0)
+    await expect(llave).not.toBeChecked()
+
+    await fila(page, nombre).getByRole('button', { name: 'Dar de baja', exact: true }).click()
+    await page.getByRole('dialog', { name: `¿Dar de baja a ${nombre}?`, exact: true }).getByRole('button', { name: 'Dar de baja', exact: true }).click()
+    await expect(fila(page, nombre)).toContainText('De baja')
+    await expect(llave).toHaveCount(0)
+  } finally {
+    await bajaPorNombre(page, nombre)
   }
 })

@@ -15,7 +15,7 @@ func TestPINUnico_RF26(t *testing.T) {
 	dueno := e.duenoConPIN()
 	aut := usuarios.Autorizacion{AutorizadoPor: dueno}
 	crear := func(nombre, pin string) (usuarios.Usuario, error) {
-		return e.svc.CrearCajero(t.Context(), nombre, registro.Secreto(pin), aut, dueno, e.caja)
+		return e.svc.CrearUsuario(t.Context(), "CAJERO", nombre, registro.Secreto(pin), aut, dueno, e.caja)
 	}
 	cambiar := func(id int64, pin string) error {
 		return e.svc.CambiarPINCajero(t.Context(), id, registro.Secreto(pin), aut, dueno, e.caja)

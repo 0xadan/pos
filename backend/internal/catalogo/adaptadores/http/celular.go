@@ -23,6 +23,7 @@ func RutasCelular(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeM
 		mux.HandleFunc("POST /api/celular/productos", m.altaCelular)
 		mux.HandleFunc("POST /api/celular/productos/{id}/precio", m.precioCelular)
 		mux.HandleFunc("POST /api/celular/productos/{id}/precio-subido", m.precioSubido)
+		m.rutasBorradores(mux)
 	}
 }
 
@@ -110,6 +111,9 @@ type altaCelularEntrada struct {
 	Precio      int64   `json:"precio_centavos"`
 	CategoriaID int64   `json:"categoria_id"`
 	Marca       *string `json:"marca"`
+	Costo       *int64  `json:"costo_centavos"`
+	CostoIVAPB  *int64  `json:"costo_iva_pb"`
+	CostoOtros  *int64  `json:"costo_otros_impuestos_pb"`
 	Clave       string  `json:"clave_solicitud"`
 }
 
@@ -127,6 +131,15 @@ func (m *manejador) altaCelular(w http.ResponseWriter, r *http.Request) {
 	}
 	a := servicio.AltaCelular{Nombre: e.Nombre, Marca: e.Marca, CategoriaID: e.CategoriaID,
 		Precio: dinero.Centavos(e.Precio), Clave: e.Clave}
+	if e.Costo != nil {
+		a.Costo = dinero.Centavos(*e.Costo)
+	}
+	if e.CostoIVAPB != nil {
+		a.IVAPB = dinero.PuntosBasicos(*e.CostoIVAPB)
+	}
+	if e.CostoOtros != nil {
+		a.OtrosPB = dinero.PuntosBasicos(*e.CostoOtros)
+	}
 	if e.Codigo != nil {
 		a.Codigo = *e.Codigo
 	}
