@@ -250,7 +250,7 @@ func (s *Servicio) ReactivarCajero(ctx context.Context, id int64, aut Autorizaci
 			return ErrNombreRepetido
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE usuario SET activo = 1, intentos_fallidos = 0, bloqueado_hasta = NULL,
-			puede_descuentos = 0, puede_abrir_cajon = 0, puede_devoluciones = 0, updated_at = ? WHERE id = ?`,
+			puede_descuentos = 0, puede_abrir_cajon = 0, puede_devoluciones = 0, puede_comprar = 0, updated_at = ? WHERE id = ?`,
 			db.Fecha(s.reloj.Ahora()), id); err != nil {
 			return fmt.Errorf("reactivar al Cajero: %w", err)
 		}

@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-108 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+112 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -65,7 +65,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | entorno_arca | fiscal | - | sí | sí | 0048 | 0048 | 0 |
 | espera_transferencia_cc | contabilidad | no se borra | con límites | nunca | 0085 | 0135 | 3 |
 | facturado_externo | fiscal | - | sí | sí | 0107 | 0107 | 0 |
-| faltante_anotado | catalogo | no se borra | con límites | nunca | 0117 | 0117 | 3 |
+| faltante_anotado | catalogo | no se borra | con límites | nunca | 0117 | 0142 | 4 |
 | foto_quitar_fondo_uso | compras_ia | solo agregado | nunca | nunca | 0050 | 0050 | 3 |
 | grupo_precio | catalogo | - | sí | sí | 0061 | 0061 | 0 |
 | historial_precio | catalogo | solo agregado | nunca | nunca | 0002 | 0090 | 3 |
@@ -109,8 +109,12 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago_celular | contabilidad | solo agregado | nunca | nunca | 0135 | 0135 | 3 |
 | pago_pendiente_proveedor | catalogo | no se borra | con límites | nunca | 0051 | 0078 | 7 |
 | pago_sin_union | pagos | solo agregado | nunca | nunca | 0139 | 0139 | 3 |
+| pedido_encargo | catalogo | solo agregado | nunca | nunca | 0142 | 0142 | 3 |
+| pedido_encargo_cierre | catalogo | solo agregado | nunca | nunca | 0142 | 0142 | 3 |
+| pedido_encargo_foto | catalogo | solo agregado | nunca | nunca | 0142 | 0142 | 3 |
+| pedido_encargo_respuesta | catalogo | solo agregado | nunca | nunca | 0142 | 0142 | 4 |
 | pedido_proveedor | catalogo | - | con límites | con límites | 0047 | 0137 | 5 |
-| pedido_proveedor_item | catalogo | - | con límites | con límites | 0047 | 0093 | 4 |
+| pedido_proveedor_item | catalogo | - | con límites | con límites | 0047 | 0142 | 4 |
 | primer_uso_dato | shared | - | sí | sí | 0097 | 0097 | 0 |
 | producto | catalogo | no se borra | con límites | nunca | 0002 | 0127 | 11 |
 | proveedor | catalogo | no se borra | sí | nunca | 0002 | 0094 | 2 |
@@ -120,7 +124,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | solicitud_celular | catalogo | solo agregado | nunca | nunca | 0134 | 0134 | 3 |
 | tope_monotributo | fiscal | - | sí | sí | 0029 | 0029 | 0 |
 | transferencia_a_elegir | pagos | no se borra | con límites | nunca | 0068 | 0068 | 3 |
-| usuario | shared | - | sí | sí | 0001 | 0137 | 0 |
+| usuario | shared | - | sí | sí | 0001 | 0142 | 0 |
 | venta | pos | no se borra | con límites | nunca | 0006 | 0138 | 15 |
 | venta_contingencia | pos | solo agregado | nunca | nunca | 0138 | 0138 | 3 |
 | venta_contingencia_anulada | pos | solo agregado | nunca | nunca | 0139 | 0139 | 3 |
@@ -290,6 +294,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | espera_transferencia_cc | espera_transferencia_cc_sin_reemplazo | BEFORE INSERT | impide a veces: espera_transferencia_cc es de solo agregado |
 | espera_transferencia_cc | espera_transferencia_cc_solo_estado | BEFORE UPDATE | impide a veces: espera_transferencia_cc: solo cambian el estado, el pago y las candidatas |
 | faltante_anotado | faltante_anotado_inmutable | BEFORE UPDATE | impide a veces: faltante_anotado: solo se quita, una vez |
+| faltante_anotado | faltante_anotado_nivel_fijo | BEFORE UPDATE | impide a veces: faltante_anotado: el nivel no cambia |
 | faltante_anotado | faltante_anotado_sin_delete | BEFORE DELETE | impide siempre: faltante_anotado no se borra |
 | faltante_anotado | faltante_anotado_sin_reemplazo | BEFORE INSERT | impide a veces: faltante_anotado no se reemplaza |
 | foto_quitar_fondo_uso | foto_quitar_fondo_uso_sin_delete | BEFORE DELETE | impide siempre: foto_quitar_fondo_uso es de solo agregado |
@@ -419,6 +424,19 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago_sin_union | pago_sin_union_alta | BEFORE INSERT | impide a veces: pago_sin_union es de solo agregado; pago_sin_union: el pago no espera un cobro |
 | pago_sin_union | pago_sin_union_sin_delete | BEFORE DELETE | impide siempre: pago_sin_union es de solo agregado |
 | pago_sin_union | pago_sin_union_sin_update | BEFORE UPDATE | impide siempre: pago_sin_union es de solo agregado |
+| pedido_encargo | pedido_encargo_alta | BEFORE INSERT | impide a veces: pedido_encargo es de solo agregado |
+| pedido_encargo | pedido_encargo_sin_delete | BEFORE DELETE | impide siempre: pedido_encargo es de solo agregado |
+| pedido_encargo | pedido_encargo_sin_update | BEFORE UPDATE | impide siempre: pedido_encargo es de solo agregado |
+| pedido_encargo_cierre | pedido_encargo_cierre_alta | BEFORE INSERT | impide a veces: pedido_encargo_cierre es de solo agregado |
+| pedido_encargo_cierre | pedido_encargo_cierre_sin_delete | BEFORE DELETE | impide siempre: pedido_encargo_cierre es de solo agregado |
+| pedido_encargo_cierre | pedido_encargo_cierre_sin_update | BEFORE UPDATE | impide siempre: pedido_encargo_cierre es de solo agregado |
+| pedido_encargo_foto | pedido_encargo_foto_alta | BEFORE INSERT | impide a veces: pedido_encargo_foto es de solo agregado |
+| pedido_encargo_foto | pedido_encargo_foto_sin_delete | BEFORE DELETE | impide siempre: pedido_encargo_foto es de solo agregado |
+| pedido_encargo_foto | pedido_encargo_foto_sin_update | BEFORE UPDATE | impide siempre: pedido_encargo_foto es de solo agregado |
+| pedido_encargo_respuesta | pedido_encargo_respuesta_alta | BEFORE INSERT | impide a veces: pedido_encargo_respuesta es de solo agregado |
+| pedido_encargo_respuesta | pedido_encargo_respuesta_del_pedido | BEFORE INSERT | impide a veces: pedido_encargo_respuesta: el renglón es de otro pedido |
+| pedido_encargo_respuesta | pedido_encargo_respuesta_sin_delete | BEFORE DELETE | impide siempre: pedido_encargo_respuesta es de solo agregado |
+| pedido_encargo_respuesta | pedido_encargo_respuesta_sin_update | BEFORE UPDATE | impide siempre: pedido_encargo_respuesta es de solo agregado |
 | pedido_proveedor | pedido_proveedor_anular_sin_compras | BEFORE UPDATE | impide a veces: pedido_proveedor: con compras vinculadas solo se marca recibido |
 | pedido_proveedor | pedido_proveedor_envio_fijo | BEFORE UPDATE | impide a veces: pedido_proveedor: los datos del envío no cambian |
 | pedido_proveedor | pedido_proveedor_sin_delete | BEFORE DELETE | impide a veces: pedido_proveedor: solo se descarta un borrador |
@@ -552,6 +570,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pago_pendiente_proveedor | compra_id | compra_id IS NOT NULL AND reabre_pago_id IS NULL | pago_pendiente_proveedor_compra |
 | pago_pendiente_proveedor | origen_id | origen_id IS NOT NULL | pago_pendiente_proveedor_origen |
 | pago_pendiente_proveedor | reabre_pago_id | reabre_pago_id IS NOT NULL | pago_pendiente_proveedor_reabre |
+| pedido_encargo | clave_solicitud | - | en la tabla |
+| pedido_encargo_foto | pedido_id, sha256 | - | en la tabla |
 | pedido_proveedor | clave_solicitud | clave_solicitud IS NOT NULL | pedido_proveedor_clave_solicitud |
 | pedido_proveedor_item | pedido_id, producto_id | - | en la tabla |
 | producto | codigo_generico | codigo_generico IS NOT NULL AND activo = 1 | producto_generico_activo |

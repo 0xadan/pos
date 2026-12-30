@@ -339,7 +339,7 @@ func TestAnotaciones_FaltanteYaResuelto(t *testing.T) {
 
 	otro := e.normal("Arroz", nil, nil, 100_000)
 	antes := e.anotacion("f-2", dominio.AnotacionFaltante, otro.ID)
-	if _, _, err := e.svc.AnotarFaltante(e.comoDueno(), otro.ID); err != nil {
+	if _, _, err := e.svc.AnotarFaltante(e.comoDueno(), otro.ID, dominio.NivelAcabado); err != nil {
 		t.Fatal(err)
 	}
 	e.reloj.Avanzar(time.Minute)

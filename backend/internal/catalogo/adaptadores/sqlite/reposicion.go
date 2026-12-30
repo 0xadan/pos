@@ -175,7 +175,7 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 	}
 	filas, err := q.QueryContext(ctx, `SELECT i.id, i.producto_id, pd.tipo, i.descripcion, i.cantidad_milesimas,
 		i.unidades_por_pack, i.cantidad_sugerida_milesimas, pd.costo_centavos,
-		i.ultimo_costo_centavos, i.piezas
+		i.ultimo_costo_centavos, i.piezas, COALESCE(i.motivo, '')
 		FROM pedido_proveedor_item i JOIN producto pd ON pd.id = i.producto_id WHERE i.pedido_id = ? ORDER BY i.id`, id)
 	if err != nil {
 		return p, fmt.Errorf("listar renglones del pedido: %w", err)
@@ -190,7 +190,7 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 			fijado   sql.NullInt64
 			piezas   sql.NullInt64
 		)
-		if err := filas.Scan(&it.ID, &it.ProductoID, &tipo, &it.Descripcion, &it.Cantidad, &it.UnidadesPorPack, &sugerida, &costo, &fijado, &piezas); err != nil {
+		if err := filas.Scan(&it.ID, &it.ProductoID, &tipo, &it.Descripcion, &it.Cantidad, &it.UnidadesPorPack, &sugerida, &costo, &fijado, &piezas, &it.Motivo); err != nil {
 			return p, fmt.Errorf("leer renglón del pedido: %w", err)
 		}
 		it.Tipo = dominio.Tipo(tipo)
@@ -289,8 +289,8 @@ func insertarRenglones(ctx context.Context, q db.Ejecutor, pedidoID int64, items
 			sug = int64(*it.Sugerida)
 		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO pedido_proveedor_item
-			(pedido_id, producto_id, descripcion, cantidad_milesimas, unidades_por_pack, cantidad_sugerida_milesimas, created_at, piezas)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, pedidoID, it.ProductoID, it.Descripcion, int64(it.Cantidad), it.UnidadesPorPack, sug, db.Fecha(ahora), it.Piezas); err != nil {
+			(pedido_id, producto_id, descripcion, cantidad_milesimas, unidades_por_pack, cantidad_sugerida_milesimas, created_at, piezas, motivo)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''))`, pedidoID, it.ProductoID, it.Descripcion, int64(it.Cantidad), it.UnidadesPorPack, sug, db.Fecha(ahora), it.Piezas, string(it.Motivo)); err != nil {
 			return fmt.Errorf("insertar renglón del pedido: %w", err)
 		}
 	}
@@ -393,7 +393,7 @@ func (*Repositorio) MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuari
 	}
 	r, err := q.ExecContext(ctx, `UPDATE pedido_proveedor SET estado = 'ENVIADO', usuario_id = ?, incluye_costos = ?,
 		texto_enviado = ?, enviado_en = ?, updated_at = ?,
-		total_estimado_centavos = ?, contacto_envio = ?, medio_envio = ?, llega = ? WHERE id = ? AND estado = 'BORRADOR'`,
+		total_estimado_centavos = ?, contacto_envio = ?, medio_envio = nullif(?, ''), llega = ? WHERE id = ? AND estado = 'BORRADOR'`,
 		usuarioID, bool01(incluyeCostos), texto, db.Fecha(ahora), db.Fecha(ahora), entero(envio.Total), envio.Contacto, envio.Medio, envio.Llega, id)
 	if err != nil {
 		return false, fmt.Errorf("enviar pedido: %w", err)

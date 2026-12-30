@@ -20,7 +20,9 @@ type Faltante struct {
 	ProductoNombre string
 	UsuarioID      int64
 	UsuarioNombre  string
-	AnotadoEn      time.Time
+	// Nivel: «Se acabó» o «Queda poco».
+	Nivel     NivelFaltante
+	AnotadoEn time.Time
 }
 
 // SugeridaAnotado es lo que se sugiere pedir de un producto anotado: lo de siempre o, si no hay nada, una unidad (o un

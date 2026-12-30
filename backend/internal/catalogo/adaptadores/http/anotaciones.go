@@ -19,6 +19,16 @@ type anotacionEntrada struct {
 	Unidades    int64     `json:"unidades_por_pack"`
 	PrecioPack  int64     `json:"precio_pack_centavos"`
 	Texto       string    `json:"texto"`
+	Nivel       string    `json:"nivel"`
+	// Compra encargada (RF-78).
+	PedidoID         int64  `json:"pedido_id"`
+	ItemID           int64  `json:"item_id"`
+	Resultado        string `json:"resultado"`
+	Cantidad         int64  `json:"cantidad_milesimas"`
+	UnidadesPorBulto int64  `json:"unidades_por_bulto"`
+	PrecioBulto      int64  `json:"precio_bulto_centavos"`
+	ReemplazoID      int64  `json:"reemplazo_producto_id"`
+	Gastado          int64  `json:"gastado_centavos"`
 }
 
 type anotacionSalida struct {
@@ -40,7 +50,10 @@ func (m *manejador) subirAnotaciones(w http.ResponseWriter, r *http.Request) {
 	as := make([]dominio.Anotacion, 0, len(e.Anotaciones))
 	for _, a := range e.Anotaciones {
 		as = append(as, dominio.Anotacion{Clave: a.Clave, Tipo: dominio.TipoAnotacion(a.Tipo), Hora: a.Hora, UsuarioID: a.UsuarioID,
-			ProductoID: a.ProductoID, ProveedorID: a.ProveedorID, UnidadesPorPack: a.Unidades, PrecioPack: dinero.Centavos(a.PrecioPack), Texto: a.Texto})
+			ProductoID: a.ProductoID, ProveedorID: a.ProveedorID, UnidadesPorPack: a.Unidades, PrecioPack: dinero.Centavos(a.PrecioPack), Texto: a.Texto,
+			Nivel: dominio.NivelFaltante(a.Nivel), PedidoID: a.PedidoID, ItemID: a.ItemID, Gastado: dinero.Centavos(a.Gastado),
+			Compra: dominio.RespuestaCompra{Resultado: dominio.ResultadoCompra(a.Resultado), Cantidad: dinero.Milesimas(a.Cantidad),
+				UnidadesPorBulto: a.UnidadesPorBulto, PrecioBulto: dinero.Centavos(a.PrecioBulto), ReemplazoID: a.ReemplazoID}})
 	}
 	rs, internos, err := m.svc.SubirAnotaciones(r.Context(), as)
 	if err != nil {

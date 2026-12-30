@@ -17,6 +17,33 @@ var patron = regexp.MustCompile(`^p[0-9]{1,18}-[0-9a-f]{16}\.(jpg|png)$`)
 // Disco guarda las fotos en una carpeta (0700, archivos 0600).
 type Disco struct{ dir string }
 
+var patronBoleta = regexp.MustCompile(`^[0-9a-f]{64}\.(jpg|png)$`)
+
+// Boletas guarda las fotos de boletas que manda quien compra (RF-78), igual que Disco pero con el nombre <sha256>.jpg|png.
+type Boletas struct{ disco Disco }
+
+// NuevoBoletas arma el adaptador sobre la carpeta dir (se crea al escribir).
+func NuevoBoletas(dir string) *Boletas { return &Boletas{Disco{dir: dir}} }
+
+// Escribir guarda la foto entera o no la guarda.
+func (b *Boletas) Escribir(ctx context.Context, nombre string, datos []byte) error {
+	if !patronBoleta.MatchString(nombre) {
+		return ErrNombreInvalido
+	}
+	return b.disco.escribir(ctx, nombre, datos)
+}
+
+// Leer devuelve los bytes; un archivo que no está da un error con fs.ErrNotExist.
+func (b *Boletas) Leer(ctx context.Context, nombre string) ([]byte, error) {
+	if !patronBoleta.MatchString(nombre) {
+		return nil, ErrNombreInvalido
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(b.disco.dir, nombre))
+}
+
 // Nuevo arma el adaptador sobre la carpeta dir (se crea al escribir).
 func Nuevo(dir string) *Disco { return &Disco{dir: dir} }
 

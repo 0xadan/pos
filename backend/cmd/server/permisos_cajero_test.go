@@ -51,7 +51,7 @@ func TestPermisosDelCajero(t *testing.T) {
 	}
 
 	// Por defecto, todo apagado: como hoy.
-	if got := c.permisos(ana); got != `{"descuentos":false,"abrir_cajon":false,"devoluciones":false}`+"\n" {
+	if got := c.permisos(ana); got != `{"descuentos":false,"abrir_cajon":false,"devoluciones":false,"compras":false}`+"\n" {
 		t.Fatalf("permisos iniciales = %q", got)
 	}
 	escanear(2)

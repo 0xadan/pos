@@ -408,6 +408,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
 	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
 	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
+	// Boletas que manda quien compra (RF-78, ADR 0152): también fuera del backup.
+	svcCatalogo.FijarArchivosBoletas(catalogofotos.NuevoBoletas(filepath.Join(cfg.DirDatos, "boletas-encargadas")))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.ConRedondeoVigente(redondeoVigente)
 	// Alerta de costo (RF-72, T-PC5-09): suba que dispara la alerta; <= 0 la apaga.

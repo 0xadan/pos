@@ -34,12 +34,14 @@ type Permisos struct {
 	Descuentos   bool `json:"descuentos"`
 	AbrirCajon   bool `json:"abrir_cajon"`
 	Devoluciones bool `json:"devoluciones"`
+	// Compras: «Hace las compras» (RF-94). No reemplaza ningún PIN: deja recibir compras encargadas en el celular.
+	Compras bool `json:"compras"`
 }
 
 func leerPermisos(ctx context.Context, q db.Ejecutor, id int64) (Permisos, error) {
 	var p Permisos
-	err := q.QueryRowContext(ctx, `SELECT puede_descuentos, puede_abrir_cajon, puede_devoluciones FROM usuario
-		WHERE id = ?`, id).Scan(&p.Descuentos, &p.AbrirCajon, &p.Devoluciones)
+	err := q.QueryRowContext(ctx, `SELECT puede_descuentos, puede_abrir_cajon, puede_devoluciones, puede_comprar FROM usuario
+		WHERE id = ?`, id).Scan(&p.Descuentos, &p.AbrirCajon, &p.Devoluciones, &p.Compras)
 	if err != nil {
 		return Permisos{}, fmt.Errorf("leer los permisos: %w", err)
 	}
@@ -81,7 +83,7 @@ func (s *Servicio) FijarPermisos(ctx context.Context, id int64, p Permisos, aut 
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE usuario SET puede_descuentos = ?, puede_abrir_cajon = ?, puede_devoluciones = ?,
-			updated_at = ? WHERE id = ?`, p.Descuentos, p.AbrirCajon, p.Devoluciones, db.Fecha(s.reloj.Ahora()), id); err != nil {
+			puede_comprar = ?, updated_at = ? WHERE id = ?`, p.Descuentos, p.AbrirCajon, p.Devoluciones, p.Compras, db.Fecha(s.reloj.Ahora()), id); err != nil {
 			return fmt.Errorf("guardar los permisos: %w", err)
 		}
 		return s.auditarUsuario(ctx, tx, AccionUsuarioPermisosCambiados, aut, operadorID, dispositivoID, id,

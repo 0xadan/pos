@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-994 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1029 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -455,6 +455,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | faltante_anotado.quitado_por | INTEGER | - | usuario.id |
 | faltante_anotado.quitado_en | TEXT | - | - |
 | faltante_anotado.created_at | TEXT | obligatoria | - |
+| faltante_anotado.nivel | TEXT | obligatoria, por defecto 'ACABADO' | - |
 | foto_quitar_fondo_uso.id | INTEGER | clave primaria | - |
 | foto_quitar_fondo_uso.producto_id | INTEGER | obligatoria | producto.id |
 | foto_quitar_fondo_uso.usuario_id | INTEGER | obligatoria | usuario.id |
@@ -827,6 +828,38 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | pago_sin_union.pago_id | INTEGER | clave primaria | pago.id |
 | pago_sin_union.motivo | TEXT | obligatoria | - |
 | pago_sin_union.created_at | TEXT | obligatoria | - |
+| pedido_encargo.pedido_id | INTEGER | clave primaria | pedido_proveedor.id |
+| pedido_encargo.comprador_id | INTEGER | obligatoria | usuario.id |
+| pedido_encargo.tope_centavos | INTEGER | obligatoria | - |
+| pedido_encargo.efectivo_centavos | INTEGER | obligatoria | - |
+| pedido_encargo.consultar_desde_pb | INTEGER | obligatoria | - |
+| pedido_encargo.mandado_por | INTEGER | obligatoria | usuario.id |
+| pedido_encargo.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| pedido_encargo.clave_solicitud | TEXT | obligatoria | - |
+| pedido_encargo.huella_solicitud | TEXT | obligatoria | - |
+| pedido_encargo.created_at | TEXT | obligatoria | - |
+| pedido_encargo_cierre.pedido_id | INTEGER | clave primaria | pedido_encargo.pedido_id |
+| pedido_encargo_cierre.gastado_centavos | INTEGER | obligatoria | - |
+| pedido_encargo_cierre.usuario_id | INTEGER | obligatoria | usuario.id |
+| pedido_encargo_cierre.anotada_en | TEXT | obligatoria | - |
+| pedido_encargo_cierre.created_at | TEXT | obligatoria | - |
+| pedido_encargo_foto.id | INTEGER | clave primaria | - |
+| pedido_encargo_foto.pedido_id | INTEGER | obligatoria | pedido_encargo.pedido_id |
+| pedido_encargo_foto.sha256 | TEXT | obligatoria | - |
+| pedido_encargo_foto.extension | TEXT | obligatoria | - |
+| pedido_encargo_foto.usuario_id | INTEGER | obligatoria | usuario.id |
+| pedido_encargo_foto.created_at | TEXT | obligatoria | - |
+| pedido_encargo_respuesta.id | INTEGER | clave primaria | - |
+| pedido_encargo_respuesta.pedido_id | INTEGER | obligatoria | pedido_encargo.pedido_id |
+| pedido_encargo_respuesta.item_id | INTEGER | obligatoria | pedido_proveedor_item.id |
+| pedido_encargo_respuesta.resultado | TEXT | obligatoria | - |
+| pedido_encargo_respuesta.cantidad_milesimas | INTEGER | obligatoria | - |
+| pedido_encargo_respuesta.unidades_por_bulto | INTEGER | obligatoria | - |
+| pedido_encargo_respuesta.precio_bulto_centavos | INTEGER | - | - |
+| pedido_encargo_respuesta.reemplazo_producto_id | INTEGER | - | producto.id |
+| pedido_encargo_respuesta.usuario_id | INTEGER | obligatoria | usuario.id |
+| pedido_encargo_respuesta.anotada_en | TEXT | obligatoria | - |
+| pedido_encargo_respuesta.created_at | TEXT | obligatoria | - |
 | pedido_proveedor.id | INTEGER | clave primaria | - |
 | pedido_proveedor.proveedor_id | INTEGER | obligatoria | proveedor.id |
 | pedido_proveedor.usuario_id | INTEGER | obligatoria | usuario.id |
@@ -853,6 +886,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | pedido_proveedor_item.created_at | TEXT | obligatoria | - |
 | pedido_proveedor_item.ultimo_costo_centavos | INTEGER | - | - |
 | pedido_proveedor_item.piezas | INTEGER | - | - |
+| pedido_proveedor_item.motivo | TEXT | - | - |
 | primer_uso_dato.clave | TEXT | clave primaria | - |
 | primer_uso_dato.valor | TEXT | obligatoria | - |
 | primer_uso_dato.updated_at | TEXT | obligatoria | - |
@@ -961,6 +995,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | usuario.puede_devoluciones | INTEGER | obligatoria, por defecto 0 | - |
 | usuario.ultimo_ingreso | TEXT | - | - |
 | usuario.vista_simple | INTEGER | obligatoria, por defecto 0 | - |
+| usuario.puede_comprar | INTEGER | obligatoria, por defecto 0 | - |
 | venta.id | INTEGER | clave primaria | - |
 | venta.numero_ticket | INTEGER | obligatoria | - |
 | venta.turno_id | INTEGER | obligatoria | caja_turno.id |

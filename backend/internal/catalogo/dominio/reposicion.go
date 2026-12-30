@@ -79,7 +79,10 @@ type GrupoReposicion struct {
 
 // Reposicion es la lista sugerida de una ventana de días (fechas YYYY-MM-DD, día local, inclusivas).
 type Reposicion struct {
-	Dias         int
+	Dias int
+	// DesdeUltimaCompra: la ventana arranca el día de la última compra al proveedor.
+	DesdeUltimaCompra bool
+
 	DesdeFecha   string
 	HastaFecha   string
 	Grupos       []GrupoReposicion
@@ -115,6 +118,9 @@ type DatosItemPedido struct {
 	Sugerida *dinero.Milesimas
 	// Piezas: cuántas piezas se piden de un pesable; nil si se pide solo por peso.
 	Piezas *int64
+	// Motivo es por qué está en el pedido; vacío si se agregó a mano (RF-78).
+	// Vacío no entra en la huella de un pedido del celular: así valen las claves de antes.
+	Motivo MotivoPedido `json:",omitempty"`
 }
 
 // DatosPedido es el cuerpo de un borrador (alta y reemplazo completo).
@@ -135,6 +141,7 @@ type ItemPedido struct {
 	Sugerida        *dinero.Milesimas
 	UltimoCosto     *dinero.Centavos
 	Piezas          *int64
+	Motivo          MotivoPedido
 }
 
 // Pedido es PEDIDO_PROVEEDOR con sus renglones.
@@ -225,6 +232,9 @@ func ValidarPedido(d DatosPedido) error {
 		}
 		if it.Piezas != nil && (*it.Piezas < 1 || *it.Piezas > 9999) {
 			return DatosInvalidos("Las piezas no son válidas.")
+		}
+		if it.Motivo != "" && !it.Motivo.Valido() {
+			return DatosInvalidos("El motivo no es válido.")
 		}
 		if it.Sugerida != nil && (*it.Sugerida < 1 || *it.Sugerida > MaxCantidadPedido) {
 			return DatosInvalidos("La cantidad sugerida no es válida.")

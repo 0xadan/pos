@@ -16,7 +16,13 @@ const (
 	AnotacionEtiqueta   TipoAnotacion = "ETIQUETA"    // pedir la etiqueta de un producto (RF-15)
 	AnotacionCostoVisto TipoAnotacion = "COSTO_VISTO" // la calculadora de pack (RF-42)
 	AnotacionNota       TipoAnotacion = "NOTA"        // nota del turno (RF-91)
+	// Compra encargada (RF-78): solo de la persona a la que se la mandaron.
+	AnotacionRespuesta TipoAnotacion = "COMPRA_RESPUESTA"
+	AnotacionTerminada TipoAnotacion = "COMPRA_TERMINADA"
 )
+
+// DeCompra dice si es de una compra encargada.
+func (t TipoAnotacion) DeCompra() bool { return t == AnotacionRespuesta || t == AnotacionTerminada }
 
 // Anotacion es una de la cola del celular. Según el tipo usa unos campos u otros.
 type Anotacion struct {
@@ -31,6 +37,13 @@ type Anotacion struct {
 	UnidadesPorPack int64
 	PrecioPack      dinero.Centavos
 	Texto           string
+	// Nivel de un faltante; vacío = «Se acabó» (así los manda una app anterior).
+	Nivel NivelFaltante
+	// De una compra encargada: el pedido, el renglón con su respuesta, o lo gastado al terminar.
+	PedidoID int64
+	ItemID   int64
+	Compra   RespuestaCompra
+	Gastado  dinero.Centavos
 }
 
 // EstadoAnotacion es qué pasó con una anotación al subirla.

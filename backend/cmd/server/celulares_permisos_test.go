@@ -196,6 +196,13 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"GET /api/asistente/conversaciones", "GET", "/api/asistente/conversaciones"},
 		{"GET /api/asistente/conversaciones/{id}", "GET", "/api/asistente/conversaciones/1"},
 		{"GET /api/ia/estado", "GET", "/api/ia/estado"},
+		{"GET /api/reposicion", "GET", "/api/reposicion"},
+		{"GET /api/pedidos/encargo/opciones", "GET", "/api/pedidos/encargo/opciones"},
+		{"POST /api/pedidos/{id}/encargar", "POST", "/api/pedidos/1/encargar"},
+		{"GET /api/pedidos/{id}/encargo", "GET", "/api/pedidos/1/encargo"},
+		// Solo quien tiene «Hace las compras» (RF-94); con el permiso, TestEncargo_*.
+		{"GET /api/celular/copia/compras", "GET", "/api/celular/copia/compras"},
+		{"POST /api/celular/compras/{id}/fotos", "POST", "/api/celular/compras/1/fotos"},
 	} {
 		recorridas[r.patron] = true
 		s, b := p.anaTel.pedir(r.metodo, r.ruta, nil)

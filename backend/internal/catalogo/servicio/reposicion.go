@@ -60,6 +60,7 @@ type ItemPedidoNuevo struct {
 	UnidadesPorPack int64
 	Sugerida        *dinero.Milesimas
 	Piezas          *int64
+	Motivo          dominio.MotivoPedido
 }
 
 // EnvioPedido son los datos opcionales del envío. Medio "" = WhatsApp si hay teléfono válido lo decide la
@@ -97,20 +98,52 @@ func ventanaReposicion(ahora time.Time, dias int) (desde, hasta time.Time, desde
 	return ini.UTC(), fin.UTC(), ini.Format(time.DateOnly), medianoche.Format(time.DateOnly)
 }
 
-// Reposicion arma la lista sugerida de los últimos dias días (0 = 7; 1 a 90), agrupada por
-// proveedor (los que tienen algo anotado con «Se acabó», primero) y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y sin_proveedor vacío.
-func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) (dominio.Reposicion, error) {
-	if dias == 0 {
-		dias = dominio.DiasReposicionPorDefecto
+// diasDesde cuenta los días de esa fecha (AAAA-MM-DD) a hoy, incluidos los dos, hasta el máximo; 0 sin fecha o si es
+// futura.
+func diasDesde(fecha string, ahora time.Time) int {
+	desde, err := time.Parse(time.DateOnly, fecha)
+	if err != nil {
+		return 0
 	}
-	if dias < 1 || dias > dominio.DiasReposicionMaximo {
+	hoy, _ := time.Parse(time.DateOnly, ahora.In(zonaCompras).Format(time.DateOnly))
+	return min(max(int(hoy.Sub(desde)/(24*time.Hour))+1, 0), dominio.DiasReposicionMaximo)
+}
+
+// conservarMotivos completa el motivo de los renglones que ya estaban en el borrador y vinieron sin él.
+func conservarMotivos(nuevos []dominio.DatosItemPedido, antes []dominio.ItemPedido) {
+	for i := range nuevos {
+		for _, it := range antes {
+			if it.ProductoID == nuevos[i].ProductoID && nuevos[i].Motivo == "" {
+				nuevos[i].Motivo = it.Motivo
+			}
+		}
+	}
+}
+
+// Reposicion arma la lista sugerida de los últimos dias días (0 = 7; 1 a 90), agrupada por
+// proveedor (los que tienen algo anotado, primero) y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y
+// sin_proveedor vacío; sin días, mira desde la última compra a ese proveedor (RF-18).
+func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) (dominio.Reposicion, error) {
+	if dias < 0 || dias > dominio.DiasReposicionMaximo {
 		return dominio.Reposicion{}, dominio.DatosInvalidos("Elegí entre 1 y 90 días.")
 	}
 	q := s.base.Lector()
+	desdeCompra := false
 	if proveedorID > 0 {
 		if _, err := s.repo.LeerProveedor(ctx, q, proveedorID); err != nil {
 			return dominio.Reposicion{}, err
 		}
+		if dias == 0 {
+			fecha, err := s.repo.UltimaCompraAProveedor(ctx, q, proveedorID)
+			if err != nil {
+				return dominio.Reposicion{}, err
+			}
+			dias = diasDesde(fecha, s.ahora())
+			desdeCompra = dias > 0
+		}
+	}
+	if dias == 0 {
+		dias = dominio.DiasReposicionPorDefecto
 	}
 	desde, hasta, df, hf := ventanaReposicion(s.ahora(), dias)
 	faltantes, err := s.repo.ListarFaltantes(ctx, q, 0, s.ahora())
@@ -132,7 +165,7 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 	sort.SliceStable(filas, func(a, b int) bool {
 		return anotados[filas[a].ProductoID] != nil && anotados[filas[b].ProductoID] == nil
 	})
-	rep := dominio.Reposicion{Dias: dias, DesdeFecha: df, HastaFecha: hf,
+	rep := dominio.Reposicion{Dias: dias, DesdeUltimaCompra: desdeCompra, DesdeFecha: df, HastaFecha: hf,
 		Grupos: []dominio.GrupoReposicion{}, SinProveedor: []dominio.ItemReposicion{}}
 	indice := map[int64]int{}
 	for _, f := range filas {
@@ -317,7 +350,7 @@ func (s *Servicio) armarItemsPedido(ctx context.Context, q db.Ejecutor, d domini
 			return nil, err
 		}
 		items = append(items, ItemPedidoNuevo{ProductoID: it.ProductoID, Descripcion: prod.Nombre,
-			Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack, Sugerida: it.Sugerida, Piezas: it.Piezas})
+			Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack, Sugerida: it.Sugerida, Piezas: it.Piezas, Motivo: it.Motivo})
 	}
 	return items, nil
 }
@@ -369,6 +402,7 @@ func (s *Servicio) ModificarPedido(ctx context.Context, id int64, d dominio.Dato
 		if d.ProveedorID != actual.ProveedorID {
 			return dominio.DatosInvalidos("El proveedor del pedido no se puede cambiar.")
 		}
+		conservarMotivos(d.Items, actual.Items)
 		items, err := s.armarItemsPedido(ctx, tx, d)
 		if err != nil {
 			return err
@@ -418,6 +452,31 @@ type DatosEnvio struct {
 	Llega    *string
 }
 
+// listoParaEnviar lee un borrador que se puede enviar, con el texto y el total que van a quedar fijos.
+func (s *Servicio) listoParaEnviar(ctx context.Context, tx db.Ejecutor, id int64, incluyeCostos *bool) (p dominio.Pedido, texto string, total *dinero.Centavos, err error) {
+	if p, err = s.repo.LeerPedido(ctx, tx, id); err != nil {
+		return p, "", nil, err
+	}
+	if p.Estado != dominio.PedidoBorrador {
+		return p, "", nil, dominio.ErrPedidoYaEnviado
+	}
+	prov, err := s.repo.LeerProveedor(ctx, tx, p.ProveedorID)
+	if err != nil {
+		return p, "", nil, err
+	}
+	if !prov.Activo {
+		return p, "", nil, dominio.ErrProveedorDeBaja
+	}
+	if incluyeCostos != nil {
+		p.IncluyeCostos = *incluyeCostos
+	}
+	if texto, _, err = s.textoBorrador(p, p.IncluyeCostos); err != nil {
+		return p, "", nil, err
+	}
+	total, err = dominio.TotalPedido(lineasTexto(p))
+	return p, texto, total, err
+}
+
 // EnviarPedido congela el texto, la fecha y el usuario y pasa el pedido a ENVIADO. Sin teléfono válido
 // pasa igual (el texto queda para copiar: CP-70). Con incluyeCostos distinto de nil cambia la marca del borrador.
 func (s *Servicio) EnviarPedido(ctx context.Context, id int64, incluyeCostos *bool, envio ...EnvioPedido) (PedidoVista, error) {
@@ -434,32 +493,11 @@ func (s *Servicio) EnviarPedido(ctx context.Context, id int64, incluyeCostos *bo
 		if err != nil {
 			return err
 		}
-		p, err := s.repo.LeerPedido(ctx, tx, id)
+		p, texto, total, err := s.listoParaEnviar(ctx, tx, id, incluyeCostos)
 		if err != nil {
 			return err
-		}
-		if p.Estado != dominio.PedidoBorrador {
-			return dominio.ErrPedidoYaEnviado
-		}
-		prov, err := s.repo.LeerProveedor(ctx, tx, p.ProveedorID)
-		if err != nil {
-			return err
-		}
-		if !prov.Activo {
-			return dominio.ErrProveedorDeBaja
-		}
-		if incluyeCostos != nil {
-			p.IncluyeCostos = *incluyeCostos
 		}
 		ahora := s.ahora()
-		texto, _, err := s.textoBorrador(p, p.IncluyeCostos)
-		if err != nil {
-			return err
-		}
-		total, err := dominio.TotalPedido(lineasTexto(p))
-		if err != nil {
-			return err
-		}
 		datos := DatosEnvio{Total: total, Contacto: p.ProveedorContacto, Medio: e.Medio, Llega: nil}
 		if datos.Medio == "" {
 			datos.Medio = dominio.MedioCopiado

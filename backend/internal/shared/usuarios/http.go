@@ -459,6 +459,7 @@ func (m *manejador) fijarPermisos(w http.ResponseWriter, r *http.Request) {
 		Descuentos   *bool            `json:"descuentos"`
 		AbrirCajon   *bool            `json:"abrir_cajon"`
 		Devoluciones *bool            `json:"devoluciones"`
+		Compras      *bool            `json:"compras"` // sin él, queda como estaba
 		PIN          registro.Secreto `json:"pin"`
 	}
 	if err := servidor.LeerJSON(w, r, &p); err != nil || p.Descuentos == nil || p.AbrirCajon == nil || p.Devoluciones == nil {
@@ -470,6 +471,16 @@ func (m *manejador) fijarPermisos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nuevos := Permisos{Descuentos: *p.Descuentos, AbrirCajon: *p.AbrirCajon, Devoluciones: *p.Devoluciones}
+	if p.Compras != nil {
+		nuevos.Compras = *p.Compras
+	} else {
+		antes, err := m.svc.PermisosDe(r.Context(), id)
+		if err != nil {
+			m.errorUsuario(w, err, msjDuenoSinPermisos)
+			return
+		}
+		nuevos.Compras = antes.Compras
+	}
 	if err := m.svc.FijarPermisos(r.Context(), id, nuevos, aut, op.UsuarioID, op.DispositivoID); err != nil {
 		m.errorUsuario(w, err, msjDuenoSinPermisos)
 		return

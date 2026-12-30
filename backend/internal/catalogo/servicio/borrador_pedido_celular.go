@@ -162,11 +162,12 @@ func (s *Servicio) ModificarPedidoCelular(ctx context.Context, id int64, d domin
 		d.IncluyeCostos = actual.IncluyeCostos
 		for i := range d.Items {
 			for _, it := range actual.Items {
-				if it.ProductoID == d.Items[i].ProductoID {
+				if it.ProductoID == d.Items[i].ProductoID && d.Items[i].Sugerida == nil {
 					d.Items[i].Sugerida = it.Sugerida
 				}
 			}
 		}
+		conservarMotivos(d.Items, actual.Items)
 		items, err := s.armarItemsPedido(ctx, tx, d)
 		if err != nil {
 			return err

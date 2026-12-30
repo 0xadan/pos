@@ -105,6 +105,15 @@ var Celular = map[string]Acceso{
 	// T-AND2-05: lo que se anotó sin conexión (RN-29). Qué puede subir cada uno lo controla el servicio.
 	"POST /api/celular/anotaciones": ConOperador,
 
+	// T-AND2-03: compra encargada (RF-78). El Dueño la arma y la manda; quien compra baja las suyas y sube la boleta. Que
+	// tenga el permiso (RF-94) y que sea la suya lo controla el servicio.
+	"GET /api/reposicion":                  SoloDueno,
+	"GET /api/pedidos/encargo/opciones":    SoloDueno,
+	"POST /api/pedidos/{id}/encargar":      SoloDueno,
+	"GET /api/pedidos/{id}/encargo":        SoloDueno,
+	"GET /api/celular/copia/compras":       ConOperador,
+	"POST /api/celular/compras/{id}/fotos": ConOperador,
+
 	// T-AND2-04: pasar a la caja las ventas hechas sin sistema (RN-28). Avisar cuántas hay no necesita que entre nadie. El
 	// Encargado no vende.
 	"POST /api/celular/ventas-sin-sistema/revisar":   ConOperador,
@@ -183,7 +192,9 @@ type UsuariosCelular interface {
 }
 
 // sola dice si la app lo pide sin que nadie la toque: no cuenta como uso para los 15 minutos del Dueño.
-func sola(patron string) bool { return deCopia(patron) || patron == "POST /api/celular/anotaciones" }
+func sola(patron string) bool {
+	return deCopia(patron) || patron == "POST /api/celular/anotaciones" || patron == "POST /api/celular/compras/{id}/fotos"
+}
 
 // deCopia dice si es la copia de datos (RF-24), que la app pide sola: no queda en la caché del
 // navegador, donde no la alcanza el borrado del celular.

@@ -48,8 +48,10 @@ type itemReposicionSalida struct {
 	StockAvisoMilesimas *int64 `json:"stock_aviso_milesimas"`
 	// StockMinimoMilesimas es «Avisar con»; null sin mínimo o sin control de stock.
 	StockMinimoMilesimas *int64 `json:"stock_minimo_milesimas"`
-	// Anotado es la marca «Se acabó»; null si nadie lo anotó.
+	// Anotado es la marca «Se acabó» o «Queda poco»; null si nadie lo anotó.
 	Anotado *anotadoSalida `json:"anotado"`
+	// Motivo: SE_ACABO, QUEDA_POCO o SE_VENDE; el pedido lo guarda (RF-78).
+	Motivo string `json:"motivo"`
 }
 
 func salidaItemsReposicion(items []dominio.ItemReposicion) []itemReposicionSalida {
@@ -66,7 +68,7 @@ func salidaItemsReposicion(items []dominio.ItemReposicion) []itemReposicionSalid
 			Vendido: int64(it.Vendido), CantidadSugerida: int64(it.CantidadSugerida), Tickets: it.Tickets,
 			UnidadesPorPack: it.UnidadesPorPack, UltimoCosto: int64(it.UltimoCosto), CostoReal: it.CostoReal,
 			StockMilesimas: entero(it.StockMilesimas), StockAvisoMilesimas: entero(it.StockAvisoMilesimas),
-			StockMinimoMilesimas: entero(it.StockMinimoMilesimas), Anotado: anotado,
+			StockMinimoMilesimas: entero(it.StockMinimoMilesimas), Anotado: anotado, Motivo: string(it.Motivo()),
 		})
 	}
 	return out
@@ -112,7 +114,7 @@ func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
 			Items: salidaItemsReposicion(g.Items), Anotados: g.Anotados, FueraDelBorrador: g.FueraDelBorrador})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
-		"dias": rep.Dias, "desde_fecha": rep.DesdeFecha, "hasta_fecha": rep.HastaFecha,
+		"dias": rep.Dias, "desde_ultima_compra": rep.DesdeUltimaCompra, "desde_fecha": rep.DesdeFecha, "hasta_fecha": rep.HastaFecha,
 		"grupos": grupos, "sin_proveedor": salidaItemsReposicion(rep.SinProveedor),
 	})
 }
@@ -181,6 +183,8 @@ type itemPedidoSalida struct {
 	Sugerida        *int64 `json:"cantidad_sugerida_milesimas"`
 	UltimoCosto     *int64 `json:"ultimo_costo_centavos"`
 	Piezas          *int64 `json:"piezas"`
+	// Motivo: null si se agregó a mano.
+	Motivo *string `json:"motivo"`
 }
 
 type pedidoSalida struct {
@@ -226,7 +230,7 @@ func salidaPedido(v servicio.PedidoVista) pedidoSalida {
 	items := make([]itemPedidoSalida, 0, len(v.Items))
 	for _, it := range v.Items {
 		o := itemPedidoSalida{ID: it.ID, ProductoID: it.ProductoID, Tipo: string(it.Tipo), Descripcion: it.Descripcion,
-			Cantidad: int64(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas}
+			Cantidad: int64(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas, Motivo: motivoSalida(it.Motivo)}
 		if it.Sugerida != nil {
 			s := int64(*it.Sugerida)
 			o.Sugerida = &s
@@ -252,6 +256,8 @@ type itemPedidoEntrada struct {
 	UnidadesPorPack int64  `json:"unidades_por_pack"`
 	Sugerida        *int64 `json:"cantidad_sugerida_milesimas"`
 	Piezas          *int64 `json:"piezas"`
+	// Motivo: el de la lista sugerida; sin él vale el que ya tenía el renglón.
+	Motivo string `json:"motivo"`
 }
 
 type pedidoEntrada struct {
@@ -265,7 +271,8 @@ var camposPedido = map[string]bool{"proveedor_id": false, "incluye_costos": fals
 func (e pedidoEntrada) datos() dominio.DatosPedido {
 	d := dominio.DatosPedido{ProveedorID: e.ProveedorID, IncluyeCostos: e.IncluyeCostos}
 	for _, it := range e.Items {
-		x := dominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: dinero.Milesimas(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas}
+		x := dominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: dinero.Milesimas(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas,
+			Motivo: dominio.MotivoPedido(it.Motivo)}
 		if it.Sugerida != nil {
 			s := dinero.Milesimas(*it.Sugerida)
 			x.Sugerida = &s

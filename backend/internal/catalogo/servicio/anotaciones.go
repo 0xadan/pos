@@ -1,6 +1,7 @@
 package servicio
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -123,6 +124,9 @@ func (s *Servicio) aplicarAnotacion(ctx context.Context, a dominio.Anotacion) (n
 // puedeFirmar dice si queda a nombre de quien informa el celular, que la PC no puede comprobar. Una nota la leen todos:
 // nadie deja una como si fuera el Dueño, y el Encargado no deja ninguna (RN-30). Si no, queda a nombre de quien la sube.
 func puedeFirmar(ctx context.Context, tipo dominio.TipoAnotacion, rol string) bool {
+	if tipo.DeCompra() {
+		return false // la sube la misma persona a la que se la mandaron
+	}
 	if tipo != dominio.AnotacionNota {
 		return rol != ""
 	}
@@ -145,7 +149,11 @@ func puedeSubir(ctx context.Context, tipo dominio.TipoAnotacion) error {
 func (s *Servicio) efectoAnotacion(ctx context.Context, tx db.Ejecutor, a dominio.Anotacion, autor int64, cuando time.Time) error {
 	switch a.Tipo {
 	case dominio.AnotacionFaltante:
-		return s.faltanteDeAntesTx(ctx, tx, a.ProductoID, autor, cuando)
+		return s.faltanteDeAntesTx(ctx, tx, a.ProductoID, autor, cmp.Or(a.Nivel, dominio.NivelAcabado), cuando)
+	case dominio.AnotacionRespuesta:
+		return s.responderCompraTx(ctx, tx, a, cuando)
+	case dominio.AnotacionTerminada:
+		return s.terminarCompraTx(ctx, tx, a, cuando)
 	case dominio.AnotacionEtiqueta:
 		_, err := s.pedirEtiquetaTx(ctx, tx, a.ProductoID)
 		return err
@@ -170,9 +178,18 @@ func (s *Servicio) efectoAnotacion(ctx context.Context, tx db.Ejecutor, a domini
 	return dominio.ErrAnotacionTipo
 }
 
-// huellaAnotacion cubre todo lo que manda el celular.
+// huellaAnotacion cubre todo lo que manda el celular. Lo que se sumó después de la primera versión va al final y solo si
+// viene, así las claves de antes siguen valiendo.
 func huellaAnotacion(a dominio.Anotacion) string {
-	h := sha256.Sum256(fmt.Appendf(nil, "anotacion-v1|%s|%s|%d|%d|%d|%d|%d|%q", a.Tipo, db.Fecha(a.Hora), a.UsuarioID, a.ProductoID,
-		a.ProveedorID, a.UnidadesPorPack, a.PrecioPack, a.Texto))
+	b := fmt.Appendf(nil, "anotacion-v1|%s|%s|%d|%d|%d|%d|%d|%q", a.Tipo, db.Fecha(a.Hora), a.UsuarioID, a.ProductoID,
+		a.ProveedorID, a.UnidadesPorPack, a.PrecioPack, a.Texto)
+	if a.Nivel != "" {
+		b = fmt.Appendf(b, "|nivel %s", a.Nivel)
+	}
+	if a.Tipo.DeCompra() {
+		b = fmt.Appendf(b, "|compra %d|%d|%s|%d|%d|%d|%d|%d", a.PedidoID, a.ItemID, a.Compra.Resultado, a.Compra.Cantidad,
+			a.Compra.UnidadesPorBulto, a.Compra.PrecioBulto, a.Compra.ReemplazoID, a.Gastado)
+	}
+	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }

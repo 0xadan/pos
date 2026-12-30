@@ -1,0 +1,22 @@
+{
+  "renglones": [
+    { "nombre": "2 bultos de 12", "precio_bulto_centavos": 3420000, "unidades_por_bulto": 12, "cantidad_milesimas": 24000, "importe_centavos": 6840000 },
+    { "nombre": "3 unidades sueltas", "precio_bulto_centavos": 125050, "unidades_por_bulto": 1, "cantidad_milesimas": 3000, "importe_centavos": 375150 },
+    { "nombre": "queso, 4,235 kg", "precio_bulto_centavos": 900010, "unidades_por_bulto": 1, "cantidad_milesimas": 4235, "importe_centavos": 3811542 },
+    { "nombre": "mitad exacta, para arriba", "precio_bulto_centavos": 1001, "unidades_por_bulto": 1, "cantidad_milesimas": 500, "importe_centavos": 501 }
+  ],
+  "aumentos": [
+    { "nombre": "aceite de HU-10", "precio_bulto_centavos": 3420000, "unidades_por_bulto": 12, "ultimo_costo_centavos": 241000, "consultar_desde_pb": 1000, "variacion_pb": 1825, "consultar": true },
+    { "nombre": "justo 10 %", "precio_bulto_centavos": 110000, "unidades_por_bulto": 1, "ultimo_costo_centavos": 100000, "consultar_desde_pb": 1000, "variacion_pb": 1000, "consultar": true },
+    { "nombre": "un centavo menos de 10 %", "precio_bulto_centavos": 109999, "unidades_por_bulto": 1, "ultimo_costo_centavos": 100000, "consultar_desde_pb": 1000, "variacion_pb": 999, "consultar": false },
+    { "nombre": "igual", "precio_bulto_centavos": 2892000, "unidades_por_bulto": 12, "ultimo_costo_centavos": 241000, "consultar_desde_pb": 1000, "variacion_pb": 0, "consultar": false },
+    { "nombre": "bajó", "precio_bulto_centavos": 2640000, "unidades_por_bulto": 12, "ultimo_costo_centavos": 241000, "consultar_desde_pb": 1000, "variacion_pb": -871, "consultar": false },
+    { "nombre": "sin último costo", "precio_bulto_centavos": 2640000, "unidades_por_bulto": 12, "ultimo_costo_centavos": 0, "consultar_desde_pb": 1000, "variacion_pb": 0, "consultar": false }
+  ],
+  "bultos": [
+    { "nombre": "múltiplo del pack", "tipo": "NORMAL", "cantidad_milesimas": 24000, "unidades_por_pack": 12, "unidades_por_bulto": 12 },
+    { "nombre": "no da packs enteros", "tipo": "NORMAL", "cantidad_milesimas": 30000, "unidades_por_pack": 12, "unidades_por_bulto": 1 },
+    { "nombre": "suelto", "tipo": "NORMAL", "cantidad_milesimas": 3000, "unidades_por_pack": 1, "unidades_por_bulto": 1 },
+    { "nombre": "por kilo", "tipo": "PESABLE", "cantidad_milesimas": 12000, "unidades_por_pack": 1, "unidades_por_bulto": 1 }
+  ]
+}

@@ -69,7 +69,11 @@ frena una venta.
   el costo del producto** ni lo cambian. Con `costo_visto = 1` no es una lista: es un solo precio visto con la
   calculadora del celular (RF-42), y «Listas cargadas» no lo cuenta.
 - **`impuesto_compra`** son los impuestos que se ofrecen al cargar un costo.
-- **`faltante_anotado`** es «se acabó», anotado desde Reposición. No tiene estado: deja de valer si alguien la
+- **`pedido_encargo`** es el pedido mandado al celular de quien compra (RF-78). **`pedido_encargo_respuesta`** guarda cada
+  respuesta: vale la última de cada renglón por la hora anotada (`anotada_en`), no por la de llegada.
+  **`pedido_encargo_cierre`** es «Terminé la compra», y **`pedido_encargo_foto`**, las hojas de la boleta: el archivo está
+  en `POS_DIR_DATOS/boletas-encargadas/` y no entra en la copia de seguridad. Las cuatro son de solo agregado.
+- **`faltante_anotado`** es «se acabó» o «queda poco» (`nivel`), anotado desde Reposición. No tiene estado: deja de valer si alguien la
   quita, si pasan 30 días o si después entra una compra del producto. Eso lo calcula `ListarFaltantes`
   (`faltantes.go`). Desde un celular sin conexión entra con la hora en que se anotó.
 - **`anotacion_celular`** son las claves de lo que se anotó sin conexión y ya se aplicó (RN-29, `anotaciones.go`): por eso
@@ -104,7 +108,7 @@ stateDiagram-v2
 
 El stock, en `backend/internal/catalogo/servicio/stock.go`; `stock_pendientes.go` y `compras_anular.go` también
 crean ajustes. Lo demás, en `servicio/` y `adaptadores/sqlite/` de catálogo: `compras.go`, `agenda.go` (pagos),
-`reposicion.go` (pedidos), `listas.go` y `faltantes.go`.
+`reposicion.go` (pedidos), `encargo.go`, `listas.go` y `faltantes.go`.
 
 ## Borradores de pedidos desde el celular (T-AND1-04, ADR 0147)
 

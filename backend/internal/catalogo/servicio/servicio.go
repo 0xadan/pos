@@ -58,7 +58,7 @@ const (
 func Acciones() []string {
 	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionPrecioBajoRechazado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado,
-		AccionPedidoBorrador}
+		AccionPedidoBorrador, AccionPedidoEncargado}
 }
 
 // entidadProducto es LOG_AUDITORIA.entidad de los cambios de precio.
@@ -142,6 +142,8 @@ type ProductoPanel struct {
 // el ejecutor (transacción de escritura o pool de lectura) de quien llama.
 // Los métodos Leer* devuelven dominio.ErrNoExiste si no está la fila.
 type Repositorio interface {
+	RepositorioEncargo // compra encargada (RF-78)
+
 	LeerRubro(ctx context.Context, q db.Ejecutor, id int64) (dominio.Rubro, error)
 	ListarRubros(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Rubro, error)
 	InsertarRubro(ctx context.Context, q db.Ejecutor, nombre string, ahora time.Time) (int64, error)
@@ -358,7 +360,7 @@ type Repositorio interface {
 	// «Se acabó» (T-NUE-136, RF-18). ListarFaltantes: la marca vigente de cada producto (productoID 0 = todos), de la más
 	// nueva a la más vieja. QuitarFaltante cierra las del producto; sin marcas no hace nada.
 	ListarFaltantes(ctx context.Context, q db.Ejecutor, productoID int64, ahora time.Time) ([]dominio.Faltante, error)
-	InsertarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
+	InsertarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, nivel dominio.NivelFaltante, ahora time.Time) error
 	// FaltanteResueltoDesde: alguien quitó una marca del producto desde esa hora.
 	FaltanteResueltoDesde(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (bool, error)
 	// Anotaciones de un celular ya aplicadas (RN-29), por su clave.
@@ -510,8 +512,10 @@ type Servicio struct {
 	vend        cacheVendidos
 
 	// RF-56: fotos de productos.
-	fotos  ArchivosFoto // nil = sin carpeta de fotos
-	muFoto sync.Mutex   // una escritura de foto a la vez
+	fotos ArchivosFoto // nil = sin carpeta de fotos
+	// RF-78: boletas que manda quien compra; nil = sin carpeta.
+	fotosEncargo ArchivosFoto
+	muFoto       sync.Mutex // una escritura de foto a la vez
 
 	// RF-90: nombre de fantasía del encabezado del pedido al proveedor (comercio.json).
 	comercio atomic.Pointer[string]

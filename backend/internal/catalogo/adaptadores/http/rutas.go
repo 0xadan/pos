@@ -209,6 +209,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/pedidos/{id}/comparacion", m.compararPedido)
 		mux.HandleFunc("POST /api/pedidos/{id}/recibido", m.pedidoRecibido)
 		mux.HandleFunc("POST /api/pedidos/{id}/anular", m.anularPedido)
+		m.rutasEncargo(mux)
 		mux.HandleFunc("GET /api/pagos-pendientes", m.listarPagosPendientes)
 		mux.HandleFunc("POST /api/pagos-pendientes", m.altaPagoPendiente)
 		mux.HandleFunc("GET /api/pagos-pendientes/avisos", m.avisosPagosPendientes)
@@ -233,11 +234,11 @@ func estadoDe(codigo string) int {
 		return http.StatusBadRequest
 	case "pin_requerido":
 		return http.StatusConflict
-	case dominio.ErrPINIncorrecto.Codigo, dominio.ErrControlStockSoloDueno.Codigo, dominio.ErrGrupoSoloDueno.Codigo, dominio.ErrDuenoSinVerificar.Codigo:
+	case dominio.ErrPINIncorrecto.Codigo, dominio.ErrControlStockSoloDueno.Codigo, dominio.ErrGrupoSoloDueno.Codigo, dominio.ErrDuenoSinVerificar.Codigo, dominio.ErrSinPermisoCompras.Codigo:
 		return http.StatusForbidden
 	case dominio.CodigoArchivoMuyGrande, dominio.ErrModeloMuyGrande.Codigo, dominio.ErrImagenMuyGrande.Codigo:
 		return http.StatusRequestEntityTooLarge
-	case dominio.ErrImagenInvalida.Codigo, dominio.ErrModeloClasico.Codigo:
+	case dominio.ErrImagenInvalida.Codigo, dominio.ErrModeloClasico.Codigo, dominio.ErrFotoInvalida.Codigo:
 		return http.StatusBadRequest
 	case dominio.CodigoExportacionPLUFallida:
 		return http.StatusServiceUnavailable

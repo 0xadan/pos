@@ -48,6 +48,10 @@ var Vedadas = map[string]bool{
 	"PUT /api/pedidos/{id}":                                  true,
 	"POST /api/pedidos/{id}/descartar":                       true,
 	"POST /api/pedidos/{id}/enviar":                          true,
+	"GET /api/pedidos/encargo/opciones":                      true, // T-AND2-03, RF-78
+	"POST /api/pedidos/{id}/encargar":                        true,
+	"GET /api/pedidos/{id}/encargo":                          true,
+	"GET /api/pedidos/{id}/encargo/fotos/{foto}":             true,
 	"GET /api/pedidos/{id}/comparacion":                      true,
 	"POST /api/pedidos/{id}/recibido":                        true,
 	"POST /api/pedidos/{id}/anular":                          true,
@@ -253,6 +257,8 @@ var Permitidas = map[string]bool{
 	"GET /api/celular/productos/{id}/costos":   true,
 	"POST /api/celular/costos-vistos":          true, // T-AND2-02
 	"POST /api/celular/anotaciones":            true, // T-AND2-05
+	"GET /api/celular/copia/compras":           true, // T-AND2-03: el permiso (RF-94) lo mira el servicio
+	"POST /api/celular/compras/{id}/fotos":     true,
 	// Tanda 4: vender desde el celular.
 	"GET /api/celular/caja":                  true,
 	"GET /api/celular/cuentas-cobro":         true,

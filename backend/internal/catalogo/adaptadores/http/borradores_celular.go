@@ -22,6 +22,8 @@ func (m *manejador) rutasBorradores(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/celular/productos/{id}/costos", m.costosCelular)
 	mux.HandleFunc("POST /api/celular/costos-vistos", m.guardarCostoVisto)
 	mux.HandleFunc("POST /api/celular/anotaciones", m.subirAnotaciones)
+	mux.HandleFunc("GET /api/celular/copia/compras", m.misCompras)
+	mux.HandleFunc("POST /api/celular/compras/{id}/fotos", m.subirFotoCompra)
 }
 
 type pedidoCelularEntrada struct {
@@ -31,14 +33,22 @@ type pedidoCelularEntrada struct {
 		Cantidad        int64  `json:"cantidad_milesimas"`
 		UnidadesPorPack int64  `json:"unidades_por_pack"`
 		Piezas          *int64 `json:"piezas"`
+		// Los dos salen de la lista sugerida; sin ellos vale lo que ya tenía el renglón.
+		Sugerida *int64 `json:"cantidad_sugerida_milesimas"`
+		Motivo   string `json:"motivo"`
 	} `json:"items"`
 }
 
 func (e pedidoCelularEntrada) datos() dominio.DatosPedido {
 	d := dominio.DatosPedido{ProveedorID: e.ProveedorID}
 	for _, it := range e.Items {
-		d.Items = append(d.Items, dominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: dinero.Milesimas(it.Cantidad),
-			UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas})
+		x := dominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: dinero.Milesimas(it.Cantidad),
+			UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas, Motivo: dominio.MotivoPedido(it.Motivo)}
+		if it.Sugerida != nil {
+			s := dinero.Milesimas(*it.Sugerida)
+			x.Sugerida = &s
+		}
+		d.Items = append(d.Items, x)
 	}
 	return d
 }

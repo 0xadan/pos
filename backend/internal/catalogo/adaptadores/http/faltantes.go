@@ -1,6 +1,8 @@
 package http
 
 import (
+	"errors"
+	"io"
 	"net/http"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -14,6 +16,8 @@ type anotadoSalida struct {
 	AnotadoEn     string `json:"anotado_en"`
 	UsuarioID     int64  `json:"usuario_id"`
 	UsuarioNombre string `json:"usuario_nombre"`
+	// Nivel: ACABADO («Se acabó») o POCO («Queda poco»).
+	Nivel string `json:"nivel"`
 }
 
 type faltanteSalida struct {
@@ -23,7 +27,7 @@ type faltanteSalida struct {
 }
 
 func salidaAnotado(f dominio.Faltante) anotadoSalida {
-	return anotadoSalida{AnotadoEn: fecha(f.AnotadoEn), UsuarioID: f.UsuarioID, UsuarioNombre: f.UsuarioNombre}
+	return anotadoSalida{AnotadoEn: fecha(f.AnotadoEn), UsuarioID: f.UsuarioID, UsuarioNombre: f.UsuarioNombre, Nivel: string(f.Nivel)}
 }
 
 // listarFaltantes: GET /api/faltantes, los anotados vigentes (la búsqueda los pide aparte, RNF-01).
@@ -40,13 +44,20 @@ func (m *manejador) listarFaltantes(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
-// anotarFaltante: POST /api/productos/{id}/faltante; 201 si es nueva y 200 si ya estaba anotado.
+// anotarFaltante: POST /api/productos/{id}/faltante con {nivel} opcional (sin él, «Se acabó»); 201 si es nueva y 200 si ya estaba anotado.
 func (m *manejador) anotarFaltante(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDe(w, r)
 	if !ok {
 		return
 	}
-	f, nueva, err := m.svc.AnotarFaltante(r.Context(), id)
+	e := struct {
+		Nivel string `json:"nivel"`
+	}{Nivel: string(dominio.NivelAcabado)}
+	if err := servidor.LeerJSON(w, r, &e); err != nil && !errors.Is(err, io.EOF) {
+		invalido(w, "Los datos enviados no son válidos.")
+		return
+	}
+	f, nueva, err := m.svc.AnotarFaltante(r.Context(), id, dominio.NivelFaltante(e.Nivel))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

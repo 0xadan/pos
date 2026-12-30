@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-477 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+483 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -135,8 +135,10 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/categorias/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go reactivarCategoria |
 | /api/celular/anotaciones | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/anotaciones.go subirAnotaciones |
 | /api/celular/caja | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go cajaCelular |
+| /api/celular/compras/{id}/fotos | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go subirFotoCompra |
 | /api/celular/copia/catalogo | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/copia.go copiaCatalogo |
 | /api/celular/copia/clientes | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/celular.go copiaClientes |
+| /api/celular/copia/compras | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go misCompras |
 | /api/celular/copia/cuentas | GET | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/celular.go copiaCuentas |
 | /api/celular/copia/ofertas | GET | Cajero y Dueño | con operador | ofertas | backend/internal/ofertas/adaptadores/http/copia.go copiaOfertas |
 | /api/celular/costos-vistos | POST | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go guardarCostoVisto |
@@ -384,11 +386,15 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/pagos-pendientes/{id}/reabrir | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go reabrirPagoPendiente |
 | /api/pedidos | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go listarPedidos |
 | /api/pedidos | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go crearPedido |
+| /api/pedidos/encargo/opciones | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go opcionesEncargo |
 | /api/pedidos/{id} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go verPedido |
 | /api/pedidos/{id} | PUT | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go modificarPedido |
 | /api/pedidos/{id}/anular | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go anularPedido |
 | /api/pedidos/{id}/comparacion | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go compararPedido |
 | /api/pedidos/{id}/descartar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go descartarPedido |
+| /api/pedidos/{id}/encargar | POST | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go encargarPedido |
+| /api/pedidos/{id}/encargo | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go verEncargo |
+| /api/pedidos/{id}/encargo/fotos/{foto} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go fotoEncargo |
 | /api/pedidos/{id}/enviar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go enviarPedido |
 | /api/pedidos/{id}/recibido | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go pedidoRecibido |
 | /api/primer-uso | GET | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go verPrimerUso |
@@ -435,7 +441,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/proveedores/{id}/pedido-minimo | PUT | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go guardarPedidoMinimo |
 | /api/proveedores/{id}/productos | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go productosDelProveedor |
 | /api/proveedores/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/proveedores.go reactivarProveedor |
-| /api/reposicion | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go verReposicion |
+| /api/reposicion | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go verReposicion |
 | /api/reposicion/asignar-proveedor | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/compras.go asignarProveedor |
 | /api/rubros | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go listarRubros |
 | /api/rubros | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/rubros.go crearRubro |

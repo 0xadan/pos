@@ -18,8 +18,12 @@ func (s *Servicio) Faltantes(ctx context.Context) ([]dominio.Faltante, error) {
 	return s.repo.ListarFaltantes(ctx, s.base.Lector(), 0, s.ahora())
 }
 
-// AnotarFaltante deja anotado que el producto se acabó. Si ya lo estaba devuelve esa marca con nueva = false.
-func (s *Servicio) AnotarFaltante(ctx context.Context, productoID int64) (f dominio.Faltante, nueva bool, err error) {
+// AnotarFaltante deja anotado que el producto se acabó o que queda poco. Si ya estaba así devuelve esa marca con
+// nueva = false; si estaba con el otro nivel, la reemplaza.
+func (s *Servicio) AnotarFaltante(ctx context.Context, productoID int64, nivel dominio.NivelFaltante) (f dominio.Faltante, nueva bool, err error) {
+	if !nivel.Valido() {
+		return f, false, dominio.DatosInvalidos("Elegí «Se acabó» o «Queda poco».")
+	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		nueva = false
 		if err := s.sePuedeAnotar(ctx, tx, productoID); err != nil {
@@ -34,8 +38,14 @@ func (s *Servicio) AnotarFaltante(ctx context.Context, productoID int64) (f domi
 		if err != nil {
 			return err
 		}
+		if len(vigentes) > 0 && vigentes[0].Nivel != nivel {
+			if err := s.repo.QuitarFaltante(ctx, tx, productoID, usuario, ahora); err != nil {
+				return err
+			}
+			vigentes = nil
+		}
 		if len(vigentes) == 0 {
-			if err := s.repo.InsertarFaltante(ctx, tx, productoID, usuario, ahora); err != nil {
+			if err := s.repo.InsertarFaltante(ctx, tx, productoID, usuario, nivel, ahora); err != nil {
 				return err
 			}
 			nueva = true
@@ -68,19 +78,32 @@ func (s *Servicio) sePuedeAnotar(ctx context.Context, tx db.Ejecutor, productoID
 	return nil
 }
 
-// faltanteDeAntesTx anota uno que se vio a esa hora, sin conexión (RN-29). Si ya estaba anotado, o si después alguien lo
-// quitó, no hace nada; si después entró una compra, la marca queda pero no vuelve a aparecer.
-func (s *Servicio) faltanteDeAntesTx(ctx context.Context, tx db.Ejecutor, productoID, usuarioID int64, cuando time.Time) error {
+// faltanteDeAntesTx anota uno que se vio a esa hora, sin conexión (RN-29). Si ya estaba igual, si la marca con el otro
+// nivel es más nueva o si después alguien lo quitó, no hace nada; si después entró una compra, la marca queda pero no
+// vuelve a aparecer.
+func (s *Servicio) faltanteDeAntesTx(ctx context.Context, tx db.Ejecutor, productoID, usuarioID int64, nivel dominio.NivelFaltante, cuando time.Time) error {
+	if !nivel.Valido() {
+		return dominio.DatosInvalidos("Elegí «Se acabó» o «Queda poco».")
+	}
 	if err := s.sePuedeAnotar(ctx, tx, productoID); err != nil {
 		return err
 	}
-	if vigentes, err := s.repo.ListarFaltantes(ctx, tx, productoID, s.ahora()); err != nil || len(vigentes) > 0 {
+	vigentes, err := s.repo.ListarFaltantes(ctx, tx, productoID, s.ahora())
+	if err != nil {
 		return err
+	}
+	if len(vigentes) > 0 && (vigentes[0].Nivel == nivel || vigentes[0].AnotadoEn.After(cuando)) {
+		return nil
 	}
 	if resuelto, err := s.repo.FaltanteResueltoDesde(ctx, tx, productoID, cuando); err != nil || resuelto {
 		return err
 	}
-	return s.repo.InsertarFaltante(ctx, tx, productoID, usuarioID, cuando)
+	if len(vigentes) > 0 {
+		if err := s.repo.QuitarFaltante(ctx, tx, productoID, usuarioID, s.ahora()); err != nil {
+			return err
+		}
+	}
+	return s.repo.InsertarFaltante(ctx, tx, productoID, usuarioID, nivel, cuando)
 }
 
 // QuitarFaltante saca la marca del producto. Si no estaba anotado no hace nada.

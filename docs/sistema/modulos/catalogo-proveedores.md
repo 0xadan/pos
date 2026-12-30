@@ -18,21 +18,24 @@ En `backend/internal/catalogo/servicio/`: `proveedores.go`, `reposicion.go` (la 
 ## Reposición
 
 `Reposicion` arma una lista por proveedor con lo que se vendió en los últimos días: 7 si no se pide otra cosa, hasta 90.
+Con un proveedor elegido y sin días, mira desde el día de la última compra sin anular a ese proveedor (RF-18).
 La cantidad sugerida sale así:
 
 1. lo vendido en ese tiempo, sin las devoluciones;
 2. si controla stock y quedó en «Avisar con» o menos, al menos lo que falta para llegar;
-3. si lo anterior dio cero pero alguien anotó «Se acabó», uno;
+3. si lo anterior dio cero pero alguien anotó «Se acabó» o «Queda poco», uno;
 4. redondeado para arriba a packs completos.
 
 Es una sugerencia sin memoria: no descuenta lo que ya se pidió. Los productos sin proveedor salen aparte.
+Cada renglón trae su motivo (se acabó, queda poco o lo que se vende) y el pedido lo guarda.
 
-## «Se acabó»
+## «Se acabó» y «Queda poco»
 
 Es una marca para no olvidarse de pedir algo, aunque no se haya vendido. Se anota con el buscador de Reposición; antes
 estaba en la caja y el Dueño la sacó de ahí (propuesta 0147). La API todavía se la acepta a cualquier operador, sin
 PIN ni turno. El producto pasa a encabezar Reposición. Si ya estaba anotado, devuelve esa misma marca. Deja de valer
-cuando se la quita, cuando entra una compra del producto o a los 30 días.
+cuando se la quita, cuando entra una compra del producto o a los 30 días. Vale un solo nivel a la vez (`ACABADO` o
+`POCO`): anotar el otro reemplaza la marca. Sin nivel, es «Se acabó».
 
 ## Pedidos
 
@@ -44,6 +47,12 @@ Al cargar la compra, **el servidor no cierra el pedido; lo hace la pantalla**, s
 `frontend/src/components/compras/DetalleCompra.svelte`). Si falta algo, queda abierto y se marca recibido a mano.
 Cambiarle el pedido a una compra sí lo resuelve el servidor: puede cerrar el nuevo o reabrir el viejo
 (`CambiarPedidoCompra`). Con compras vigentes no se puede anular.
+
+**Compra encargada** (RF-78, RN-27, [ADR 0152](../../decisiones/0152-compra-encargada.md), `catalogo/servicio/encargo.go`):
+`EncargarPedido` manda un borrador al celular de quien compra, con un tope, el efectivo que se lleva y desde qué aumento
+consultar. El pedido queda `ENVIADO`, sin medio ni contacto. Quien compra baja lo suyo con `MisCompras` y responde por la
+cola de anotaciones (`COMPRA_RESPUESTA`, `COMPRA_TERMINADA`). Nada de eso mueve la caja, el stock, los costos ni los
+precios: eso pasa al cargar la compra. **Las pantallas todavía no están**: por ahora es solo la API.
 
 `Comparacion` muestra lo pedido contra la suma de todas las compras unidas al pedido.
 
@@ -73,8 +82,8 @@ calculadora de pack del celular (`GuardarCostoVisto`, `POST /api/celular/costos-
 con la fecha de hoy y el precio final. Entra en la comparación; en «Listas cargadas», no.
 
 **Lo anotado sin conexión** (RN-29, [ADR 0151](../../decisiones/0151-anotar-sin-conexion.md)): `SubirAnotaciones`
-(`catalogo/servicio/anotaciones.go`, `POST /api/celular/anotaciones`) aplica faltantes, etiquetas, costos vistos y notas del turno, cada
-una en su transacción con su clave. La nota la guarda `contabilidad`, conectada en `cmd/server` con `ConNotasTurno`.
+(`catalogo/servicio/anotaciones.go`, `POST /api/celular/anotaciones`) aplica faltantes, etiquetas, costos vistos, notas del turno y
+respuestas de una compra encargada, cada una en su transacción con su clave. La nota la guarda `contabilidad`, conectada en `cmd/server` con `ConNotasTurno`.
 
 ## Trampas
 
