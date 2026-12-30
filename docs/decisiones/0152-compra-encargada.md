@@ -14,7 +14,8 @@ rinde el vuelto. RN-27 dice que nada de eso cambia costos, precios, stock ni caj
 1. **El pedido pasa a `ENVIADO`** como cualquier otro, sin medio, contacto ni fecha. No hay estados nuevos: el encargo es una
    tabla aparte (`pedido_encargo`), una fila por pedido, con clave y huella.
 2. **Las respuestas suben por la cola de anotaciones** (ADR 0151), con dos tipos más: `COMPRA_RESPUESTA` y `COMPRA_TERMINADA`.
-   Corregir es agregar otra fila; vale la última por la hora del celular. Una anterior al cierre entra aunque llegue después.
+   Un producto por kilo se anota con el
+   peso real, que puede ser más que lo pedido. Corregir es agregar otra fila; vale la última por la hora del celular. Una anterior al cierre entra aunque llegue después.
 3. **Las cuatro tablas son de solo agregado**, con triggers.
 4. **El permiso se mira en el servicio en cada pedido**: hay que ser el Dueño o un Cajero con «Hace las compras», y que esa
    compra sea la suya.

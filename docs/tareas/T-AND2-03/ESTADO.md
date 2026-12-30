@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | F5: `make test`, `make test-e2e` entera, guardarraíles y trazabilidad; F6: propuesta 0182 (v3.58), reglas y CHANGELOG; F7 |
+| Fase actual | cerrada salvo [Persona] |
+| Próximo paso | [Persona]: compra de prueba con un celular real (`docs/tareas/PARA-EL-DUENO.md`) |
 | Plan aprobado | sí (delegado, 2026-12-30) |
 | Commit base | a1e72597e1d5e1cf08912448b9768a186d98366a |
 | Etapa | AND-2 |
@@ -28,3 +28,4 @@
 | 2026-12-30 | Claude Code | F3 | Tanda 4 (PC) hecha y commiteada; F3 terminada. Faltan F4 (revisores), F5 (suite e2e entera), F6 (propuesta 0182, reglas, CHANGELOG) y F7 |
 | 2026-12-30 | Claude Code | F4 | Ronda 1 hecha, siete revisores; hallazgos en `04-revision.md` |
 | 2026-12-30 | Claude Code | F4 | Ronda 2 hecha; hallazgos resueltos o anotados. `make lint` en verde |
+| 2026-12-30 | Claude Code | F5–F7 | Suites en verde, propuesta 0182 aplicada y cierre aprobado por delegación |

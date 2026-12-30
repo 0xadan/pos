@@ -405,7 +405,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* CP-18, CP-113 y HU-10.
 - [ ] **T-AND2-05 Anotar sin conexión.** RN-29: cola de anotaciones con clave única, subida en lote y rechazos explicados (propuesta 0155). Depende de T-AND2-01. Va antes de T-AND2-03. *(cerrada salvo [Persona]: anotar en modo avión con un celular real y ver que suba)*
   *Acepta:* CP-114 y CP-115.
-- [ ] **T-AND2-03 Compra encargada.** RF-78, RF-94, RN-27 y «Queda poco» de RF-18: encargar un pedido a una persona con tope, efectivo y porcentaje de consulta; motivo por renglón; respuestas de un toque; rendición; foto de la boleta (propuesta 0153). Backend primero. Depende de T-AND2-01 y T-AND2-05.
+- [ ] **T-AND2-03 Compra encargada.** RF-78, RF-94, RN-27 y «Queda poco» de RF-18: encargar un pedido a una persona con tope, efectivo y porcentaje de consulta; motivo por renglón; respuestas de un toque; rendición; foto de la boleta (propuesta 0153). Backend primero. Depende de T-AND2-01 y T-AND2-05. *(cerrada salvo [Persona]: hacer una compra de prueba con un celular real)*
   *Acepta:* CP-106 a CP-108 y el escenario nuevo de HU-10.
 - [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56).
   *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
