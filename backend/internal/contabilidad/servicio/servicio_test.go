@@ -13,15 +13,14 @@ import (
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/auditoria"
-	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/reloj"
-	"pos/backend/migrations"
 )
 
 // 10.5 RNF-10: cantidad o dias <= 0 no arman el servicio.
 func TestNuevo_MasUsadosInvalido(t *testing.T) {
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

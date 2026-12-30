@@ -71,7 +71,7 @@ func fotoCatalogo(t *testing.T, c clienteAPI) string {
 }
 
 func TestFlujo_SugerirYConfirmar_HU05(t *testing.T) {
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	env["POS_LLM"] = "falso"
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)

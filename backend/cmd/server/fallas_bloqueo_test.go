@@ -16,7 +16,7 @@ import (
 
 // RNF-14 RN-12 CP-30 @PC-1.
 func TestFallas_BaseBloqueada(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	rutaDB := filepath.Join(dir, "pos.db")
 	e := arrancar(t, env)

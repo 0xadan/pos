@@ -40,13 +40,13 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/tiemporeal"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 const pinBueno = registro.Secreto("7391")
@@ -78,7 +78,7 @@ type ajustesPila struct {
 
 func nuevaPila(t *testing.T, aj ajustesPila) *pila {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

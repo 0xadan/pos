@@ -22,7 +22,7 @@ func TestApagado_NingunaTareaCorreAlCerrarLaBase(t *testing.T) {
 	alCerrarBase = func() { llamado++; alCerrar = pilas() }
 	t.Cleanup(func() { alCerrarBase = nil })
 
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	e := arrancar(t, env)
 	// Control: corriendo, las pilas muestran las tareas (si cambian de nombre, la prueba no quedaría mirando nada).
 	// Una tarea recién lanzada puede no haber entrado todavía en su función: se espera un rato corto.
@@ -48,7 +48,7 @@ func TestApagado_NingunaTareaCorreAlCerrarLaBase(t *testing.T) {
 
 // El armado real no deja dependencias sin conectar en los servicios de plata (B-104a).
 func TestArranque_SinDependenciasSinConectar(t *testing.T) {
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	e := arrancar(t, env)
 	apagar(t, e)
 	for _, l := range strings.Split(e.stderr.String(), "\n") {
@@ -64,7 +64,7 @@ func TestArranque_TareasAnotadas(t *testing.T) {
 	var anotadas []string
 	alAnotarTarea = func(nombre string) { anotadas = append(anotadas, nombre) }
 	t.Cleanup(func() { alAnotarTarea = nil })
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	apagar(t, arrancar(t, env))
 	quiero := []string{"permiso de ARCA", "refresco de condiciones IVA", "búsqueda de fotos", "worker del outbox",
 		"subidor de Drive", "cobros recibidos", "cobros de cuenta con QR", "transferencias de cobros de cuenta",

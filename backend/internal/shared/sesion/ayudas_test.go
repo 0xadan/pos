@@ -28,11 +28,11 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 const (
@@ -69,7 +69,7 @@ func nuevoEntorno(t *testing.T) *entorno { return armar(t, conPIN) }
 
 func armar(t *testing.T, m modo) *entorno {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

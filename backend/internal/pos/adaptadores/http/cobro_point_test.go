@@ -38,7 +38,7 @@ import (
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
-	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -47,7 +47,6 @@ import (
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 type vistaCobroPoint struct {
@@ -64,7 +63,7 @@ type vistaCobroPoint struct {
 }
 
 func TestAPICobroPoint_RF53_RN14(t *testing.T) {
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

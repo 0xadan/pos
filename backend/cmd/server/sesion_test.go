@@ -92,7 +92,7 @@ func mismoJSONProceso(got []byte, quiero string) bool {
 // e IA, y /ws, dan 401 sin_sesion sin cookie; /salud 200; / 200 o 503 (sin
 // interfaz compilada); GET /api/sesion 200 emparejado:false.
 func TestRun_RutasExigenSesion(t *testing.T) {
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	env["POS_LLM"] = "falso"
 	e := arrancar(t, env)
 	defer apagar(t, e)
@@ -153,7 +153,7 @@ func TestRun_RutasExigenSesion(t *testing.T) {
 // del cambio de precio lleva el dispositivo de la sesión («Caja PC»); el
 // emparejamiento queda auditado; el PIN malo no da cookie.
 func TestRun_EmparejarYUsar(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -243,7 +243,7 @@ func TestRun_EmparejarYUsar(t *testing.T) {
 
 // RNF-04 RNF-08: apagar y volver a arrancar no pide emparejar de nuevo.
 func TestRun_SesionSobreviveReinicio(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -271,7 +271,7 @@ func TestRun_SesionSobreviveReinicio(t *testing.T) {
 // el cliente recibe el cierre (Shutdown no cierra conexiones secuestradas:
 // RegisterOnShutdown → difusor.Cerrar).
 func TestRun_WSApagadoOrdenado(t *testing.T) {
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}

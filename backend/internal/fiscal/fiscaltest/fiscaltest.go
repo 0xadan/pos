@@ -21,12 +21,12 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 // Datos de referencia (los CUIT tienen dígito verificador válido).
@@ -60,7 +60,7 @@ type Entorno struct {
 // Nuevo arma el entorno completo con el WSAA falso y entorno "falso".
 func Nuevo(t testing.TB) *Entorno {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

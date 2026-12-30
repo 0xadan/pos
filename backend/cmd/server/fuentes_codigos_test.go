@@ -130,7 +130,7 @@ func TestServidor_FuentesCodigos_SoloLoopback(t *testing.T) {
 
 	t.Run("con las fuentes reales y sin internet el alta sigue", func(t *testing.T) {
 		vistos := registrarSalidas(t)
-		env, dir := envBase(t)
+		env, dir := envMigrada(t)
 		env["POS_EAN"] = config.EANOpenFoodFacts
 		e := arrancar(t, env)
 		defer apagar(t, e)

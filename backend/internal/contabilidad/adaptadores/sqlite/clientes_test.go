@@ -85,15 +85,15 @@ import (
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
-	"pos/backend/migrations"
 )
 
 func ptr[T any](v T) *T { return &v }
 
 func abrirBase(t *testing.T) (*db.Base, int64, int64) {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

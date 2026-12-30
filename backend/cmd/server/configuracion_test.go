@@ -81,7 +81,7 @@ func (c cajaConfig) quiereFeatures(quiero string) {
 
 func envConfig(t *testing.T) (map[string]string, string, registro.Secreto) {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	return env, dir, sembrarSesion(t, dir)
 }

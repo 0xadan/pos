@@ -77,7 +77,7 @@ func TestSinEANReal(t *testing.T) {
 	})
 
 	t.Run("POS_EAN inválida no arranca", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		env["POS_EAN"] = "off"
 		if salida := esperarError(t, env); !strings.Contains(salida, "POS_EAN") {
 			t.Errorf("stderr no nombra POS_EAN:\n%s", salida)
@@ -85,7 +85,7 @@ func TestSinEANReal(t *testing.T) {
 	})
 
 	t.Run("con POS_EAN=falso el endpoint usa el falso", func(t *testing.T) {
-		env, dir := envBase(t)
+		env, dir := envMigrada(t)
 		e := arrancar(t, env)
 		defer apagar(t, e)
 		c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}, cookie: sembrarSesion(t, dir)}

@@ -70,11 +70,11 @@ import (
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 // apertura de referencia: 2026-12-01 21:30 en Buenos Aires = 2026-12-02T00:30:00.000Z
@@ -124,7 +124,7 @@ func nuevoEntorno(t *testing.T) *entorno {
 
 func armar(t *testing.T, op opciones) *entorno {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

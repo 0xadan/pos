@@ -103,6 +103,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_DRIVE | frontend/e2e/servidor.sh | la fija | - |
 | POS_E2E_BINARIO | frontend/e2e/paralelo.sh | la fija | - |
 | POS_E2E_BINARIO | frontend/e2e/servidor.sh | la lee | - |
+| POS_E2E_MEDIR | frontend/e2e/paralelo.sh | la lee | - |
 | POS_E2E_PIN | frontend/e2e/ayudas.ts | la lee | - |
 | POS_E2E_PIN | frontend/e2e/servidor.sh | la lee y la fija | 7391 |
 | POS_E2E_PUERTO | frontend/diseno/playwright.config.ts | la lee | - |

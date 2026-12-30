@@ -70,7 +70,7 @@ func (c clienteAPI) pedir(metodo, ruta string, cuerpo any, cabeceras map[string]
 }
 
 func TestRun_CatalogoPorAPI(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
 	c.cookie = sembrarSesion(t, dir)
@@ -209,7 +209,7 @@ func (c clienteAPI) pedirMultipart(ruta, nombreArchivo string, archivo []byte, o
 // HTTP de previsualización, importación y actualización IMPORTACION 100% offline.
 func TestRun_ImportadorStarPOS_ProtegerOrigenYConfig(t *testing.T) {
 	// 1. Sin importador_starpos.json en DirConfig → arranca con defaults y protege Host/Origin.
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
 	c.cookie = sembrarSesion(t, dir)

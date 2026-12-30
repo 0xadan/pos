@@ -59,12 +59,12 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 const pinDueno = "739154"
@@ -90,7 +90,7 @@ type entorno struct {
 // cheddar pesable $12.000/kg ($8.000/kg). Margen mínimo por defecto: 1500 pb.
 func nuevoEntorno(t *testing.T) *entorno {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

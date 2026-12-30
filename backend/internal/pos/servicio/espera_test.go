@@ -45,10 +45,10 @@ import (
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/sesion"
-	"pos/backend/migrations"
 )
 
 // RF-02, RF-20: PausarTicketEnCurso, ListarTicketsEnEspera y RetomarTicketEnEspera
@@ -485,7 +485,7 @@ func TestEspera_CorteDeLuz_CP30(t *testing.T) {
 	if err := e.base.Cerrar(); err != nil {
 		t.Fatal(err)
 	}
-	b2, err := db.Abrir(t.Context(), e.rutaDB, migrations.Archivos)
+	b2, err := dbtest.Abrir(t.Context(), e.rutaDB)
 	if err != nil {
 		t.Fatal(err)
 	}

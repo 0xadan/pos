@@ -11,12 +11,11 @@ import (
 
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
 	"pos/backend/internal/contabilidad/dominio"
-	"pos/backend/internal/shared/db"
-	"pos/backend/migrations"
+	"pos/backend/internal/shared/db/dbtest"
 )
 
 func TestInsertarTurno_SegundoAbiertoEsErrTurnoAbierto(t *testing.T) {
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

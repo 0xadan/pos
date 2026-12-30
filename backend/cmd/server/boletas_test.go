@@ -36,7 +36,7 @@ type cajaBoleta struct {
 // vacío, es el contenido de ia.json.
 func arrancarBoleta(t *testing.T, iaJSON string) cajaBoleta {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_LLM"] = "falso"
 	if iaJSON != "" {
 		if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "ia.json"), []byte(iaJSON), 0o600); err != nil {

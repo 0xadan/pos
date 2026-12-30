@@ -38,7 +38,7 @@ func ventasEn(t *testing.T, dir string) int {
 // RF-74, RNF-12: volver atrás o restaurar con ventas posteriores al backup no las borra sin avisar: dice cuántas son y
 // pide escribir RECUPERAR. Sin esa palabra no toca nada.
 func TestRestaurarBackup_AvisaLoQueSePierde(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	sembrarVentaEnN(t, env, dir)

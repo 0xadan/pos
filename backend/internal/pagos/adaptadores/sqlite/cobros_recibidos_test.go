@@ -22,8 +22,8 @@ import (
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
-	"pos/backend/migrations"
 )
 
 func sembrarCuentasMP(t *testing.T, b *db.Base, repo *sqlite.Repositorio, ahora time.Time) (int64, int64) {
@@ -214,7 +214,7 @@ func TestCobrosRecibidosSQLite_PersistenciaConsultaOffline(t *testing.T) {
 	ruta := filepath.Join(t.TempDir(), "pos.db")
 	ahora := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
 
-	b, err := db.Abrir(ctx, ruta, migrations.Archivos)
+	b, err := dbtest.Abrir(ctx, ruta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestCobrosRecibidosSQLite_PersistenciaConsultaOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b2, err := db.Abrir(ctx, ruta, migrations.Archivos)
+	b2, err := dbtest.Abrir(ctx, ruta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,7 +636,7 @@ func TestVincularTransferenciaManual_CobroConIdExternoYaEnOtroPago_NoEsCandidato
 // M17: ListarCobrosEntre toma [desde, hasta), del más nuevo al más viejo, con su tope.
 func TestListarCobrosEntre(t *testing.T) {
 	ctx := t.Context()
-	b, err := db.Abrir(ctx, filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(ctx, filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

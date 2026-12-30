@@ -22,7 +22,7 @@ import (
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
-	"pos/backend/migrations"
+	"pos/backend/internal/shared/db/dbtest"
 )
 
 func TestRepositorio_TokenMPCifrado_RNF04(t *testing.T) {
@@ -35,7 +35,7 @@ func TestRepositorio_TokenMPCifrado_RNF04(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := db.Abrir(ctx, ruta, migrations.Archivos)
+	b, err := dbtest.Abrir(ctx, ruta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestRepositorio_TokenMPCifrado_RNF04(t *testing.T) {
 	}
 
 	exigir(b.Cerrar())
-	b, err = db.Abrir(ctx, ruta, migrations.Archivos)
+	b, err = dbtest.Abrir(ctx, ruta)
 	exigir(err)
 	t.Cleanup(func() { _ = b.Cerrar() })
 	repo = sqlite.NuevoRepositorio(b).ConCifrador(cif)

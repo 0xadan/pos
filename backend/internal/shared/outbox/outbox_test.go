@@ -23,10 +23,10 @@ import (
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
-	"pos/backend/migrations"
 )
 
 // inicio es la hora fija del reloj falso (UTC).
@@ -81,7 +81,7 @@ func nuevoEntorno(t *testing.T) *entorno {
 // abrir abre (o reabre) la base y arma un Outbox nuevo, como al arrancar.
 func (e *entorno) abrir() {
 	e.t.Helper()
-	b, err := db.Abrir(e.t.Context(), e.ruta, migrations.Archivos)
+	b, err := dbtest.Abrir(e.t.Context(), e.ruta)
 	if err != nil {
 		e.t.Fatalf("Abrir: %v", err)
 	}

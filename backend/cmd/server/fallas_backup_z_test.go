@@ -52,7 +52,7 @@ func avisoBackupNoCreado(t *testing.T, l llamador) bool {
 // aviso; un Z que ya tiene fila no cambia.
 func TestFallas_CorteEntreZYBackup(t *testing.T) {
 	const frase = "CENTINELA corte del Z"
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	rutaDB := filepath.Join(dir, "pos.db")

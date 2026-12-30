@@ -96,7 +96,7 @@ func (p *procesoCaja) post(ruta string, cuerpo any, quiero int) []byte {
 // catálogo; X imprime sin pulso; Z agrega el cierre sin pulso; F6 la
 // reimpresión. Todo queda auditado.
 func TestCajaCierre_PuntaAPunta(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	p := arrancarCaja(t, env, dir)
 	pulso := pulsoPorDefecto(t)
@@ -249,7 +249,7 @@ func insertarMovimientoPendiente(t *testing.T, dir string, vence time.Duration) 
 // de imprimir se imprime una vez al rearrancar dentro de la ventana; fuera de
 // la ventana se descarta (Warn, PROCESADO) sin mandar nada.
 func TestCajaCierre_ReinicioConOutboxPendiente(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	p := arrancarCaja(t, env, dir)
 	p.post("/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), http.StatusCreated)

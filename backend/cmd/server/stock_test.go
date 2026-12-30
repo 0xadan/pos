@@ -25,7 +25,7 @@ type cajaStock struct{ cajaBoleta }
 // dado de alta como Inmovilizado (inmovilizado_alta_dias = 0).
 func arrancarStock(t *testing.T) cajaStock {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_LLM"] = "falso"
 	if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "rentabilidad.json"), []byte(`{"inmovilizado_alta_dias": 0}`), 0o600); err != nil {
 		t.Fatal(err)

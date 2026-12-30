@@ -12,7 +12,7 @@ import (
 )
 
 func TestRestaurarBackup_PausaLaFacturacion(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	ventaID := sembrarVentaEnN(t, env, dir)

@@ -11,7 +11,7 @@ import (
 // RF-74, RNF-12: con el servidor prendido el comando no restaura: la caja seguiría cobrando en la base vieja, ya
 // borrada, y esas ventas se perderían al reiniciar. Corta antes de pedir el PIN y nombra el script que lo apaga.
 func TestRestaurarBackup_ConElServidorPrendidoNoToca(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	sembrarVentaEnN(t, env, dir)

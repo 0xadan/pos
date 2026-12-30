@@ -9,12 +9,12 @@ import (
 	"pos/backend/internal/pagos/adaptadores/sqlite"
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/db"
-	"pos/backend/migrations"
+	"pos/backend/internal/shared/db/dbtest"
 )
 
 func abrirBasePagos(t *testing.T) (*db.Base, *sqlite.Repositorio) {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

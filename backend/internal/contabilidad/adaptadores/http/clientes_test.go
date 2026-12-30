@@ -23,20 +23,20 @@ import (
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 var conDecimalesHTTP = regexp.MustCompile(`":\s*-?\d+\.\d+`)
 
 func nuevaAPIConFiado(t *testing.T, conPIN, fiadoEnabled bool) *api {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,13 +22,13 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
-	"pos/backend/migrations"
 )
 
 // RF-33, RN-22, HU-17 @PC-1
 func TestSQLite_DevolucionesYContabilidad(t *testing.T) {
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

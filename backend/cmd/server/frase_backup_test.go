@@ -41,7 +41,7 @@ func (p *procesoCaja) cerrarTurno(extra map[string]any) backupDelZ {
 }
 
 func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	p := arrancarCaja(t, env, dir)
@@ -115,7 +115,7 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 // Sección 13, paso 4: el primer crear-backup deja la frase cargada; el segundo no la pide. Ilegible, la pide y la
 // reemplaza; si lo que falla es la base, corta sin reemplazar nada.
 func TestCrearBackupCLI_DejaLaFraseCargada(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	correr := func(pines ...string) (string, string, error) {
@@ -190,7 +190,7 @@ func TestCrearBackupCLI_DejaLaFraseCargada(t *testing.T) {
 
 // Una falla al leer la base no es una clave ilegible: crear-backup corta y no pide ni reemplaza la frase.
 func TestClaveFraseParaBackup_FallaDeLaBase(t *testing.T) {
-	_, dir := envBase(t)
+	_, dir := envMigrada(t)
 	b := abrirBase(t, dir)
 	if err := b.Cerrar(); err != nil {
 		t.Fatal(err)
@@ -209,7 +209,7 @@ func TestClaveFraseParaBackup_FallaDeLaBase(t *testing.T) {
 // RNF-11: restaurar avisa que rige la frase de la época del backup, solo si la base la trae cargada.
 func TestRestaurarBackup_AvisaQueFraseRige(t *testing.T) {
 	for _, cargada := range []bool{true, false} {
-		env, dir := envBase(t)
+		env, dir := envMigrada(t)
 		fijarPINPrevio(t, env)
 		dirBackups := crearDirBackups(t, dir)
 		var out, errOut bufferSeguro

@@ -22,7 +22,7 @@ func (c cajaOperador) cargarFrase() {
 }
 
 func TestCopiaAhora(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	c := operadorEn(t, env, dir)

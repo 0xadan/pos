@@ -48,6 +48,7 @@ import (
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/registro"
@@ -55,7 +56,6 @@ import (
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 var fechaRef = time.Date(2026, 12, 2, 0, 30, 0, 0, time.UTC)
@@ -88,7 +88,7 @@ type api struct {
 
 func nuevaAPI(t *testing.T, abrirTurno bool) *api {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

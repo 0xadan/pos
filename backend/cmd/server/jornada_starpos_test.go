@@ -281,7 +281,7 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 		t.Fatalf("jornada sin ventas")
 	}
 
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_IMPRESORA"] = "falso"
 	env["POS_MP"] = "falso"
 	env["POS_ARCA"] = "falso"

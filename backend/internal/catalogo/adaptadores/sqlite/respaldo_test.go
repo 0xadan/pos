@@ -13,15 +13,15 @@ import (
 	"pos/backend/internal/catalogo/adaptadores/sqlite"
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
-	"pos/backend/migrations"
 )
 
 var ahora = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
 func abrir(t *testing.T) (*db.Base, *sqlite.Repositorio) {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

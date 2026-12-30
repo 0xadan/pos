@@ -36,7 +36,7 @@ type subproceso struct {
 // envProceso arma la carpeta, deja el PIN del Dueño y devuelve el entorno del servidor.
 func envProceso(t *testing.T) (map[string]string, string) {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
 		t.Fatal(err)

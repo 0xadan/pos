@@ -24,7 +24,7 @@ import (
 
 // RF-46, RN-21 @PC-1
 func TestRN21_TablaCompletaPC1_19(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}, cookie: sembrarSesion(t, dir)}

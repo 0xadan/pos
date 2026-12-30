@@ -18,7 +18,7 @@ type cajaOperador struct {
 
 func arrancarOperador(t *testing.T) cajaOperador {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	return operadorEn(t, env, dir)
 }
@@ -174,7 +174,7 @@ func TestOperador_AltaDesdeCajeroPideDuenoYBloqueo(t *testing.T) {
 
 // Emparejar sigue pidiendo PIN y suma el 429 tras el bloqueo (supuesto 4).
 func TestOperador_EmparejarBloqueo429(t *testing.T) {
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 10 * time.Second}}

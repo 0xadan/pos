@@ -25,7 +25,7 @@ type recupera struct {
 // conCopia arranca, carga la frase, hace una copia y después agrega lo que la recuperación tiene que borrar.
 func conCopia(t *testing.T) (recupera, int64) {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	crearDirBackups(t, dir)
 	r := recupera{env: env}
@@ -256,7 +256,7 @@ func TestRecuperarCopia_SiAlgoCambiaQuedaLaBaseQueEstaba(t *testing.T) {
 
 // Un corte a mitad de la instalación: al arrancar vuelve lo que había y no se reintenta.
 func TestRecuperarCopia_Cortada(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	cfg, err := config.Cargar(entorno(env))
 	if err != nil {
 		t.Fatal(err)

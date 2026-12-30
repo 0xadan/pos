@@ -116,6 +116,7 @@ Decidido en ADR 0005. Un solo formato para toda la base:
 
 ## Pruebas
 
+- La base se abre con `dbtest.Abrir(t.Context(), ruta)`, que copia una ya migrada; `db.Abrir` queda para probar las migraciones y el primer arranque (`.claude/rules/pruebas.md`).
 - Archivo temporal (`filepath.Join(t.TempDir(), "pos.db")`), no `:memory:` cuando se prueba WAL, reinicio o dos conexiones.
 - Reloj `reloj.Falso` con `Avanzar`; sin `sleep`.
 - Prueba de "reinicio a mitad": cerrar las conexiones sin terminar el proceso del worker y reabrir.

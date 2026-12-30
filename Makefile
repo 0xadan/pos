@@ -17,7 +17,7 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 CANDADO := bash $(CURDIR)/scripts/agentes/candado.sh
 
 .PHONY: capturas-diseno comparar-capturas lienzo
-.PHONY: test-race help dev-config frontend-deps verificar-deps dev dev-celular dev-backend dev-pin dev-ia-clave test test-frontend test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
+.PHONY: test-race help dev-config frontend-deps verificar-deps dev dev-celular dev-backend dev-pin dev-ia-clave test test-go test-instalacion test-frontend test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -80,13 +80,22 @@ dev-ia-clave: dev-config ## Carga la clave de la IA en ./.dev-data (pide clave y
 		POS_LOG_NIVEL=info \
 		go run ./cmd/server llm-clave $(ARGS)
 
+# Procesos en que se reparte cmd/server dentro de make test (scripts/agentes/pruebas-go.sh).
+GO_PARTES ?= 4
+
 test: verificar-deps ## Pruebas unitarias y de integración (Go con temporales en memoria + Vitest + medir-ram.sh + instalacion_test.sh + kit de agentes)
-	cd $(BACKEND) && bash $(CURDIR)/scripts/agentes/tmp-rapido.sh go test -timeout 20m ./...
+	@$(MAKE) --no-print-directory -j2 --output-sync=target test-go test-instalacion
 	cd $(FRONTEND) && pnpm test
 	bash scripts/interfaz/medir-ram_test.sh
-	bash scripts/mint/instalacion_test.sh
 	python3 -B -m unittest discover -s scripts/agentes -p '*_test.py'
 	python3 -B -m unittest discover -s scripts/documentacion -p '*_test.py'
+
+# Las dos largas de make test; corren a la vez y cada una muestra su salida entera al terminar.
+test-go:
+	cd $(BACKEND) && bash $(CURDIR)/scripts/agentes/tmp-rapido.sh bash $(CURDIR)/scripts/agentes/pruebas-go.sh $(GO_PARTES) -timeout 20m
+
+test-instalacion:
+	bash scripts/mint/instalacion_test.sh
 
 test-frontend: verificar-deps ## Solo el frontend: Vitest, eslint y svelte-check (tandas de pantalla; make test completo va al cierre)
 	cd $(FRONTEND) && pnpm test
@@ -99,7 +108,7 @@ test-race: ## Compuerta -race de fiscal, pos y pagos (lenta; sin tope de reloj e
 # Partes en paralelo de make test-e2e (cada una con su backend y su puerto).
 # En CI va de a una. SPEC corre solo esas specs, en un proceso:
 #   make test-e2e SPEC="e2e/caja-cobro.spec.ts e2e/cobro-qr.spec.ts"
-E2E_PARTES ?= $(if $(CI),1,3)
+E2E_PARTES ?= $(if $(CI),1,4)
 SPEC ?=
 
 test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171+) + e2e-semilla; E2E_PARTES=N partes en paralelo, SPEC=archivos para correr solo esas specs. Espera si ya hay otra corriendo

@@ -84,7 +84,7 @@ func TestAcepta3_NingunSecretoEnLogs(t *testing.T) {
 }
 
 func recorrerSinSecretos(t *testing.T, formato string) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_LOG_FORMATO"] = formato
 	env["POS_LOG_NIVEL"] = "debug"
 	ctx := t.Context()
@@ -301,7 +301,7 @@ func recortar(s string) string {
 func TestRun_TokenNuncaEnLogs(t *testing.T) {
 	for _, formato := range []string{"texto", "json"} {
 		t.Run(formato, func(t *testing.T) {
-			env, dir := envBase(t)
+			env, dir := envMigrada(t)
 			env["POS_LOG_FORMATO"] = formato
 			env["POS_LOG_NIVEL"] = "debug"
 			fijarPINPrevio(t, env)

@@ -21,10 +21,10 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 var inicio = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
@@ -47,7 +47,7 @@ type entorno struct {
 func nuevoEntorno(t *testing.T) *entorno {
 	t.Helper()
 	ruta := filepath.Join(t.TempDir(), "pos.db")
-	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), ruta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestAsegurarDueno_Idempotente(t *testing.T) {
 // desde dos instancias de la base sobre el mismo archivo, dejan un solo Dueño.
 func TestAsegurarDueno_Concurrente(t *testing.T) {
 	e := nuevoEntorno(t)
-	otra, err := db.Abrir(t.Context(), e.ruta, migrations.Archivos)
+	otra, err := dbtest.Abrir(t.Context(), e.ruta)
 	if err != nil {
 		t.Fatal(err)
 	}

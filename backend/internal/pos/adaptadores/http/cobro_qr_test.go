@@ -34,7 +34,7 @@ import (
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
-	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -44,11 +44,10 @@ import (
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/tiemporeal"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 func TestAPICobroQR_RF08_CP05(t *testing.T) {
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +206,7 @@ func TestAPICobroQR_RF08_CP05(t *testing.T) {
 //	pagos_parciales: [{"medio","cuenta_cobro_id","monto_centavos","pasado_manual"?}]
 //	restante_centavos: int, cobro_abierto: bool
 func TestHTTP_TicketParcialSinIntento(t *testing.T) {
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

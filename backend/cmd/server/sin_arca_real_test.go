@@ -103,7 +103,7 @@ func TestSinARCAReal(t *testing.T) {
 	})
 
 	t.Run("POS_ARCA inválida no arranca", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		env["POS_ARCA"] = "afip"
 		if salida := esperarError(t, env); !strings.Contains(salida, "POS_ARCA") {
 			t.Errorf("stderr no nombra POS_ARCA:\n%s", salida)
@@ -111,7 +111,7 @@ func TestSinARCAReal(t *testing.T) {
 	})
 
 	t.Run("con POS_ARCA=falso el endpoint fiscal usa el falso", func(t *testing.T) {
-		env, dir := envBase(t)
+		env, dir := envMigrada(t)
 		e := arrancar(t, env)
 		defer apagar(t, e)
 		c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}, cookie: sembrarSesion(t, dir)}

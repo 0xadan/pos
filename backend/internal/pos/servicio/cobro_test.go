@@ -107,13 +107,13 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 const pinDuenoPrueba = "7391"
@@ -189,7 +189,7 @@ func nuevoEntornoCobro(t *testing.T, opts ...opcionCobro) *entornoCobro {
 	}
 
 	ruta := filepath.Join(t.TempDir(), "pos.db")
-	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), ruta)
 	if err != nil {
 		t.Fatal(err)
 	}

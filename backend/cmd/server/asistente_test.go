@@ -25,7 +25,7 @@ type cajaAsistente struct {
 // (que el transporte solo-loopback corta).
 func arrancarAsistente(t *testing.T, falsoLLM, activado bool) cajaAsistente {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	if falsoLLM {
 		env["POS_LLM"] = "falso"
 	}

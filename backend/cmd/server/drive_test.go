@@ -86,7 +86,7 @@ func TestServidor_Drive_SoloLoopback(t *testing.T) {
 
 	t.Run("servidor con POS_DRIVE=google: conectar da «sin internet» y no guarda nada", func(t *testing.T) {
 		vistos := registrarSalidas(t)
-		env, dir := envBase(t)
+		env, dir := envMigrada(t)
 		fijarPINPrevio(t, env)
 		tok := sembrarSesion(t, dir)
 		env["POS_DRIVE"] = "google"
@@ -115,7 +115,7 @@ func TestServidor_Drive_SoloLoopback(t *testing.T) {
 	})
 
 	t.Run("POS_DRIVE inválida no arranca", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		env["POS_DRIVE"] = "dropbox"
 		if salida := esperarError(t, env); !strings.Contains(salida, "POS_DRIVE") {
 			t.Errorf("stderr no nombra POS_DRIVE:\n%s", salida)

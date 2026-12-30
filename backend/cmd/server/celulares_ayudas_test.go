@@ -40,7 +40,7 @@ func puertoLibre(t *testing.T) string {
 
 func envCelulares(t *testing.T) (map[string]string, string) {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_ORIGEN_REMOTO"] = origenCel
 	env["POS_DIRECCION_REMOTA"] = puertoLibre(t)
 	fijarPINPrevio(t, env)

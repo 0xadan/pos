@@ -16,7 +16,7 @@ import (
 
 func backupDePrueba(t *testing.T) (env map[string]string, dir, ruta string) {
 	t.Helper()
-	env, dir = envBase(t)
+	env, dir = envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	sembrarVentaEnN(t, env, dir)
@@ -175,7 +175,7 @@ func TestRestaurarBackup_RepetirTrasUnCorteNoBorraLoOriginal(t *testing.T) {
 
 // Una restauración que falla después de instalar (acá, al auditar) no se lleva la base que andaba.
 func TestRestaurarBackup_FallaDespuesDeInstalar(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	sembrarVentaEnN(t, env, dir)

@@ -20,11 +20,10 @@ import (
 	"pos/backend/internal/compras_ia/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
-	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 const (
@@ -36,7 +35,7 @@ const (
 // el mux sin la sesión de «Caja PC».
 func nuevaAPIReal(t *testing.T) (*api, http.Handler) {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

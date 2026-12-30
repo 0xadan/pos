@@ -15,16 +15,16 @@ import (
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 func TestExportarPLU_Reinicio(t *testing.T) {
 	ruta := filepath.Join(t.TempDir(), "pos.db")
 	armarEn := func() (*db.Base, *servicio.Servicio, *outbox.Outbox, *falso.DestinoPLU) {
-		b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+		b, err := dbtest.Abrir(t.Context(), ruta)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -33,7 +33,7 @@ type cajaOfertas struct {
 
 func arrancarOfertas(t *testing.T) cajaOfertas {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := cajaOfertas{e: e, cajaOperador: cajaOperador{

@@ -30,7 +30,7 @@ func cerrarZPorAPI(t *testing.T, l llamador) {
 // RNF-11 RN-07 CP-19 CP-44 @PC-6.
 func TestFallas_RestaurarCierreZEnCarpetaLimpia(t *testing.T) {
 	const frase = "CENTINELA fallas del molino"
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	rutaOrig := filepath.Join(dir, "pos.db")

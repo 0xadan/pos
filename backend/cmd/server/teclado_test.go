@@ -119,7 +119,7 @@ func leerTeclado(t *testing.T, env map[string]string, dir string) (tecladoProces
 // RF-27 hueco 5 10.5: sin atajos.json en POS_DIR_CONFIG arranca con el mapa
 // por defecto, lo registra y expone lector_umbral_ms de features.json (50).
 func TestRun_SinAtajosUsaPorDefecto(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_LOG_NIVEL"] = "info"
 	r, salida := leerTeclado(t, env, dir)
 	if r.LectorUmbralMs != 50 {
@@ -138,7 +138,7 @@ func TestRun_SinAtajosUsaPorDefecto(t *testing.T) {
 // RF-27 10.1: el atajos.json de POS_DIR_CONFIG manda (R reasignada a Alt+R)
 // y el umbral sale de features.json.
 func TestRun_AtajosDeLaConfigVigente(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	atajosConCambio(t, env["POS_DIR_CONFIG"], "retiro", "Alt+R")
 	cambiarFeature(t, env["POS_DIR_CONFIG"], "lector_umbral_ms", "40")
 	r, _ := leerTeclado(t, env, dir)
@@ -160,7 +160,7 @@ func TestRun_AtajosInvalidoNoArranca(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			env, _ := envBase(t)
+			env, _ := envMigrada(t)
 			atajosConCambio(t, env["POS_DIR_CONFIG"], c.accion, c.tecla)
 			salida := esperarError(t, env)
 			if !strings.Contains(salida, "atajos") || !strings.Contains(salida, c.accion) {
@@ -169,7 +169,7 @@ func TestRun_AtajosInvalidoNoArranca(t *testing.T) {
 		})
 	}
 	t.Run("JSON roto", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "atajos.json"), []byte(`{"version":1,"teclas":{`), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +182,7 @@ func TestRun_AtajosInvalidoNoArranca(t *testing.T) {
 // RF-27 M179 (ADR 0116): el atajos.json de una versión anterior, sin una acción
 // nueva, no frena el arranque ni la recuperación de una copia; queda registrado.
 func TestRun_AtajosDeVersionAnterior_M179(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	atajosConCambio(t, env["POS_DIR_CONFIG"], "retiro", "Alt+R")
 	ruta := filepath.Join(env["POS_DIR_CONFIG"], "atajos.json")
 	b, err := os.ReadFile(ruta)
@@ -213,7 +213,7 @@ func TestRun_AtajosDeVersionAnterior_M179(t *testing.T) {
 func TestRun_UmbralFueraDeRango(t *testing.T) {
 	for _, v := range []string{"0", "501"} {
 		t.Run(v, func(t *testing.T) {
-			env, _ := envBase(t)
+			env, _ := envMigrada(t)
 			cambiarFeature(t, env["POS_DIR_CONFIG"], "lector_umbral_ms", v)
 			if salida := esperarError(t, env); !strings.Contains(salida, "lector_umbral_ms") {
 				t.Errorf("el registro no menciona lector_umbral_ms:\n%s", salida)
@@ -222,7 +222,7 @@ func TestRun_UmbralFueraDeRango(t *testing.T) {
 	}
 	for _, v := range []string{"1", "500"} {
 		t.Run(v, func(t *testing.T) {
-			env, _ := envBase(t)
+			env, _ := envMigrada(t)
 			cambiarFeature(t, env["POS_DIR_CONFIG"], "lector_umbral_ms", v)
 			apagar(t, arrancar(t, env))
 		})

@@ -67,7 +67,7 @@ func decodificarCodigoErrorProceso(t *testing.T, b []byte) string {
 // servidor con cobro en efectivo, mixto, fiado sobre límite con PIN, F11 y
 // persistencia del outbox VentaConfirmada tras reinicio del proceso.
 func TestRun_CobroEfectivoFiadoMixto_Y_OutboxReinicio(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	// Configura múltiplo de redondeo de precios ($50 = 5.000 centavos) para probar CP-43:
 	// los cobros NO se redondean al múltiplo.
@@ -291,7 +291,7 @@ func TestRun_CobroEfectivoFiadoMixto_Y_OutboxReinicio(t *testing.T) {
 // de impresión de /api/caja/ticket/cobrar y rechaza enum inválido al arrancar.
 func TestRun_ImpresionModosConfig(t *testing.T) {
 	t.Run("impresion_modo=siempre fuerza imprimir=true en respuesta y outbox", func(t *testing.T) {
-		env, dir := envBase(t)
+		env, dir := envMigrada(t)
 		fijarPINPrevio(t, env)
 		escribirFeaturesCobro(t, env["POS_DIR_CONFIG"], map[string]any{
 			"impresion_modo":    "siempre",
@@ -344,7 +344,7 @@ func TestRun_ImpresionModosConfig(t *testing.T) {
 	})
 
 	t.Run("enum inválido en features.json falla al arrancar", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		escribirFeaturesCobro(t, env["POS_DIR_CONFIG"], map[string]any{
 			"impresion_modo": "automatico",
 		})

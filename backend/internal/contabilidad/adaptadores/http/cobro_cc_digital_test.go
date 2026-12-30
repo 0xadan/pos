@@ -26,6 +26,7 @@ import (
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -33,7 +34,6 @@ import (
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 type apiDigital struct {
@@ -52,7 +52,7 @@ func nuevaAPIDigital(t *testing.T) *apiDigital {
 // nuevaAPIDigitalConTope cablea el receptor del cobro de cuenta (T-PC3-12) con el tope dado (centavos; 0 = apagado).
 func nuevaAPIDigitalConTope(t *testing.T, tope int64) *apiDigital {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

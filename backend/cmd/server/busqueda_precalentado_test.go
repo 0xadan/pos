@@ -56,7 +56,7 @@ func quiereOrden(t *testing.T, caso string, got []string, quiero ...string) {
 // ventas del turno no cambian el orden de su primera búsqueda. (2) Al rearrancar con el turno
 // abierto se calcula antes de escuchar: las ventas hechas después del arranque no lo cambian.
 func TestServidor_MasVendidosAlAbrirYAlArrancar_I1(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_LLM"] = "falso"
 	fijarPINPrevio(t, env)
 	c := arrancarPrecalentado(t, env, dir)

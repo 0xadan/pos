@@ -18,8 +18,8 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/registro"
-	"pos/backend/migrations"
 )
 
 const (
@@ -60,7 +60,7 @@ func nuevoEntorno(t *testing.T) *entorno {
 // arranque nuevo del servidor.
 func (e *entorno) abrir() {
 	e.t.Helper()
-	b, err := db.Abrir(e.t.Context(), filepath.Join(e.dir, "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(e.t.Context(), filepath.Join(e.dir, "pos.db"))
 	if err != nil {
 		e.t.Fatal(err)
 	}

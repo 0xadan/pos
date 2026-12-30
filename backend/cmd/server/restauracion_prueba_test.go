@@ -9,7 +9,7 @@ import (
 
 // RF-25: una restauración que termina bien queda registrada y apaga el aviso mensual; una que falla, no.
 func TestRestaurarBackup_RegistraLaPruebaMensual(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	dirBackups := crearDirBackups(t, dir)
 	var out, errOut bufferSeguro

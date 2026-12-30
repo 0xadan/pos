@@ -52,7 +52,7 @@ jobs:
     name: make test-e2e (parte ${{ matrix.parte }} de 3)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # Las mismas 3 partes que en la PC (e2e/paralelo.sh), cada una en su máquina y con su base:
+    # 3 partes que tardan parecido (scripts/agentes/partes_e2e.py), cada una en su máquina y con su base:
     # de a una, la suite pasa el tope y lo que deja una spec le tapa los avisos a otra.
     strategy:
       fail-fast: false
@@ -74,7 +74,9 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: make frontend-deps
       - run: cd frontend && pnpm exec playwright install --with-deps chromium
-      - run: make test-e2e SPEC="--shard=${{ matrix.parte }}/3"
+      - run: |
+          specs="$(python3 -B scripts/agentes/partes_e2e.py 3 ${{ matrix.parte }})"
+          make test-e2e SPEC="$specs"
         env:
           POS_E2E_TOPE_MIN: 45
       - uses: actions/upload-artifact@v4

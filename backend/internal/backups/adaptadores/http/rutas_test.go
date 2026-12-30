@@ -27,13 +27,13 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 const (
@@ -92,7 +92,7 @@ func nuevaAPI(t *testing.T) *api {
 		}
 	}
 	a := &api{t: t, dir: backups, drv: falso.NuevoDrive(datos), reloj: reloj.NuevoFalso(inicio)}
-	b, err := db.Abrir(t.Context(), filepath.Join(datos, "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(datos, "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

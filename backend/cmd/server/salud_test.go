@@ -21,7 +21,7 @@ func TestArranque_ConfigDeInformesInvalidaNoCierraLaCaja(t *testing.T) {
 	for _, archivo := range []string{"salud.json", "rentabilidad.json", "combos.json"} {
 		for nombre, contenido := range map[string]string{"campo desconocido": `{"otro": 1}`, "no es JSON": `{`} {
 			t.Run(archivo+" "+nombre, func(t *testing.T) {
-				env, _ := envBase(t)
+				env, _ := envMigrada(t)
 				ruta := filepath.Join(env["POS_DIR_CONFIG"], archivo)
 				if err := os.WriteFile(ruta, []byte(contenido), 0o600); err != nil {
 					t.Fatal(err)
@@ -41,7 +41,7 @@ func TestArranque_ConfigDeInformesInvalidaNoCierraLaCaja(t *testing.T) {
 
 // El archivo ausente usa el defecto (1000): arranca y la ruta existe (sin sesión responde 401, no 404).
 func TestArranque_SaludSinArchivoMontaLaRuta(t *testing.T) {
-	env, _ := envBase(t)
+	env, _ := envMigrada(t)
 	e := arrancar(t, env)
 	defer apagar(t, e)
 	resp, err := http.Get("http://" + e.addr + "/api/salud/avisos")

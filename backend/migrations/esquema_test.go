@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/migrations"
 )
 
@@ -26,10 +27,12 @@ var (
 	luego = db.Fecha(time.Date(2026, 11, 29, 12, 0, 2, 0, time.UTC))
 )
 
+// abrir da una base con todas las migraciones, aplicadas una sola vez por corrida del paquete. Lo que prueba el paso de
+// una base vieja a la nueva usa db.Abrir directo.
 func abrir(t *testing.T) *db.Base {
 	t.Helper()
 	ruta := filepath.Join(t.TempDir(), "pos.db")
-	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), ruta)
 	if err != nil {
 		t.Fatalf("Abrir con las migraciones embebidas: %v", err)
 	}

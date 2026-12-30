@@ -48,8 +48,21 @@ compilar_binarios() {
 	)
 }
 
+# Por debajo de los puertos que reparte el sistema (32768 en adelante): las pruebas de Go, que corren a la vez, usan
+# esos, y podrían tomar el elegido antes de que arranque el servidor.
 puerto_libre() {
-	python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'
+	python3 -c '
+import random, socket
+for p in random.sample(range(20000, 32000), 50):
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", p))
+        except OSError:
+            continue
+    print(p)
+    break
+else:
+    raise SystemExit("sin puerto libre")'
 }
 
 esperar_salud() {

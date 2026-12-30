@@ -28,7 +28,7 @@ const aperturaCuerpo = `{"fondo_fijo_centavos":2000000}`
 // T-PC1-13 (RF-01, RF-30): GET /api/caja/busqueda (exige turno) y GET
 // /api/caja/consultor/{codigo} (sin turno) montadas con sesión.
 func TestRun_RutasCajaMontadas(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -115,7 +115,7 @@ func TestRun_MasUsadosConfigInvalida(t *testing.T) {
 		`{"cantidad":16,"dias":-1}`,
 	} {
 		t.Run(mu, func(t *testing.T) {
-			env, _ := envBase(t)
+			env, _ := envMigrada(t)
 			escribirFeatures(t, env["POS_DIR_CONFIG"], mu)
 			salida := esperarError(t, env)
 			if !strings.Contains(salida, "mas_usados") {
@@ -129,7 +129,7 @@ func TestRun_MasUsadosConfigInvalida(t *testing.T) {
 // deja el mismo turno y la misma lista, sin otra auditoría ni recálculo
 // (aunque entre medio aparezca un genérico 07 que entraría si se recalculara).
 func TestRun_TurnoSobreviveReinicio(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -189,7 +189,7 @@ func TestRun_TurnoSobreviveReinicio(t *testing.T) {
 // Confirmada/DevueltaParcial (excluyendo Cancelada, AJUSTE, ítems en 0 por
 // Supr e ítems devueltos por completo).
 func TestVentasRecientes_PendienteT_PC1_10(t *testing.T) {
-	_, dir := envBase(t)
+	_, dir := envMigrada(t)
 	base := abrirBase(t, dir)
 	var hayItemVenta bool
 	if err := base.Lector().QueryRowContext(t.Context(),
@@ -239,7 +239,7 @@ func TestVentasRecientes_PendienteT_PC1_10(t *testing.T) {
 	}
 
 	t.Run("ranking real en mas-usados", func(t *testing.T) {
-		env, dir2 := envBase(t)
+		env, dir2 := envMigrada(t)
 		fijarPINPrevio(t, env)
 		b := abrirBase(t, dir2)
 

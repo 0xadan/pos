@@ -44,7 +44,7 @@ func (c clienteAPI) pedirBinario(metodo, ruta string, cuerpo []byte) (int, http.
 
 // RF-56: de punta a punta con el LLM falso.
 func TestRun_FotosDeProductos(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_LLM"] = "falso"
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)

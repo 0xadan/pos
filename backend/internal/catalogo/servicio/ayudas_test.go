@@ -17,11 +17,11 @@ import (
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 var inicio = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
@@ -66,7 +66,7 @@ func nuevoEntorno(t *testing.T, conDueno bool) *entorno {
 // armar permite elegir el Dueño y el catálogo de acciones de la auditoría.
 func armar(t *testing.T, modo modoDueno, acciones []string) *entorno {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

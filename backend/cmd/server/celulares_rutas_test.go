@@ -230,7 +230,7 @@ func TestCelular_ConCookieLoNoAbierto403(t *testing.T) {
 
 // H2: sin PIN del Dueño cargado, desde la red no se puede poner el primero.
 func TestCelular_PrimerPINSoloEnLaPC(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	env["POS_ORIGEN_REMOTO"], env["POS_DIRECCION_REMOTA"] = origenCel, puertoLibre(t)
 	e := arrancar(t, env)
 	defer apagar(t, e)

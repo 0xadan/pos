@@ -110,7 +110,7 @@ func sembrarNormalPorAPI(t *testing.T, c clienteAPI, nombre string, precio int64
 // sin_sesion), Origin propio (403) y turno abierto (409 sin_turno); al abrir
 // turno quedan habilitadas.
 func TestRun_RutasTicketMontadasYExigeTurno(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	defer apagar(t, e)
@@ -158,7 +158,7 @@ func TestRun_RutasTicketMontadasYExigeTurno(t *testing.T) {
 // RNF-01, RNF-03: flujo completo contra run real + reinicio del servidor con
 // recuperación del ticket EnCurso + auditoría ITEM_BORRADO.
 func TestRun_TicketCP01_CP02_AuditoriaSupr_Y_Reinicio(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -295,7 +295,7 @@ func TestRun_TicketCP01_CP02_AuditoriaSupr_Y_Reinicio(t *testing.T) {
 // RF-60, 10.5, RNF-10: con agrupar_escaneos = false en features.json, run
 // real crea líneas separadas al escanear el mismo producto dos veces.
 func TestRun_AgruparEscaneosFlag(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	escribirFlagAgrupar(t, env["POS_DIR_CONFIG"], false)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
@@ -338,7 +338,7 @@ func TestRun_AgruparEscaneosFlag(t *testing.T) {
 // panel y pesables, HU-18 (unidades=4), CP-40 ($1.000 -> 83 g sin recalcular),
 // persistencia tras reinicio y Supr completo sobre pesable > 1 kg auditado.
 func TestRun_PanelYPesablesCP40YReinicio_RF63(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -585,7 +585,7 @@ func TestRun_PanelYPesablesCP40YReinicio_RF63(t *testing.T) {
 // RF-20, RNF-04, RNF-09: las 3 rutas de tickets en espera están montadas bajo
 // ProtegerOrigen y sesion.Exigir, exigen turno abierto y devuelven lista vacía.
 func TestRun_RutasEsperaMontadasYExigeSesionYTurno(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	defer apagar(t, e)
@@ -631,7 +631,7 @@ func TestRun_RutasEsperaMontadasYExigeSesionYTurno(t *testing.T) {
 // GET /api/caja/espera, retomar los 4 ítems intactos, auto-pausar y limpiar
 // EnCurso vaciado por Supr sin DELETE ni entradas extra en log_auditoria.
 func TestRun_Espera_HU03_Y_ReinicioCP30(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 

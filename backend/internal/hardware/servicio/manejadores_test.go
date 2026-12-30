@@ -56,10 +56,10 @@ import (
 	"pos/backend/internal/hardware/dominio"
 	"pos/backend/internal/hardware/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
-	"pos/backend/migrations"
 )
 
 var (
@@ -166,7 +166,7 @@ type entornoHW struct {
 
 func nuevoEntornoHW(t *testing.T, cfg dominio.ConfigImpresora) *entornoHW {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

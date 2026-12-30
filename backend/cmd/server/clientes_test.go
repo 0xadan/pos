@@ -49,7 +49,7 @@ func escribirFlagFiado(t *testing.T, dirConfig string, fiado bool) {
 // apertura $20.000, alta Juan Pérez $15.000, W en ticket vacío, F3, Alt+W
 // $10.000 con vuelto $10.000, efectivo esperado $30.000, reinicio del servidor).
 func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 
@@ -183,7 +183,7 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 // 10.5, RNF-10, RF-21: con fiado_enabled = false en features.json,
 // GET /api/caja/features responde false; los clientes se cargan y se eligen igual, y solo se bloquea fiar.
 func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	escribirFlagFiado(t, env["POS_DIR_CONFIG"], false)
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
@@ -241,7 +241,7 @@ func TestServer_DeudoresPlazoDeFeatures(t *testing.T) {
 		want   int
 	}{{"45 en features.json", 45, 45}, {"clave ausente: 30 por defecto", 0, 30}} {
 		t.Run(c.nombre, func(t *testing.T) {
-			env, dir := envBase(t)
+			env, dir := envMigrada(t)
 			escribirPlazoFiado(t, env["POS_DIR_CONFIG"], c.dias)
 			fijarPINPrevio(t, env)
 			e := arrancar(t, env)

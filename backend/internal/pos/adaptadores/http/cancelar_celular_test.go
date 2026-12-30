@@ -35,7 +35,7 @@ import (
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
-	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -45,7 +45,6 @@ import (
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/tiemporeal"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 // mpCaible es el Mercado Pago falso que se puede dejar sin responder.
@@ -70,7 +69,7 @@ func (m *mpCaible) CancelarOrden(ctx context.Context, token registro.Secreto, id
 
 func TestAPICancelarTicketCelular(t *testing.T) {
 	var mp *mpCaible
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,7 +38,7 @@ func leerEstadoIA(t *testing.T, c clienteAPI) estadoIA {
 
 // RN-21 RNF-04 ADR 0003: estado, carga con PIN y auditoría, reinicio.
 func TestRun_ClaveIAPorAPI(t *testing.T) {
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
 	c.cookie = sembrarSesion(t, dir)
@@ -108,7 +108,7 @@ func TestRun_ClaveIAPorAPI(t *testing.T) {
 // RNF-07 RNF-08: POS_LLM=falso arranca; un valor desconocido no arranca.
 func TestRun_POSLLM(t *testing.T) {
 	t.Run("falso", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		env["POS_LLM"] = "falso"
 		e := arrancar(t, env)
 		c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
@@ -119,7 +119,7 @@ func TestRun_POSLLM(t *testing.T) {
 		apagar(t, e)
 	})
 	t.Run("desconocido no arranca", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		env["POS_LLM"] = "openai"
 		if out := esperarError(t, env); !strings.Contains(out, "POS_LLM") {
 			t.Errorf("la salida no nombra POS_LLM:\n%s", out)
@@ -131,7 +131,7 @@ func TestRun_POSLLM(t *testing.T) {
 // inválido, no arranca.
 func TestRun_ConfigIA(t *testing.T) {
 	t.Run("válido", func(t *testing.T) {
-		env, _ := envBase(t)
+		env, _ := envMigrada(t)
 		contenido := `{"modelo":"otro-modelo","endpoint":"https://generativelanguage.googleapis.com/v1beta/interactions","api_revision":"2026-05-20","lote":20,"timeout_segundos":30,"max_output_tokens":4096}`
 		if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "ia.json"), []byte(contenido), 0o600); err != nil {
 			t.Fatal(err)
@@ -150,7 +150,7 @@ func TestRun_ConfigIA(t *testing.T) {
 		"lote 0":            `{"modelo":"m","endpoint":"https://x.invalid/i","api_revision":"r","lote":0,"timeout_segundos":30,"max_output_tokens":4096}`,
 	} {
 		t.Run(nombre+" no arranca", func(t *testing.T) {
-			env, _ := envBase(t)
+			env, _ := envMigrada(t)
 			if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "ia.json"), []byte(contenido), 0o600); err != nil {
 				t.Fatal(err)
 			}

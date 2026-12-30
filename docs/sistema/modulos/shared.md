@@ -118,8 +118,9 @@ hay que correr `make test` completo, no solo la prueba del paquete.
 
 Casi todos los paquetes tienen las suyas al lado. Las que miran al conjunto son `backend/internal/cruces_tablas_test.go`
 (quién lee la tabla de quién) y, en `backend/cmd/server/`, `permisos_test.go` (toda ruta clasificada) y
-`tareas_arranque_test.go` (nada sin conectar). Hay dos ayudas para escribir pruebas: `db/dbtest` controla que una
-consulta use un índice y `pdf/pdfprueba` lee un PDF.
+`tareas_arranque_test.go` (nada sin conectar). Hay dos ayudas para escribir pruebas: `db/dbtest` da una
+base ya migrada (`dbtest.Abrir`: la copia de una sola, en vez de aplicar todas las migraciones en cada prueba) y controla
+que una consulta use un índice, y `pdf/pdfprueba` lee un PDF.
 
 ## Dónde tocar
 

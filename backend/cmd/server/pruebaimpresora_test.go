@@ -59,7 +59,7 @@ func correrPruebaImpresoraCon(t *testing.T, env map[string]string, l LectorPIN, 
 // impresora falsa; devuelve el entorno, la carpeta y el archivo de la falsa.
 func envCajon(t *testing.T, impresoraJSON string) (map[string]string, string, string) {
 	t.Helper()
-	env, dir := envBase(t)
+	env, dir := envMigrada(t)
 	comercio := `{"nombre_fantasia":"Almacén La Esquina","direccion":"Av. Siempre Viva 742","telefono":"11 4444-5555"}`
 	if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "comercio.json"), []byte(comercio), 0o600); err != nil {
 		t.Fatal(err)

@@ -56,16 +56,16 @@ import (
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/db/dbtest"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
-	"pos/backend/migrations"
 )
 
 func nuevoEntornoFalsoClientes(t *testing.T, fiadoEnabled bool) (*db.Base, *servicio.Servicio, *posfalso.Turno, *posfalso.Catalogo, *posfalso.Clientes) {
 	t.Helper()
-	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	b, err := dbtest.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
