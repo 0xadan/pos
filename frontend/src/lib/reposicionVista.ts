@@ -103,6 +103,7 @@ export function cuerpoDesdeGrupo(g: GrupoReposicion): CuerpoPedido {
       cantidadMilesimas: i.cantidadSugeridaMilesimas,
       unidadesPorPack: i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack,
       cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas,
+      ...(i.motivo ? { motivo: i.motivo } : {}),
     })),
   }
 }
@@ -118,6 +119,7 @@ export function cuerpoDesdePedido(p: Pick<Pedido, 'proveedorId' | 'incluyeCostos
       unidadesPorPack: i.unidadesPorPack,
       cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas,
       ...(i.piezas === undefined ? {} : { piezas: i.piezas }),
+      ...(i.motivo ? { motivo: i.motivo } : {}),
     })),
   }
 }

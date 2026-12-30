@@ -41,6 +41,8 @@ export interface FotoBoleta {
   nombre: string
   /** `data:` URL para la vista previa: la CSP no admite `blob:`. */
   vista: string
+  /** Una hoja de una compra encargada: la compra queda en ese pedido (RF-78). Se pierde al cambiar la foto. */
+  pedido?: { id: number; proveedorId: number }
 }
 
 export interface ErrorLectura {
@@ -113,6 +115,16 @@ export function descartarBoleta(): void {
   Object.assign(boletaEnCurso, vacia())
 }
 
+/** Deja lista una foto para leerla; false si hay una boleta sin terminar, que no se pisa. No manda nada a la IA. */
+export function prepararBoleta(foto: FotoBoleta, proveedorId: number): boolean {
+  const b = boletaEnCurso
+  if (b.leyendo || b.guardando || b.estado !== null) return false
+  descartarBoleta()
+  b.foto = foto
+  b.proveedorId = proveedorId
+  return true
+}
+
 /** Un error de la foto detectado en el cliente (mismos textos que el backend). No manda nada. */
 export function errorDeFotoLocal(codigo: 'boleta_invalida' | 'boleta_muy_grande', mensaje: string): void {
   boletaEnCurso.foto = null
@@ -161,12 +173,15 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   b.avisoGuardar = null
   b.confirmacionIncierta = false
   try {
+    const pedido = b.foto.pedido
     const l = await cliente.leer(b.proveedorId, b.foto.blob)
     if (mio !== pedidoLectura) return
     const clave = crypto.randomUUID()
     b.lectura = l
     b.claveSolicitud = clave
-    b.estado = estadoInicial(l, hoyAR(), clave)
+    const estado = estadoInicial(l, hoyAR(), clave)
+    if (pedido !== undefined && pedido.proveedorId === l.proveedorId) estado.pedidoId = pedido.id
+    b.estado = estado
   } catch (e) {
     if (mio !== pedidoLectura) return
     const err = e instanceof ErrorApi ? { codigo: e.codigo, mensaje: e.message } : { codigo: 'error_interno', mensaje: MENSAJE_GENERICO }

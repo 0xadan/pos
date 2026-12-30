@@ -8,6 +8,8 @@ export interface PermisosCajero {
   descuentos: boolean
   abrirCajon: boolean
   devoluciones: boolean
+  /** «Hace las compras» (RF-94): recibe en el celular las compras encargadas. */
+  compras: boolean
 }
 
 /** Estado del archivo de la balanza (GET /api/balanza/plu/estado). `actualizada` null: todavía no hay archivo. */
@@ -50,11 +52,11 @@ export function crearClienteConfiguracionPaneles(api: Api = crearApi({ fetch: (.
       await api.pedir<unknown>('PUT', '/api/configuracion/fiado/limite', { limite_centavos: centavos, pin })
     },
     async permisosCajero(usuarioId) {
-      const r = await api.pedir<{ descuentos: boolean; abrir_cajon: boolean; devoluciones: boolean }>('GET', `/api/usuarios/${usuarioId}/permisos`)
-      return { descuentos: r.descuentos, abrirCajon: r.abrir_cajon, devoluciones: r.devoluciones }
+      const r = await api.pedir<{ descuentos: boolean; abrir_cajon: boolean; devoluciones: boolean; compras?: boolean }>('GET', `/api/usuarios/${usuarioId}/permisos`)
+      return { descuentos: r.descuentos, abrirCajon: r.abrir_cajon, devoluciones: r.devoluciones, compras: r.compras === true }
     },
     async fijarPermisosCajero(usuarioId, p, pin) {
-      await api.pedir<unknown>('PUT', `/api/usuarios/${usuarioId}/permisos`, { descuentos: p.descuentos, abrir_cajon: p.abrirCajon, devoluciones: p.devoluciones, pin })
+      await api.pedir<unknown>('PUT', `/api/usuarios/${usuarioId}/permisos`, { descuentos: p.descuentos, abrir_cajon: p.abrirCajon, devoluciones: p.devoluciones, compras: p.compras, pin })
     },
     async desbloquearCajero(usuarioId, pin) {
       await api.pedir<unknown>('POST', `/api/usuarios/${usuarioId}/desbloquear`, { pin })

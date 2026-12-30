@@ -323,3 +323,36 @@ func TestPedidosSQLite_CicloBorradorYEnviado(t *testing.T) {
 		t.Errorf("enviados = %+v", rs)
 	}
 }
+
+// RF-18: cada proveedor mira desde su propia fecha; los demás y los sin proveedor, desde la común.
+func TestReposicionSQLite_DesdeDeCadaProveedor(t *testing.T) {
+	s, repo := nuevaSemilla(t)
+	sur, norte, otro := s.proveedor("Sur", nil, true), s.proveedor("Norte", nil, true), s.proveedor("Otro", nil, true)
+	hasta := time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	hace := func(dias int) time.Time { return hasta.AddDate(0, 0, -dias) }
+	ids := map[string]int64{"sur": s.producto("Yerba", "NORMAL", sur, true, 100), "norte": s.producto("Fideos", "NORMAL", norte, true, 100),
+		"otro": s.producto("Sal", "NORMAL", otro, true, 100), "sin": s.producto("Pan", "NORMAL", nil, true, 100)}
+	for _, dias := range []int{1, 5, 20} { // 1 u. ayer, 1 hace cinco días y 1 hace veinte, de cada uno
+		v := s.venta("Confirmada", hace(dias).Add(time.Hour))
+		for _, id := range ids {
+			s.linea(v, id, "PRODUCTO", 1000, 1, 0)
+		}
+	}
+	filas, err := repo.ListarReposicion(t.Context(), s.b.Lector(), servicio.FiltroReposicion{Desde: hace(7), Hasta: hasta,
+		DesdeDe: map[int64]time.Time{sur: hace(30), norte: hace(2)}, Anotados: []int64{ids["norte"]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vendido := map[int64]int64{}
+	for _, f := range filas {
+		vendido[f.ProductoID] = int64(f.Vendido)
+	}
+	for quien, quiero := range map[string]int64{"sur": 3000, "norte": 1000, "otro": 2000, "sin": 2000} {
+		if vendido[ids[quien]] != quiero {
+			t.Errorf("%s = %d; quiero %d", quien, vendido[ids[quien]], quiero)
+		}
+	}
+	if len(filas) != 4 {
+		t.Errorf("filas = %d; quiero 4", len(filas))
+	}
+}

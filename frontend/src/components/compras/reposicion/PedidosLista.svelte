@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import type { ClienteReposicion, ResumenPedido } from '../../../lib/reposicionApi'
   import { formatearPantalla } from '../../../lib/dinero'
+  import { estadoDeEncargo } from '../../../lib/encargo'
   import { estadoDeChip, fechaFila, type ChipPedidos } from '../../../lib/reposicionVista'
   import Aviso from '../../base/Aviso.svelte'
   import Estado, { type TonoEstado } from '../../base/Estado.svelte'
@@ -53,6 +54,8 @@
     const dia = (iso: string | null): string => fechaFila({ enviadoEn: iso, createdAt: p.createdAt }).slice(0, 5)
     const hoy = fechaFila({ enviadoEn: new Date().toISOString(), createdAt: p.createdAt }).slice(0, 5)
     const llega = p.llega ? ` · llega el ${diaMesDeFecha(p.llega)}` : ''
+    const deEncargo = estadoDeEncargo(p.estado, p.encargo, p.cantidadItems)
+    if (deEncargo !== null) return deEncargo
     if (p.estado === 'BORRADOR') return { tono: 'info', texto: `Borrador · ${dia(null) === hoy ? 'hoy' : dia(null)}` }
     if (p.estado === 'ENVIADO') return { tono: 'info', texto: `Enviado el ${dia(p.enviadoEn)}${llega}` }
     if (p.estado === 'RECIBIDO') return { tono: 'listo', texto: `Recibido el ${dia(p.cerradoEn)}` }

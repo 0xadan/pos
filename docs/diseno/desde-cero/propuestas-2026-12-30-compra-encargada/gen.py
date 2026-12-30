@@ -1,6 +1,6 @@
 """Compra encargada en la PC (T-AND2-03, RF-78, RF-94, RN-27, RF-18), a 1920 como las láminas de base.
 
-Sin aprobar. Parte de H-Usuarios-y-PIN-1920 (con la lista de propuestas-2026-12-30-encargado), Q-Pedido-borrador-1920,
+Aprobadas por delegación del Dueño el 2026-12-30. Parte de H-Usuarios-y-PIN-1920 (con la lista de propuestas-2026-12-30-encargado), Q-Pedido-borrador-1920,
 Q-Pedido-enviado-1920, Q-Boleta-revisar-1920 (la foto) y Q-Reposicion-1920.
 
 Uso: python3 -B gen.py   (escribe project/*.dc.html)
@@ -11,7 +11,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(AQUI, "..", "src"))
 from gestion import *  # noqa: E402  piezas del lienzo
 from caja import anot  # noqa: E402
-from compras import tc, boleta_img, Z_  # noqa: E402
+from compras import tc, boleta_img, cargar_c, Z_  # noqa: E402
 from config import sw  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("encargado", os.path.join(AQUI, "..", "propuestas-2026-12-30-encargado", "gen.py"))
@@ -44,7 +44,7 @@ def usuarios(w):
             + sw("Hacer las compras", True, "Ve en el celular los pedidos que le mandás.")
             + fila(SP, btn("Guardar los permisos de Ana", "pri", "check", 34), al="center"))
     n = anot("La columna de la derecha es la de H-Usuarios-y-PIN-1920 con una llave más, la cuarta: el permiso «Hace las compras» de RF-94, apagado por defecto y solo para un cajero. "
-             "Apagada dice «No ve pedidos en el celular.» Si se apaga con una compra sin terminar: «Ana tiene una compra sin terminar. Anulá ese pedido o esperá a que termine.» "
+             "Apagada dice «No ve pedidos en el celular.» Se puede apagar con una compra sin terminar: desde ahí, lo que responda se rechaza con el motivo. "
              "Guardar pide el PIN del Dueño, como las otras tres.")
     der = enc.col(panel(perm, title="Permisos de Ana", flex="none"), panel(puede + nota("«Con PIN»: lo hace el cajero si ponés tu PIN en el momento."), title="Igual para todos los cajeros"), w=400)
     # La columna de los botones, 28 px más ancha que en la lista de base: ahí «Cambiar el PIN» de Lucía quedaba cortado.
@@ -134,14 +134,14 @@ def terminada(_):
               [[prod(n, o), pediste(c, v), r, p, ul, ca] for (n, m, c, u, co, im, v), (r, p, ul, ca, o) in zip(ITEMS, resp)], None, 44, "Lo que respondió")
     izq = panel(aviso("ok", "Ana terminó la compra hoy 11:40.", "Falta leer la boleta para cargar los costos.") + t
                 + nota("Los precios son por bulto. Los costos cambian recién cuando guardás la compra.")
-                + anot("No lleva la columna del motivo: acá importa lo respondido. «Leer la boleta» manda las 2 fotos a la IA y sigue en «Revisá lo que se leyó» (Q-Boleta-revisar-1920), con este pedido ya elegido. "
+                + anot("No lleva la columna del motivo: acá importa lo respondido. «Leer la boleta» abre «Leer una boleta con IA» (Q-Boleta-subir-1920) con la hoja elegida, el proveedor y este pedido ya puestos; ahí se manda. Con varias hojas se lee de a una: cada una es una lectura y una compra del mismo pedido. "
                        "«Llegó: cargar la compra» la carga a mano con lo respondido ya puesto. Sin fotos: «Ana no sacó la foto de la boleta.» y «Leer la boleta» apagado."),
                 title=f"{PROV} · pedido de hoy", right=btn("Marcar recibido", "sec", None, 32) + btn("Llegó: cargar la compra", "sec", None, 32))
     fotos = f'<div style="display: flex; gap: 8px">{"".join(f"""<div style="flex: 1; min-width: 0">{boleta_img(170, f"boleta-{i}.jpg")}</div>""" for i in (1, 2))}</div>'
     der = panel(kv([("Gastó", "$142.600,00"), ("Le diste", "$250.000,00"), ("Te devuelve", "$107.400,00")], True)
                 + nota("No mueve la caja.")
-                + sec("Boleta · 2 fotos") + fotos + fila(btn("Leer la boleta", "pri", "image", 40, "flex: 1; justify-content: center"))
-                + anot("Gastó más que el efectivo: la última fila dice «Puso de su plata» y el importe. Efectivo en 0: solo «Gastó». Tocar una foto la abre grande."),
+                + sec("Boleta · 2 fotos") + fotos + fila(btn("Ver grande", "sec", None, 40), btn("Leer la hoja 1", "pri", "image", 40, "flex: 1; justify-content: center"))
+                + anot("Gastó más que el efectivo: la última fila dice «Puso de su plata» y el importe. Efectivo en 0: solo «Gastó». Con varias hojas, tocar una la elige (borde azul); «Ver grande» abre la elegida. El botón dice «Leer la hoja 1»."),
                 w=300, title="Rendición de Ana")
     return G("Compra terminada", Z_, "Compras", tc(2, btn("Pedido nuevo", "sec", "plus", 34)), pedidos_izq("Terminada · falta la boleta", "at") + izq + der)
 
@@ -160,23 +160,35 @@ def reposicion(_):
     pl = tabla([("Proveedor", None, "l"), ("Para pedir", 80, "r")], [[f'{PROV}<span style="display: block; font-size: 12.5px; font-weight: 400; color: {INK2}">4 anotados</span>', "<b>6</b>"], ["Frigorífico Paladini", "4"], ["La Serenísima", "5"], ["Distribuidora Sur", "3"], [estado("Sin proveedor", "at"), "2"]], 0, 44, "Proveedores")
     hallado = (f'<div role="listbox" aria-label="Resultados" style="border: 1px solid {LINE}; border-radius: 6px; background: {SURF}"><div role="option" aria-selected="true" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; background: {SEL}; box-shadow: inset 4px 0 0 {NAVY}; border-radius: 6px">'
                f'<b style="{NW}">Yerba Amanda 1 kg</b>{suave("7790387000211 · quedan 3 u.")}{SP}{btn("Queda poco", "sec", "alert", 30)}{btn("Se acabó", "sec", "x", 30)}</div></div>')
-    anotado = lambda m, q: f'<span style="display: inline-flex; align-items: center; gap: 8px">{motivo(m)}{suave(q)}{btn("Quitar", "sec", None, 26)}</span>' if m else ""
-    t = tabla([("", 22, "l"), ("Producto", None, "l"), ("Anotado", 268, "l"), ("Vendido en 9 días", 106, "r"), ("Quedan", 56, "r"), ("Viene en", 84, "l"), ("Sugerido", 70, "r"), ("Pedir", 92, "l")],
-              [[cb(o), n, anotado(m, q), v, estado(qd, "err") if mi and int(qd.split()[0]) <= int(mi) else qd, p, f"<b>{s_}</b>", f'<span style="display: inline-flex; align-items: center; gap: 4px">{ibtn("Menos", "minus")}<b style="width: 22px; text-align: center">{s_.split()[0] if o else 0}</b>{ibtn("Más", "plus")}</span>'] for n, v, qd, p, s_, o, mi, m, q in RE], 0, 42, "Reposición")
+    anotado = lambda m, q: f'<span style="display: flex; align-items: center; gap: 8px">{motivo(m)}{suave(q)}{btn("Quitar", "sec", None, 26)}</span>' if m else ""
+    t = tabla([("", 22, "l"), ("Producto", None, "l"), ("Vendido en 9 días", 130, "r"), ("Quedan", 75, "r"), ("Mínimo", 70, "r"), ("Viene en", 90, "l"), ("Sugerido", 80, "r"), ("Pedir", 110, "l")],
+              [[cb(o), f"{n}{anotado(m, q)}", v, estado(qd, "err") if mi and int(qd.split()[0]) <= int(mi) else qd, f"{mi} u." if mi else suave("—"), p, f"<b>{s_}</b>", f'<span style="display: inline-flex; align-items: center; gap: 4px">{ibtn("Menos", "minus")}<b style="width: 22px; text-align: center">{s_.split()[0] if o else 0}</b>{ibtn("Más", "plus")}</span>'] for n, v, qd, p, s_, o, mi, m, q in RE], 0, 48, "Reposición")
     der = panel(t + anot("«Queda poco» se anota donde hoy se anota «Se acabó»: en «Anotar un producto que falta», eligiendo cuál de los dos. El renglón dice cuál es, quién y cuándo; «Quitar» lo saca, como hoy. "
-                         "Anotar el otro sobre uno ya anotado lo cambia. La lista mira por defecto desde la última compra a ese proveedor; el desplegable deja 7, 30 o 90 días. Lo demás es la lámina aprobada."),
+                         "Anotar el otro sobre uno ya anotado lo cambia. La lista mira por defecto desde la última compra a ese proveedor; el desplegable deja además los días de siempre. Lo demás es la lámina aprobada."),
                 title=f"{PROV} · 6 productos para pedir", right=f'<span style="font-size: 12.5px; color: {INK2}">4 marcados · $227.480,00 estimado</span>' + btn("Sugerencias de la IA", "sec", None, 32) + btn("Armar el pedido", "pri", "check", 32))
     arriba = f'<div style="flex: none; display: flex; flex-direction: column; gap: 6px">{fila(buscar("Anotar un producto que falta", "yerba ama", True), al="center")}{hallado}</div>'
     cuerpo = arriba + f'<div style="flex: 1; min-height: 0; display: flex; gap: 12px">{panel(pl, w=340, title="Por proveedor")}{der}</div>'
     return G("Reposición con Queda poco", Z_, "Compras", tc(1, sel("", "Desde la última compra · 9 días", w=290)), cuerpo, col=True)
 
 
-LAMINAS = [("H-Usuarios-hace-las-compras", usuarios), ("Q-Pedido-borrador-motivo", borrador), ("Q-Mandar-la-compra", mandar), ("Q-Mandar-la-compra-sin-nadie", mandar_nadie),
+def diferencias(_):
+    """Cargar la compra de la boleta: qué no coincide con lo que respondió quien compró (RF-78)."""
+    dif = lambda n, t: f'<li style="padding: 2px 0"><b>{n}:</b> {t}</li>'
+    caja = (f'<div style="flex: none; border: 1px solid #E3C98A; background: #FDF6E3; border-radius: 6px; padding: 8px 12px; font-size: 13.5px"><span style="display: flex; align-items: center; gap: 8px; color: {AMB}; font-weight: 700">{icon("alert", 16)}<span style="color: {INK}">3 diferencias con lo que anotó Ana</span></span>'
+            f'<ul style="margin: 4px 0 0; padding: 0 0 0 24px; list-style: none">{dif("Fanta 1,5 L", "anotó 24 u. y la boleta dice 12 u.")}{dif("Sprite 500 ml", "anotó $1.150,00 cada uno y la boleta dice $1.210,00.")}{dif("Azúcar Chango 1 kg", "lo llevó y no está en esta boleta.")}</ul></div>')
+    cuerpo = cargar_c()
+    marca = '<div style="display: flex; gap'
+    i = cuerpo.index(marca)
+    n = anot("El aviso va arriba de los datos de la compra, antes de guardar, solo si el pedido elegido se mandó al celular. Sin diferencias: «Coincide con lo que anotó Ana.» en verde. Se recalcula al corregir un renglón. No traba guardar.")
+    return G("Boleta contra lo respondido", Z_, "Compras", tc(0, btn("Volver a la lista", "sec", None, 34)), cuerpo[:i] + caja + n + cuerpo[i:])
+
+
+LAMINAS = [("Q-Boleta-contra-lo-respondido", diferencias), ("H-Usuarios-hace-las-compras", usuarios), ("Q-Pedido-borrador-motivo", borrador), ("Q-Mandar-la-compra", mandar), ("Q-Mandar-la-compra-sin-nadie", mandar_nadie),
            ("Q-Pedido-en-el-celular", en_celular), ("Q-Compra-terminada", terminada), ("Q-Reposicion-queda-poco", reposicion)]
 
 if __name__ == "__main__":
     os.makedirs(os.path.join(AQUI, "project"), exist_ok=True)
     for nombre, fn in LAMINAS:
-        html = fn(1920).replace("</title>", " · sin aprobar</title>", 1)
+        html = fn(1920)
         open(os.path.join(AQUI, "project", f"{nombre}-1920.dc.html"), "w", encoding="utf-8").write(html)
     print(len(LAMINAS), "láminas")

@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -368,4 +369,58 @@ func TestEncargo_Reemplazo(t *testing.T) {
 			campos(t, "reemplazo", objeto(t, x, "respuesta"), map[string]any{"reemplazo_producto_id": otra, "reemplazo_nombre": "Sal gruesa", "cantidad_milesimas": 3_000})
 		}
 	}
+}
+
+// RF-78: en la PC, la lista de pedidos dice quién lo tiene, cuántos respondió, si terminó y si ya se cargó la compra.
+func TestEncargo_EnLaListaDePedidosDeLaPC(t *testing.T) {
+	p := conEncargo(t)
+	comun := p.borradorDe(t, map[string]any{"producto_id": p.sal, "cantidad_milesimas": 1_000, "unidades_por_pack": 1})
+	fila := func(id int64) map[string]any {
+		t.Helper()
+		_, b := p.pedir("GET", "/api/pedidos?limite=500", nil, nil)
+		var filas []map[string]any
+		if err := json.Unmarshal(b, &filas); err != nil {
+			t.Fatalf("lista de pedidos: %v: %s", err, b)
+		}
+		for _, f := range filas {
+			if int64(f["id"].(float64)) == id {
+				return f
+			}
+		}
+		t.Fatalf("no está el pedido %d", id)
+		return nil
+	}
+	encargado := func(id int64) any {
+		t.Helper()
+		_, b := p.pedir("GET", "/api/pedidos/"+itoa(id), nil, nil)
+		var v map[string]any
+		if err := json.Unmarshal(b, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v["encargado"]
+	}
+	if e := fila(comun)["encargo"]; e != nil || encargado(comun) != false {
+		t.Errorf("un pedido común: encargo %v, encargado %v", e, encargado(comun))
+	}
+	if encargado(p.id) != true {
+		t.Error("el pedido mandado al celular no dice encargado")
+	}
+	campos(t, "recién mandado", objeto(t, fila(p.id), "encargo"), map[string]any{"comprador_nombre": "Ana", "respondidos": 0, "terminada": false, "con_compra": false})
+
+	// Dos respuestas del mismo renglón cuentan una vez.
+	p.sube(p.anaTel, p.responde("l-1", p.itS, "NO_HABIA", 0, 1, 0), "APLICADA", "")
+	p.sube(p.anaTel, p.responde("l-2", p.itS, "LLEVADO", 6_000, 1, 52_000), "APLICADA", "")
+	campos(t, "respondió uno", objeto(t, fila(p.id), "encargo"), map[string]any{"respondidos": 1, "terminada": false})
+	p.sube(p.anaTel, p.termina("l-3", 312_000), "APLICADA", "")
+	campos(t, "terminada", objeto(t, fila(p.id), "encargo"), map[string]any{"respondidos": 1, "terminada": true, "con_compra": false})
+
+	prov := int64(fila(p.id)["proveedor_id"].(float64))
+	s, b := p.post("/api/compras", map[string]any{"clave_solicitud": "c-enc", "proveedor_id": prov, "pedido_id": p.id, "fecha": "2026-01-02",
+		"numero_comprobante": nil, "aceptar_numero_repetido": false, "pago": nil, "iva_centavos": nil, "percepciones_centavos": nil,
+		"descuento_centavos": nil, "lineas": []map[string]any{{"producto_id": p.sal, "cantidad_milesimas": 6_000,
+			"costo_unitario_centavos": 52_000, "modo": "UNIDAD", "packs": 0, "unidades_por_pack": 0}}})
+	if s != http.StatusCreated {
+		t.Fatalf("compra = %d %s", s, b)
+	}
+	campos(t, "con la compra cargada", objeto(t, fila(p.id), "encargo"), map[string]any{"terminada": true, "con_compra": true})
 }

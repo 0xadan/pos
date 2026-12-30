@@ -85,10 +85,23 @@ type grupoReposicionSalida struct {
 	// Anotados con «Se acabó» y cuántos de esos no están en el pedido en borrador (0 sin borrador).
 	Anotados         int `json:"anotados"`
 	FueraDelBorrador int `json:"anotados_fuera_del_borrador"`
+	// Días que se miraron en este proveedor.
+	Dias              int  `json:"dias"`
+	DesdeUltimaCompra bool `json:"desde_ultima_compra"`
 }
 
 func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
 	dias := 0
+	// desde=ultima_compra: cada proveedor, desde su última compra (RF-18). No va con días ni con proveedor.
+	if r.URL.Query().Get("desde") == "ultima_compra" {
+		rep, err := m.svc.ReposicionDesdeCompras(r.Context())
+		if err != nil {
+			m.responderFallo(w, r, err)
+			return
+		}
+		responderReposicion(w, rep)
+		return
+	}
 	if v := r.URL.Query().Get("dias"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > dominio.DiasReposicionMaximo {
@@ -106,12 +119,17 @@ func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	responderReposicion(w, rep)
+}
+
+func responderReposicion(w http.ResponseWriter, rep dominio.Reposicion) {
 	grupos := make([]grupoReposicionSalida, 0, len(rep.Grupos))
 	for _, g := range rep.Grupos {
 		norm, valido := telefonoSalida(g.Telefono)
 		grupos = append(grupos, grupoReposicionSalida{ProveedorID: g.ProveedorID, ProveedorNombre: g.ProveedorNombre,
 			ProveedorActivo: g.Activo, Telefono: g.Telefono, TelefonoNormalizado: norm, TelefonoValido: valido,
-			Items: salidaItemsReposicion(g.Items), Anotados: g.Anotados, FueraDelBorrador: g.FueraDelBorrador})
+			Items: salidaItemsReposicion(g.Items), Anotados: g.Anotados, FueraDelBorrador: g.FueraDelBorrador,
+			Dias: g.Dias, DesdeUltimaCompra: g.DesdeUltimaCompra})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
 		"dias": rep.Dias, "desde_ultima_compra": rep.DesdeUltimaCompra, "desde_fecha": rep.DesdeFecha, "hasta_fecha": rep.HastaFecha,
@@ -136,6 +154,22 @@ type resumenPedidoSalida struct {
 	// TotalCosto: el guardado al enviar o, en un borrador, con los costos de hoy. Llega: AAAA-MM-DD.
 	TotalCosto *int64  `json:"total_costo_estimado_centavos"`
 	Llega      *string `json:"llega"`
+	// Encargo: null si no se mandó al celular de quien compra (RF-78).
+	Encargo *resumenEncargoSalida `json:"encargo"`
+}
+
+type resumenEncargoSalida struct {
+	CompradorNombre string `json:"comprador_nombre"`
+	Respondidos     int64  `json:"respondidos"`
+	Terminada       bool   `json:"terminada"`
+	ConCompra       bool   `json:"con_compra"`
+}
+
+func salidaResumenEncargo(e *dominio.ResumenEncargo) *resumenEncargoSalida {
+	if e == nil {
+		return nil
+	}
+	return &resumenEncargoSalida{e.CompradorNombre, e.Respondidos, e.Terminada, e.ConCompra}
 }
 
 func (m *manejador) listarPedidos(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +202,7 @@ func (m *manejador) listarPedidos(w http.ResponseWriter, r *http.Request) {
 			TelefonoValido: valido, UsuarioID: p.UsuarioID, UsuarioNombre: p.UsuarioNombre, Estado: string(p.Estado),
 			IncluyeCostos: p.IncluyeCostos, CantidadItems: p.CantidadItems, EnviadoEn: fechaNula(p.EnviadoEn),
 			CerradoEn: fechaNula(p.CerradoEn), CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt),
-			TotalCosto: entero(p.TotalEstimado), Llega: p.Llega})
+			TotalCosto: entero(p.TotalEstimado), Llega: p.Llega, Encargo: salidaResumenEncargo(p.Encargo)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
@@ -211,6 +245,7 @@ type pedidoSalida struct {
 	ContactoEnvio       *string            `json:"contacto_envio"`
 	MedioEnvio          *string            `json:"medio_envio"`
 	Llega               *string            `json:"llega"`
+	Encargado           bool               `json:"encargado"`
 }
 
 func salidaPedido(v servicio.PedidoVista) pedidoSalida {
@@ -247,7 +282,7 @@ func salidaPedido(v servicio.PedidoVista) pedidoSalida {
 		TextoVistaPrevia: v.TextoVistaPrevia, TextoEnviado: v.TextoEnviado, URLWhatsApp: url, TotalCosto: total,
 		EnviadoEn: fechaNula(v.EnviadoEn), CerradoEn: fechaNula(v.CerradoEn), CreatedAt: fecha(v.CreatedAt),
 		UpdatedAt: fecha(v.UpdatedAt), Items: items,
-		ProveedorContacto: v.ProveedorContacto, ContactoEnvio: v.ContactoEnvio, MedioEnvio: v.MedioEnvio, Llega: v.Llega}
+		ProveedorContacto: v.ProveedorContacto, ContactoEnvio: v.ContactoEnvio, MedioEnvio: v.MedioEnvio, Llega: v.Llega, Encargado: v.Encargado}
 }
 
 type itemPedidoEntrada struct {

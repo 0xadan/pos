@@ -77,8 +77,17 @@ test('en Reposición se anota un producto que falta y queda en su proveedor', as
   await page.reload()
   await page.getByTestId('pedido-buscar').fill(YERBA)
   await page.keyboard.press('Enter')
+  // RF-18 (T-AND2-03): aunque haya un solo resultado, se elige cuánto falta; anotar de nuevo cambia el nivel.
+  const anotado = page.getByTestId('reposicion-fila').filter({ hasText: YERBA }).getByTestId('reposicion-anotado')
+  await page.getByRole('button', { name: `Queda poco ${YERBA}`, exact: true }).click()
   await expect(page.getByTestId('reposicion-grupo')).toHaveAttribute('data-proveedor', PROVEEDOR)
-  await expect(page.getByTestId('reposicion-fila').filter({ hasText: YERBA }).getByTestId('reposicion-anotado')).toHaveText(/^Anotado hoy/)
+  await expect(anotado).toHaveText(/^Queda poco\s+\S.* · hoy/)
+  await capturar(page, 'queda-poco')
+  await page.getByTestId('pedido-buscar').fill(YERBA)
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: `Se acabó ${YERBA}`, exact: true }).click()
+  await expect(anotado).toHaveText(/^Se acabó\s+\S.* · hoy/)
+  await expect(page.getByTestId('reposicion-dias').locator('option:checked')).toHaveText(/^Desde la última compra/)
 })
 
 test('CP-87 en Reposición: lo anotado va primero sin ventas, avisa lo que falta en el borrador, se quita y se va con la compra', async ({ page }) => {
@@ -95,7 +104,7 @@ test('CP-87 en Reposición: lo anotado va primero sin ventas, avisa lo que falta
   const fila = (n: string) => page.getByTestId('reposicion-fila').filter({ hasText: n })
   const proveedor = page.getByTestId('reposicion-proveedor').filter({ hasText: PROVEEDOR })
   await expect(proveedor.getByTestId('reposicion-anotados')).toHaveText('3 anotados')
-  await expect(fila(YERBA).getByTestId('reposicion-anotado')).toHaveText(/^Anotado hoy · \S/)
+  await expect(fila(YERBA).getByTestId('reposicion-anotado')).toHaveText(/^Se acabó\s+\S.* · hoy/)
   await expect(fila(YERBA).getByTestId('reposicion-pedir')).toHaveText('1')
   await expect(page.getByTestId('reposicion-fuera-borrador')).toHaveText('2 anotados no están en el borrador.')
   await capturar(page, 'reposicion')

@@ -25,11 +25,19 @@
 - Controles del 2026-12-30: `make test` y `make lint` en verde. Specs `celular*`, `compras-reposicion` y `se-acabo`: 60 pasaron y falló `celular-mandar` (la prueba borraba mal un importe precargado); corregida, pasó junto con `celular-compra`. La suite e2e entera sigue para el cierre.
 - Cobertura floja, para el revisor de pruebas: «Queda poco» sin conexión y en la vista simple no tienen e2e; «Voy yo» desde esta pantalla, tampoco.
 
+## Tanda 4: PC (hecha)
+- Backend: `GET /api/pedidos` trae `encargo`; el detalle, `encargado`; `GET /api/reposicion?desde=ultima_compra` mira cada proveedor desde su última compra (`ReposicionDesdeCompras`).
+- Pantallas: permiso «Hacer las compras» en Usuarios; «Queda poco» o «Se acabó» al anotar en Reposición; Motivo y «Mandar al celular…» en el borrador (`ModalMandarCompra`); «Pedido en el celular» y «Compra terminada» (`PedidoEnviado`, `TablaEncargo`, `PanelEncargo`); «Leer la boleta» desde la foto (`prepararBoleta`) y el aviso de diferencias (`DiferenciasEncargo`). Detalle en `docs/sistema/frontend/gestion-compras.md`.
+- **Qué fue primero:** la prueba de la lista de pedidos en Go falló antes del código. Las de `ReposicionDesdeCompras`, las de `prepararBoleta` y `compraDesdeEncargo`, y la e2e `compra-encargada.spec.ts` se escribieron con el código o después. Que el revisor de pruebas mire que fallen de verdad.
+- **Parte de los componentes se editó con un guion y no con Edit**, contra `CLAUDE.md`. Después se leyó `.claude/rules/pantalla.md` y se revisaron `PedidoEnviado`, `ReposicionLista` y `BuscarProducto`; `LeerBoleta`, `CompraDeBoleta`, `boleta.svelte.ts` y `PedidoPantalla` no se releyeron enteros.
+- Las capturas mostraron, y se corrigió: la columna Producto desaparecía a 1366 en «Compra terminada»; «Llegó» quedaba suelto a la izquierda; «Queda poco» se cortaba en Reposición.
+- `se-acabo.spec.ts` cambió por el texto nuevo («Se acabó · … · hoy» en lugar de «Anotado hoy») y porque ahora se elige el nivel aunque haya un solo resultado; suma comprobaciones y no saca ninguna.
+- Capturas miradas a 1920 y 1366, en claro. **Sin mirar:** 1024×768, varias hojas, sin foto, «Puso de su plata», «Voy yo» ya mandado y por kilo.
+- Cobertura floja: «Llegó» desde una compra encargada no tiene e2e (sí unitaria); la actualización cada 15 s se prueba solo en la e2e.
+
 ## Láminas
 - Las 17 de `docs/diseno/android/04m-pantallas.html`, aprobadas por delegación; ya dice que se puede terminar sin foto.
-- Las 7 de `docs/diseno/desde-cero/propuestas-2026-12-30-compra-encargada/` siguen **sin mirar ni aprobar**. Antes de aprobarlas, corregir en `gen.py` la nota de `H-Usuarios-hace-las-compras`: dice que no se puede apagar el permiso con una compra en curso, y sí se puede (DELEGADO). Después, volver a generarlas.
+- Las 8 de `docs/diseno/desde-cero/propuestas-2026-12-30-compra-encargada/`, corregidas y aprobadas por delegación. Dicen «bulto» y muestran «,00»: en la PC va «pack» y sin «,00», que es la norma.
 
-## Para la tanda 4
-- Reposición en la PC todavía muestra cualquier marca como «Se acabó»: `anotado.nivel`, `motivo` y `desdeUltimaCompra` ya llegan en `lib/reposicionApi.ts`; el cliente de PC no manda el motivo al guardar (`CuerpoPedido`).
-- Tanda 4, PC: permiso «Hace las compras», mandar la compra, «Queda poco», ver la compra terminada y leer la boleta desde sus fotos.
-- F6: propuesta 0182 (maestro 7.2, v3.58), CHANGELOG y reglas.
+## Falta
+- F6: propuesta 0182 (maestro 7.2 y estado del pedido encargado, v3.58; escribirla antes de aplicarla), CHANGELOG y reglas de `.claude/rules/`.

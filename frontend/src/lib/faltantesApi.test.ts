@@ -1,7 +1,7 @@
 // RF-18, RF-30, HU-14, CP-87 (T-NUE-136): cliente y textos de «Se acabó».
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteFaltantes, textoAnotado, textoFueraDelBorrador } from './faltantesApi'
+import { crearClienteFaltantes, diaAnotado, textoAnotado, textoFueraDelBorrador } from './faltantesApi'
 
 const MARCA = { producto_id: 12, anotado_en: '2026-12-24T12:00:00.000Z', usuario_id: 2, usuario_nombre: 'Marta' }
 
@@ -52,4 +52,12 @@ describe('textos', () => {
     expect(textoFueraDelBorrador(1)).toBe('1 anotado no está en el borrador.')
     expect(textoFueraDelBorrador(2)).toBe('2 anotados no están en el borrador.')
   })
+})
+
+describe('diaAnotado, en hora de Buenos Aires', () => {
+  it.each([
+    ['2026-12-25T02:59:00Z', 'hoy'],
+    ['2026-12-25T03:00:00Z', 'ayer'],
+    ['2026-12-26T03:00:00Z', '24/12'],
+  ])('mirado %s → %s', (ahora, quiero) => expect(diaAnotado('2026-12-25T01:30:00Z', new Date(ahora))).toBe(quiero))
 })

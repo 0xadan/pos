@@ -18,7 +18,8 @@ En `backend/internal/catalogo/servicio/`: `proveedores.go`, `reposicion.go` (la 
 ## Reposición
 
 `Reposicion` arma una lista por proveedor con lo que se vendió en los últimos días: 7 si no se pide otra cosa, hasta 90.
-Con un proveedor elegido y sin días, mira desde el día de la última compra sin anular a ese proveedor (RF-18).
+Con un proveedor elegido y sin días, mira desde el día de la última compra sin anular a ese proveedor (RF-18). Con
+`desde=ultima_compra` lo hace con todos a la vez (`ReposicionDesdeCompras`), y cada grupo dice sus `dias`.
 La cantidad sugerida sale así:
 
 1. lo vendido en ese tiempo, sin las devoluciones;

@@ -32,7 +32,7 @@ describe('ModalAjuste', () => {
       return render(ModalAjuste, { props }).body
     }
     expect(con(null)).toContain('El descuento pide el PIN del Dueño.')
-    expect(con({ descuentos: false, abrirCajon: true, devoluciones: true })).toContain('El descuento pide el PIN del Dueño.')
-    expect(con({ descuentos: true, abrirCajon: false, devoluciones: false })).not.toContain('El descuento pide el PIN del Dueño.')
+    expect(con({ descuentos: false, abrirCajon: true, devoluciones: true, compras: true })).toContain('El descuento pide el PIN del Dueño.')
+    expect(con({ descuentos: true, abrirCajon: false, devoluciones: false, compras: false })).not.toContain('El descuento pide el PIN del Dueño.')
   })
 })

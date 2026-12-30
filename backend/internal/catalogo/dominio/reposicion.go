@@ -75,6 +75,9 @@ type GrupoReposicion struct {
 	// Anotados son los productos con «Se acabó»; FueraDelBorrador, cuántos de esos le faltan al pedido en borrador.
 	Anotados         int
 	FueraDelBorrador int
+	// Dias que se miraron en este proveedor; DesdeUltimaCompra si arrancan en su última compra.
+	Dias              int
+	DesdeUltimaCompra bool
 }
 
 // Reposicion es la lista sugerida de una ventana de días (fechas YYYY-MM-DD, día local, inclusivas).
@@ -168,6 +171,7 @@ type Pedido struct {
 	ContactoEnvio *string
 	MedioEnvio    *string
 	Llega         *string // AAAA-MM-DD
+	Encargado     bool    // se mandó al celular de quien compra (RF-78)
 }
 
 // ResumenPedido es una fila del historial de pedidos.
@@ -188,6 +192,16 @@ type ResumenPedido struct {
 	// TotalEstimado: el guardado al enviar o, en un borrador, el de los costos de hoy.
 	TotalEstimado *dinero.Centavos
 	Llega         *string
+	// Encargo: nil si no se mandó al celular de quien compra (RF-78).
+	Encargo *ResumenEncargo
+}
+
+// ResumenEncargo dice cómo va una compra encargada.
+type ResumenEncargo struct {
+	CompradorNombre string
+	Respondidos     int64
+	Terminada       bool
+	ConCompra       bool // ya hay una compra sin anular de ese pedido
 }
 
 // UltimaCompra es la compra más nueva de un producto.

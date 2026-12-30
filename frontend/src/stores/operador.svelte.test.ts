@@ -48,8 +48,8 @@ function clienteFalso(op: { obtener?: Array<Operador | Error>; cambiar?: () => P
 }
 
 describe('operador store: permisos del Cajero (RN-21, ADR 0087)', () => {
-  const DESCUENTOS: PermisosCajero = { descuentos: true, abrirCajon: false, devoluciones: false }
-  const NINGUNO: PermisosCajero = { descuentos: false, abrirCajon: false, devoluciones: false }
+  const DESCUENTOS: PermisosCajero = { descuentos: true, abrirCajon: false, devoluciones: false, compras: false }
+  const NINGUNO: PermisosCajero = { descuentos: false, abrirCajon: false, devoluciones: false, compras: false }
   it('al cargar un Cajero lee los suyos; con el Dueño no pregunta', async () => {
     const leer = vi.fn(async () => DESCUENTOS)
     const e = crearEstadoOperador(clienteFalso({ obtener: [ANA] }), leer)

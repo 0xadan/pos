@@ -93,7 +93,7 @@
   const cambiados = $derived(
     permisos !== null &&
       permisosGuardados !== null &&
-      (permisos.descuentos !== permisosGuardados.descuentos || permisos.abrirCajon !== permisosGuardados.abrirCajon || permisos.devoluciones !== permisosGuardados.devoluciones),
+      (permisos.descuentos !== permisosGuardados.descuentos || permisos.abrirCajon !== permisosGuardados.abrirCajon || permisos.devoluciones !== permisosGuardados.devoluciones || permisos.compras !== permisosGuardados.compras),
   )
   onMount(() =>
     anotarSinGuardar(
@@ -310,6 +310,9 @@
             <Icono nombre="info" tamano={18} class="text-azul" />
             <span class="min-w-0 flex-1"><b>Aun con permiso, la devolución pide tu PIN</b> <span class="text-tinta-suave">si anula la venta entera o si lo devuelto pasa la mitad del total. Devolver una seña o un envase lo pide siempre.</span></span>
           </div>
+          {#if permisos}
+            <AjusteLlave titulo="Hacer las compras" detalle={permisos.compras ? 'Ve en el celular los pedidos que le mandás.' : 'No ve pedidos en el celular.'} prendida={permisos.compras} onCambiar={(v) => cambiar('compras', v)} />
+          {/if}
           {#if errorPermisos}<Aviso tipo="error" titulo={errorPermisos} rol="alert" />{/if}
           <div class="flex items-center justify-end gap-3">
             {#if guardado}<span role="status" class="flex items-center gap-1.5 text-control font-semibold text-listo"><Icono nombre="listo" tamano={16} />Guardado.</span>{/if}

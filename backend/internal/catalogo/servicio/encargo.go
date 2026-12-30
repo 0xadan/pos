@@ -60,7 +60,9 @@ type RepositorioEncargo interface {
 	InsertarCierreEncargo(ctx context.Context, q db.Ejecutor, pedidoID, usuarioID int64, c dominio.CierreEncargo, ahora time.Time) error
 	InsertarFotoEncargo(ctx context.Context, q db.Ejecutor, f dominio.FotoEncargo, usuarioID int64) error
 	LeerFotoEncargo(ctx context.Context, q db.Ejecutor, pedidoID, fotoID int64) (dominio.FotoEncargo, error)
-	// UltimaCompraAProveedor es la fecha (AAAA-MM-DD) de su última compra sin anular; vacía si no hay.
+	// UltimasCompras es la fecha (AAAA-MM-DD) de la última compra sin anular a cada proveedor que tiene.
+	UltimasCompras(ctx context.Context, q db.Ejecutor) (map[int64]string, error)
+	// UltimaCompraAProveedor es la de uno; vacía si no hay.
 	UltimaCompraAProveedor(ctx context.Context, q db.Ejecutor, proveedorID int64) (string, error)
 }
 

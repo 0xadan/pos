@@ -22,8 +22,23 @@ import (
 // NORMAL o PESABLE con suma positiva. El pack sugerido es el de la última compra (si es > 1) o el único
 // pack > 1 de CODIGO_BARRA, y si no 1.
 func (*Repositorio) ListarReposicion(ctx context.Context, q db.Ejecutor, f servicio.FiltroReposicion) ([]servicio.FilaReposicion, error) {
-	args := []any{db.Fecha(f.Desde), db.Fecha(f.Hasta)}
-	out, err := listarReposicion(ctx, q, f.ProveedorID, `JOIN producto p ON p.id = v.producto_id`, "", args)
+	// Con fechas propias, la ventana arranca en la más vieja y cada proveedor corta en la suya.
+	primera := f.Desde
+	corte := ""
+	var cortes []any
+	if len(f.DesdeDe) > 0 {
+		corte = " AND ve.fecha_hora >= (SELECT CASE x.proveedor_id" + strings.Repeat(" WHEN ? THEN ?", len(f.DesdeDe)) +
+			" ELSE ? END FROM producto x WHERE x.id = iv.producto_id)"
+		for id, d := range f.DesdeDe {
+			cortes = append(cortes, id, db.Fecha(d))
+			if d.Before(primera) {
+				primera = d
+			}
+		}
+		cortes = append(cortes, db.Fecha(f.Desde))
+	}
+	args := append([]any{db.Fecha(primera), db.Fecha(f.Hasta)}, cortes...)
+	out, err := listarReposicion(ctx, q, f.ProveedorID, corte, `JOIN producto p ON p.id = v.producto_id`, "", args)
 	if err != nil {
 		return nil, err
 	}
@@ -42,14 +57,14 @@ func (*Repositorio) ListarReposicion(ctx context.Context, q db.Ejecutor, f servi
 	if len(entran) == 0 {
 		return out, nil
 	}
-	sinVentas, err := listarReposicion(ctx, q, f.ProveedorID, `RIGHT JOIN producto p ON p.id = v.producto_id`,
+	sinVentas, err := listarReposicion(ctx, q, f.ProveedorID, corte, `RIGHT JOIN producto p ON p.id = v.producto_id`,
 		" AND v.producto_id IS NULL AND ("+strings.Join(entran, " OR ")+")", args)
 	return append(out, sinVentas...), err
 }
 
 // listarReposicion arma las filas; unionProducto y extra eligen entre lo vendido y lo que entra sin ventas;
-// args son la ventana y los parámetros de extra.
-func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, unionProducto, extra string, base []any) ([]servicio.FilaReposicion, error) {
+// args son la ventana y los parámetros de corte y de extra. corte achica la ventana de algunos proveedores.
+func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, corte, unionProducto, extra string, base []any) ([]servicio.FilaReposicion, error) {
 	consulta := `
 SELECT p.id, p.nombre, p.marca, p.tipo, r.id, r.nombre, c.id, c.nombre, p.costo_centavos, p.costo_real,
        p.proveedor_id, pr.nombre, pr.activo, pr.telefono, COALESCE(v.vendido, 0), COALESCE(v.tickets, 0),
@@ -67,7 +82,7 @@ FROM (
   FROM venta ve
   JOIN item_venta iv ON iv.venta_id = ve.id
   WHERE ve.estado IN ('Confirmada', 'DevueltaParcial')
-    AND ve.fecha_hora >= ? AND ve.fecha_hora < ?
+    AND ve.fecha_hora >= ? AND ve.fecha_hora < ?` + corte + `
     AND iv.producto_id IS NOT NULL AND iv.tipo IN ('PRODUCTO', 'PESABLE')
   GROUP BY iv.producto_id
   HAVING SUM((iv.cantidad_milesimas - iv.devuelto_milesimas) * iv.unidades_por_pack) > 0
@@ -130,7 +145,8 @@ WHERE p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')` + extra
 
 const columnasPedido = `pe.id, pe.proveedor_id, pr.nombre, pr.telefono, pe.usuario_id, u.nombre, pe.estado, pe.incluye_costos,
 	pe.texto_enviado, pe.enviado_en, pe.cerrado_en, pe.created_at, pe.updated_at,
-	pr.contacto, pr.dias_visita, pe.total_estimado_centavos, pe.contacto_envio, pe.medio_envio, pe.llega`
+	pr.contacto, pr.dias_visita, pe.total_estimado_centavos, pe.contacto_envio, pe.medio_envio, pe.llega,
+	EXISTS (SELECT 1 FROM pedido_encargo en WHERE en.pedido_id = pe.id)`
 
 const joinsPedido = ` FROM pedido_proveedor pe JOIN proveedor pr ON pr.id = pe.proveedor_id JOIN usuario u ON u.id = pe.usuario_id`
 
@@ -150,7 +166,7 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 	)
 	err := q.QueryRowContext(ctx, "SELECT "+columnasPedido+joinsPedido+" WHERE pe.id = ?", id).Scan(
 		&p.ID, &p.ProveedorID, &p.ProveedorNombre, &tel, &p.UsuarioID, &p.UsuarioNombre, &estado, &costos,
-		&texto, &enviado, &cerrado, &creado, &modificado, &contacto, &visita, &total, &envio, &medio, &llega)
+		&texto, &enviado, &cerrado, &creado, &modificado, &contacto, &visita, &total, &envio, &medio, &llega, &p.Encargado)
 	if err != nil {
 		return p, noExiste(err)
 	}
@@ -212,8 +228,12 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio.FiltroPedidos) ([]dominio.ResumenPedido, error) {
 	consulta := `SELECT pe.id, pe.proveedor_id, pr.nombre, pr.telefono, pe.usuario_id, u.nombre, pe.estado, pe.incluye_costos,
 		(SELECT count(*) FROM pedido_proveedor_item i WHERE i.pedido_id = pe.id), pe.enviado_en, pe.cerrado_en, pe.created_at, pe.updated_at,
-		pe.total_estimado_centavos, pe.llega` +
-		joinsPedido + " WHERE 1 = 1"
+		pe.total_estimado_centavos, pe.llega, ue.nombre,
+		(SELECT count(DISTINCT r.item_id) FROM pedido_encargo_respuesta r WHERE r.pedido_id = en.pedido_id),
+		EXISTS (SELECT 1 FROM pedido_encargo_cierre c WHERE c.pedido_id = en.pedido_id),
+		CASE WHEN en.pedido_id IS NULL THEN 0 ELSE EXISTS (SELECT 1 FROM compra_pedido_vigente v WHERE v.pedido_id = en.pedido_id
+			AND NOT EXISTS (SELECT 1 FROM compra_anulacion a WHERE a.compra_id = v.compra_id)) END` +
+		joinsPedido + " LEFT JOIN pedido_encargo en ON en.pedido_id = pe.id LEFT JOIN usuario ue ON ue.id = en.comprador_id WHERE 1 = 1"
 	var args []any
 	if f.Estado != "" {
 		consulta += " AND pe.estado = ?"
@@ -249,15 +269,22 @@ func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio
 			creado, modificado string
 			total              sql.NullInt64
 			llega              sql.NullString
+			comprador          sql.NullString
+			e                  dominio.ResumenEncargo
 		)
 		if err := filas.Scan(&r.ID, &r.ProveedorID, &r.ProveedorNombre, &tel, &r.UsuarioID, &r.UsuarioNombre, &estado,
-			&costos, &r.CantidadItems, &enviado, &cerrado, &creado, &modificado, &total, &llega); err != nil {
+			&costos, &r.CantidadItems, &enviado, &cerrado, &creado, &modificado, &total, &llega,
+			&comprador, &e.Respondidos, &e.Terminada, &e.ConCompra); err != nil {
 			return nil, fmt.Errorf("leer pedido: %w", err)
 		}
 		r.Telefono = textoNulo(tel)
 		r.TotalEstimado, r.Llega = enteroNulo[dinero.Centavos](total), textoNulo(llega)
 		r.Estado = dominio.EstadoPedido(estado)
 		r.IncluyeCostos = costos == 1
+		if comprador.Valid {
+			e.CompradorNombre = comprador.String
+			r.Encargo = &e
+		}
 		if r.EnviadoEn, err = leerFechaNula(enviado); err != nil {
 			return nil, err
 		}

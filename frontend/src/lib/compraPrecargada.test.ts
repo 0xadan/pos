@@ -1,9 +1,11 @@
 // «Corregir» una compra (RF-65, propuesta 0067): abre otra con los mismos datos, incluido el descuento de la boleta (RF-41).
 import { describe, expect, it } from 'vitest'
 import { esLaMismaCompra, pedidoCompra, totalConDescuento } from './compra'
-import { compraParaCorregir } from './compraPrecargada'
+import { compraDesdeEncargo, compraParaCorregir } from './compraPrecargada'
 import type { Compra } from './comprasApi'
 import type { ClienteCostoImpuestos } from './costoImpuestos'
+import type { EncargoPC } from './encargo'
+import type { Pedido } from './reposicionApi'
 import type { ClienteProductos, Producto } from './productosApi'
 
 const productosApi = {
@@ -116,5 +118,31 @@ describe('compraParaCorregir', () => {
   ])('descuento «%s»: no se guarda', async (descuento, error) => {
     const { borrador } = await compraParaCorregir(compra, productosApi, '2026-12-25', costoApi)
     expect(pedidoCompra({ ...borrador, descuento })).toEqual({ ok: false, error })
+  })
+})
+
+// T-AND2-03, RF-78: «Llegó» en una compra encargada carga lo que respondió quien compró, con el precio que pagó.
+describe('compraDesdeEncargo', () => {
+  const respuesta = { resultado: 'LLEVADO', cantidad: 24_000, porBulto: 12, precioBulto: 2_950_050, reemplazo: null, hora: '2026-12-30T13:24:00.000Z' }
+  const renglon = (o: object) => ({ id: 1, productoId: 5, nombre: 'Aceite', pesable: false, rubro: null, motivo: null, cantidad: 24_000, porBulto: 12, piezas: null, ultimoCosto: 241_000, respuesta, ...o })
+  const encargo = (renglones: object[]) => ({ comprador: 'Ana', renglones }) as unknown as EncargoPC
+  const pedido = { id: 9, proveedorId: 7 } as Pedido
+
+  it('usa el precio del pack tal como se pagó y deja afuera lo que no había', async () => {
+    const e = encargo([renglon({}), renglon({ id: 2, productoId: 6, respuesta: { ...respuesta, resultado: 'NO_HABIA', cantidad: 0, precioBulto: null } })])
+    const { borrador, aviso } = await compraDesdeEncargo(pedido, e, productosApi, '2026-12-30')
+    expect(borrador).toMatchObject({ proveedorId: 7, pedidoId: 9, fecha: '2026-12-30' })
+    expect(borrador.lineas).toHaveLength(1)
+    // 2.950.050 / 12 = 245.837,5: el medio centavo sube.
+    expect(borrador.lineas[0]).toMatchObject({ productoId: 5, modo: 'PACK', packs: 2, unidadesPorPack: 12, costoPackCentavos: 2_950_050, costoUnitarioCentavos: 245_838 })
+    expect(aviso).toContain('Es lo que anotó Ana')
+    expect(aviso).not.toContain('afuera')
+  })
+
+  it('avisa cuántos quedaron sin responder', async () => {
+    const e = encargo([renglon({}), renglon({ id: 2, productoId: 6, respuesta: null }), renglon({ id: 3, productoId: 8, respuesta: null })])
+    const { borrador, aviso } = await compraDesdeEncargo(pedido, e, productosApi, '2026-12-30')
+    expect(borrador.lineas.map((l) => l.productoId)).toEqual([5])
+    expect(aviso).toContain('Quedaron afuera 2 productos sin responder.')
   })
 })

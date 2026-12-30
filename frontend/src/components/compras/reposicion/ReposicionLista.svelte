@@ -6,8 +6,9 @@
   // «Sugerencias de la IA» lleva al Asistente: el backend solo las da como borrador suyo (RF-83).
   import { onMount } from 'svelte'
   import { ErrorApi, mensajeError } from '../../../lib/api'
+  import { motivoPC } from '../../../lib/encargo'
   import { formatearPantalla, importeLinea } from '../../../lib/dinero'
-  import { textoAnotado, textoFueraDelBorrador } from '../../../lib/faltantesApi'
+  import { diaAnotado, textoFueraDelBorrador, type NivelFaltante } from '../../../lib/faltantesApi'
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import type { FichaProveedor } from '../../../lib/proveedores'
@@ -36,9 +37,9 @@
   }
   let { reposicionApi, productosApi, proveedores }: Props = $props()
 
-  type IdDias = '7' | '15' | '30' | 'otro'
+  type IdDias = 'compra' | '7' | '15' | '30' | 'otro'
 
-  let dias = $state<IdDias>('30')
+  let dias = $state<IdDias>('compra')
   let otroTexto = $state('')
   let errorDias = $state<string | null>(null)
   let datos = $state<Reposicion | null>(null)
@@ -54,6 +55,8 @@
   let cambios = $state<Record<number, number>>({})
   let filaElegida = $state<number | null>(null)
   let consulta = 0
+  /** Lo último que se pidió, para volver a pedir lo mismo al anotar o quitar. */
+  let miradas: number | 'compra' = 'compra'
 
   const activos = $derived(proveedores.filter((p) => p.activo))
 
@@ -67,6 +70,8 @@
   const borrador = $derived(actual?.grupo ? borradorPorProveedor(borradores, actual.id) : null)
   const fueraDelBorrador = $derived(borrador === null ? null : textoFueraDelBorrador(actual?.grupo?.anotadosFueraDelBorrador ?? 0))
   const items = $derived(actual?.items ?? [])
+  /** Los días que se miraron en el elegido: cada uno tiene los suyos si se mira desde la última compra (RF-18). */
+  const diasMirados = $derived(actual?.grupo?.dias ?? datos?.dias ?? 7)
 
   const pedir = (i: ItemReposicion): number => cambios[i.productoId] ?? i.cantidadSugeridaMilesimas
   const pack = (i: ItemReposicion): number => (i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack)
@@ -98,18 +103,21 @@
     cambios[i.productoId] = puedeRestar(c, pack(i), i.tipo) ? restarPack(c, pack(i), i.tipo) : 0
   }
 
-  function diasActuales(): number | null {
+  /** null: lo escrito no sirve. */
+  function diasActuales(): number | 'compra' | null {
+    if (dias === 'compra') return dias
     if (dias !== 'otro') return Number(dias)
     const v = validarDias(otroTexto)
     return v.ok ? v.dias : null
   }
 
   /** Con `conservar` queda lo que ya se corrigió a mano. */
-  async function cargar(n: number, conservar = false): Promise<void> {
+  async function cargar(n: number | 'compra', conservar = false): Promise<void> {
     const mia = ++consulta
+    miradas = n
     cargando = true
     try {
-      const [r, b] = await Promise.all([reposicionApi.reposicion({ dias: n, proveedorId: null }), reposicionApi.pedidos({ estado: 'BORRADOR', limite: 500 })])
+      const [r, b] = await Promise.all([reposicionApi.reposicion(n === 'compra' ? { desdeUltimaCompra: true } : { dias: n, proveedorId: null }), reposicionApi.pedidos({ estado: 'BORRADOR', limite: 500 })])
       if (mia !== consulta) return
       datos = r
       borradores = b
@@ -153,11 +161,11 @@
   }
 
   /** Anota un producto que falta y lo deja elegido, en su proveedor; lo corregido a mano queda como estaba. */
-  async function anotar(p: Producto): Promise<void> {
+  async function anotar(p: Producto, nivel: NivelFaltante): Promise<void> {
     aviso = null
     try {
-      await clienteFaltantes.anotar(p.id)
-      await cargar(datos?.dias ?? 30, true)
+      await clienteFaltantes.anotar(p.id, nivel)
+      await cargar(miradas, true)
       elegidoId = grupos.find((g) => g.items.some((i) => i.productoId === p.id))?.id ?? elegidoId
       filaElegida = p.id
     } catch (e) {
@@ -173,7 +181,7 @@
     elegidoId = actual?.id ?? null
     try {
       await clienteFaltantes.quitar(i.productoId)
-      await cargar(datos?.dias ?? 30, true)
+      await cargar(miradas, true)
     } catch (e) {
       aviso = mensajeError(e)
     } finally {
@@ -206,7 +214,7 @@
     const cuerpo: CuerpoPedido = {
       proveedorId: actual.id,
       incluyeCostos: false,
-      items: marcados.map((i) => ({ productoId: i.productoId, cantidadMilesimas: pedir(i), unidadesPorPack: pack(i), cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas })),
+      items: marcados.map((i) => ({ productoId: i.productoId, cantidadMilesimas: pedir(i), unidadesPorPack: pack(i), cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas, ...(i.motivo ? { motivo: i.motivo } : {}) })),
     }
     try {
       await armarPedido(reposicionApi, actual.id, actual.grupo, cuerpo)
@@ -220,7 +228,7 @@
   const sinProveedor = $derived(actual?.id === SIN_PROVEEDOR)
   const columnas = $derived<ColumnaTabla[]>([
     { id: 'producto', titulo: 'Producto' },
-    { id: 'vendido', titulo: `Vendido en ${datos?.dias ?? 30} días`, ancho: 130, derecha: true },
+    { id: 'vendido', titulo: diasMirados === 1 ? 'Vendido hoy' : `Vendido en ${diasMirados} días`, ancho: 130, derecha: true },
     { id: 'quedan', titulo: 'Quedan', ancho: 75, derecha: true },
     { id: 'minimo', titulo: 'Mínimo', ancho: 70, derecha: true },
     ...(sinProveedor
@@ -262,6 +270,7 @@
       {/if}
       {#if errorDias}<span class="text-detalle font-semibold text-error" role="alert" data-testid="reposicion-error-dias">{errorDias}</span>{/if}
       <ListaElegir class="w-62.5" etiqueta="Ventas que se miran" bind:value={dias} data-testid="reposicion-dias" onchange={alElegirDias}>
+        <option value="compra">Desde la última compra{dias === 'compra' && actual?.grupo?.desdeUltimaCompra ? ` · ${diasMirados === 1 ? 'hoy' : `${diasMirados} días`}` : ''}</option>
         <option value="7">Según las ventas de 7 días</option>
         <option value="15">Según las ventas de 15 días</option>
         <option value="30">Según las ventas de 30 días</option>
@@ -276,7 +285,22 @@
   {#if aviso}<Aviso tipo="error" titulo={aviso} rol="alert" testid="reposicion-aviso" onCerrar={() => (aviso = null)} />{/if}
 
   {#if !falloCarga || datos}
-    <BuscarProducto {productosApi} texto="Anotar un producto que falta" onProducto={anotar} onError={(m) => (aviso = m)} onBuscar={() => (aviso = null)} />
+    <BuscarProducto {productosApi} texto="Anotar un producto que falta" onProducto={() => {}} onError={(m) => (aviso = m)} onBuscar={() => (aviso = null)}>
+      {#snippet acciones(p, limpiar)}
+        {#each [['POCO', 'Queda poco', 'atencion'], ['ACABADO', 'Se acabó', 'cerrar']] as const as [nivel, nombre, icono] (nivel)}
+          <Boton
+            tamano="chico"
+            {icono}
+            aria-label="{nombre} {p.nombre}"
+            data-testid="reposicion-anotar-{nivel.toLowerCase()}"
+            onclick={() => {
+              limpiar()
+              void anotar(p, nivel)
+            }}>{nombre}</Boton
+          >
+        {/each}
+      {/snippet}
+    </BuscarProducto>
     <div class="flex min-h-0 flex-1 flex-col gap-3 xl:flex-row" data-testid="tabla-reposicion">
       {#if datos && !cargando && grupos.length === 0}
         <Panel etiqueta="Reposición" class="flex-1">
@@ -366,8 +390,10 @@
                       <span class="min-w-0 flex-1">
                         <span class="block truncate" data-testid="reposicion-nombre" title={[i.nombre, i.marca, i.rubroNombre].filter(Boolean).join(' · ')}>{i.nombre}{#if i.vendidoMilesimas === 0}<span class="ml-1 text-detalle font-normal text-tinta-suave">· sin ventas</span>{/if}</span>
                         {#if i.anotado}
-                          <span class="-mt-0.5 flex items-center gap-1">
-                            <Estado tono="listo" texto="{textoAnotado(i.anotado.anotadoEn)} · {i.anotado.usuarioNombre}" testid="reposicion-anotado" />
+                          {@const m = motivoPC(i.anotado.nivel === 'POCO' ? 'QUEDA_POCO' : 'SE_ACABO')!}
+                          <span class="-mt-0.5 flex items-center gap-1.5" data-testid="reposicion-anotado">
+                            <span class="shrink-0"><Estado tono={m.tono} texto={m.texto} icono={m.icono} /></span>
+                            <span class="truncate text-detalle font-normal text-tinta-suave" title="{i.anotado.usuarioNombre} · {diaAnotado(i.anotado.anotadoEn)}">{i.anotado.usuarioNombre} · {diaAnotado(i.anotado.anotadoEn)}</span>
                             <Boton tamano="renglon" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
                           </span>
                         {/if}

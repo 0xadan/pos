@@ -107,3 +107,36 @@ func TestReposicion_DesdeLaUltimaCompra_RF18(t *testing.T) {
 		}
 	}
 }
+
+// RF-18: la lista de todos mira desde la última compra a cada proveedor; sin compras, 7 días. Lo demás queda igual.
+func TestReposicion_CadaUnoDesdeSuCompra_RF18(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	makro, vital, yerba := e.proveedor("Makro"), e.proveedor("Vital"), e.yerbaConCosto()
+	e.comprar(pedido("c-1", makro, porUnidad(yerba.ID, 1000, 300000)))
+	e.reloj.Avanzar(11 * 24 * time.Hour)
+	if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET proveedor_id = ? WHERE id = ?", makro, yerba.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.AnotarFaltante(e.comoDueno(), yerba.ID, dominio.NivelPoco); err != nil {
+		t.Fatal(err)
+	}
+	mira := func(prov int64, dias int, desde bool) {
+		t.Helper()
+		if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET proveedor_id = ? WHERE id = ?", prov, yerba.ID); err != nil {
+			t.Fatal(err)
+		}
+		r, err := e.svc.ReposicionDesdeCompras(e.comoDueno())
+		if err != nil || len(r.Grupos) != 1 {
+			t.Fatalf("lista = %+v, %v", r, err)
+		}
+		if g := r.Grupos[0]; g.ProveedorID != prov || g.Dias != dias || g.DesdeUltimaCompra != desde || r.Dias != 7 {
+			t.Errorf("grupo %d = %d días, desde la compra %v (lista %d); quiero %d, %v", g.ProveedorID, g.Dias, g.DesdeUltimaCompra, r.Dias, dias, desde)
+		}
+	}
+	mira(makro, 12, true)
+	mira(vital, 7, false)
+	r, err := e.svc.Reposicion(e.comoDueno(), 30, 0)
+	if err != nil || r.Grupos[0].Dias != 30 || r.Grupos[0].DesdeUltimaCompra {
+		t.Errorf("con días a mano = %+v, %v", r.Grupos, err)
+	}
+}

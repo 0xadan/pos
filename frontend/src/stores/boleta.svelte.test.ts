@@ -9,7 +9,7 @@ import { crearApi } from '../lib/api'
 import { crearClienteBoleta } from '../lib/boletaApi'
 import { cambiarFecha, cambiarNumero, tildar } from '../lib/boleta'
 import { costoUnitarioDePack } from '../lib/dinero'
-import { abrirLectura, boletaEnCurso, confirmarBoleta, consumirGuardada, descartarBoleta, elegirProductoBoleta, leerBoleta, listoBoleta, reintentarRevision } from './boleta.svelte'
+import { abrirLectura, boletaEnCurso, confirmarBoleta, consumirGuardada, descartarBoleta, elegirProductoBoleta, leerBoleta, listoBoleta, prepararBoleta, reintentarRevision } from './boleta.svelte'
 import { compraGuardada, olvidarCompraGuardada } from './compra.svelte'
 
 const revision = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
@@ -378,5 +378,31 @@ describe('abrirLectura (RF-83: la compra a revisar que dejó el asistente)', () 
     expect(boletaEnCurso.estado).toBeNull()
     expect(boletaEnCurso.error?.codigo).toBe('boleta_ya_cargada')
     expect(boletaEnCurso.error?.compraId).toBe(41)
+  })
+})
+
+describe('prepararBoleta (RF-78, RF-41: la hoja de una compra encargada)', () => {
+  const lectura = () => crearClienteBoleta(crearApi({ fetch: (async () => new Response(JSON.stringify(fixture.lectura), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch }))
+  const foto = (pedido?: { id: number; proveedorId: number }) => ({ blob: new Blob([new Uint8Array([1])], { type: 'image/png' }), nombre: 'Boleta de Ana', vista: 'data:image/png;base64,AA==', pedido })
+
+  it('deja la foto y el proveedor sin leer, y al leer la compra queda en ese pedido', async () => {
+    expect(prepararBoleta(foto({ id: 41, proveedorId: 7 }), 7)).toBe(true)
+    expect([boletaEnCurso.leyendo, boletaEnCurso.estado, boletaEnCurso.proveedorId]).toEqual([false, null, 7])
+    await leerBoleta(lectura())
+    expect(boletaEnCurso.estado?.pedidoId).toBe(41)
+  })
+
+  it('leída para otro proveedor, no queda en el pedido', async () => {
+    prepararBoleta(foto({ id: 41, proveedorId: 8 }), 7)
+    await leerBoleta(lectura())
+    expect(boletaEnCurso.estado?.pedidoId).toBeNull()
+  })
+
+  it('no pisa una boleta sin terminar', async () => {
+    await conLectura()
+    const antes = boletaEnCurso.estado
+    expect(prepararBoleta(foto({ id: 41, proveedorId: 7 }), 7)).toBe(false)
+    expect(boletaEnCurso.estado).toBe(antes)
+    expect(boletaEnCurso.foto?.nombre).toBe('b.png')
   })
 })

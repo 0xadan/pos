@@ -43,7 +43,7 @@ describe('pinDirecto (RN-21: el Dueño verificado no ve la ventana)', () => {
 })
 
 describe('sinPinPara (ADR 0087: un Cajero con el permiso no ve la ventana)', () => {
-  const NADA = { descuentos: false, abrirCajon: false, devoluciones: false }
+  const NADA = { descuentos: false, abrirCajon: false, devoluciones: false, compras: false }
   const CAJERO = { rol: 'CAJERO', duenoVerificado: false } as const
   it('Cajero: solo con el permiso de esa acción', () => {
     expect(sinPinPara(CAJERO, { ...NADA, descuentos: true }, 'descuentos')).toBe(true)

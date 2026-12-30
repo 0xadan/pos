@@ -1,7 +1,8 @@
 <script lang="ts">
   // Pedido enviado, recibido o anulado, de solo lectura (lámina Q-Pedido-enviado; RF-90, CP-70). Sin campos editables:
   // lo pedido con el costo guardado al enviar (los enviados antes no lo tienen: «—»).
-  import { onDestroy } from 'svelte'
+  // Si se mandó al celular (RF-78), va lo que respondió quien compra y, al lado, la compra o su rendición (PanelEncargo).
+  import { onDestroy, untrack } from 'svelte'
   import { ErrorApi, mensajeError } from '../../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../../lib/agendaApi'
   import { accionErrorPedido, textoCompraPedido, textoFaltantes } from '../../../lib/agendaVista'
@@ -17,6 +18,10 @@
   import Boton from '../../base/Boton.svelte'
   import Tabla from '../../base/Tabla.svelte'
   import type { ColumnaTabla } from '../../base/tabla'
+  import type { ClienteEncargo, EncargoPC } from '../../../lib/encargo'
+  import { cuandoVisible } from '../../../lib/fechaAR'
+  import PanelEncargo from './PanelEncargo.svelte'
+  import TablaEncargo from './TablaEncargo.svelte'
   import ComparacionPedido from './ComparacionPedido.svelte'
   import ModalCerrarPedido from './ModalCerrarPedido.svelte'
   import { cantidadEnPacks, textoPacks } from './packs'
@@ -29,8 +34,11 @@
     productosApi: Pick<ClienteProductos, 'ver'>
     /** Recarga el pedido (tras cerrarlo o ante un 409) y deja el aviso ámbar; null = sin aviso. */
     alRecargar: (p: Pedido | null, aviso: string | null) => void
+    encargoApi: Pick<ClienteEncargo, 'ver' | 'hoja'>
+    /** Quien compra respondió algo nuevo o terminó. */
+    alAvanzar?: () => void
   }
-  let { pedido, aviso = null, agendaApi, productosApi, alRecargar }: Props = $props()
+  let { pedido, aviso = null, agendaApi, productosApi, alRecargar, encargoApi, alAvanzar = () => {} }: Props = $props()
   let avisoCerrado = $state(false)
   let comparacion = $state<Comparacion | null>(null)
   let falloComparacion = $state<string | null>(null)
@@ -63,6 +71,34 @@
     }
   }
 
+  let encargo = $state.raw<EncargoPC | null>(null)
+  let falloEncargo = $state<string | null>(null)
+  const CADA_MS = 15_000
+
+  async function cargarEncargo(): Promise<void> {
+    try {
+      const e = await encargoApi.ver(pedido.id)
+      const avanzo = encargo !== null && (e.respondidos !== encargo.respondidos || e.terminada !== encargo.terminada)
+      encargo = e
+      falloEncargo = null
+      if (avanzo) alAvanzar()
+    } catch (e) {
+      // Ya hay algo a la vista: queda lo último que se supo.
+      if (encargo === null) falloEncargo = mensajeError(e)
+    }
+  }
+
+  // Mientras compra, lo que responde se ve solo.
+  $effect(() => {
+    if (pedido.encargado !== true) return
+    void pedido.id
+    void untrack(cargarEncargo)
+    const t = setInterval(() => {
+      if (pedido.estado === 'ENVIADO' && encargo?.terminada !== true && !document.hidden) void cargarEncargo()
+    }, CADA_MS)
+    return () => clearInterval(t)
+  })
+
   // Un aviso nuevo (otro texto) se muestra aunque se haya cerrado el anterior.
   $effect(() => {
     void aviso
@@ -79,7 +115,7 @@
     ocupado = true
     errorAccion = null
     try {
-      await llegoPedido(pedido, productosApi)
+      await llegoPedido(pedido, productosApi, encargo)
     } catch (e) {
       errorAccion = mensajeError(e)
     } finally {
@@ -146,6 +182,14 @@
     return ''
   })
 
+  /** Con la boleta sacada, lo primero es leerla. */
+  const leerPrimero = $derived(encargo?.terminada === true && encargo.hojas.length > 0)
+  /** «hoy 11:40», «ayer 11:40» o «el 28/12 11:40». */
+  function cuando(iso: string): string {
+    const t = cuandoVisible(new Date(iso))
+    return /^\d/.test(t) ? `el ${t}` : t.charAt(0).toLowerCase() + t.slice(1)
+  }
+
   const audio = crearAudioWeb()
   let copiado = $state(false)
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -170,14 +214,16 @@
   })
 </script>
 
-<section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" aria-label="Pedido a {pedido.proveedorNombre}">
+<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 xl:flex-row">
+<section class="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" aria-label="Pedido a {pedido.proveedorNombre}">
   <header class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-linea px-3 py-1">
     <h2 class="m-0 min-w-0 truncate text-panel font-extrabold">{pedido.proveedorNombre} · pedido{dia ? ` del ${dia}` : ''}</h2>
-    <span class="flex-1"></span>
     {#if pedido.estado === 'ENVIADO'}
-      <Boton variante="peligro" tamano="encabezado" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular</Boton>
+      <span class="ml-auto flex items-center gap-2">
+      {#if !encargo?.terminada}<Boton variante="peligro" tamano="encabezado" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular</Boton>{/if}
       <Boton tamano="encabezado" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Marcar recibido</Boton>
-      <Boton variante="principal" tamano="encabezado" icono="listo" disabled={ocupado} data-testid="pedido-llego" onclick={() => void llego()}>Llegó: cargar la compra</Boton>
+      <Boton variante={leerPrimero ? 'secundario' : 'principal'} tamano="encabezado" icono={leerPrimero ? undefined : 'listo'} disabled={ocupado || (pedido.encargado === true && encargo === null)} data-testid="pedido-llego" onclick={() => void llego()}>Llegó: cargar la compra</Boton>
+      </span>
     {/if}
   </header>
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
@@ -189,11 +235,17 @@
       <Aviso tipo="error" titulo={falloComparacion} rol="alert" testid="pedido-comparacion-falla" accion={{ texto: 'Reintentar', onclick: () => void cargarComparacion() }} />
     {/if}
 
-    <Aviso tipo={pedido.estado === 'RECIBIDO' ? 'listo' : pedido.estado === 'ANULADO' ? 'apagado' : 'info'} testid="pedido-enviado-estado">
+    <Aviso tipo={pedido.estado === 'RECIBIDO' || (pedido.estado === 'ENVIADO' && encargo?.terminada) ? 'listo' : pedido.estado === 'ANULADO' ? 'apagado' : 'info'} testid="pedido-enviado-estado">
       {#if pedido.estado === 'RECIBIDO'}
         <b data-testid="pedido-insignia-estado">Recibido</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
       {:else if pedido.estado === 'ANULADO'}
         <b data-testid="pedido-insignia-estado">Anulado</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
+      {:else if encargo?.terminadaEn}
+        <b data-testid="pedido-insignia-estado">{encargo.comprador} terminó la compra {cuando(encargo.terminadaEn)}.</b>
+        {#if comparacion !== null && !conCompras}<span class="text-tinta-suave">{encargo.hojas.length > 0 ? 'Falta leer la boleta para cargar los costos.' : 'Falta cargar la compra.'}</span>{/if}
+      {:else if encargo}
+        <b data-testid="pedido-insignia-estado">Lo tiene {encargo.comprador} en el celular desde {cuando(encargo.mandadoEn)}.</b>
+        <span class="text-tinta-suave">Respondió {encargo.respondidos} de {encargo.renglones.length}.</span>
       {:else}
         <b data-testid="pedido-insignia-estado">Enviado el {fecha(pedido.enviadoEn).slice(0, 5)}{como}.</b>
         <span class="text-tinta-suave">Ya no se puede cambiar.{pedido.llega ? ` Llega ${diaLlega(pedido.llega)}.` : ''}</span>
@@ -205,6 +257,8 @@
 
     {#if verComparacion && comparacion}
       <ComparacionPedido {comparacion} {tipos} />
+    {:else if encargo}
+      <TablaEncargo {encargo} />
     {:else}
       <Tabla altoFila={40} columnas={COLUMNAS} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
         {#snippet celda(i, c)}
@@ -229,15 +283,23 @@
       </section>
     {/if}
 
+    {#if falloEncargo}
+      <Aviso tipo="error" titulo={falloEncargo} rol="alert" testid="encargo-falla" accion={{ texto: 'Reintentar', onclick: () => void cargarEncargo() }} />
+    {/if}
+
     <!-- La lámina no muestra el texto mandado; quedan estos dos accesos chicos para volver a mandarlo. -->
+    {#if pedido.encargado !== true}
     <div class="flex shrink-0 flex-wrap items-center gap-2">
       <Boton tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
       {#if pedido.estado === 'ENVIADO' && pedido.urlWhatsapp}
         <Boton tamano="chico" href={pedido.urlWhatsapp} target="_blank" data-testid="pedido-abrir-whatsapp">Mandar por WhatsApp</Boton>
       {/if}
     </div>
+    {/if}
   </div>
 </section>
+{#if encargo}<PanelEncargo {encargo} proveedorId={pedido.proveedorId} abierto={pedido.estado === 'ENVIADO'} {encargoApi} />{/if}
+</div>
 
 {#if modal}
   <ModalCerrarPedido modo={modal} faltantes={comparacion ? textoFaltantes(comparacion.renglones) : null} {ocupado} alConfirmar={() => void cerrar()} alCerrar={() => (modal = null)} />

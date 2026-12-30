@@ -18,7 +18,10 @@
   import Casilla from '../../base/Casilla.svelte'
   import Estado from '../../base/Estado.svelte'
   import Panel from '../../base/Panel.svelte'
+  import { clienteEncargo } from '../../../stores/encargo.svelte'
+  import { motivoPC } from '../../../lib/encargo'
   import BuscarProducto from './BuscarProducto.svelte'
+  import ModalMandarCompra from './ModalMandarCompra.svelte'
   import ModalDescartarPedido from './ModalDescartarPedido.svelte'
   import { cantidadEnPacks } from './packs'
 
@@ -40,7 +43,7 @@
   let p = $state<Pedido>(untrack(() => structuredClone($state.snapshot(inicial))))
   let estadoGuardado = $state<EstadoGuardado>('guardado')
   let error = $state<string | null>(null)
-  let modal = $state<'descartar' | null>(null)
+  let modal = $state<'descartar' | 'mandar' | null>(null)
   let ocupado = $state(false)
   let copiado = $state(false)
   let buscador = $state<ReturnType<typeof BuscarProducto>>()
@@ -54,7 +57,7 @@
   let timerResalte: ReturnType<typeof setTimeout> | null = null
   let timerCopiado: ReturnType<typeof setTimeout> | null = null
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_6.5rem_3.5rem_5.5rem_5.5rem_1.75rem]'
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_6rem_6.5rem_3.5rem_5.5rem_5.5rem_1.75rem]'
   const elegido = $derived(p.items.some((i) => i.productoId === elegidoId) ? elegidoId : (p.items[0]?.productoId ?? null))
   const packDe = (i: ItemPedido): number => (i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack)
   const estimadoDe = (i: ItemPedido): number | null => (i.ultimoCostoCentavos === null || i.ultimoCostoCentavos === 0 ? null : importeLinea(i.ultimoCostoCentavos, i.cantidadMilesimas))
@@ -250,6 +253,27 @@
     }
   }
 
+  /** «Mandar al celular…»: antes se guarda lo pendiente, para que baje lo que se ve. */
+  async function abrirMandar(): Promise<void> {
+    if (ocupado) return
+    ocupado = true
+    try {
+      if (await guardado.vaciar()) modal = 'mandar'
+    } finally {
+      ocupado = false
+    }
+  }
+
+  async function mandado(): Promise<void> {
+    guardado.cancelar()
+    modal = null
+    try {
+      alEnviado(await reposicionApi.pedido(p.id))
+    } catch (e) {
+      manejarError(e)
+    }
+  }
+
   async function descartar(): Promise<void> {
     if (ocupado) return
     ocupado = true
@@ -287,6 +311,7 @@
         <Estado tono="espera" texto="Guardando…" testid="pedido-guardado" />
       {/if}
       <Boton variante="peligro" tamano="encabezado" data-testid="pedido-descartar" disabled={ocupado} onclick={() => (modal = 'descartar')}>Descartar</Boton>
+      <Boton tamano="encabezado" data-testid="pedido-mandar-celular" disabled={ocupado} onclick={() => void abrirMandar()}>Mandar al celular…</Boton>
     </header>
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       {#if error}<Aviso tipo="error" titulo={error} rol="alert" testid="pedido-error" onCerrar={() => (error = null)} />{/if}
@@ -296,7 +321,7 @@
       <div class="shrink-0 overflow-x-auto rounded-control border border-linea" role="table" aria-label="Productos del pedido" data-testid="pedido-items">
         <div class="min-w-fit">
           <div class="sobre-azul grid {COLUMNAS} h-7 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white" role="row">
-            <span role="columnheader">Producto</span><span role="columnheader">Cantidad</span><span role="columnheader" class="text-right">Son</span>
+            <span role="columnheader">Producto</span><span role="columnheader">Motivo</span><span role="columnheader">Cantidad</span><span role="columnheader" class="text-right">Son</span>
             <span role="columnheader" class="text-right">Último costo</span><span role="columnheader" class="text-right">Estimado</span><span role="columnheader"><span class="sr-only">Quitar</span></span>
           </div>
           {#each p.items as i (i.productoId)}
@@ -304,6 +329,7 @@
             {@const kp = clave(i, 'p')}
             {@const si = i.productoId === elegido}
             {@const est = estimadoDe(i)}
+            {@const mot = motivoPC(i.motivo)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
             <div
               role="row"
@@ -331,6 +357,9 @@
                     />
                   </label>
                 {/if}
+              </span>
+              <span role="cell" data-testid="pedido-motivo">
+                {#if mot}<Estado tono={mot.tono} texto={mot.texto} icono={mot.icono} />{:else}<span class="text-tinta-suave">—</span>{/if}
               </span>
               <span role="cell" class="flex items-center gap-1.5">
                 <Boton tamano="renglon" soloIcono icono="menos" nombre="Menos" disabled={!puedeRestar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => restar(i)} />
@@ -381,6 +410,9 @@
   </Panel>
 </div>
 
+{#if modal === 'mandar'}
+  <ModalMandarCompra pedidoId={p.id} resumen={[p.proveedorNombre, p.items.length === 1 ? '1 producto' : `${p.items.length} productos`, formatearPantalla(total)].join(' · ')} encargoApi={clienteEncargo} alMandado={() => void mandado()} alYaEnviado={alYaEnviado} alCerrar={() => (modal = null)} />
+{/if}
 {#if modal === 'descartar'}
   <ModalDescartarPedido {ocupado} alConfirmar={() => void descartar()} alCerrar={() => (modal = null)} />
 {/if}

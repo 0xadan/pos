@@ -36,7 +36,7 @@ pone `PedidosPantalla`.
 | `/listas`, `/listas/subir` | `ListasCorredores`, `SubirLista`, `RevisionLista` | `/api/compras/listas/…`: `listasApi`, `lista` | Q-Listas-de-precios, Q-Lista-revisar |
 | `/proveedores…` | `Proveedores`, `FichaProveedorPanel` | `/api/proveedores…`: `proveedores`, `proveedorFicha` | Q-Proveedores |
 | `/reposicion` | `reposicion/ReposicionLista` | `/api/reposicion…`: `reposicionApi`, `reposicionVista` | Q-Reposicion |
-| `/reposicion/pedidos…` | `reposicion/PedidoBorrador`, `PedidoEnviado`, `PedidoNuevo` | `/api/pedidos…`: `reposicionApi`, `agendaApi`, `guardadoBorrador` | Q-Pedido-borrador, Q-Pedido-enviado |
+| `/reposicion/pedidos…` | `reposicion/PedidoBorrador`, `PedidoEnviado`, `PedidoNuevo`; en una compra encargada, `ModalMandarCompra`, `TablaEncargo` y `PanelEncargo` | `/api/pedidos…`: `reposicionApi`, `agendaApi`, `guardadoBorrador`, `encargo` | Q-Pedido-borrador, Q-Pedido-enviado; las de `propuestas-2026-12-30-compra-encargada` |
 | `/reposicion/agenda…` | `agenda/Agenda`, `PagosCerrados`, `ModalPagoNuevo` | `/api/pagos-pendientes…`: `agendaApi` | Q-Pagos, Q-Pago-marcar-y-anotar |
 
 `/boleta/lectura/<id>` abre una boleta ya leída. Llevan ahí el Asistente y «Abrir esa lectura», cuando la foto se repite.
@@ -80,6 +80,15 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
 - **«Corregir» anula la compra**, después de tener lista la nueva. Si el Dueño no la guarda, queda solo la anulada.
   Los porcentajes de impuestos no se guardan: `deducirImpuestos` (`lib/compraPrecargada.ts`) los saca de los importes. Si
   no cierran con todos los renglones, quedan los costos finales y el aviso lo dice.
+- **Una compra encargada (RF-78) es un pedido enviado.** `PedidoEnviado` pide el encargo si `pedido.encargado`, y lo
+  vuelve a pedir cada 15 segundos hasta que se termina. «Llegó» carga lo respondido con el precio que se pagó
+  (`compraDesdeEncargo`); si nadie respondió todavía, lo pedido.
+- **«Leer la boleta» de una compra encargada no lee nada:** `prepararBoleta` (`stores/boleta.svelte.ts`) deja la foto, el
+  proveedor y el pedido puestos, y se manda desde `LeerBoleta`. No pisa una boleta sin terminar. El pedido viaja con la
+  foto: otra foto lo pierde.
+- **`DiferenciasEncargo` compara la boleta con lo que anotó quien compró** (`diferenciasConBoleta`, `lib/encargo.ts`), solo con
+  los renglones tildados. Avisa y no frena el guardado.
+- **Reposición mira cada proveedor desde su última compra**, si no se eligen días: los de cada grupo vienen en `dias`.
 - **El borrador del pedido se guarda solo**, 400 ms después del último cambio y de a un envío
   (`lib/guardadoBorrador.ts`).
 - **La ficha del proveedor se arma de nuevo cuando cambia alguno de sus datos.** La lista de esos datos está en el
@@ -97,7 +106,7 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
 ## Pruebas que lo cuidan
 
 - Vitest: `lib/compra.test.ts`, `lib/compraPrecargada.test.ts`, `lib/boleta.test.ts`, `lib/lista.test.ts`,
-  `lib/reposicionVista.test.ts`, `lib/guardadoBorrador.test.ts`, `lib/agendaVista.test.ts`;
+  `lib/reposicionVista.test.ts`, `lib/encargo.test.ts`, `lib/guardadoBorrador.test.ts`, `lib/agendaVista.test.ts`;
   `stores/compra.svelte.test.ts`, `stores/boleta.svelte.test.ts`, `stores/boletaImpuestos.svelte.test.ts` y
   `stores/lista.svelte.test.ts`; y los de `components/compras/`.
-- `frontend/e2e/`: `compras*.spec.ts`, `gestion-diseno-b.spec.ts`, `se-acabo.spec.ts` y `asistente-borradores.spec.ts`.
+- `frontend/e2e/`: `compras*.spec.ts`, `compra-encargada.spec.ts`, `gestion-diseno-b.spec.ts`, `se-acabo.spec.ts` y `asistente-borradores.spec.ts`.

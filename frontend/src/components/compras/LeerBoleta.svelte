@@ -154,6 +154,13 @@
     limpiarErrorDeLectura()
     cargarUso()
     cargarAnotadas()
+    // La hoja que se eligió en una compra encargada llega ya puesta (RF-78).
+    const foto = b.foto
+    if (foto?.pedido !== undefined && b.estado === null) {
+      void huella(foto.blob).then((sha) => {
+        if (b.foto === foto && sha !== undefined) cargarAnotadas(sha)
+      })
+    }
   })
 
   // `#/compras/boleta/lectura/<id>` (RF-83): la compra a revisar que dejó el asistente va directo a la revisión.

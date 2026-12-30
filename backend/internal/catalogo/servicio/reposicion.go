@@ -22,6 +22,8 @@ type FiltroReposicion struct {
 	Desde       time.Time
 	Hasta       time.Time
 	ProveedorID int64
+	// DesdeDe reemplaza a Desde en los productos de esos proveedores.
+	DesdeDe map[int64]time.Time
 	// ConMinimo suma los productos con control de stock que están en su «Avisar con» o abajo.
 	ConMinimo bool
 	// Anotados suma los productos con «Se acabó» que no se vendieron (T-NUE-136).
@@ -145,7 +147,33 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 	if dias == 0 {
 		dias = dominio.DiasReposicionPorDefecto
 	}
+	return s.armarReposicion(ctx, dias, desdeCompra, proveedorID, nil)
+}
+
+// ReposicionDesdeCompras es la lista de todos los proveedores mirando, en cada uno, desde su última compra; sin
+// compras, los días por defecto (RF-18).
+func (s *Servicio) ReposicionDesdeCompras(ctx context.Context) (dominio.Reposicion, error) {
+	fechas, err := s.repo.UltimasCompras(ctx, s.base.Lector())
+	if err != nil {
+		return dominio.Reposicion{}, err
+	}
+	diasDe := make(map[int64]int, len(fechas))
+	for id, fecha := range fechas {
+		if d := diasDesde(fecha, s.ahora()); d > 0 {
+			diasDe[id] = d
+		}
+	}
+	return s.armarReposicion(ctx, dominio.DiasReposicionPorDefecto, false, 0, diasDe)
+}
+
+// armarReposicion mira los últimos dias días; en los proveedores de diasDe, los suyos.
+func (s *Servicio) armarReposicion(ctx context.Context, dias int, desdeCompra bool, proveedorID int64, diasDe map[int64]int) (dominio.Reposicion, error) {
+	q := s.base.Lector()
 	desde, hasta, df, hf := ventanaReposicion(s.ahora(), dias)
+	desdeDe := make(map[int64]time.Time, len(diasDe))
+	for id, d := range diasDe {
+		desdeDe[id], _, _, _ = ventanaReposicion(s.ahora(), d)
+	}
 	faltantes, err := s.repo.ListarFaltantes(ctx, q, 0, s.ahora())
 	if err != nil {
 		return dominio.Reposicion{}, err
@@ -156,7 +184,7 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		anotados[f.ProductoID] = &faltantes[i]
 		idsAnotados = append(idsAnotados, f.ProductoID)
 	}
-	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID,
+	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID, DesdeDe: desdeDe,
 		ConMinimo: s.StockGlobal(), Anotados: idsAnotados})
 	if err != nil {
 		return dominio.Reposicion{}, err
@@ -199,8 +227,12 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		if !ok {
 			i = len(rep.Grupos)
 			indice[*f.ProveedorID] = i
-			rep.Grupos = append(rep.Grupos, dominio.GrupoReposicion{ProveedorID: *f.ProveedorID,
-				ProveedorNombre: f.ProveedorNombre, Activo: f.ProveedorActivo, Telefono: f.ProveedorTelefono})
+			g := dominio.GrupoReposicion{ProveedorID: *f.ProveedorID, ProveedorNombre: f.ProveedorNombre, Activo: f.ProveedorActivo,
+				Telefono: f.ProveedorTelefono, Dias: dias, DesdeUltimaCompra: desdeCompra}
+			if d, si := diasDe[g.ProveedorID]; si {
+				g.Dias, g.DesdeUltimaCompra = d, true
+			}
+			rep.Grupos = append(rep.Grupos, g)
 		}
 		rep.Grupos[i].Items = append(rep.Grupos[i].Items, it)
 		if it.Anotado != nil {

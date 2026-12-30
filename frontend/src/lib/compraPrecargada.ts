@@ -8,6 +8,7 @@ import { pbAEntrada } from './formProducto'
 import { impuestosDesdePreferencia, impuestosPorDefecto, type ImpuestosBoleta } from './impuestosBoleta'
 import type { ClienteProductos, Producto } from './productosApi'
 import type { FichaProveedor } from './proveedores'
+import { compraDeLoRespondido, type EncargoPC } from './encargo'
 import type { Pedido } from './reposicionApi'
 
 export interface CompraPrecargada {
@@ -22,14 +23,16 @@ interface Renglon {
   unidadesPorPack: number
   /** null = el costo que tiene hoy el producto. */
   costoUnitarioCentavos: number | null
+  /** El del pack entero, tal como se pagó: gana sobre el de la unidad. */
+  costoPackCentavos?: number
 }
 
 /** Un renglón como línea del borrador; por pack solo si la cantidad es de packs enteros. */
 export function lineaPrecargada(r: Renglon, p: Pick<Producto, 'nombre' | 'tipo' | 'costoCentavos'>): LineaBorrador {
-  const costo = r.costoUnitarioCentavos ?? p.costoCentavos
+  const costo = r.costoPackCentavos === undefined ? (r.costoUnitarioCentavos ?? p.costoCentavos) : costoUnitarioDePack(r.costoPackCentavos, r.unidadesPorPack)
   const base = { productoId: r.productoId, descripcion: p.nombre, cantidadMilesimas: r.cantidadMilesimas, costoUnitarioCentavos: costo }
   if (p.tipo === 'NORMAL' && r.unidadesPorPack > 1 && r.cantidadMilesimas % (r.unidadesPorPack * 1000) === 0) {
-    const costoPack = costo * r.unidadesPorPack
+    const costoPack = r.costoPackCentavos ?? costo * r.unidadesPorPack
     return {
       ...base,
       modo: 'PACK',
@@ -69,6 +72,17 @@ export async function compraDesdePedido(p: Pedido, productosApi: Pick<ClientePro
   return {
     borrador: { ...borradorVacio(crypto.randomUUID(), hoy), proveedorId: p.proveedorId, pedidoId: p.id, lineas: r.lineas },
     aviso: conSalteados('Es lo que pediste, con el último costo de cada producto. Comparalo con la boleta y corregí lo que cambió.', r.salteados),
+  }
+}
+
+/** «Llegó» en una compra encargada: lo que se llevó, con el precio que pagó (RF-78). */
+export async function compraDesdeEncargo(p: Pedido, e: EncargoPC, productosApi: Pick<ClienteProductos, 'ver'>, hoy: string): Promise<CompraPrecargada> {
+  const { renglones, sinResponder } = compraDeLoRespondido(e)
+  const r = await lineas(renglones.map((x) => ({ ...x, costoUnitarioCentavos: null })), productosApi)
+  const falta = sinResponder === 0 ? '' : sinResponder === 1 ? ' Quedó afuera 1 producto sin responder.' : ` Quedaron afuera ${sinResponder} productos sin responder.`
+  return {
+    borrador: { ...borradorVacio(crypto.randomUUID(), hoy), proveedorId: p.proveedorId, pedidoId: p.id, lineas: r.lineas },
+    aviso: conSalteados(`Es lo que anotó ${e.comprador}, con el precio de hoy. Comparalo con la boleta y corregí lo que cambió.${falta}`, r.salteados),
   }
 }
 

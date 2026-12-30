@@ -1,6 +1,7 @@
 <script lang="ts">
   // Buscador de un pedido (lámina Q-Pedido-borrador): con un solo resultado lo suma; con varios, se elige. La lectura
   // del lector llena el campo y busca (RN-15). Sin resultados: error con sonido.
+  import type { Snippet } from 'svelte'
   import { mensajeError } from '../../../lib/api'
   import { crearAudioWeb } from '../../../lib/audio'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
@@ -13,8 +14,10 @@
     onError: (mensaje: string) => void
     onBuscar?: () => void
     texto?: string
+    /** Lo que se hace con cada resultado, en lugar de elegirlo al tocarlo; así también uno solo se muestra. */
+    acciones?: Snippet<[Producto, () => void]>
   }
-  let { productosApi, onProducto, onError, onBuscar, texto: ayuda = 'Escaneá o buscá un producto para sumarlo' }: Props = $props()
+  let { productosApi, onProducto, onError, onBuscar, texto: ayuda = 'Escaneá o buscá un producto para sumarlo', acciones }: Props = $props()
 
   const audio = crearAudioWeb()
   let texto = $state('')
@@ -22,10 +25,13 @@
   let resultados = $state<Producto[]>([])
   let busquedaN = 0
 
-  async function elegir(p: Producto): Promise<void> {
+  function limpiar(): void {
     texto = ''
     resultados = []
     noExiste = false
+  }
+  async function elegir(p: Producto): Promise<void> {
+    limpiar()
     await onProducto(p)
   }
 
@@ -41,7 +47,7 @@
         noExiste = true
         resultados = []
         audio.error()
-      } else if (lista.length === 1) {
+      } else if (lista.length === 1 && acciones === undefined) {
         await elegir(lista[0]!)
       } else {
         noExiste = false
@@ -82,10 +88,19 @@
     <ul class="m-0 flex list-none flex-col overflow-hidden rounded-control border border-borde-control bg-superficie p-0" data-testid="pedido-resultados">
       {#each resultados as r (r.id)}
         <li class="border-b border-linea-renglon last:border-b-0">
-          <button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 text-left hover:bg-azul-muy-claro" onclick={() => void elegir(r)}>
-            <span class="min-w-0 flex-1 truncate font-semibold">{r.nombre}</span>
-            {#if r.marca}<span class="text-detalle text-tinta-suave">{r.marca}</span>{/if}
-          </button>
+          {#if acciones}
+            <span class="flex min-h-11 items-center gap-2.5 px-3">
+              <b class="truncate">{r.nombre}</b>
+              {#if r.marca}<span class="text-detalle text-tinta-suave">{r.marca}</span>{/if}
+              <span class="flex-1"></span>
+              {@render acciones(r, limpiar)}
+            </span>
+          {:else}
+            <button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 text-left hover:bg-azul-muy-claro" onclick={() => void elegir(r)}>
+              <span class="min-w-0 flex-1 truncate font-semibold">{r.nombre}</span>
+              {#if r.marca}<span class="text-detalle text-tinta-suave">{r.marca}</span>{/if}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>

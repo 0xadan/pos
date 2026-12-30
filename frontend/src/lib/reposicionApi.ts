@@ -51,6 +51,9 @@ export interface GrupoReposicion {
   items: ItemReposicion[]
   /** Anotados con «Se acabó» que no están en el pedido en borrador (0 sin borrador). */
   anotadosFueraDelBorrador?: number
+  /** Los días que se miraron en este proveedor, y si arrancan en su última compra (RF-18). */
+  dias?: number
+  desdeUltimaCompra?: boolean
 }
 
 export interface Reposicion {
@@ -74,6 +77,8 @@ export interface ItemPedido {
   ultimoCostoCentavos: number | null
   /** Piezas pedidas de un pesable («2 piezas · 9 kg»). */
   piezas?: number
+  /** Por qué se pide (RF-78); null si se sumó a mano. */
+  motivo?: MotivoPedido | null
 }
 
 export interface Pedido {
@@ -102,6 +107,16 @@ export interface Pedido {
   contactoEnvio?: string
   medioEnvio?: MedioEnvio
   llega?: string
+  /** Se mandó al celular de quien compra (RF-78). */
+  encargado?: boolean
+}
+
+export interface ResumenEncargo {
+  compradorNombre: string
+  respondidos: number
+  terminada: boolean
+  /** Ya se cargó una compra de ese pedido. */
+  conCompra: boolean
 }
 
 export interface ResumenPedido {
@@ -120,6 +135,8 @@ export interface ResumenPedido {
   updatedAt: string
   totalCostoEstimadoCentavos?: number
   llega?: string
+  /** Solo si se mandó al celular de quien compra. */
+  encargo?: ResumenEncargo
 }
 
 export type MedioEnvio = 'WHATSAPP' | 'COPIADO'
@@ -134,11 +151,14 @@ export interface CuerpoPedido {
     unidadesPorPack: number
     cantidadSugeridaMilesimas: number | null
     piezas?: number
+    motivo?: MotivoPedido
   }>
 }
 
 export interface FiltroReposicion {
   dias?: number
+  /** Cada proveedor desde su última compra; no va con días ni con proveedor. */
+  desdeUltimaCompra?: boolean
   proveedorId?: number | null
 }
 
@@ -170,6 +190,8 @@ function estado(v: unknown): EstadoPedido {
   return v
 }
 
+const motivo = (v: unknown): MotivoPedido | null => (v === 'SE_ACABO' || v === 'QUEDA_POCO' || v === 'SE_VENDE' ? v : null)
+
 function mapearItemRepo(v: unknown): ItemReposicion {
   const o = obj(v)
   return {
@@ -191,7 +213,7 @@ function mapearItemRepo(v: unknown): ItemReposicion {
     stockAvisoMilesimas: typeof o.stock_aviso_milesimas === 'number' && Number.isSafeInteger(o.stock_aviso_milesimas) ? o.stock_aviso_milesimas : null,
     stockMinimoMilesimas: typeof o.stock_minimo_milesimas === 'number' && Number.isSafeInteger(o.stock_minimo_milesimas) ? o.stock_minimo_milesimas : null,
     anotado: o.anotado == null ? null : mapearAnotado(o.anotado),
-    motivo: o.motivo === 'SE_ACABO' || o.motivo === 'QUEDA_POCO' || o.motivo === 'SE_VENDE' ? o.motivo : null,
+    motivo: motivo(o.motivo),
   }
 }
 
@@ -206,6 +228,7 @@ function mapearGrupo(v: unknown): GrupoReposicion {
     telefonoValido: logico(o.telefono_valido),
     items: lista(o.items).map(mapearItemRepo),
     anotadosFueraDelBorrador: enteroONulo(o.anotados_fuera_del_borrador) ?? 0,
+    ...(typeof o.dias === 'number' ? { dias: entero(o.dias), desdeUltimaCompra: o.desde_ultima_compra === true } : {}),
   }
 }
 
@@ -233,6 +256,7 @@ function mapearItemPedido(v: unknown): ItemPedido {
     cantidadSugeridaMilesimas: enteroONulo(o.cantidad_sugerida_milesimas),
     ultimoCostoCentavos: enteroONulo(o.ultimo_costo_centavos),
     ...(typeof o.piezas === 'number' && Number.isSafeInteger(o.piezas) && o.piezas > 0 ? { piezas: o.piezas } : {}),
+    ...(motivo(o.motivo) === null ? {} : { motivo: motivo(o.motivo) }),
   }
 }
 
@@ -269,7 +293,13 @@ export function mapearPedido(v: unknown): Pedido {
     updatedAt: texto(o.updated_at),
     items: lista(o.items).map(mapearItemPedido),
     ...envio(o),
+    ...(o.encargado === true ? { encargado: true } : {}),
   }
+}
+
+function mapearResumenEncargo(v: unknown): ResumenEncargo {
+  const o = obj(v)
+  return { compradorNombre: texto(o.comprador_nombre), respondidos: entero(o.respondidos), terminada: logico(o.terminada), conCompra: logico(o.con_compra) }
 }
 
 function mapearResumen(v: unknown): ResumenPedido {
@@ -290,6 +320,7 @@ function mapearResumen(v: unknown): ResumenPedido {
     updatedAt: texto(o.updated_at),
     ...(typeof o.total_costo_estimado_centavos === 'number' ? { totalCostoEstimadoCentavos: entero(o.total_costo_estimado_centavos) } : {}),
     ...(typeof o.llega === 'string' && o.llega !== '' ? { llega: o.llega } : {}),
+    ...(o.encargo == null ? {} : { encargo: mapearResumenEncargo(o.encargo) }),
   }
 }
 
@@ -303,6 +334,7 @@ function cuerpoApi(c: CuerpoPedido): Record<string, unknown> {
       unidades_por_pack: i.unidadesPorPack,
       cantidad_sugerida_milesimas: i.cantidadSugeridaMilesimas,
       ...(i.piezas === undefined ? {} : { piezas: i.piezas }),
+      ...(i.motivo === undefined ? {} : { motivo: i.motivo }),
     })),
   }
 }
@@ -316,6 +348,7 @@ export function crearClienteReposicion(api: Api): ClienteReposicion {
   return {
     async reposicion(f) {
       const p = new URLSearchParams()
+      if (f?.desdeUltimaCompra) p.set('desde', 'ultima_compra')
       if (f?.dias !== undefined) p.set('dias', String(f.dias))
       if (f?.proveedorId != null) p.set('proveedor_id', String(f.proveedorId))
       return mapearReposicion(await api.pedir<unknown>('GET', conQuery('/api/reposicion', p)))

@@ -56,6 +56,15 @@ export function crearClienteFaltantes(api: Api): ClienteFaltantes {
   }
 }
 
+/** «hoy», «ayer» o «28/12», en hora de Buenos Aires. */
+export function diaAnotado(anotadoEn: string, ahora: Date = new Date()): string {
+  const fecha = fechaEnAR(new Date(anotadoEn))
+  if (fecha === hoyLocal(ahora)) return 'hoy'
+  if (fecha === fechaEnAR(new Date(ahora.getTime() - 86_400_000))) return 'ayer'
+  const [, m, d] = fecha.split('-')
+  return `${d}/${m}`
+}
+
 /** «Anotado hoy» o «Anotado el 24/12», en hora de Buenos Aires. */
 export function textoAnotado(anotadoEn: string, ahora: Date = new Date()): string {
   const fecha = fechaEnAR(new Date(anotadoEn))

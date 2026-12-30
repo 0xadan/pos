@@ -254,3 +254,25 @@ func (*Repositorio) UltimaCompraAProveedor(ctx context.Context, q db.Ejecutor, p
 	}
 	return fecha, nil
 }
+
+// UltimasCompras devuelve la fecha de la última compra sin anular a cada proveedor.
+func (*Repositorio) UltimasCompras(ctx context.Context, q db.Ejecutor) (map[int64]string, error) {
+	filas, err := q.QueryContext(ctx, `SELECT c.proveedor_id, MAX(c.fecha) FROM compra c
+		WHERE NOT EXISTS (SELECT 1 FROM compra_anulacion a WHERE a.compra_id = c.id) GROUP BY c.proveedor_id`)
+	if err != nil {
+		return nil, fmt.Errorf("buscar las últimas compras: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64]string{}
+	for filas.Next() {
+		var (
+			id    int64
+			fecha string
+		)
+		if err := filas.Scan(&id, &fecha); err != nil {
+			return nil, fmt.Errorf("leer una última compra: %w", err)
+		}
+		out[id] = fecha
+	}
+	return out, filas.Err()
+}

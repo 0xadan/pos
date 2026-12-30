@@ -331,3 +331,14 @@ describe('proveedoresReposicion (CP-87): lo anotado con «Se acabó» primero', 
     expect(orden([]).map((x) => x.id)).toEqual([4, 5])
   })
 })
+
+describe('el motivo viaja con el renglón (RF-78)', () => {
+  it('de la lista al pedido y en cada guardado; sin motivo no va', () => {
+    const g = grupo({ items: [item({ motivo: 'QUEDA_POCO' }), item({ productoId: 9 })] })
+    expect(cuerpoDesdeGrupo(g).items.map((i) => i.motivo)).toEqual(['QUEDA_POCO', undefined])
+    const base = { id: 1, tipo: 'NORMAL', descripcion: 'x', cantidadMilesimas: 1000, unidadesPorPack: 1, cantidadSugeridaMilesimas: null, ultimoCostoCentavos: null } as const
+    const c = cuerpoDesdePedido({ proveedorId: 1, incluyeCostos: false, items: [{ ...base, productoId: 1, motivo: 'SE_ACABO' }, { ...base, productoId: 2 }] })
+    expect(c.items.map((i) => i.motivo)).toEqual(['SE_ACABO', undefined])
+    expect('motivo' in c.items[1]).toBe(false)
+  })
+})

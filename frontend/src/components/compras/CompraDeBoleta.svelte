@@ -39,7 +39,10 @@
   import type { ColumnaTabla } from '../base/tabla'
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
   import PagoDeCompra from './PagoDeCompra.svelte'
+  import DiferenciasEncargo from './DiferenciasEncargo.svelte'
   import SelectorPedido from './SelectorPedido.svelte'
+  import type { RenglonBoleta } from '../../lib/encargo'
+  import { clienteEncargo } from '../../stores/encargo.svelte'
   import VenceDeCompra from './VenceDeCompra.svelte'
 
   interface Props {
@@ -113,6 +116,15 @@
     return pb === 0 ? 'IVA' : `IVA ${etiquetaIva(pb)}`
   })
 
+  /** Lo que entra en la compra, para compararlo con lo que anotó quien compró (RF-78). */
+  const renglonesBoleta = $derived<RenglonBoleta[]>(
+    estado.lineas.flatMap((l) =>
+      l.tildada && l.producto !== null && l.propuesta !== null
+        ? [{ productoId: l.producto.id, nombre: l.producto.nombre, cantidadMilesimas: l.propuesta.cantidadMilesimas, costoUnitarioCentavos: l.propuesta.costoUnitarioCentavos }]
+        : [],
+    ),
+  )
+
   let ancho = $state(1920)
   const angosto = $derived(ancho < 1536)
   const columnas = $derived<readonly ColumnaTabla[]>([
@@ -170,6 +182,10 @@
       <div data-testid="boleta-ya-cargada" data-tono="aviso" class="shrink-0">
         <Aviso tipo="atencion" titulo="Esta foto ya se cargó como compra." onCerrar={() => (verYaCargada = false)} accion={{ texto: 'Ver compra', href: hrefGestion('compras', yaCargada.compraId), testid: 'boleta-ver-compra' }} />
       </div>
+    {/if}
+
+    {#if calculo.fase === 'inactivo'}
+      <DiferenciasEncargo proveedorId={estado.proveedorId} pedidoId={estado.pedidoId} renglones={renglonesBoleta} {reposicionApi} encargoApi={clienteEncargo} />
     {/if}
 
     <div class="grid shrink-0 grid-cols-[1.6fr_1fr_1fr_1.2fr] items-start gap-2 max-[1535px]:grid-cols-2">
