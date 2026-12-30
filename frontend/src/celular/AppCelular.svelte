@@ -7,9 +7,10 @@
   import Franja from './componentes/Franja.svelte'
   import Icono from './componentes/Icono.svelte'
   import Secciones from './componentes/Secciones.svelte'
-  import { conMas, puedeVer } from './lib/accesoCelular'
+  import { arma, conMas, puedeVer } from './lib/accesoCelular'
   import { crearAvisoFlotante, type Aviso } from './lib/avisos'
   import { cargarCostos } from './lib/costosCelular'
+  import { crearCostosVistos, type Mayorista } from './lib/mayorista'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
   import { catalogoConCopia } from './lib/catalogoConCopia'
   import { crearCatalogo } from './lib/fichaCelular'
@@ -66,6 +67,10 @@
   const ofertas = crearClienteOfertas(app.api, () => crypto.randomUUID())
   // svelte-ignore state_referenced_locally
   const pedidosApi = crearClientePedidos(app.api, () => crypto.randomUUID())
+  // svelte-ignore state_referenced_locally
+  const guardarCostoVisto = crearCostosVistos(app.api, () => crypto.randomUUID())
+  // svelte-ignore state_referenced_locally
+  const mayorista: Mayorista = { sugerido: app.copia.sugerido, proveedores: () => pedidosApi.proveedores(), guardar: guardarCostoVisto }
   // Lo que ya se sabe del producto que se va a cargar.
   let previo = $state.raw<{ codigo?: string; nombre?: string; fijo?: boolean; sugerido?: boolean }>({})
   let quien: number | null = null
@@ -232,7 +237,7 @@
       />
     {:else if consultando}
       {#if escaner}
-        <Escaner {catalogo} productos={app.productos} {avisar} soloConsultar />
+        <Escaner modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
         <Datos copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if partes[0] === 'productos' && Number(partes[1]) > 0}
@@ -308,7 +313,7 @@
       {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}
         <CartelesSimple api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
       {:else if escaner}
-        <Escaner modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : 'Consultar'} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
+        <Escaner modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
         <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {volverAlTicket} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if simple && partes[0] === 'precio'}

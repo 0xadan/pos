@@ -93,6 +93,7 @@ var Celular = map[string]Acceso{
 	"PUT /api/celular/pedidos/{id}":            DuenoOEncargado,
 	"POST /api/celular/pedidos/{id}/descartar": DuenoOEncargado,
 	"GET /api/celular/productos/{id}/costos":   DuenoOEncargado,
+	"POST /api/celular/costos-vistos":          SoloDueno,       // T-AND2-02: la calculadora de pack (RF-42)
 	"POST /api/catalogo/costo-con-impuestos":   DuenoOEncargado, // la cuenta del costo del alta (RF-92)
 
 	// T-AND2-01: la copia de datos para consultar sin conexión (RF-24). Los costos van solo al Dueño.

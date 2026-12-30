@@ -7,6 +7,8 @@ export interface Cotizacion {
   proveedorId: number
   proveedor: string
   costo: number
+  /** Visto con la calculadora de pack (RF-42): no sale de una lista. */
+  visto: boolean
   /** «22/12». */
   lista: string
   mejor: boolean
@@ -31,6 +33,7 @@ interface Crudo {
     es_mejor: boolean
     estimado: boolean
     vieja?: boolean
+    costo_visto?: boolean
   }>
   ultima_compra?: { proveedor_nombre: string; fecha: string; costo_unitario_centavos: number } | null
 }
@@ -46,6 +49,7 @@ export async function cargarCostos(api: Pick<Api, 'pedir'>, productoId: number):
       proveedorId: c.proveedor_id,
       proveedor: c.proveedor_nombre,
       costo: c.costo_unitario_centavos,
+      visto: c.costo_visto === true,
       lista: diaMes(c.vigencia_desde),
       mejor: c.es_mejor,
       vieja: c.vieja === true,

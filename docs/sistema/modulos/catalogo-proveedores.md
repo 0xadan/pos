@@ -68,6 +68,10 @@ costo cambia recién con la compra.
 Cada lectura se guarda una sola vez (`ListaToken`) y cada pedido lleva su clave. Para comparar, `CompararListas` toma la
 última cotización de cada proveedor activo y la pasa a costo por unidad. Si hay más de 500 productos, corta y avisa.
 
+**Costo visto** (RF-42, [ADR 0150](../../decisiones/0150-costo-visto-y-calculadora-de-pack.md)): lo que el Dueño guarda con la
+calculadora de pack del celular (`GuardarCostoVisto`, `POST /api/celular/costos-vistos`). Es una carga de un solo producto,
+con la fecha de hoy y el precio final. Entra en la comparación; en «Listas cargadas», no.
+
 ## Trampas
 
 - **El pedido viejo de una compra queda en la compra.** El vigente está en otra tabla; ver

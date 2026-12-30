@@ -83,7 +83,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | lectura_boleta_revision | compras_ia | solo agregado | nunca | nunca | 0053 | 0053 | 3 |
 | lectura_lista | compras_ia | solo agregado | nunca | nunca | 0049 | 0049 | 3 |
 | lectura_lista_resultado | compras_ia | solo agregado | nunca | nunca | 0049 | 0049 | 3 |
-| lista_proveedor_carga | catalogo | solo agregado | nunca | nunca | 0049 | 0092 | 3 |
+| lista_proveedor_carga | catalogo | solo agregado | nunca | nunca | 0049 | 0140 | 3 |
 | lista_proveedor_item | catalogo | solo agregado | nunca | nunca | 0049 | 0049 | 3 |
 | llm_clave_rechazo | compras_ia | - | sí | sí | 0096 | 0096 | 0 |
 | log_auditoria | shared | solo agregado | nunca | nunca | 0001 | 0001 | 3 |

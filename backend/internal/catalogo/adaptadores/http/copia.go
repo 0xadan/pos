@@ -40,6 +40,8 @@ type categoriaCopiaSalida struct {
 	ID      int64  `json:"id"`
 	Nombre  string `json:"nombre"`
 	RubroID int64  `json:"rubro_id"`
+	// Margen: la ganancia habitual, solo para el Dueño (RF-42, RN-30).
+	Margen *int64 `json:"margen_pb,omitempty"`
 }
 
 type controlCopiaSalida struct {
@@ -57,6 +59,7 @@ type copiaCatalogoSalida struct {
 	Categorias  []categoriaCopiaSalida `json:"categorias"`
 	Proveedores []nombreCopiaSalida    `json:"proveedores"`
 	Control     controlCopiaSalida     `json:"control"`
+	Redondeo    *int64                 `json:"redondeo_centavos,omitempty"` // solo para el Dueño
 }
 
 func aProductoCopia(p servicio.ProductoCopia, conCosto, conProveedor bool) productoCopiaSalida {
@@ -99,7 +102,15 @@ func (m *manejador) copiaCatalogo(w http.ResponseWriter, r *http.Request) {
 		s.Rubros = append(s.Rubros, nombreCopiaSalida{x.ID, x.Nombre})
 	}
 	for _, x := range c.Categorias {
-		s.Categorias = append(s.Categorias, categoriaCopiaSalida{x.ID, x.Nombre, x.RubroID})
+		cat := categoriaCopiaSalida{ID: x.ID, Nombre: x.Nombre, RubroID: x.RubroID}
+		if conCosto {
+			margen := int64(x.MargenObjetivoPB)
+			cat.Margen = &margen
+		}
+		s.Categorias = append(s.Categorias, cat)
+	}
+	if conCosto {
+		s.Redondeo = centavosOpcionales(&c.Redondeo)
 	}
 	if conProveedor {
 		for _, x := range c.Proveedores {

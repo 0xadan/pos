@@ -24,6 +24,7 @@ type cotizacionSalida struct {
 	EsMejor               bool   `json:"es_mejor"`
 	PreciosConIVA         *bool  `json:"precios_con_iva"`
 	Estimado              bool   `json:"estimado"`
+	CostoVisto            bool   `json:"costo_visto"`
 }
 
 type comparacionSalida struct {
@@ -70,7 +71,7 @@ func (m *manejador) compararListas(w http.ResponseWriter, r *http.Request) {
 				Descripcion: k.Descripcion, UnidadesPorPack: k.UnidadesPorPack, PrecioCostoCentavos: int64(k.PrecioCostoCentavos),
 				CostoUnitarioCentavos: int64(k.CostoUnitarioCentavos), VigenciaDesde: k.VigenciaDesde,
 				ConfianzaPB: k.ConfianzaPB, EsMejor: k.EsMejor,
-				PreciosConIVA: k.PreciosConIVA, Estimado: k.Estimado,
+				PreciosConIVA: k.PreciosConIVA, Estimado: k.Estimado, CostoVisto: k.CostoVisto,
 			})
 		}
 		out = append(out, s)

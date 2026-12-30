@@ -486,3 +486,7 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .escribir input:focus-visible { outline: 0; }
 .escribir input::placeholder { color: var(--tinta-2); }
 .app .btn-icono.enviar { background: var(--primario); color: var(--sobre-primario); }
+
+/* ───────── Calculadora de pack (lámina 04k) ───────── */
+.cuenta-pack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--e-2); }
+.cuenta-pack.por-kilo { grid-template-columns: minmax(0, 1fr); }

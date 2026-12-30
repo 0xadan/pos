@@ -401,7 +401,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* CP-109 a CP-112, CP-118, CP-120 a CP-123 y HU-24.
 - [ ] **T-AND1-03 Asistente desde el celular.** La misma API de T-PC5-10 desde la PWA por Tailscale, sin funciones nuevas (RF-82). Depende de T-AND1-01, T-AND1-02 y T-PC5-10. *(cerrada salvo [Persona]: preguntar y mandar la foto de una boleta desde un celular real)*
   *Acepta:* escenario `@AND-1` de HU-23.
-- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42). «Guardar este costo» como cotización (propuesta 0155).
+- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42). «Guardar este costo» como cotización (propuesta 0155). *(cerrada salvo [Persona]: leer y calcular con un celular real, también en modo avión)*
   *Acepta:* CP-18, CP-113 y HU-10.
 - [ ] **T-AND2-05 Anotar sin conexión.** RN-29: cola de anotaciones con clave única, subida en lote y rechazos explicados (propuesta 0155). Depende de T-AND2-01. Va antes de T-AND2-03.
   *Acepta:* CP-114 y CP-115.

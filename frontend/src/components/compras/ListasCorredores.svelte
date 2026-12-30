@@ -254,8 +254,8 @@
                 <span role="cell" class="truncate">{c.proveedorNombre}</span>
                 <span role="cell" class="truncate text-tinta-suave" title={c.unidadesPorPack > 1 ? `El pack: ${textoPorUnidad(c.precioCostoCentavos, p.productoTipo)}` : undefined}>{vieneEn(c, p)}</span>
                 <b role="cell" class="truncate text-right" data-testid="lista-por-unidad">{c.estimado ? 'aprox. ' : ''}{textoPorUnidad(c.costoUnitarioCentavos, p.productoTipo)}</b>
-                <span role="cell" class="truncate" title={vieja ? 'Lista de hace más de 30 días: el precio puede haber cambiado' : undefined} data-testid="lista-desde">
-                  {#if vieja}<Estado tono="atencion" texto="{diaMes(c.vigenciaDesde)} · lista vieja" />{:else}{diaMes(c.vigenciaDesde)}{/if}
+                <span role="cell" class="truncate" title={vieja ? `${c.costoVisto ? 'Visto' : 'Lista de'} hace más de 30 días: el precio puede haber cambiado` : undefined} data-testid="lista-desde">
+                  {#if vieja}<Estado tono="atencion" texto="{diaMes(c.vigenciaDesde)} · {c.costoVisto ? 'visto hace mucho' : 'lista vieja'}" />{:else}{diaMes(c.vigenciaDesde)}{c.costoVisto ? ' · costo visto' : ''}{/if}
                 </span>
                 <span role="cell" class="text-right text-tinta-suave" data-testid={i > 0 && i === p.cotizaciones.length - 1 ? 'lista-diferencia' : undefined}>{diferencia(c, p)}</span>
                 <span role="cell">{#if c.esMejor}<Estado tono="listo" texto="Mejor" />{/if}</span>

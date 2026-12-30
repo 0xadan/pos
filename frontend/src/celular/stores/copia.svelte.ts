@@ -14,6 +14,7 @@ import {
   horaDelCelular,
   paraRol,
   porCodigo,
+  sugeridoDe,
   type AlmacenCopia,
   type CatalogoBajado,
   type ClienteCopia,
@@ -207,6 +208,13 @@ export function crearCopia(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Almace
       void cuando // avisa a la pantalla cuando cambia
       return copia
     },
+
+    /** Tiene los costos: la bajó el Dueño y sigue siendo de él. */
+    get conCostos(): boolean {
+      void cuando
+      return persona === 'DUENO' && copia?.meta.rol === 'DUENO'
+    },
+    sugerido: (costoCentavos: number, categoriaId: number) => (copia === null ? null : sugeridoDe(copia, costoCentavos, categoriaId)),
 
     listar: (texto: string) => (copia === null ? [] : buscar(copia, texto)),
     ficha: (id: number) => (copia === null ? null : fichaDe(copia, id, persona === 'DUENO', ahora())),

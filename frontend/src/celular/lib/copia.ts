@@ -1,6 +1,7 @@
 // La copia de datos que el celular guarda para consultar sin conexión (RF-24). Todo puro: aplicar lo que cambió,
 // controlar que haya quedado igual que en la PC, sacar lo que no puede ver otra persona, buscar y armar la ficha.
-// Los importes son los que mandó el servidor: acá no se calcula ni se redondea plata.
+// Los importes son los que mandó el servidor. Lo único que se calcula es el precio sugerido, con lib/dinero.
+import { MAX_IMPORTE_CENTAVOS, precioDesdeCosto } from '../../lib/dinero'
 import { fechaEnAR } from '../../lib/periodo'
 import type { Rol } from './apiCelular'
 import { plata, precioVisible, type Ficha, type Renglon } from './fichaCelular'
@@ -94,7 +95,8 @@ interface ConNombre {
 
 export interface Partes {
   rubros: ConNombre[]
-  categorias: (ConNombre & { rubro_id: number })[]
+  /** `margen_pb`, la ganancia habitual: solo si la bajó el Dueño (RF-42). Una copia vieja no la trae. */
+  categorias: (ConNombre & { rubro_id: number; margen_pb?: number })[]
   proveedores: ConNombre[]
   ofertas: OfertaCopia[]
   cuentas: CuentaCopia[]
@@ -102,10 +104,12 @@ export interface Partes {
   vendedores: VendedorCopia[]
   /** null = la bajó el Encargado, que no vende. */
   comoVende: ComoVende | null
+  /** A qué múltiplo se redondea un precio calculado (RF-40). Solo si la bajó el Dueño. */
+  redondeo_centavos?: number
 }
 
 /** Lo que se pide aparte del catálogo. */
-export type OtrasPartes = Omit<Partes, 'rubros' | 'categorias' | 'proveedores'>
+export type OtrasPartes = Omit<Partes, 'rubros' | 'categorias' | 'proveedores' | 'redondeo_centavos'>
 
 export interface Control {
   productos: number
@@ -114,7 +118,7 @@ export interface Control {
 }
 
 /** Lo que contesta GET /api/celular/copia/catalogo. */
-export interface CatalogoBajado extends Pick<Partes, 'rubros' | 'categorias' | 'proveedores'> {
+export interface CatalogoBajado extends Pick<Partes, 'rubros' | 'categorias' | 'proveedores' | 'redondeo_centavos'> {
   cursor: string
   completa: boolean
   productos: ProductoCopia[]
@@ -171,7 +175,7 @@ export function aplicar(
   return {
     meta: { version: VERSION_COPIA, cursor: bajado.cursor, rol, cuando, entera: bajado.completa ? cuando : (previa?.meta.entera ?? 0) },
     productos,
-    partes: { rubros: bajado.rubros, categorias: bajado.categorias, proveedores: bajado.proveedores, ...otras },
+    partes: { rubros: bajado.rubros, categorias: bajado.categorias, proveedores: bajado.proveedores, redondeo_centavos: bajado.redondeo_centavos, ...otras },
   }
 }
 
@@ -199,7 +203,8 @@ export function paraRol(c: Copia, rol: Rol | null): Copia {
     delete limpio.proveedor_id
     productos.set(p.id, limpio)
   }
-  const partes: Partes = { ...c.partes, proveedores: [] }
+  const categorias = c.partes.categorias.map(({ id, nombre, rubro_id }) => ({ id, nombre, rubro_id }))
+  const partes: Partes = { ...c.partes, proveedores: [], categorias, redondeo_centavos: undefined }
   if (rol === 'ENCARGADO') Object.assign(partes, { cuentas: [], clientes: [], vendedores: [], comoVende: null })
   return { meta: { ...c.meta, cursor: null, rol: rol ?? 'CAJERO' }, productos, partes }
 }
@@ -277,6 +282,14 @@ export function ofertaDe(c: Copia, p: ProductoCopia, ahora: Date): string | null
   return precios.length > 0 ? plata(hoy) : 'Ninguna vigente'
 }
 
+/** El precio de venta que daría un costo con la ganancia de su categoría (RF-40, RF-42). null si no se sabe la ganancia. */
+export function sugeridoDe(c: Copia, costoCentavos: number, categoriaId: number): number | null {
+  const margen = c.partes.categorias.find((x) => x.id === categoriaId)?.margen_pb
+  if (margen === undefined || c.partes.redondeo_centavos === undefined) return null
+  const precio = precioDesdeCosto(costoCentavos, margen, c.partes.redondeo_centavos)
+  return precio > MAX_IMPORTE_CENTAVOS ? null : precio
+}
+
 /** La ficha con lo que hay en la copia. Lo que no se guarda (stock, etiqueta, grupo, último precio, vendido) va en null. */
 export function fichaDe(c: Copia, id: number, conCosto: boolean, ahora: Date): Ficha | null {
   const p = c.productos.get(id)
@@ -290,6 +303,7 @@ export function fichaDe(c: Copia, id: number, conCosto: boolean, ahora: Date): F
     costo: conCosto ? (p.costo_centavos ?? null) : null,
     conGanancia: conCosto,
     codigo: codigoDe(p),
+    packs: Object.fromEntries(p.codigos.map((x) => [x.codigo, x.unidades_por_pack])),
     rubro: rubroDe(c, p),
     stock: null,
     grupo: null,

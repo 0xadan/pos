@@ -14,6 +14,8 @@ const de = (d: Date, ahora: Date): string => `de ${momento(d, ahora)}`.replace('
 
 export const precioDeCopia = (d: Date, ahora: Date = new Date()): string => `Precio de la copia ${de(d, ahora)}`
 export const preciosDeCopia = (d: Date, ahora: Date = new Date()): string => `Precios ${de(d, ahora)}`
+/** Lámina 04k. */
+export const preciosDeLaCopia = (d: Date, ahora: Date = new Date()): string => `Precios de la copia ${de(d, ahora)}`
 
 export interface TextoFranja {
   tono: 'bien' | 'sin_red' | 'aten'

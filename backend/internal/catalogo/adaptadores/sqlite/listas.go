@@ -16,7 +16,7 @@ import (
 // Listas de precios de corredores (T-PC6-01, RF-17; migración 0049). Solo agregado.
 
 const columnasCargaLista = `c.id, c.lista_token, c.proveedor_id, p.nombre, c.usuario_id, c.dispositivo_id,
-	c.vigencia_desde, c.precios_con_iva, c.items_guardados, c.created_at`
+	c.vigencia_desde, c.precios_con_iva, c.costo_visto, c.items_guardados, c.created_at`
 
 func leerCargaLista(r interface{ Scan(...any) error }) (dominio.CargaLista, error) {
 	var (
@@ -25,7 +25,7 @@ func leerCargaLista(r interface{ Scan(...any) error }) (dominio.CargaLista, erro
 		conIVA sql.NullBool
 	)
 	if err := r.Scan(&c.ID, &c.ListaToken, &c.ProveedorID, &c.ProveedorNombre, &c.UsuarioID, &c.DispositivoID,
-		&c.VigenciaDesde, &conIVA, &c.ItemsGuardados, &creada); err != nil {
+		&c.VigenciaDesde, &conIVA, &c.CostoVisto, &c.ItemsGuardados, &creada); err != nil {
 		return c, err
 	}
 	t, err := db.LeerFecha(creada)
@@ -111,9 +111,9 @@ func (*Repositorio) ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor,
 func (*Repositorio) InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error) {
 	f := db.Fecha(c.CreatedAt)
 	r, err := q.ExecContext(ctx, `INSERT INTO lista_proveedor_carga (lista_token, clave_solicitud, hash_solicitud,
-		proveedor_id, usuario_id, dispositivo_id, vigencia_desde, items_guardados, created_at, precios_con_iva)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ListaToken, clave, hash, c.ProveedorID, c.UsuarioID, c.DispositivoID, c.VigenciaDesde, c.ItemsGuardados, f, c.PreciosConIVA)
+		proveedor_id, usuario_id, dispositivo_id, vigencia_desde, items_guardados, created_at, precios_con_iva, costo_visto)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ListaToken, clave, hash, c.ProveedorID, c.UsuarioID, c.DispositivoID, c.VigenciaDesde, c.ItemsGuardados, f, c.PreciosConIVA, c.CostoVisto)
 	if err != nil {
 		return 0, fmt.Errorf("insertar carga de lista: %w", err)
 	}
@@ -154,7 +154,7 @@ func (*Repositorio) ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor
 		if err := filas.Scan(&x.ProductoID, &x.ProductoNombre, &x.ProductoTipo, &x.CostoActualCentavos, &real,
 			&x.ID, &x.ProveedorID, &x.ProveedorNombre, &x.CodigoProveedor, &x.Descripcion, &x.UnidadesPorPack,
 			&x.PrecioCostoCentavos, &x.VigenciaDesde, &x.ConfianzaPB,
-			&conIVA, &x.Impuestos.CostoSinImpuestos, &x.Impuestos.IVAPB, &x.Impuestos.OtrosPB); err != nil {
+			&conIVA, &x.CostoVisto, &x.Impuestos.CostoSinImpuestos, &x.Impuestos.IVAPB, &x.Impuestos.OtrosPB); err != nil {
 			return nil, err
 		}
 		x.CostoActualReal = real == 1
@@ -194,7 +194,7 @@ WITH sel AS (
 SELECT s.id, s.nombre, s.tipo, s.costo_centavos, s.costo_real,
        i.id, i.proveedor_id, pv.nombre, i.codigo_proveedor, i.descripcion, i.unidades_por_pack,
        i.precio_costo_centavos, i.vigencia_desde, i.confianza_pb,
-       ca.precios_con_iva, pv.costo_sin_impuestos, pv.iva_pb, pv.otros_impuestos_pb
+       ca.precios_con_iva, ca.costo_visto, pv.costo_sin_impuestos, pv.iva_pb, pv.otros_impuestos_pb
 FROM sel s
 JOIN proveedor pv ON pv.activo = 1
 JOIN lista_proveedor_item i ON i.id = (SELECT i2.id FROM lista_proveedor_item i2
@@ -211,11 +211,11 @@ func boolNulo(v sql.NullBool) *bool {
 	return &v.Bool
 }
 
-// ListarUltimasCargasLista trae la última carga de cada proveedor activo, sin sus ítems.
+// ListarUltimasCargasLista trae la última lista de cada proveedor activo, sin sus ítems. Un costo visto no es una lista.
 func (*Repositorio) ListarUltimasCargasLista(ctx context.Context, q db.Ejecutor) ([]dominio.CargaLista, error) {
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCargaLista+`
 		FROM lista_proveedor_carga c JOIN proveedor p ON p.id = c.proveedor_id AND p.activo = 1
-		WHERE c.id = (SELECT c2.id FROM lista_proveedor_carga c2 WHERE c2.proveedor_id = c.proveedor_id
+		WHERE c.id = (SELECT c2.id FROM lista_proveedor_carga c2 WHERE c2.proveedor_id = c.proveedor_id AND c2.costo_visto = 0
 			ORDER BY c2.vigencia_desde DESC, c2.id DESC LIMIT 1)
 		ORDER BY c.vigencia_desde DESC, c.id DESC`)
 	if err != nil {

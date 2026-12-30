@@ -58,6 +58,8 @@ export interface Ficha {
   /** La ganancia y el precio sugerido, solo para el Dueño (RN-30). */
   conGanancia: boolean
   codigo: string | null
+  /** Cuántas unidades trae cada código de barras. */
+  packs: Record<string, number>
   rubro: string
   stock: string | null
   grupo: { nombre: string; cantidad: number } | null
@@ -187,6 +189,7 @@ export function crearCatalogo(api: Api, rol: Rol) {
         costo: rol !== 'CAJERO' && p.costoCentavos > 0 ? p.costoCentavos : null,
         conGanancia: rol === 'DUENO',
         codigo,
+        packs: Object.fromEntries((codigos ?? []).map((x) => [x.codigo, x.unidadesPorPack])),
         rubro: rubroDe(r, p.categoriaId),
         stock,
         grupo: p.grupoPrecio ? { nombre: p.grupoPrecio.nombre, cantidad: p.grupoPrecio.cantidadProductos } : null,

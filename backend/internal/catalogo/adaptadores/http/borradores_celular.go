@@ -20,6 +20,7 @@ func (m *manejador) rutasBorradores(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/celular/pedidos/{id}", m.modificarPedidoCelular)
 	mux.HandleFunc("POST /api/celular/pedidos/{id}/descartar", m.descartarPedidoCelular)
 	mux.HandleFunc("GET /api/celular/productos/{id}/costos", m.costosCelular)
+	mux.HandleFunc("POST /api/celular/costos-vistos", m.guardarCostoVisto)
 }
 
 type pedidoCelularEntrada struct {
@@ -204,6 +205,7 @@ func (m *manejador) costosCelular(w http.ResponseWriter, r *http.Request) {
 		Estimado        bool   `json:"estimado"`
 		PreciosConIVA   *bool  `json:"precios_con_iva"`
 		Vieja           bool   `json:"vieja"`
+		CostoVisto      bool   `json:"costo_visto"`
 	}
 	type compra struct {
 		ProveedorNombre string `json:"proveedor_nombre"`
@@ -213,7 +215,7 @@ func (m *manejador) costosCelular(w http.ResponseWriter, r *http.Request) {
 	cots := make([]cotizacion, 0, len(c.Cotizaciones))
 	for _, x := range c.Cotizaciones {
 		cots = append(cots, cotizacion{x.ProveedorID, x.ProveedorNombre, int64(x.CostoUnitarioCentavos), x.VigenciaDesde,
-			x.EsMejor, x.Estimado, x.PreciosConIVA, x.Vieja})
+			x.EsMejor, x.Estimado, x.PreciosConIVA, x.Vieja, x.CostoVisto})
 	}
 	var ultima *compra
 	if u := c.UltimaCompra; u != nil {
@@ -222,4 +224,31 @@ func (m *manejador) costosCelular(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"producto_id": c.Producto.ID,
 		"costo_actual_centavos": int64(c.Producto.CostoCentavos), "costo_actual_real": c.Producto.CostoReal,
 		"cotizaciones": cots, "ultima_compra": ultima})
+}
+
+// guardarCostoVisto guarda lo que calculó la calculadora de pack (RF-42): 201 al guardar y 200 si la clave ya se usó.
+func (m *manejador) guardarCostoVisto(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		Clave       string `json:"clave_solicitud"`
+		ProveedorID int64  `json:"proveedor_id"`
+		ProductoID  int64  `json:"producto_id"`
+		Unidades    int64  `json:"unidades_por_pack"`
+		PrecioPack  int64  `json:"precio_pack_centavos"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		invalido(w, "Los datos enviados no son válidos.")
+		return
+	}
+	c, nueva, err := m.svc.GuardarCostoVisto(r.Context(), servicio.CostoVisto{ClaveSolicitud: e.Clave, ProveedorID: e.ProveedorID,
+		ProductoID: e.ProductoID, UnidadesPorPack: e.Unidades, PrecioPack: dinero.Centavos(e.PrecioPack)})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	estado := http.StatusOK
+	if nueva {
+		estado = http.StatusCreated
+	}
+	servidor.ResponderJSON(w, estado, map[string]any{"costo_unitario_centavos": int64(c.Items[0].CostoUnitarioCentavos),
+		"visto_el": c.VigenciaDesde})
 }

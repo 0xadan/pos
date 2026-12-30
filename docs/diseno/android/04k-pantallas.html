@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 11 · mayorista · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+.lamina .adjunto { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.lamina .adjunto > svg { margin-bottom: 14px; color: var(--primario); }
+.lamina .adjunto .campo { flex: 1; min-width: 0; }
+.lamina .adjunto select { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font: inherit; color: inherit; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 11 · mayorista</h1>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND2-02).</p>
+  <p>Completan «Cámara · Mayorista: calculadora de pack» (<code>04b-pantallas.html</code>), que sigue valiendo salvo por esto: el botón principal es «Guardar este costo» y «Avisarle» llega con la compra encargada (T-AND2-03). Mismas piezas, sin ninguna nueva. El Cajero no ve este modo.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#calcular">Calcular</a></li><li><a href="#guardar">Guardar el costo</a></li><li><a href="#sin">Sin conexión y Encargado</a></li></ul>
+  </div>
+  <h2 id="calcular">1 · Calcular</h2>
+  <div class="fila" id="f-calcular"></div>
+  <h2 id="guardar">2 · Guardar el costo</h2>
+  <p>Queda como cotización: nunca cambia el costo del producto.</p>
+  <div class="fila" id="f-guardar"></div>
+  <h2 id="sin">3 · Sin conexión y Encargado</h2>
+  <div class="fila" id="f-sin"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const MODOS = ['Consultar', 'Etiqueta', 'Mayorista'];
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const codigo = '<svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"/></svg>';
+const visor = (extra, pista) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${extra}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div><div class="marco">${codigo}</div><p class="pista">${pista}</p>`;
+const modos = (act) => `<div class="modos" role="group" aria-label="Modo de la cámara">${MODOS.map((m) => `<button type="button" class="chip" aria-pressed="${m === act}">${m}</button>`).join('')}</div></div>`;
+const hoja = (id, titulo, cuerpo, pie = '', clase = '') => `<section class="hoja ${clase}" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.importe ? 'importe' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}">${opt.pre ? `<span class="u">${opt.pre}</span>` : ''}<input type="text" inputmode="${opt.modo || 'decimal'}" name="${opt.name || 'c'}" autocomplete="off" value="${val}">${opt.post ? `<span class="u">${opt.post}</span>` : ''}</span>${opt.ayuda ? `<span class="ayuda">${opt.ayuda}</span>` : ''}</label>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const p12 = (t) => `<p style="font-size:var(--l-12);color:var(--tinta-2)">${t}</p>`;
+const p14 = (t) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${t}</p>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const base = (m = MODOS) => visor('', 'Apuntá al código de barras') + `<div class="modos" role="group" aria-label="Modo de la cámara">${m.map((x) => `<button type="button" class="chip" aria-pressed="${x === 'Mayorista'}">${x}</button>`).join('')}</div></div>`;
+const campos = (u, p) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px">${campo('Unidades', u, { modo: 'numeric', post: 'u', name: 'unidades', foco: u === '' })}${campo('Precio del pack', p, { importe: true, pre: '$', foco: u !== '', name: 'pack' })}</div>`;
+const placa = (n, c, r = 'Sale cada uno') => `<div class="placa"><small>${r}</small><strong>${n}</strong><em>${c}</em></div>`;
+const cartel = (c, i, t, p = '') => `<div class="caja-aviso ${c}" role="status"><b>${ico(i)}${t}</b>${p}</div>`;
+const guardar = (no) => `<button type="button" class="btn lleno principal"${no ? ' disabled' : ''}>Guardar este costo</button>`;
+const abajo = 'baja';
+const gana = (n) => `Con tu ganancia de siempre, el precio de venta daría ${n}.`;
+pon('f-calcular',
+  lamina('Recién leído', base() + hoja('h1', 'Aceite Natura 900 ml', campos('', '') + p12('Tu último costo: $2.410,00'), guardar(true), abajo), [['Unidades', 'Si el código leído es de un pack, ya vienen puestas'], ['La cámara', 'Sigue viva: al cerrar la hoja se lee otro']])
+  + lamina('Más barato', base() + hoja('h2', 'Aceite Natura 900 ml', campos('12', '26.400,00') + placa('$2.200,00', 'Tu último costo: $2.410,00') + cartel('listo', 'ok', '8,7&nbsp;% más barato que la última vez', gana('$3.000,00')), guardar(), abajo), [['El porcentaje', 'Con un decimal, contra tu último costo'], ['Precio de venta', 'Costo nuevo más la ganancia de su categoría, redondeado como en la PC']])
+  + lamina('Más caro', base() + hoja('h3', 'Aceite Natura 900 ml', campos('12', '24.000,00') + placa('$2.000,00', 'Tu último costo: $1.850,00') + cartel('aten', 'alerta', '8,1&nbsp;% más caro que la última vez', gana('$2.700,00')), guardar(), abajo), [['Igual', '«Igual que la última vez», con el ícono de listo']])
+  + lamina('Sin costo cargado', base() + hoja('h4', 'Aceite Natura 900 ml', campos('12', '26.400,00') + placa('$2.200,00', 'Todavía no tiene costo cargado') + cartel('info', 'lista', 'No hay con qué comparar', gana('$3.000,00')), guardar(), abajo), [])
+  + lamina('Por kilo', base() + hoja('h5', 'Jamón cocido Paladini', campo('Precio por kilo', '9.200,00', { importe: true, pre: '$', foco: true, name: 'pack' }) + placa('$9.200,00', 'Tu último costo: $9.200,00', 'Sale el kilo') + cartel('listo', 'ok', 'Igual que la última vez', gana('$13.800,00')), guardar(), abajo), [['Un solo campo', 'Lo que va por peso se cotiza por kilo']]));
+const prov = (n, si) => `<button type="button" class="renglon${si ? ' elegido' : ''}" role="radio" aria-checked="${!!si}">${ico('camion')}<span class="t"><b>${n}</b></span>${si ? ico('tilde') : ''}</button>`;
+const elegirProv = (si, extra = '') => base() + '<div class="velo"></div>' + hoja('h6', 'Guardar este costo', p14('Aceite Natura 900 ml · 12 u a $26.400,00 · <b>$2.200,00 cada uno</b>') + p12('Tiene que ser el precio final, con impuestos.') + `<h3 class="rotulo primero">¿Dónde lo viste?</h3><div class="panel" role="radiogroup" aria-label="¿Dónde lo viste?">${prov('Distribuidora Sur')}${prov('Maxiconsumo', si)}${prov('Vital')}</div>` + extra, `<button type="button" class="btn texto">Volver</button><button type="button" class="btn lleno principal"${si ? '' : ' disabled'}>Guardar</button>`);
+const avisoListo = `<div class="aviso arriba" role="status">${ico('ok')}<span class="t">Costo guardado</span></div>`;
+pon('f-guardar',
+  lamina('Dónde lo viste', elegirProv(true), [['Ya elegido', 'El último que usaste con la cámara abierta; si no, el proveedor del producto'], ['Con más de 8', 'Aparece «Buscar proveedor»']])
+  + lamina('No se pudo guardar', elegirProv(true, `<p style="display:flex;gap:4px;font-weight:600;color:var(--error)" role="alert">${ico('error')}Sin conexión con el local.</p>`), [['Repetir', '«Guardar» otra vez no lo guarda dos veces']])
+  + lamina('Guardado', base() + avisoListo, [['Sigue la cámara', 'Lista para el próximo producto']])
+  + lamina('En la comparación', sis() + `<main class="cuerpo"><h2 class="rotulo primero">En las listas</h2><div class="panel"><div class="renglon"><span class="t"><b>Maxiconsumo</b><small>Visto el 30/12</small><span class="sello listo">${ico('ok')}El más barato</span></span><span class="n">$2.200,00</span></div><div class="renglon"><span class="t"><b>Distribuidora Sur</b><small>Lista del 22/12</small></span><span class="n">$2.380,00</span></div></div></main>`, [['En la PC', '«30/12 · costo visto», en Listas de precios']]));
+pon('f-sin',
+  lamina('Dueño, sin conexión', base(['Consultar', 'Mayorista']) + hoja('h7', 'Aceite Natura 900 ml', campos('12', '26.400,00') + placa('$2.200,00', 'Tu último costo: $2.410,00') + cartel('listo', 'ok', '8,7&nbsp;% más barato que la última vez', gana('$3.000,00')) + p12('Precios de la copia de hoy 08:10. Para guardar este costo hace falta conexión.'), guardar(true), abajo), [['Anda', 'Con los datos guardados, también con la app bloqueada si el último que entró fue el Dueño']])
+  + lamina('Encargado', base() + hoja('h8', 'Aceite Natura 900 ml', campos('12', '26.400,00') + placa('$2.200,00', 'Tu último costo: $2.410,00') + cartel('listo', 'ok', '8,7&nbsp;% más barato que la última vez'), '', abajo), [['No ve', 'El precio que daría con la ganancia (RN-30)'], ['No guarda', 'Guardar el costo es del Dueño'], ['Sin conexión', '«Tu último costo se ve con conexión»']]));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

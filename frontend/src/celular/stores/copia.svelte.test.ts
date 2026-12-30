@@ -173,6 +173,20 @@ describe('de quién es (RF-95, CP-105)', () => {
     expect(costoGuardado(m)).toBe(false)
     expect(copia.productos).toBe(2)
   })
+  it('RN-30: la calculadora sin conexión, solo con la copia del Dueño', async () => {
+    const { copia } = await delDueno()
+    expect(copia.conCostos).toBe(true)
+    for (const rol of ['ENCARGADO', 'CAJERO'] as const) {
+      const otra = armar().copia
+      expect(otra.conCostos).toBe(false)
+      otra.entro(rol)
+      await otra.actualizar()
+      expect(otra.hay).toBe(true)
+      expect(otra.conCostos).toBe(false)
+    }
+    copia.salio()
+    expect(copia.conCostos).toBe(false)
+  })
   it('al salir el Dueño, igual', async () => {
     const { copia, m } = await delDueno()
     copia.salio()

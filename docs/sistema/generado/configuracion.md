@@ -112,6 +112,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | POS_E2E_PUERTO | frontend/e2e/servidor.sh | la lee | 7171 |
 | POS_E2E_PUERTO | frontend/playwright.config.ts | la lee | - |
 | POS_E2E_TMP | frontend/diseno/playwright.config.ts | la lee | - |
+| POS_E2E_TMP | frontend/e2e/ayudas-camara.ts | la lee | - |
 | POS_E2E_TMP | frontend/e2e/ayudas-conciliacion.ts | la lee | - |
 | POS_E2E_TMP | frontend/e2e/ayudas.ts | la lee | - |
 | POS_E2E_TMP | frontend/e2e/paralelo.sh | la fija | - |

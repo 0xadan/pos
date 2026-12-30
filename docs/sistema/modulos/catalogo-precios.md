@@ -153,4 +153,5 @@ El redondeo se prueba en `backend/internal/shared/dinero/`. En la pantalla: `Aum
 
 - `POST /api/celular/productos/{id}/precio` y `/precio-subido` sirven al Encargado. El piso de costo (nunca un precio bajo el costo cargado) corre también para él, que ya ve el costo.
 - `GET /api/celular/productos/{id}/costos` suma `ultima_compra` por cotización y marca `vieja` cuando la lista tiene más de 30 días.
+- El precio desde un costo se calcula también en el celular (`precioDesdeCosto`, `frontend/src/lib/dinero.ts`): si cambia `PrecioDesdeCosto`, cambia ahí (`testdata/dinero/precio_desde_costo.json`).
 - Historial, `margen_estimado_pb` y ventas no salen: el Encargado no los recibe.

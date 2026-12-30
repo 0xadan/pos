@@ -1,5 +1,5 @@
 <script lang="ts">
-  // La cámara (láminas 04 y 04d): modos Consultar y Etiqueta. Se apaga al ocultar la app y al salir.
+  // La cámara (láminas 04, 04d y 04k): modos Consultar, Etiqueta y Mayorista. Se apaga al ocultar la app y al salir.
   import { getContext, onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import Barra from '../componentes/Barra.svelte'
@@ -7,6 +7,7 @@
   import Franja from '../componentes/Franja.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import Hoja from '../componentes/Hoja.svelte'
+  import HojaMayorista from '../componentes/HojaMayorista.svelte'
   import HojaPeso from '../componentes/HojaPeso.svelte'
   import type { ItemTicket } from '../../lib/ticket'
   import { cuantosProductos, type TicketCelular } from '../lib/ticketCelular'
@@ -19,9 +20,10 @@
   import { cuando, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
   import { precioDeCopia } from '../lib/textoCopia'
   import { crearLecturas } from '../lib/lecturas'
+  import { quienGuarda, type Mayorista } from '../lib/mayorista'
   import type { Encolada, ProductosCelular } from '../lib/productosCelular'
 
-  type Modo = 'Consultar' | 'Etiqueta'
+  type Modo = 'Consultar' | 'Etiqueta' | 'Mayorista'
 
   const conexion = getContext<(() => { sinRed: boolean; cuando: Date | null }) | undefined>('celular-copia')
   const sinRed = $derived(conexion?.().sinRed === true)
@@ -41,7 +43,10 @@
     ticketEn = '#/mas/vender',
     simple = undefined,
     soloConsultar = false,
+    mayorista = undefined,
   }: {
+    /** La calculadora de pack: solo para quien puede ver costos. */
+    mayorista?: Mayorista
     /** Sin nadie adentro no se piden etiquetas. */
     soloConsultar?: boolean
     /** Vista simple (lámina 04f): la cámara hace una sola cosa; cada lectura la resuelve quien la abrió. */
@@ -62,12 +67,22 @@
   const CADA_MS = 150
   // svelte-ignore state_referenced_locally
   let elegido = $state<Modo>(modoInicial)
-  // La etiqueta la imprime la PC: sin conexión solo se consulta.
-  const modo = $derived<Modo>(sinRed ? 'Consultar' : elegido)
+  // La etiqueta la imprime la PC: sin conexión se consulta y se calcula.
+  const modos = $derived<Modo[]>([
+    'Consultar',
+    ...(!sinRed && !soloConsultar ? (['Etiqueta'] as const) : []),
+    ...(mayorista ? (['Mayorista'] as const) : []),
+  ])
+  const modo = $derived<Modo>(modos.includes(elegido) ? elegido : 'Consultar')
   let pantalla = $state<'cargando' | 'pedir' | 'negado' | 'visor' | 'sin_camara'>('cargando')
   let video = $state<HTMLVideoElement>()
   let linterna = $state<'no' | 'apagada' | 'prendida'>('no')
   let consulta = $state.raw<Ficha | null>(null)
+  /** El código con el que se llegó a esa ficha. */
+  let codigoLeido = $state('')
+  // Con la cuenta abierta no se lee otro: se perdería lo escrito.
+  const calculando = $derived(consulta !== null && modo === 'Mayorista')
+  let ultimoProveedor = $state<number | null>(null)
   let noEsta = $state<string | null>(null)
   let porCodigo = $state.raw<{ codigo: string; nombre: string | null } | null>(null)
   // Solo el del código que está a la vista: una respuesta que llega tarde no se le pega a otro.
@@ -138,7 +153,7 @@
 
   async function mirar(lienzo: HTMLCanvasElement): Promise<void> {
     const v = video
-    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !pesar && !venta?.ocupado && Date.now() >= pausaHasta) {
+    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !pesar && !venta?.ocupado && Date.now() >= pausaHasta) {
       lienzo.width = v.videoWidth
       lienzo.height = v.videoHeight
       const ctx = lienzo.getContext('2d', { willReadFrequently: true })
@@ -181,7 +196,8 @@
       }
       navigator.vibrate?.(60)
       noEsta = null
-      if (modo === 'Consultar') {
+      if (modo !== 'Etiqueta') {
+        codigoLeido = p.codigo
         consulta = await catalogo.ficha(p.id)
         return null
       }
@@ -350,7 +366,7 @@
       </div>
       {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
       <div class="marco"></div>
-      <p class="pista">{modo === 'Consultar' ? 'Apuntá al código de barras' : 'Cada lectura suma una etiqueta'}</p>
+      <p class="pista">{modo === 'Etiqueta' ? 'Cada lectura suma una etiqueta' : 'Apuntá al código de barras'}</p>
       {#if simple}
         <div class="pie-fijo">
           <button type="button" class="btn borde ancho" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
@@ -368,9 +384,9 @@
           </button>
         </div>
       {/if}
-      {#if !venta && !simple && !soloConsultar && !sinRed}
+      {#if !venta && !simple && modos.length > 1}
         <div class="modos" role="group" aria-label="Modo de la cámara">
-          {#each ['Consultar', 'Etiqueta'] as const as m (m)}
+          {#each modos as m (m)}
             <button
               type="button"
               class="chip"
@@ -438,7 +454,7 @@
       {#if errorMano}<p class="fallo" role="alert"><Icono nombre="error" />{errorMano}</p>{/if}
       {#snippet pie()}
         <button type="button" class="btn lleno principal" disabled={codigoMano.trim() === ''} onclick={() => void buscarAMano()}>
-          {venta ? 'Sumar' : simple || modo === 'Consultar' ? 'Buscar' : 'Agregar etiqueta'}
+          {venta ? 'Sumar' : simple || modo !== 'Etiqueta' ? 'Buscar' : 'Agregar etiqueta'}
         </button>
       {/snippet}
     </Hoja>
@@ -468,6 +484,22 @@
         <button type="button" class="btn lleno principal" onclick={alTicket}>Ver el ticket · {plata(venta.ticket?.totalFinalCentavos ?? 0)}</button>
       {/snippet}
     </Hoja>
+  {:else if consulta && modo === 'Mayorista' && mayorista}
+    {#key consulta.id}
+      <HojaMayorista
+        ficha={consulta}
+        codigo={codigoLeido}
+        {mayorista}
+        guardar={quienGuarda(rol, soloConsultar, sinRed)}
+        {ultimoProveedor}
+        guardado={(id) => {
+          ultimoProveedor = id
+          seguir()
+          mostrar('Costo guardado')
+        }}
+        cerrar={seguir}
+      />
+    {/key}
   {:else if consulta && cambiando}
     <CambiarPrecio
       ficha={consulta}

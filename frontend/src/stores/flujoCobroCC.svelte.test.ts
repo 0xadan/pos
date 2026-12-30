@@ -97,7 +97,8 @@ describe('cobrar: clave y pendiente antes de enviar', () => {
     const crudo = t.almacen.getItem(PREFIJO_PENDIENTE + '7') ?? ''
     expect(crudo).toContain(t.llamadas[1].claveSolicitud)
     expect(crudo).not.toContain('pin')
-    expect(crudo).not.toContain('1234')
+    // La clave es al azar y puede traer esos cuatro números.
+    expect(crudo!.replaceAll(t.llamadas[1].claveSolicitud, '')).not.toContain('1234')
   })
 
   it('si no se puede guardar, no envía y avisa', async () => {

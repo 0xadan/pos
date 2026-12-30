@@ -155,3 +155,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Celular real:** entrá como Dueño, tocá «Preguntale al asistente» y después «Vendido hoy por medio de pago». Los importes tienen que ser los del informe de hoy en la PC (el fiado no figura).
 - **[Persona] Foto de una boleta:** desde el asistente, sacale una foto a una boleta con los datos del teléfono, sin Wi-Fi, elegí el proveedor y mandá «Cargala». Tiene que aparecer en Compras de la PC para revisar.
 - **Para decidir:** «Armar una oferta con estos» y revisar la compra desde el celular no están. ¿Los querés? Hay que dibujarlos y sumar una tarea.
+
+## T-AND2-02 Calculadora de pack (2026-12-30)
+- **[Persona] Celular real:** entrá como Dueño, abrí Escanear, elegí «Mayorista» y leé un producto con la cámara. Poné las unidades y el precio del pack: tiene que decir cuánto sale cada uno y la diferencia con tu costo. Fijate si con el teclado abierto se llega a ver el resultado.
+- **[Persona] Modo avión:** repetí lo mismo sin conexión. Calcula igual; «Guardar este costo» tiene que avisar que falta la conexión.
+- **Para decidir:** hoy solo vos podés guardar un costo visto. ¿Querés que el Encargado también pueda?

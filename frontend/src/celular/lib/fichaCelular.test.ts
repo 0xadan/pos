@@ -64,6 +64,12 @@ describe('ficha del Dueño', () => {
     expect(await catalogo.ficha(7)).toMatchObject({ proveedor: null, vendido7: '23 u' })
   })
 
+  it('trae cuántas unidades son de cada código (RF-42)', async () => {
+    const codigo = (c: string, u: number) => ({ codigo: c, producto_id: 7, unidades_por_pack: u, precio_pack_centavos: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' })
+    const { catalogo } = armar('DUENO', { '/api/productos/7': producto({}), '/api/productos/7/codigos': [codigo('779', 1), codigo('1779', 12)] })
+    expect((await catalogo.ficha(7)).packs).toEqual({ '779': 1, '1779': 12 })
+  })
+
   it('sin respuesta del resumen la ficha abre igual', async () => {
     const { catalogo } = armar('DUENO', { '/api/productos/7': producto({}) })
     expect((await catalogo.ficha(7)).vendido7).toBeNull()

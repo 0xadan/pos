@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-984 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+985 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -602,6 +602,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | lista_proveedor_carga.items_guardados | INTEGER | obligatoria | - |
 | lista_proveedor_carga.created_at | TEXT | obligatoria | - |
 | lista_proveedor_carga.precios_con_iva | INTEGER | - | - |
+| lista_proveedor_carga.costo_visto | INTEGER | obligatoria, por defecto 0 | - |
 | lista_proveedor_item.id | INTEGER | clave primaria | - |
 | lista_proveedor_item.carga_id | INTEGER | obligatoria | lista_proveedor_carga.id |
 | lista_proveedor_item.proveedor_id | INTEGER | obligatoria | proveedor.id |

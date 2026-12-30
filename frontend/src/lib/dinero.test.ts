@@ -36,6 +36,7 @@ import {
   calcularRecargoCuotas,
   centavosAEntrada,
   costoUnitarioDePack,
+  precioDesdeCosto,
   formatearCantidadEntera,
   formatearKg,
   formatearImpreso,
@@ -575,3 +576,19 @@ describe('recargoCuotasYValidacionManual: calcularRecargoCuotas (vectores recarg
   })
 })
 
+
+// RF-40 RF-42 RNF-12: el precio sugerido de la calculadora del celular, con los mismos vectores que Go
+// (testdata/dinero/precio_desde_costo.json, catalogo/dominio/precio_desde_costo_vectores_test.go).
+describe('precioDesdeCosto (RF-40)', () => {
+  const vectores = JSON.parse(readFileSync(new URL('../../../testdata/dinero/precio_desde_costo.json', import.meta.url), 'utf8')) as Array<
+    Record<'costo_centavos' | 'margen_pb' | 'multiplo_centavos' | 'precio_centavos', number>
+  >
+  it.each(vectores)('$costo_centavos + $margen_pb pb, de a $multiplo_centavos = $precio_centavos', (v) => {
+    expect(precioDesdeCosto(v.costo_centavos, v.margen_pb, v.multiplo_centavos)).toBe(v.precio_centavos)
+  })
+  it('rechaza un costo o una ganancia que no valen', () => {
+    expect(() => precioDesdeCosto(0, 3500, 5000)).toThrow(RangeError)
+    expect(() => precioDesdeCosto(1000, -1, 5000)).toThrow(RangeError)
+    expect(() => precioDesdeCosto(10.5, 3500, 5000)).toThrow(RangeError)
+  })
+})

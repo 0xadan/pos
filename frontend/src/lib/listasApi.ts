@@ -112,6 +112,8 @@ export interface CotizacionComparada {
   esMejor: boolean
   /** La lista no aclara el IVA: el costo por unidad es estimado («≈»). */
   estimado?: boolean
+  /** Visto con la calculadora del celular (RF-42): no sale de una lista. */
+  costoVisto?: boolean
 }
 
 /** La última lista cargada de un proveedor (T-NUE-37). */
@@ -286,6 +288,7 @@ function mapearCotizacion(v: unknown): CotizacionComparada {
     confianzaPb: entero(o.confianza_pb),
     esMejor: logico(o.es_mejor),
     ...(o.estimado === true ? { estimado: true } : {}),
+    ...(o.costo_visto === true ? { costoVisto: true } : {}),
   }
 }
 

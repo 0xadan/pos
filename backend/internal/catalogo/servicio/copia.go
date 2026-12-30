@@ -50,13 +50,15 @@ type CopiaCatalogo struct {
 	Categorias  []dominio.Categoria
 	Proveedores []dominio.Proveedor
 	Control     ControlCopia
+	// Redondeo es el múltiplo de los precios calculados (RF-40): el celular calcula el precio sugerido sin conexión (RF-42).
+	Redondeo dinero.Centavos
 }
 
 // CopiaCatalogo trae lo que cambió desde el cursor. Sin cursor, o con uno posterior a la hora de esta PC (el reloj fue
 // para atrás), trae todo.
 func (s *Servicio) CopiaCatalogo(ctx context.Context, desde time.Time) (CopiaCatalogo, error) {
 	ahora := s.ahora()
-	c := CopiaCatalogo{Cursor: ahora.Add(-solapeCopia), Completa: desde.IsZero() || desde.After(ahora)}
+	c := CopiaCatalogo{Cursor: ahora.Add(-solapeCopia), Completa: desde.IsZero() || desde.After(ahora), Redondeo: s.multiplo()}
 	if c.Completa {
 		desde = time.Time{}
 	}

@@ -66,7 +66,8 @@ frena una venta.
 - **`pedido_proveedor`** es lo que se le pidió. En borrador se edita y se borra; enviado, guarda el texto tal
   como salió.
 - **`lista_proveedor_carga`** y **`lista_proveedor_item`** son listas de precios. Son cotizaciones: **nunca son
-  el costo del producto** ni lo cambian.
+  el costo del producto** ni lo cambian. Con `costo_visto = 1` no es una lista: es un solo precio visto con la
+  calculadora del celular (RF-42), y «Listas cargadas» no lo cuenta.
 - **`impuesto_compra`** son los impuestos que se ofrecen al cargar un costo.
 - **`faltante_anotado`** es «se acabó», anotado desde Reposición. No tiene estado: deja de valer si alguien la
   quita, si pasan 30 días o si después entra una compra del producto. Eso lo calcula `ListarFaltantes`

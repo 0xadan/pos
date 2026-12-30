@@ -47,6 +47,7 @@ type PedidoLista struct {
 	VigenciaDesde  string // AAAA-MM-DD, no futura en Buenos Aires
 	Items          []ItemListaNuevo
 	PreciosConIVA  *bool // nil = la lista no lo aclara
+	costoVisto     bool  // un costo visto con la calculadora del celular (RF-42)
 }
 
 // FiltroComparacion filtra la comparación; los ceros son «sin filtro». Texto busca en el nombre del
@@ -102,7 +103,12 @@ func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c 
 		p.Items[i].CodigoProveedor = strings.TrimSpace(p.Items[i].CodigoProveedor)
 		p.Items[i].Descripcion = strings.TrimSpace(p.Items[i].Descripcion)
 	}
-	hash := hashPedidoLista(p)
+	return s.guardarCarga(ctx, p, hashPedidoLista(p))
+}
+
+// guardarCarga guarda una lista o un costo visto. El de un costo visto llega sin fecha: es la de hoy, y su huella no la
+// lleva, así repetirlo pasada la medianoche no lo rechaza.
+func (s *Servicio) guardarCarga(ctx context.Context, p PedidoLista, hash string) (c dominio.CargaLista, nueva bool, err error) {
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		quien, err := s.actor(ctx, tx)
 		if err != nil {
@@ -126,6 +132,9 @@ func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c 
 			return err
 		}
 		ahora := s.ahora()
+		if p.costoVisto {
+			p.VigenciaDesde = ahora.In(zonaCompras).Format(time.DateOnly)
+		}
 		if !fechaValida(p.VigenciaDesde) || p.VigenciaDesde > ahora.In(zonaCompras).Format(time.DateOnly) {
 			return dominio.DatosInvalidos("Elegí una fecha de vigencia válida.")
 		}
@@ -141,13 +150,13 @@ func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c 
 			}
 			return err
 		}
-		items, err := s.itemsLista(ctx, tx, p.Items)
+		items, err := s.itemsLista(ctx, tx, p.Items, p.costoVisto)
 		if err != nil {
 			return err
 		}
 		id, err := s.repo.InsertarCargaLista(ctx, tx, dominio.CargaLista{
 			ListaToken: p.ListaToken, ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
-			VigenciaDesde: p.VigenciaDesde, PreciosConIVA: p.PreciosConIVA, ItemsGuardados: len(items), CreatedAt: ahora, Items: items,
+			VigenciaDesde: p.VigenciaDesde, PreciosConIVA: p.PreciosConIVA, CostoVisto: p.costoVisto, ItemsGuardados: len(items), CreatedAt: ahora, Items: items,
 		}, p.ClaveSolicitud, hash)
 		if err != nil {
 			return err
@@ -162,8 +171,9 @@ func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c 
 	return c, nueva, nil
 }
 
-// itemsLista valida cada línea contra su producto (activo, no genérico) y calcula el costo unitario.
-func (s *Servicio) itemsLista(ctx context.Context, tx db.Ejecutor, nuevos []ItemListaNuevo) ([]dominio.ItemLista, error) {
+// itemsLista valida cada línea contra su producto (activo, no genérico) y calcula el costo unitario. Un costo visto no
+// trae descripción: va el nombre del producto.
+func (s *Servicio) itemsLista(ctx context.Context, tx db.Ejecutor, nuevos []ItemListaNuevo, costoVisto bool) ([]dominio.ItemLista, error) {
 	vistos := make(map[int64]bool, len(nuevos))
 	out := make([]dominio.ItemLista, 0, len(nuevos))
 	for _, n := range nuevos {
@@ -205,6 +215,9 @@ func (s *Servicio) itemsLista(ctx context.Context, tx db.Ejecutor, nuevos []Item
 		}
 		if n.ConfianzaPB < 0 || n.ConfianzaPB > 10000 {
 			return nil, dominio.DatosInvalidos("La confianza no es válida.")
+		}
+		if costoVisto {
+			n.Descripcion = recortarRunas(prod.Nombre, maxDescripcionItemLista)
 		}
 		if d := utf8.RuneCountInString(n.Descripcion); d < 1 || d > maxDescripcionItemLista || utf8.RuneCountInString(n.CodigoProveedor) > maxCodigoItemLista {
 			return nil, dominio.DatosInvalidos("Los datos enviados no son válidos.")

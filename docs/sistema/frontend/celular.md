@@ -63,6 +63,8 @@ está.
   15 minutos no cuenta como salir (RF-95). El Encargado ve costos solo con conexión.
 - **Quién contesta:** `celular/lib/catalogoConCopia.ts`. Con conexión, la PC; si se corta, la copia. Si la PC no contesta a
   tiempo pero hay conexión, la lista y la ficha lo dicen y ofrecen «Probar de nuevo». Otro error no se tapa con datos viejos.
+- **La ganancia de cada categoría y el redondeo** llegan solo al Dueño, para el precio sugerido de la calculadora, y se borran
+  con los costos.
 - **La oferta** se elige igual que en la PC (`ofertaDe` en `celular/lib/copia.ts`). Si cambia el motor de `pos/dominio/ofertas.go`,
   cambia también acá.
 - **La borran** la baja del celular y una vinculación nueva. Si se cambia la forma de lo guardado, subir `VERSION_COPIA`.
@@ -99,6 +101,10 @@ está.
   app. Se carga la primera vez que se abre la cámara. Sin permiso, «Escribir el código».
 - `celular/lib/lecturas.ts`: EAN-13, EAN-8, UPC-A y UPC-E; dos lecturas iguales y el dígito verificador bien. UPC-A y UPC-E
   llegan como EAN-13 del lector y se vuelven a su forma corta.
+- **Modo Mayorista** (RF-42, ADR 0150; láminas `04b` y `04k`): `celular/componentes/HojaMayorista.svelte` y `celular/lib/mayorista.ts`.
+  Lo tienen el Dueño y el Encargado; sin conexión y con la app bloqueada, solo si la copia es del Dueño (`conCostos`). Desde
+  Compras la cámara abre ahí (`#/escanear/mayorista`). Con la cuenta abierta no se lee otro código. Guardar el costo es del
+  Dueño y pide conexión.
 - La cámara se apaga al ocultarse la app (`visibilitychange`).
 
 ## Service worker y lo que se guarda
@@ -139,7 +145,7 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-asistente.spec.ts`, `celular-copia.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-mayorista.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

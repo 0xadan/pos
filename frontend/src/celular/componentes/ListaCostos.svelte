@@ -11,7 +11,7 @@
   {#each cotizaciones as c (c.proveedorId)}
     <div class="renglon">
       <span class="t">
-        <b>{c.proveedor}</b><small>Lista del {c.lista}</small>
+        <b>{c.proveedor}</b><small>{c.visto ? 'Visto el' : 'Lista del'} {c.lista}</small>
         {#if c.mejor}<span class="sello listo"><Icono nombre="ok" />El más barato</span>{/if}
         {#if c.vieja}<span class="sello aten"><Icono nombre="alerta" />Más de 30 días</span>{/if}
         {#if c.estimado}<span class="sello apagado">Estimado</span>{/if}

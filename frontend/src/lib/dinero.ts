@@ -346,6 +346,26 @@ export function costoUnitarioDePack(costoPackCentavos: number, unidades: number)
   return aEnteroSeguro(dividirRedondeandoBig(BigInt(costoPackCentavos), BigInt(unidades)), 'costoUnitarioDePack')
 }
 
+/**
+ * Precio de venta desde un costo y la ganancia de su categoría (RF-40, RF-42), como dominio.PrecioDesdeCosto en Go
+ * (testdata/dinero/precio_desde_costo.json): al múltiplo más cercano, con la mitad para arriba, y nunca por debajo del costo.
+ */
+export function precioDesdeCosto(costoCentavos: number, margenPb: number, multiploCentavos: number): number {
+  exigirEnteroSeguro(costoCentavos, 'costoCentavos')
+  exigirEnteroSeguro(margenPb, 'margenPb')
+  exigirEnteroSeguro(multiploCentavos, 'multiploCentavos')
+  if (costoCentavos <= 0) throw new RangeError(`costo inválido: ${costoCentavos}`)
+  if (margenPb < 0 || multiploCentavos < 0) throw new RangeError('margen o múltiplo negativo')
+  const costo = BigInt(costoCentavos)
+  const exacto = costo + dividirRedondeandoBig(costo * BigInt(margenPb), 10_000n)
+  const m = BigInt(multiploCentavos)
+  if (m === 0n) return aEnteroSeguro(exacto, 'precioDesdeCosto')
+  const haciaArriba = (n: bigint) => ((n + m - 1n) / m) * m
+  const resto = exacto % m
+  const cercano = exacto > m && resto < m - resto ? exacto - resto : haciaArriba(exacto)
+  return aEnteroSeguro(cercano < costo ? haciaArriba(costo) : cercano, 'precioDesdeCosto')
+}
+
 /** a×b/d truncado hacia cero, con el producto en BigInt (RN-08, RN-25): como dinero.MultiplicarDividirHaciaCero. */
 export function multiplicarDividirHaciaCero(a: number, b: number, d: number): number {
   exigirEnteroSeguro(a, 'a')

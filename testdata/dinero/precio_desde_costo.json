@@ -1,0 +1,13 @@
+[
+  { "costo_centavos": 200000, "margen_pb": 3500, "multiplo_centavos": 5000, "precio_centavos": 270000 },
+  { "costo_centavos": 220000, "margen_pb": 3600, "multiplo_centavos": 5000, "precio_centavos": 300000 },
+  { "costo_centavos": 220000, "margen_pb": 3500, "multiplo_centavos": 5000, "precio_centavos": 295000 },
+  { "costo_centavos": 920000, "margen_pb": 5000, "multiplo_centavos": 5000, "precio_centavos": 1380000 },
+  { "costo_centavos": 100000, "margen_pb": 1250, "multiplo_centavos": 5000, "precio_centavos": 115000 },
+  { "costo_centavos": 112000, "margen_pb": 0, "multiplo_centavos": 5000, "precio_centavos": 115000 },
+  { "costo_centavos": 110000, "margen_pb": 0, "multiplo_centavos": 5000, "precio_centavos": 110000 },
+  { "costo_centavos": 1, "margen_pb": 0, "multiplo_centavos": 5000, "precio_centavos": 5000 },
+  { "costo_centavos": 333, "margen_pb": 3333, "multiplo_centavos": 0, "precio_centavos": 444 },
+  { "costo_centavos": 5, "margen_pb": 5000, "multiplo_centavos": 0, "precio_centavos": 8 },
+  { "costo_centavos": 10000000000, "margen_pb": 1000000, "multiplo_centavos": 5000, "precio_centavos": 1010000000000 }
+]

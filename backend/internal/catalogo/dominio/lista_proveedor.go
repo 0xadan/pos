@@ -86,6 +86,8 @@ type CotizacionLista struct {
 	// proveedor, con la que se llevan a precio final los que vienen sin IVA.
 	PreciosConIVA *bool
 	Impuestos     PreferenciaImpuestos
+	// CostoVisto: se cargó con la calculadora del celular (RF-42), no sale de una lista.
+	CostoVisto bool
 	// Estimado: la lista no aclara el IVA, así que el costo por unidad es una suposición.
 	Estimado bool
 }
@@ -187,6 +189,7 @@ type CargaLista struct {
 	VigenciaDesde   string
 	// PreciosConIVA: nil = la lista no lo aclara.
 	PreciosConIVA  *bool
+	CostoVisto     bool // no es una lista: RF-42
 	ItemsGuardados int
 	CreatedAt      time.Time
 	Items          []ItemLista

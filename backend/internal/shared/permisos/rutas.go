@@ -251,6 +251,7 @@ var Permitidas = map[string]bool{
 	"PUT /api/celular/pedidos/{id}":            true,
 	"POST /api/celular/pedidos/{id}/descartar": true,
 	"GET /api/celular/productos/{id}/costos":   true,
+	"POST /api/celular/costos-vistos":          true, // T-AND2-02
 	// Tanda 4: vender desde el celular.
 	"GET /api/celular/caja":                  true,
 	"GET /api/celular/cuentas-cobro":         true,

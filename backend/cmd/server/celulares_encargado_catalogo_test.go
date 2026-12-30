@@ -202,7 +202,7 @@ func TestCelular_EncargadoComparaCostos(t *testing.T) {
 	por := map[any]map[string]any{}
 	for _, c := range l {
 		clavesDe(t, "cotización", c, "proveedor_id", "proveedor_nombre", "costo_unitario_centavos", "vigencia_desde", "es_mejor",
-			"estimado", "precios_con_iva", "vieja")
+			"estimado", "precios_con_iva", "vieja", "costo_visto")
 		por[c["proveedor_nombre"]] = c
 	}
 	campos(t, "Sur", por["Distribuidora Sur"], map[string]any{"proveedor_id": sur, "costo_unitario_centavos": 140_000,

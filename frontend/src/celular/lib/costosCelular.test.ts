@@ -14,7 +14,7 @@ describe('comparar costos', () => {
         costo_actual_centavos: 362_000,
         costo_actual_real: true,
         cotizaciones: [
-          { proveedor_id: 1, proveedor_nombre: 'Maxiconsumo', costo_unitario_centavos: 348_000, vigencia_desde: '2026-12-22', es_mejor: true, estimado: false, precios_con_iva: true, vieja: false },
+          { proveedor_id: 1, proveedor_nombre: 'Maxiconsumo', costo_unitario_centavos: 348_000, vigencia_desde: '2026-12-22', es_mejor: true, estimado: false, precios_con_iva: true, vieja: false, costo_visto: true },
           { proveedor_id: 2, proveedor_nombre: 'Diarco', costo_unitario_centavos: 370_000, vigencia_desde: '2026-11-10', es_mejor: false, estimado: true, precios_con_iva: false, vieja: true },
         ],
         ultima_compra: { proveedor_nombre: 'Maxiconsumo', fecha: '2026-12-18', costo_unitario_centavos: 362_000 },
@@ -23,8 +23,8 @@ describe('comparar costos', () => {
     )
     expect(r.costo).toBe(362_000)
     expect(r.cotizaciones).toEqual([
-      { proveedorId: 1, proveedor: 'Maxiconsumo', costo: 348_000, lista: '22/12', mejor: true, vieja: false, estimado: false },
-      { proveedorId: 2, proveedor: 'Diarco', costo: 370_000, lista: '10/11', mejor: false, vieja: true, estimado: true },
+      { proveedorId: 1, proveedor: 'Maxiconsumo', costo: 348_000, lista: '22/12', mejor: true, vieja: false, estimado: false, visto: true },
+      { proveedorId: 2, proveedor: 'Diarco', costo: 370_000, lista: '10/11', mejor: false, vieja: true, estimado: true, visto: false },
     ])
     expect(r.ultima).toEqual({ proveedor: 'Maxiconsumo', fecha: '18/12', costo: 362_000 })
   })

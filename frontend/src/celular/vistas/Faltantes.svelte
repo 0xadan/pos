@@ -55,4 +55,4 @@
     <button type="button" class="btn borde ancho" onclick={anotar}><Icono nombre="sumar" />Anotar un faltante</button>
   {/if}
 </main>
-{#if !simple}<Fab />{/if}
+{#if !simple}<Fab ruta={conPestanas ? '#/escanear/mayorista' : undefined} />{/if}

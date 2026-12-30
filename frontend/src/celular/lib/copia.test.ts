@@ -1,6 +1,6 @@
 // T-AND2-01, RF-24 RF-95 CP-105: lo puro de la copia de datos.
 import { describe, expect, it } from 'vitest'
-import { aplicar, buscar, controlDa, fichaDe, ofertaDe, paraRol, porCodigo, type CatalogoBajado, type OfertaCopia, type ProductoCopia } from './copia'
+import { aplicar, buscar, controlDa, fichaDe, ofertaDe, paraRol, porCodigo, sugeridoDe, type CatalogoBajado, type OfertaCopia, type ProductoCopia } from './copia'
 
 const producto = (id: number, extra: Partial<ProductoCopia> = {}): ProductoCopia => ({
   id,
@@ -109,6 +109,11 @@ describe('consultar', () => {
     expect(porCodigo(DUENO, ['101'], 'lector')).toBeNull()
     expect(porCodigo(DUENO, ['101'], 'teclado')?.id).toBe(2)
   })
+  it('la ficha trae cuántas unidades son de cada código (RF-42)', () => {
+    const conPack = producto(1, { codigos: [{ codigo: '779', unidades_por_pack: 1, precio_pack_centavos: null }, { codigo: '1779', unidades_por_pack: 12, precio_pack_centavos: null }] })
+    const c = { ...DUENO, productos: new Map([[1, conPack]]) }
+    expect(fichaDe(c, 1, true, AHORA)?.packs).toEqual({ '779': 1, '1779': 12 })
+  })
   it('la ficha dice de cuándo es, y el costo solo con permiso', () => {
     expect(fichaDe(DUENO, 1, true, AHORA)).toMatchObject({ precio: 485_000, costo: 362_000, conGanancia: true, proveedor: 'Maxiconsumo', rubro: 'Almacén', deCopia: new Date(1000) })
     expect(fichaDe(DUENO, 1, false, AHORA)).toMatchObject({ costo: null, conGanancia: false, proveedor: null, stock: null })
@@ -159,5 +164,25 @@ describe('la oferta de hoy', () => {
     const c = { ...DUENO, partes: { ...DUENO.partes, ofertas: [oferta({ dias_semana: [3] })] } }
     expect(ofertaDe(c, YERBA, new Date('2026-12-31T02:00:00Z'))).toBe('$4.500,00')
     expect(ofertaDe(c, YERBA, new Date('2026-12-31T03:30:00Z'))).toBe('Ninguna vigente')
+  })
+})
+
+describe('la ganancia habitual (RF-42, HU-10)', () => {
+  const con = aplicar(null, bajado({ categorias: [{ id: 1, nombre: 'Aceites', rubro_id: 5, margen_pb: 3500 }], redondeo_centavos: 5000 }), otras, 'DUENO', 1000)
+  it('da el precio sugerido sin conexión', () => {
+    expect(sugeridoDe(con, 200_000, 1)).toBe(270_000)
+  })
+  it('no inventa: sin la ganancia de esa categoría, sin redondeo o pasado del máximo', () => {
+    expect(sugeridoDe(con, 200_000, 2)).toBeNull()
+    expect(sugeridoDe(DUENO, 200_000, 1)).toBeNull()
+    expect(sugeridoDe(con, 9_000_000_000, 1)).toBeNull()
+  })
+  it('se borra al entrar otra persona, junto con los costos (RF-95)', () => {
+    for (const rol of ['CAJERO', 'ENCARGADO', null] as const) {
+      const c = paraRol(con, rol)
+      expect(JSON.stringify(c.partes)).not.toContain('margen')
+      expect(c.partes.redondeo_centavos).toBeUndefined()
+      expect(sugeridoDe(c, 200_000, 1)).toBeNull()
+    }
   })
 })
