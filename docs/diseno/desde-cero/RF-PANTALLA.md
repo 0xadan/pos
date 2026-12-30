@@ -45,7 +45,7 @@ Los nombres son los archivos del lienzo sin `.dc.html`. Cuando una pantalla exis
 | RF-23 | PWA en red local | — | Fuera de alcance: Android. |
 | RF-24 | Modo Mayorista offline | — | Fuera de alcance: Android. |
 | RF-25 | Backup al cierre, local y Drive; aviso mensual de restauración de prueba | H-Copias-de-seguridad-1920, H-Conectar-Drive-1920, Z-Turno-cerrado-1920 | A medias: falta el aviso mensual de la restauración de prueba. |
-| RF-26 | Usuarios, roles, PIN y bloqueo | H-Usuarios-y-PIN-1920, H-Usuario-nuevo-y-PIN-1920, H-Primer-PIN-1920 | Cubierto. |
+| RF-26 | Usuarios, roles, PIN y bloqueo | H-Usuarios-y-PIN-1920, H-Usuario-nuevo-y-PIN-1920, H-Primer-PIN-1920 | Cubierto. El rol Encargado (AND-1) está en `propuestas-2026-12-30-encargado/`, aprobada por delegación del Dueño el 2026-12-30: H-Usuarios-encargado-1920 y H-Usuario-nuevo-encargado-1920. |
 | RF-27 | Atajos y tres modos de teclado | C-Teclas-1024, H-Caja-y-teclas-1920, C-Venta-1920, C-Busqueda-1024 | Cubierto (indicador de modo en la caja y editor de teclas). |
 | RF-28 | Genéricos por código y como botones | C-Venta-1920, C-Importe-libre-1024 | Cubierto. |
 | RF-29 | Venta por importe en genéricos y pesables | C-Importe-libre-1024, C-Pesable-1024 | Cubierto. |
@@ -112,6 +112,7 @@ Los nombres son los archivos del lienzo sin `.dc.html`. Cuando una pantalla exis
 | RF-91 | Notas para el turno siguiente | C-Notas-1024, Z-Abrir-turno-1920, C-Sin-turno-1366 | Cubierto. |
 | RF-92 | Costo con impuestos | P-Productos-1920, P-Producto-nuevo-1920, Q-Cargar-compra-1920, Q-Proveedores-1920, H-Fiado-precios-y-stock-1920 | A medias: ver sección 2. |
 | RF-93 | Grupos de precio | P-Grupos-1920, P-Grupo-precio-distinto-1920, P-Cambiar-precio-del-grupo-1920, P-Producto-nuevo-1920, P-Aumento-1920, P-Vista-del-cajero-1920 | A medias: la vista del cajero muestra costo y margen. |
+| RF-99 | Vista simple del celular, por persona | `propuestas-2026-12-30-encargado/`: H-Usuarios-encargado-1920 (una llave por persona), H-Usuarios-vista-simple-PIN-1920 | Aprobada por delegación del Dueño el 2026-12-30 (T-AND1-04). Las pantallas del celular están en `docs/diseno/android/04f-pantallas.html`. |
 
 ## 2. RF sin cubrir o cubiertos a medias
 

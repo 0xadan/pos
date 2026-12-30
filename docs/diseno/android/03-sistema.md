@@ -126,3 +126,21 @@ Fichas con todo a la vista (regla del Dueño): en el celular «a la vista» quie
 | Contador | `.contador` | Sumar y restar de a uno (bultos, conteo) | Dos botones de 48 px con nombre; el número en el medio. Si el nombre del renglón no entra, el contador baja a otra línea |
 | Vista previa de cartel | `.cartel-prev` | Cómo sale un cartel u oferta antes de imprimir o compartir | Siempre blanco con tinta azul, también en tema oscuro: es papel |
 
+## Vista simple (RF-99) · aprobada por delegación del Dueño el 2026-12-30 (T-AND1-04)
+
+Es un modificador de la raíz, `<div class="app simple">`: cambia los tokens de letra y de alto, y las piezas son las mismas. Láminas en `04f-pantallas.html`.
+
+| Qué | Común | Simple |
+|---|---|---|
+| Letra: rótulo chico · rótulo · texto · título · título grande · precio · importe | 12 · 14 · 16 · 19 · 22 · 32 · 40 | 14 · 17 · 18 · 22 · 26 · 36 · 44 |
+| Alto: botón · botón principal · campo · renglón | 48 · 56 · 56 · 56 | 56 · 64 · 64 · 64 |
+| Texto de botones y renglones | Una línea, se corta con «…» | Baja de renglón; nunca se corta |
+
+| Pieza | Clase | Reglas |
+|---|---|---|
+| Pie fijo | `.pie-simple` | Reemplaza a la barra de abajo. «Volver» a la izquierda e «Inicio» a la derecha, siempre. En el Inicio (`.persona`) muestra quién está y «Cambiar de persona». La barra de arriba no lleva flecha |
+| Acción de la pantalla | `.accion-simple` | Un solo botón principal, justo encima del pie |
+| Botón grande | `.botones-grandes` > `.boton-grande` | Ícono, palabra y flecha. Con `.llena` se reparten el alto (Inicio). Como opción (`role="radio"`), la elegida lleva fondo, borde y tilde |
+| Pregunta y paso | `.pregunta`, `.paso`, `.sobre` | Una pregunta por pantalla; «Paso 2 de 4» arriba; `.sobre` dice de qué producto se habla |
+| Antes y ahora | `.antes-ahora` | Los dos importes lado a lado, con sus palabras; el nuevo más grande. Sin amarillo |
+
