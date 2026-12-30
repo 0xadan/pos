@@ -375,9 +375,11 @@ func (*Repositorio) PagosTransferenciaManualPendientes(ctx context.Context, q db
 	return pagosPendientes(ctx, q, "p.cuenta_cobro_id = ?", cuentaID)
 }
 
-// pagosPendientes son los pagos por transferencia anotados a mano y sin cobro, los que se emparejan solos.
+// pagosPendientes son los pagos por transferencia anotados a mano y sin cobro, los que se emparejan solos. También el QR y la
+// tarjeta de una venta sin sistema: su cobro llega como cualquier otro (RN-28.5).
 func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]dominio.PagoTransferenciaManual, error) {
-	return pagosAMano(ctx, q, "p.medio = 'TRANSFERENCIA' AND "+extra, arg)
+	return pagosAMano(ctx, q, `(p.medio = 'TRANSFERENCIA' OR (p.medio IN ('QR', 'TARJETA')
+		AND EXISTS (SELECT 1 FROM venta s WHERE s.id = p.venta_id AND s.origen = 'CONTINGENCIA'))) AND `+extra, arg)
 }
 
 // pagosDigitalesAMano suma el QR y la tarjeta anotados a mano: no se emparejan solos, pero pueden ser un cobro ya facturado.
@@ -387,11 +389,13 @@ func pagosDigitalesAMano(ctx context.Context, q db.Ejecutor, extra string, arg i
 
 func pagosAMano(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]dominio.PagoTransferenciaManual, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.cuenta_cobro_id, p.monto_centavos, p.created_at,
-			COALESCE((SELECT MIN(i.created_at) FROM intento_cobro i WHERE i.venta_id = p.venta_id), p.created_at),
+			COALESCE((SELECT v.fecha_hora FROM venta v WHERE v.id = p.venta_id AND v.origen = 'CONTINGENCIA'),
+				(SELECT MIN(i.created_at) FROM intento_cobro i WHERE i.venta_id = p.venta_id), p.created_at),
 			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NOT NULL),
 			p.movimiento_cc_id IS NOT NULL, COALESCE(p.venta_id, 0),
 			(SELECT v.created_at FROM venta v WHERE v.id = p.venta_id),
-			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL)
+			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL),
+			EXISTS (SELECT 1 FROM venta v WHERE v.id = p.venta_id AND v.origen = 'CONTINGENCIA'), p.medio
 		FROM pago p
 		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL AND p.aprobado_manual = 1
 		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL
@@ -408,7 +412,7 @@ func pagosAMano(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]
 			creado, inic string
 			venta        sql.NullString
 		)
-		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro, &p.DeCuenta, &p.VentaID, &venta, &p.Esperando); err != nil {
+		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro, &p.DeCuenta, &p.VentaID, &venta, &p.Esperando, &p.SinSistema, &p.Medio); err != nil {
 			return nil, fmt.Errorf("leer transferencia manual: %w", err)
 		}
 		p.Monto = dinero.Centavos(monto)
@@ -442,7 +446,7 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		}
 		return p.InicioCobro.Add(-p.VentanaParaElegir(v).Antes)
 	}
-	desde, hasta := desdeDe(pagos[0]), pagos[0].CreadoEn
+	desde, hasta := desdeDe(pagos[0]), pagos[0].HastaCuando(v)
 	montos := make([]int64, 0, len(pagos))
 	for _, p := range pagos {
 		montos = append(montos, int64(p.Monto))
@@ -455,8 +459,8 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		if d := desdeDe(p); d.Before(desde) {
 			desde = d
 		}
-		if p.CreadoEn.After(hasta) {
-			hasta = p.CreadoEn
+		if h := p.HastaCuando(v); h.After(hasta) {
+			hasta = h
 		}
 	}
 	pedidos, err := facturasPedidas(ctx, q)
@@ -472,7 +476,7 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro_cc i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
-		ORDER BY cr.id`, cuentaID, db.Fecha(desde), db.Fecha(hasta.Add(v.Despues)), string(montosJSON))
+		ORDER BY cr.id`, cuentaID, db.Fecha(desde), db.Fecha(hasta), string(montosJSON))
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros sin vínculo: %w", err)
 	}
@@ -586,6 +590,9 @@ func (r *Repositorio) aplicar(ctx context.Context, tx db.Ejecutor, pagos []domin
 	}
 	var err error
 	if res.Pares, err = r.sinLosQueOtroEspera(ctx, tx, res.Pares, v); err != nil {
+		return dominio.ResultadoVinculo{}, err
+	}
+	if res.Pares, err = r.sinLosDisputados(ctx, tx, res.Pares, pagos, porID, v); err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
 	for _, par := range res.Pares {
@@ -746,7 +753,7 @@ func (r *Repositorio) TransferenciasAElegir(ctx context.Context, q db.Ejecutor, 
 		if err != nil {
 			return nil, err
 		}
-		t := dominio.TransferenciaAElegir{PagoID: p.ID, CuentaCobroID: p.CuentaCobroID, Monto: p.Monto, CreadoEn: p.CreadoEn}
+		t := dominio.TransferenciaAElegir{PagoID: p.ID, CuentaCobroID: p.CuentaCobroID, Monto: p.Monto, CreadoEn: p.CreadoEn, SinSistema: p.SinSistema}
 		var venta, ticket sql.NullInt64
 		if err := q.QueryRowContext(ctx, `SELECT p.venta_id, v.numero_ticket, COALESCE(cl.nombre, ''), cc.nombre FROM pago p
 			JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id

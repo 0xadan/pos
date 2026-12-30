@@ -149,10 +149,45 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	if out.CobrosDigitales, err = cobrosDigitales(ctx, q, turnoID, corte); err != nil {
 		return dominio.ResumenTurno{}, err
 	}
+	if out.SinSistema, err = ventasSinSistema(ctx, q, turnoID, corte); err != nil {
+		return dominio.ResumenTurno{}, err
+	}
 	if out.Movimientos, err = r.ListarMovimientosTurno(ctx, q, turnoID, hasta); err != nil {
 		return dominio.ResumenTurno{}, err
 	}
 	return out, nil
+}
+
+// ventasSinSistema suma las ventas de contingencia pasadas en el turno. Solo mira los cierres anteriores a pasarlas: reimprimir
+// un Z viejo da siempre lo mismo.
+func ventasSinSistema(ctx context.Context, q db.Ejecutor, turnoID int64, corte string) (dominio.VentasSinSistema, error) {
+	out := dominio.VentasSinSistema{PorMedio: []dominio.VentasMedio{}}
+	filas, err := q.QueryContext(ctx, `SELECT p.medio, count(DISTINCT v.id), SUM(p.monto_centavos),
+			SUM(CASE WHEN p.medio = 'EFECTIVO' AND EXISTS (SELECT 1 FROM caja_turno t WHERE t.estado = 'CERRADO' AND t.id <> v.turno_id
+				AND t.cierre >= v.fecha_hora AND t.cierre <= v.created_at) THEN p.monto_centavos ELSE 0 END)
+		FROM pago p JOIN venta v ON v.id = p.venta_id
+		WHERE p.turno_id = ? AND v.origen = 'CONTINGENCIA' AND p.estado = 'APROBADO' AND p.created_at <= ?
+		GROUP BY p.medio
+		ORDER BY CASE p.medio WHEN 'EFECTIVO' THEN 1 WHEN 'TRANSFERENCIA' THEN 2 WHEN 'QR' THEN 3 WHEN 'TARJETA' THEN 4 ELSE 5 END`, turnoID, corte)
+	if err != nil {
+		return out, fmt.Errorf("sumar las ventas sin sistema del turno %d: %w", turnoID, err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var (
+			medio             string
+			cantidad          int
+			monto, yaContados int64
+		)
+		if err := filas.Scan(&medio, &cantidad, &monto, &yaContados); err != nil {
+			return out, fmt.Errorf("leer las ventas sin sistema del turno %d: %w", turnoID, err)
+		}
+		out.Cantidad += cantidad // cada una lleva un solo medio
+		out.MontoCentavos += dinero.Centavos(monto)
+		out.EfectivoYaContado += dinero.Centavos(yaContados)
+		out.PorMedio = append(out.PorMedio, dominio.VentasMedio{Medio: medio, MontoCentavos: dinero.Centavos(monto)})
+	}
+	return out, filas.Err()
 }
 
 // cobrosDigitales agrupa por medio y cuenta las deudas cobradas en el turno sin efectivo, en el orden en que se muestran (RF-20).

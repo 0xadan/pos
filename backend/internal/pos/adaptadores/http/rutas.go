@@ -54,6 +54,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger, opciones ...Opcion) serv
 		o(m)
 	}
 	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api/caja/ventas-en-celulares", m.ventasEnCelulares)
 		mux.HandleFunc("GET /api/caja/panel", m.panel)
 		mux.HandleFunc("GET /api/caja/recargos-cuotas", m.recargosCuotas)
 		mux.HandleFunc("GET /api/visor/ticket", m.visorTicket)

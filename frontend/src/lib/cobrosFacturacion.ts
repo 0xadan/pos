@@ -25,6 +25,7 @@ export const MOTIVOS_A_REVISAR = [
   'devuelto',
   'no_figura',
   'restaurado',
+  'venta_sin_sistema',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
@@ -127,6 +128,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   devuelto: 'Tiene plata devuelta',
   no_figura: 'Mercado Pago no lo muestra: revisalo en la app',
   restaurado: 'Puede haberse facturado antes de recuperar la copia',
+  venta_sin_sistema: 'Puede ser de una venta hecha sin sistema',
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).

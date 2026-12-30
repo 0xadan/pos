@@ -143,6 +143,12 @@ qué celular lo tiene (`GET /api/caja/tickets-celular`, solo lectura; la pantall
 motivo, sin PIN. Con un pago de Mercado Pago sin resolver, «Cancelar igual» cancela igual; un pago ya usado en otra venta se
 cancela y la PC avisa una sola vez. Detalle en [venta desde el celular](venta-desde-celular.md).
 
+## Ventas sin sistema
+
+El resumen trae `sin_sistema` cuando en el turno se pasaron ventas hechas sin conexión (RN-28): cantidad, total por medio y el
+efectivo que ya se había contado en un cierre anterior. Ya están sumadas en lo demás y el esperado no cambia. Sale también en el
+papel. Lo que falta pasar lo dice `GET /api/caja/ventas-en-celulares`: es un aviso, no traba el cierre.
+
 ## Dónde tocar
 
 | Cambio | Dónde |

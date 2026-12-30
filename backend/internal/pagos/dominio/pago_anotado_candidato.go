@@ -105,6 +105,8 @@ func (d DudaCobro) Mensaje() string {
 		return "Mercado Pago no muestra este cobro. Fijate en la cuenta antes de facturarlo."
 	case MotivoSinComprobar:
 		return "No se pudo preguntar a Mercado Pago si este cobro se devolvió. Fijate en la cuenta antes de facturarlo."
+	case MotivoVentaSinSistema:
+		return "Puede ser de una venta hecha sin sistema. Pasala a la caja o elegí su cobro antes de facturarlo."
 	case MotivoFiadoFacturado:
 		return "Puede ser el pago de un fiado ya facturado. Si es ese pago, anotalo en su cuenta: facturando acá queda con dos facturas."
 	default:

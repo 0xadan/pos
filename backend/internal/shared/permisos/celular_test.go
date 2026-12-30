@@ -311,6 +311,11 @@ func TestCelular_ListaExacta(t *testing.T) {
 		"GET /api/salud/avisos":                                   permisos.SoloDueno,
 		"GET /api/celular/pagos-cuenta/{clave_solicitud}":         permisos.ConOperador,
 
+		// T-AND2-04: ventas sin sistema.
+		"POST /api/celular/ventas-sin-sistema/revisar":   permisos.ConOperador,
+		"POST /api/celular/ventas-sin-sistema/pasar":     permisos.ConOperador,
+		"PUT /api/celular/ventas-sin-sistema/pendientes": permisos.Vinculado,
+
 		// T-AND1-04: ofertas, pedidos y costos del Encargado y del Dueño.
 		"GET /api/celular/copia/catalogo":          permisos.ConOperador,
 		"GET /api/celular/copia/ofertas":           permisos.ConOperador,

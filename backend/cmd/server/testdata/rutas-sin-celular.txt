@@ -368,3 +368,4 @@ PUT /api/ventas/{id}/sena
 # T-AND1-02: ver y cancelar la venta de un celular es solo de la PC.
 GET /api/caja/tickets-celular
 POST /api/caja/tickets-celular/{venta_id}/cancelar
+GET /api/caja/ventas-en-celulares

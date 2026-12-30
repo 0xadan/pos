@@ -50,6 +50,11 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 	var venta ventaHTTP
 	escanear := map[string]any{"codigo": codigo, "origen": "lector", "multiplicador": 1}
 
+	sinSistema := func(clave string, m map[string]any) map[string]any {
+		m["ventas"] = []map[string]any{venderPC{catalogoPC: p, yerba: id}.ventaCel(clave, haceHoras(1), 250_000, map[string]any{"usuario_id": p.anaID})}
+		return m
+	}
+
 	recorridoCajero := []struct {
 		patron, ruta string
 		cuerpo       any
@@ -108,6 +113,10 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"GET /api/celular/ventas/{id}", "/api/celular/ventas/1", nil},
 		{"POST /api/celular/ventas/{id}/imprimir", "/api/celular/ventas/1/imprimir", nil},
 		{"POST /api/caja/ticket/cancelar", "/api/caja/ticket/cancelar", map[string]any{"motivo": "Error de carga"}},
+
+		// Con un precio que ya cambió, para que la respuesta traiga la diferencia. Pasarlas pide el PIN del Dueño.
+		{"POST /api/celular/ventas-sin-sistema/revisar", "/api/celular/ventas-sin-sistema/revisar", sinSistema("recorrido-1", map[string]any{})},
+		{"POST /api/celular/ventas-sin-sistema/pasar", "/api/celular/ventas-sin-sistema/pasar", sinSistema("recorrido-1", map[string]any{"pin": pinBueno})},
 
 		{"GET /api/clientes/deudores", "/api/clientes/deudores", nil},
 		{"GET /api/clientes/{id}/movimientos", "/api/clientes/" + cli + "/movimientos", nil},

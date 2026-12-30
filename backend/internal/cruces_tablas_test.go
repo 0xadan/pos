@@ -54,7 +54,7 @@ var duenoDeTabla = map[string][]string{
 		"modelo_cartel_predeterminado", "oferta", "oferta_aviso", "oferta_cartel", "oferta_item"},
 	"pagos": {"cobro_recibido", "cobro_recibido_consulta", "cobro_retencion", "cobro_ticket_espera",
 		"comision_cobro", "comision_informada", "cuenta_cobro", "intento_cobro", "transferencia_a_elegir"},
-	"pos": {"devolucion", "devolucion_item", "devolucion_tramo", "item_venta", "venta"},
+	"pos": {"devolucion", "devolucion_item", "devolucion_tramo", "item_venta", "venta", "venta_contingencia", "ventas_en_celular"},
 	// secreto no tiene un módulo que la escriba más que los demás: cada uno guarda
 	// sus propios propósitos (backups y compras_ia), así que es de todos (shared).
 	"shared": {"ajuste_sistema", "dispositivo", "log_auditoria", "outbox", "primer_uso_dato", "secreto", "usuario"},
@@ -151,12 +151,15 @@ var lecturasPermitidas = []string{
 	"pagos lee rubro",
 	"pagos lee usuario",
 	"pagos lee venta",
+	"pagos lee ventas_en_celular", // qué cobros frena el Cierre Z (RN-28.7)
 	"pos lee anulacion_cobro_cc",
+	"pos lee caja_turno", // si el sistema se prendió con el turno abierto (RN-28.9)
 	"pos lee categoria",
 	"pos lee cliente",
 	"pos lee cobro_recibido",
 	"pos lee comprobante_fiscal",
 	"pos lee cuenta_cobro",
+	"pos lee dispositivo", // el nombre del celular con ventas sin pasar (RN-28.9)
 	"pos lee intento_cobro",
 	"pos lee log_auditoria",
 	"pos lee oferta",

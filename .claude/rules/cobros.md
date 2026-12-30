@@ -55,3 +55,7 @@ Se carga sola al leer o editar un archivo de este tema: cobros con Mercado Pago,
 ## Teclado y cobro abierto
 
 El backend rechaza agregar ítems a una venta con un cobro abierto (el resto, en `pantalla.md`).
+
+## Ventas sin sistema
+
+- **Pasar a la caja** (RN-28, ADR 0149): `POST /api/celular/ventas-sin-sistema/pasar`, hasta 200, con `clave` única por venta (`venta.clave_contingencia`) y huella: repetida igual da `ya_pasada`; con otros datos, `rechazada`. Entran con los importes cobrados, sin recalcular. Con un Cajero pide el PIN del Dueño. Todo pago digital queda en `transferencia_a_elegir`, salvo la tarjeta de una cuenta que no mira sus cobros; esa espera no se suelta sola. Se une solo con un único cobro posible (desde la hora de la venta, hasta 12 h) que nadie más dispute. Un cobro que puede ser de una venta sin pasar o sin unir queda «A revisar» con motivo `venta_sin_sistema`.

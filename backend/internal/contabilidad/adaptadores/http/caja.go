@@ -112,6 +112,15 @@ type resumenSalida struct {
 	GastosCentavos               int64                 `json:"gastos_centavos"`
 	DevolucionesEfectivoCentavos int64                 `json:"devoluciones_efectivo_centavos"`
 	Movimientos                  []movimientoSalida    `json:"movimientos"`
+	SinSistema                   *sinSistemaSalida     `json:"sin_sistema"` // null: ninguna
+}
+
+// sinSistemaSalida es el renglón aparte de las ventas sin sistema (RN-28.1 y 28.9); ya están sumadas en lo demás.
+type sinSistemaSalida struct {
+	Cantidad                  int           `json:"cantidad"`
+	MontoCentavos             int64         `json:"monto_centavos"`
+	PorMedio                  []medioSalida `json:"por_medio"`
+	EfectivoYaContadoCentavos int64         `json:"efectivo_ya_contado_centavos"`
 }
 
 func salidaResumen(r dominio.ResumenTurno) resumenSalida {
@@ -172,6 +181,13 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 	}
 	for _, m := range r.Movimientos {
 		out.Movimientos = append(out.Movimientos, salidaMovimiento(m))
+	}
+	if ss := r.SinSistema; ss.Cantidad > 0 {
+		f := &sinSistemaSalida{Cantidad: ss.Cantidad, MontoCentavos: int64(ss.MontoCentavos), PorMedio: []medioSalida{}, EfectivoYaContadoCentavos: int64(ss.EfectivoYaContado)}
+		for _, v := range ss.PorMedio {
+			f.PorMedio = append(f.PorMedio, medioSalida{Medio: v.Medio, MontoCentavos: int64(v.MontoCentavos)})
+		}
+		out.SinSistema = f
 	}
 	return out
 }

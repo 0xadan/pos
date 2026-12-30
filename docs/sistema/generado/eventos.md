@@ -59,6 +59,7 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 | TicketImpresionPedida | pos | backend/internal/pos/servicio/venta_celular.go ImprimirVentaCelular |
 | VentaConfirmada | pos | backend/internal/pos/servicio/cobro.go CobrarTicket |
 | VentaConfirmada | pos | backend/internal/pos/servicio/cobro_parcial.go confirmarIntegrado |
+| VentaConfirmada | pos | backend/internal/pos/servicio/contingencia.go PasarVentasSinSistema |
 | VentaFacturacionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
 
 ## Avisos por WebSocket

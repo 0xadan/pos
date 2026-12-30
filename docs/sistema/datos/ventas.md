@@ -87,6 +87,10 @@ erDiagram
   seña las cuida un trigger. A `facturar_manual` lo limita a `EnCurso` el código; la base solo lo congela con la
   venta cobrada o cancelada.
 
+- Una venta sin sistema (`origen = 'CONTINGENCIA'`) nace `Confirmada`, sin pasar por `EnCurso`: `fecha_hora` es cuando se cobró y
+  `created_at` cuando se pasó a la caja. `venta_contingencia` guarda quién la pasó y su huella (solo agregado). `ventas_en_celular`
+  no es un registro: es lo último que avisó cada celular y se pisa.
+
 ## Dónde se escribe
 
 `backend/internal/pos/adaptadores/sqlite/` (`repositorio.go`, `devoluciones.go`, `devoluciones_tramo.go`). Los

@@ -94,6 +94,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   RUBRO_CONFIRMADO: 'Rubro confirmado',
   COBRO_OTRA_TRANSFERENCIA: 'Transferencia igual a otra',
   RUBRO_BORRADO: 'Rubro borrado',
+  VENTAS_CONTINGENCIA_PASADAS: 'Ventas sin sistema pasadas a la caja',
   RESTAURAR_BACKUP: 'Copia de seguridad restaurada',
   BACKUP_CREADO: 'Copia de seguridad creada',
   ACTUALIZACION_SISTEMA: 'Actualización del sistema',
@@ -135,7 +136,7 @@ export function opcionesAccion(f: FiltrosAuditoria): OpcionLista[] {
 const GRUPOS_ACCION: readonly (readonly [string, RegExp])[] = [
   ['Facturas', /^(NOTA_CREDITO|FACTURA|COMPROBANTE|SERIE_|RUBRO_CONFIRMADO)/],
   ['Cobros y clientes', /^(COBRO|PAGO_QR|PAGO_CC|VINCULO|CUENTA_COBRO|CUOTAS|LOTE_|FIADO|LIMITE_FIADO|DEUDA|PARTE_COBRO|FACTURACION_COBROS)/],
-  ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_)/],
+  ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_|VENTAS_)/],
   ['Caja y turno', /^(CAJON|RETIRO|INGRESO|PAGO_PROVEEDOR|PAGO_PENDIENTE|TURNO|CIERRE)/],
   ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|OFERTA|PEDIDO|RUBRO)/],
   ['Usuarios y PIN', /^(USUARIO|PIN_|DISPOSITIVO)/],

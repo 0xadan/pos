@@ -122,3 +122,10 @@ pantalla, en `frontend/e2e/cobros-recibidos.spec.ts` y `elegir-transferencia.spe
 | Cuándo se une solo con una venta | `pagos/adaptadores/sqlite/cobros_recibidos.go`, funciones de vínculo |
 | Un motivo nuevo para no facturar solo | `dudasDe`, y sus textos en `cobrosFacturacion.ts` y `cobrosRecibidosVista.ts` (`frontend/src/lib/`) |
 | La pantalla | `frontend/src/views/CobrosRecibidos.svelte` y `frontend/src/components/cobros/` |
+
+## Ventas sin sistema
+
+`backend/internal/pagos/servicio/contingencia.go` recibe los pagos digitales de las ventas pasadas desde un celular (RN-28). Los deja en
+`transferencia_a_elegir`, une el que eligió quien pasa y después los que tienen un único cobro posible. `SigueEsperando` da siempre
+sí para ellos: no se sueltan solos. `VentaSinSistemaPara` (`backend/internal/pagos/adaptadores/sqlite/contingencia.go`) es la duda `venta_sin_sistema`, que
+frena la factura de un cobro en el Cierre Z. Detalle: [ADR 0149](../../decisiones/0149-ventas-sin-sistema.md).

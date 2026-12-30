@@ -77,6 +77,9 @@ type DatosCierre struct {
 	ContadoCentavos              dinero.Centavos // solo Z
 	DiferenciaCentavos           dinero.Centavos // solo Z: contado − esperado
 	TicketsEnEspera              int             // solo Z
+	// Ventas hechas sin sistema (RN-28): ya sumadas arriba, van en un renglón aparte.
+	SinSistemaCantidad                                  int
+	SinSistemaCentavos, SinSistemaEfectivoYaContadoCent dinero.Centavos
 }
 
 // rotulosMedio son los rótulos de ventas por medio; efectivo y fiado salen
@@ -146,6 +149,12 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 		izquierda(dosColumnas("Cantidad de ventas", strconv.Itoa(d.CantidadVentas), n)),
 	)
 	l = append(l, ventasPorMedio(d.VentasPorMedio, fila)...)
+	if d.SinSistemaCantidad > 0 {
+		l = append(l, fila("  Sin sistema ("+strconv.Itoa(d.SinSistemaCantidad)+")", d.SinSistemaCentavos))
+		if d.SinSistemaEfectivoYaContadoCent > 0 {
+			l = append(l, fila("  Efectivo ya contado antes", d.SinSistemaEfectivoYaContadoCent))
+		}
+	}
 	if len(d.VentasPorCuenta) > 0 {
 		l = append(l, izquierda("Ventas por cuenta"))
 		for _, vc := range d.VentasPorCuenta {

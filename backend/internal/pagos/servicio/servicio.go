@@ -86,6 +86,11 @@ type Repositorio interface {
 	AplicarVinculos(ctx context.Context, tx db.Ejecutor, cuentaID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)
 	VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)
 	AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error)
+	// Ventas sin sistema (RN-28): VentaSinSistemaPara dice si facturar solo un cobro puede repetir la factura de una de ellas.
+	RetenerPago(ctx context.Context, tx db.Ejecutor, pagoID int64, ahora time.Time) error
+	CandidatosSinSistema(ctx context.Context, q db.Ejecutor, p dominio.PagoTransferenciaManual, v dominio.VentanaVinculo) ([]dominio.CobroRecibido, error)
+	EstadosSinSistema(ctx context.Context, q db.Ejecutor, ventas []int64) (unidas, esperando map[int64]bool, err error)
+	VentaSinSistemaPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time) (bool, error)
 	VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, cobroID int64, idExterno string) error
 	TransferenciasAElegir(ctx context.Context, q db.Ejecutor, v dominio.VentanaVinculo) ([]dominio.TransferenciaAElegir, error)
 	// CobroAbiertoPara dice si la caja espera una transferencia que puede ser esta (venta o cuenta corriente).

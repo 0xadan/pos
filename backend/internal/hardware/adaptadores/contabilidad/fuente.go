@@ -71,6 +71,9 @@ func (f *Fuente) DatosCierre(ctx context.Context, turnoID int64, hasta *time.Tim
 		PagosProveedorCentavos:       c.PagosProveedorCentavos,
 		GastosCentavos:               c.GastosCentavos,
 		DevolucionesEfectivoCentavos: c.DevolucionesEfectivoCentavos,
+
+		SinSistemaCantidad: r.SinSistema.Cantidad, SinSistemaCentavos: r.SinSistema.MontoCentavos,
+		SinSistemaEfectivoYaContadoCent: r.SinSistema.EfectivoYaContado,
 	}
 	for _, v := range r.VentasPorMedio {
 		d.VentasPorMedio = append(d.VentasPorMedio, dominio.TotalMedio{Medio: v.Medio, MontoCentavos: v.MontoCentavos})

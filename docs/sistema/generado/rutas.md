@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-471 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+475 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -95,6 +95,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/caja/turno/efectivo-en-cajon | POST | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go efectivoEnCajon |
 | /api/caja/turno/mas-usados | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go masUsados |
 | /api/caja/ultimo-cierre | GET | Cajero y Dueño | - | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go ultimoCierre |
+| /api/caja/ventas-en-celulares | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/contingencia.go ventasEnCelulares |
 | /api/carteles | GET | solo Dueño | Dueño o Encargado | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go listarCarteles |
 | /api/carteles/imprimir | POST | solo Dueño | Dueño o Encargado | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go imprimirCartel |
 | /api/carteles/modelo-predeterminado | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go predeterminarModeloCartel |
@@ -159,6 +160,9 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/celular/productos/{id}/precio-subido | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go precioSubido |
 | /api/celular/proveedores | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go proveedoresCelular |
 | /api/celular/sesion | GET | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go sesion |
+| /api/celular/ventas-sin-sistema/pasar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/contingencia.go pasarSinSistema |
+| /api/celular/ventas-sin-sistema/pendientes | PUT | Cajero y Dueño | vinculado | pos | backend/internal/pos/adaptadores/http/contingencia.go pendientesSinSistema |
+| /api/celular/ventas-sin-sistema/revisar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/contingencia.go revisarSinSistema |
 | /api/celular/ventas/{id} | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go ventaCelular |
 | /api/celular/ventas/{id}/imprimir | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go imprimirVentaCelular |
 | /api/celular/vincular | POST | Cajero y Dueño | sin vincular | shared | backend/internal/shared/sesion/celular_http.go vincular |

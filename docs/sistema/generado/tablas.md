@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-103 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+105 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -119,8 +119,10 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | tope_monotributo | fiscal | - | sí | sí | 0029 | 0029 | 0 |
 | transferencia_a_elegir | pagos | no se borra | con límites | nunca | 0068 | 0068 | 3 |
 | usuario | shared | - | sí | sí | 0001 | 0137 | 0 |
-| venta | pos | no se borra | con límites | nunca | 0006 | 0116 | 13 |
+| venta | pos | no se borra | con límites | nunca | 0006 | 0138 | 15 |
+| venta_contingencia | pos | solo agregado | nunca | nunca | 0138 | 0138 | 3 |
 | venta_refacturable | fiscal | vista | - | - | 0103 | 0125 | 0 |
+| ventas_en_celular | pos | - | sí | sí | 0138 | 0138 | 0 |
 
 ## Triggers
 
@@ -440,6 +442,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | transferencia_a_elegir | transferencia_a_elegir_sin_delete | BEFORE DELETE | impide siempre: transferencia_a_elegir es de solo agregado |
 | venta | venta_cliente_insert | BEFORE INSERT | impide a veces: venta: cliente_id inexistente |
 | venta | venta_cliente_update | BEFORE UPDATE OF cliente_id | impide a veces: venta: cliente_id inexistente |
+| venta | venta_contingencia_fija | BEFORE UPDATE | impide a veces: venta: el origen y su clave no cambian |
+| venta | venta_contingencia_insert | BEFORE INSERT | impide a veces: venta: clave de contingencia repetida o fuera de una venta sin sistema |
 | venta | venta_en_curso_unica_update | BEFORE UPDATE | impide a veces: venta: ya hay un ticket EnCurso en este dispositivo |
 | venta | venta_estado_final | BEFORE UPDATE | impide a veces: venta: estado final inmutable |
 | venta | venta_inmutable_identidad | BEFORE UPDATE | impide a veces: venta: los datos de identidad no cambian |
@@ -451,6 +455,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | venta | venta_sena_abierta | BEFORE UPDATE OF sena | impide a veces: venta: la seña solo se cambia con el ticket abierto o en espera |
 | venta | venta_sin_delete | BEFORE DELETE | impide siempre: venta es de solo agregado |
 | venta | venta_sin_reemplazo | BEFORE INSERT | impide a veces: venta es de solo agregado |
+| venta_contingencia | venta_contingencia_alta | BEFORE INSERT | impide a veces: venta_contingencia es de solo agregado; venta_contingencia: la venta no es sin sistema |
+| venta_contingencia | venta_contingencia_sin_delete | BEFORE DELETE | impide siempre: venta_contingencia es de solo agregado |
+| venta_contingencia | venta_contingencia_sin_update | BEFORE UPDATE | impide siempre: venta_contingencia es de solo agregado |
 
 ## Índices únicos
 
@@ -542,5 +549,6 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | sinonimo | termino, tipo, (expresión), (expresión) | deleted_at IS NULL | sinonimo_unico |
 | solicitud_celular | clave_solicitud | - | en la tabla |
 | tope_monotributo | categoria, vigencia_desde | - | en la tabla |
+| venta | clave_contingencia | clave_contingencia IS NOT NULL | venta_clave_contingencia |
 | venta | dispositivo_id | estado = 'EnCurso' | venta_en_curso_dispositivo |
 | venta | numero_ticket | - | en la tabla |

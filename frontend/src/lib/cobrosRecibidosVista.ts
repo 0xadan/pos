@@ -193,6 +193,8 @@ export function avisoDeDuda(d: DudaFacturar, ahora: Date): AvisoFacturar {
         texto: [...tickets, 'Si es de esa venta, cobrala en la caja: facturando acá puede quedar con dos facturas.'].join(' '),
       }
     }
+    case 'venta_sin_sistema':
+      return { titulo: 'Puede ser de una venta hecha sin sistema.', texto: 'Pasala a la caja o elegí su cobro antes de facturarlo.' }
     case 'cobro_abierto':
       return { titulo: 'Hay un cobro abierto en la caja por ese monto.', texto: 'Si es el mismo, terminá ese cobro en vez de facturarlo acá.' }
     case 'fiado_facturado': {

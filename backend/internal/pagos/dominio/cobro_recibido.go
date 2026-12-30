@@ -270,6 +270,40 @@ type PagoTransferenciaManual struct {
 	// VentaID e InicioVenta son los de la venta (cero en un cobro de cuenta): el ticket pudo estar en espera (ADR 0113).
 	VentaID     int64
 	InicioVenta time.Time
+	// SinSistema: la venta se hizo en un celular sin conexión y InicioCobro es su hora (RN-28.5). Medio dice cómo se cobró.
+	SinSistema bool
+	Medio      string
+}
+
+// horasSinSistema es hasta cuánto después de una venta sin sistema puede haber entrado su cobro.
+func (v VentanaVinculo) horasSinSistema() time.Duration {
+	if v.TicketMax > 0 {
+		return v.TicketMax
+	}
+	return TicketMaxPorDefecto
+}
+
+// ventanaSinSistema: se une solo lo que entró desde la hora de la venta; para elegir se mira también antes y hasta que se
+// pasó a la caja.
+func (p PagoTransferenciaManual) ventanaSinSistema(v VentanaVinculo) (desde, hasta time.Time) {
+	desde, hasta = p.InicioCobro, p.InicioCobro.Add(v.horasSinSistema())
+	if v.ParaElegir {
+		desde = desde.Add(-v.horasSinSistema())
+		if t := p.CreadoEn.Add(v.Despues); t.After(hasta) {
+			hasta = t
+		}
+	}
+	return desde, hasta
+}
+
+// HastaCuando es hasta qué hora hay que buscar cobros que puedan ser de p.
+func (p PagoTransferenciaManual) HastaCuando(v VentanaVinculo) time.Time {
+	if p.SinSistema {
+		v.ParaElegir = true
+		_, hasta := p.ventanaSinSistema(v)
+		return hasta
+	}
+	return p.CreadoEn.Add(v.Despues)
 }
 
 // EsCandidato dice si c puede ser la transferencia de p: misma cuenta y monto, dentro de la ventana y sin vínculo.
@@ -280,8 +314,13 @@ func (p PagoTransferenciaManual) EsCandidato(c CobroRecibido, v VentanaVinculo) 
 	if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar && c.Estado != CobroRecibidoAFacturar {
 		return false
 	}
-	if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
+	// El QR y la tarjeta de una venta sin sistema llegan como otro ingreso (RN-28.5, CP-118).
+	if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP && (!p.SinSistema || p.Medio == "TRANSFERENCIA") {
 		return false
+	}
+	if p.SinSistema {
+		desde, hasta := p.ventanaSinSistema(v)
+		return !c.FechaPago.Before(desde) && !c.FechaPago.After(hasta)
 	}
 	return !c.FechaPago.Before(p.InicioCobro.Add(-v.Antes)) && !c.FechaPago.After(p.CreadoEn.Add(v.Despues))
 }
@@ -317,6 +356,10 @@ func (p PagoTransferenciaManual) VentanaParaElegir(v VentanaVinculo) VentanaVinc
 	if p.DeCuenta {
 		return v.Amplia()
 	}
+	if p.SinSistema {
+		v.Antes, v.ParaElegir = max(v.Antes, v.horasSinSistema()), true
+		return v
+	}
 	if !p.InicioVenta.IsZero() {
 		v.Antes = max(v.Antes, p.InicioCobro.Sub(DesdeTicket(p.InicioVenta, p.CreadoEn, v.TicketMax)))
 	}
@@ -348,11 +391,13 @@ type TransferenciaAElegir struct {
 	Monto         dinero.Centavos
 	CreadoEn      time.Time
 	Candidatos    []CobroRecibido
+	// SinSistema: es de una venta hecha sin sistema. Espera a su cobro o al Dueño aunque no haya ningún candidato.
+	SinSistema bool
 }
 
 // SigueEsperando: todavía hay un candidato por el que no se puede facturar sin preguntar.
 func (t TransferenciaAElegir) SigueEsperando() bool {
-	return slices.ContainsFunc(t.Candidatos, func(c CobroRecibido) bool { return c.obligaAElegir(t.VentaID == nil) })
+	return t.SinSistema || slices.ContainsFunc(t.Candidatos, func(c CobroRecibido) bool { return c.obligaAElegir(t.VentaID == nil) })
 }
 
 // VentanaVinculo es la tolerancia de tiempo para emparejar un pago con un cobro.
@@ -360,10 +405,20 @@ type VentanaVinculo struct {
 	Antes, Despues time.Duration
 	// TicketMax: cuánto antes de anotar el pago puede llegar la ventana de una venta (cero: TicketMaxPorDefecto).
 	TicketMax time.Duration
+	// ParaElegir: es la ventana ancha, la de preguntar (VentanaParaElegir).
+	ParaElegir bool
 }
 
 // seUneSolo: el cobro puede unirse sin preguntar. El frenado por un ticket en espera, solo con la venta de ese único ticket.
 func (p PagoTransferenciaManual) seUneSolo(c CobroRecibido) bool {
+	if p.SinSistema {
+		if p.SinCobro || c.MontoDevuelto > 0 || len(c.RetenidoPor) > 0 {
+			return false
+		}
+		// A revisar solo por ser otro ingreso, o porque el cierre lo dejó esperando a las ventas sin sistema.
+		return c.Estado != CobroRecibidoARevisar || c.MotivoGuardado == MotivoVentaSinSistema ||
+			(c.Tipo == TipoCobroOtroIngreso && c.MotivoGuardado == MotivoNinguno)
+	}
 	switch c.Estado {
 	case CobroRecibidoRecibido, CobroRecibidoAFacturar:
 		return true

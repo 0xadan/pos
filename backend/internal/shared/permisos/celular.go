@@ -101,6 +101,12 @@ var Celular = map[string]Acceso{
 	"GET /api/celular/copia/cuentas":  ConOperador,
 	"GET /api/celular/copia/clientes": ConOperador,
 
+	// T-AND2-04: pasar a la caja las ventas hechas sin sistema (RN-28). Avisar cuántas hay no necesita que entre nadie. El
+	// Encargado no vende.
+	"POST /api/celular/ventas-sin-sistema/revisar":   ConOperador,
+	"POST /api/celular/ventas-sin-sistema/pasar":     ConOperador,
+	"PUT /api/celular/ventas-sin-sistema/pendientes": Vinculado,
+
 	// Tanda 4: vender, con un solo medio. Sin QR pasado a mano, Point, espera, descuentos ni cajón.
 	"GET /api/caja/busqueda":                              ConOperador,
 	"GET /api/caja/ticket":                                ConOperador,

@@ -72,6 +72,7 @@ func Acciones() []string {
 		AccionVinculoCobroFallido,
 		AccionRubroConfirmado,
 		AccionCobroOtraTransferencia,
+		AccionVentasContingenciaPasadas,
 	}
 }
 
@@ -164,6 +165,8 @@ type RegistroCobroVenta struct {
 	Integrados []CobroIntegrado
 	// FacturarManual (tecla C): el cargo de fiado nace facturado, porque la factura C lo cubre (T-PC3-04, dec. 4).
 	FacturarManual bool
+	// VendidaEn, solo en una venta sin sistema: la fecha del cargo del fiado (RN-28.4).
+	VendidaEn *time.Time
 }
 
 // CobroIntegrado vincula el PAGO del tramo con su intento y su pago externo (RN-12).
@@ -326,6 +329,7 @@ type PublicadorOutbox interface {
 
 // Repositorio es el puerto de persistencia de venta e item_venta.
 type Repositorio interface {
+	RepositorioContingencia
 	// CelularDeVenta dice si la venta es de un celular (aunque esté dado de baja) y cómo se llama.
 	CelularDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (nombre string, es bool, err error)
 	// PedidosDeImpresion dice si el ticket de la venta ya se pidió alguna vez y cuál es su pedido de facturación (0 si
@@ -437,7 +441,9 @@ type Servicio struct {
 	cobros          RegistradorCobros
 	devoluciones    RegistradorDevoluciones
 	pagos           Pagos
-	stock           Stock // RF-19: nil = no mueve stock
+	sinSistema      CobrosSinSistema // RN-28: los cobros recibidos de las ventas sin sistema
+	arranque        time.Time        // cuándo se prendió el sistema (RN-28.9); cero: no se sabe
+	stock           Stock            // RF-19: nil = no mueve stock
 	pin             VerificadorPIN
 	outbox          PublicadorOutbox
 	reloj           reloj.Reloj

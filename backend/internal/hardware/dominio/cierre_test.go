@@ -451,3 +451,31 @@ func TestComponerCierre_CobrosAnulados(t *testing.T) {
 		}
 	}
 }
+
+// RN-28.1 y 28.9 @AND-2: las ventas sin sistema van en su renglón, con el efectivo que ya se había contado.
+func TestComponerCierre_VentasSinSistema(t *testing.T) {
+	d := dominio.DatosCierre{Tipo: dominio.CierreX, TurnoID: 1, CantidadVentas: 5, SinSistemaCantidad: 3,
+		SinSistemaCentavos: 2_130_000, SinSistemaEfectivoYaContadoCent: 2_000_000}
+	texto := func() string {
+		t.Helper()
+		lineas, err := dominio.ComponerCierre(d, 42)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, l := range lineas {
+			b.WriteString(l.Texto + "\n")
+		}
+		return b.String()
+	}
+	got := texto()
+	for _, quiero := range []string{"  Sin sistema (3)", "21.300,00", "  Efectivo ya contado antes", "20.000,00"} {
+		if !strings.Contains(got, quiero) {
+			t.Errorf("falta %q en:\n%s", quiero, got)
+		}
+	}
+	d.SinSistemaCantidad, d.SinSistemaCentavos, d.SinSistemaEfectivoYaContadoCent = 0, 0, 0
+	if got := texto(); strings.Contains(got, "istema") || strings.Contains(got, "ya contado") {
+		t.Errorf("sin ventas no va el renglón:\n%s", got)
+	}
+}

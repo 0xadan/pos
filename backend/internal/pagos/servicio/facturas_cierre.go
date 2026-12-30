@@ -87,6 +87,13 @@ func (s *Servicio) dudasDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRe
 	if c.MotivoGuardado == dominio.MotivoNoFigura {
 		out = append(out, duda{motivo: dominio.MotivoNoFigura})
 	}
+	sinSistema, err := s.repo.VentaSinSistemaPara(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago)
+	if err != nil {
+		return nil, err
+	}
+	if sinSistema {
+		out = append(out, duda{motivo: dominio.MotivoVentaSinSistema})
+	}
 	anotados, err := s.pagosAnotadosDe(ctx, q, c)
 	if err != nil {
 		return nil, err

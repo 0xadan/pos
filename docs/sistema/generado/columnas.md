@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-963 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+975 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -968,5 +968,17 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | venta.receptor_tope_centavos | INTEGER | - | - |
 | venta.nota | TEXT | - | - |
 | venta.sena | TEXT | - | - |
+| venta.origen | TEXT | obligatoria, por defecto 'CAJA' | - |
+| venta.clave_contingencia | TEXT | - | - |
+| venta_contingencia.venta_id | INTEGER | clave primaria | venta.id |
+| venta_contingencia.huella | TEXT | obligatoria | - |
+| venta_contingencia.sin_comprobar | INTEGER | obligatoria | - |
+| venta_contingencia.pasada_por | INTEGER | obligatoria | usuario.id |
+| venta_contingencia.autorizado_por | INTEGER | - | usuario.id |
+| venta_contingencia.pasada_en | TEXT | obligatoria | - |
 | venta_refacturable.venta_id | INTEGER | - | - |
 | venta_refacturable.monto_centavos | - | - | - |
+| ventas_en_celular.celular | TEXT | clave primaria | - |
+| ventas_en_celular.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| ventas_en_celular.ventas_json | TEXT | obligatoria | - |
+| ventas_en_celular.avisado_en | TEXT | obligatoria | - |

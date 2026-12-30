@@ -1012,7 +1012,7 @@ func (s *Servicio) SaldoHastaVentaEn(ctx context.Context, q db.Ejecutor, cliente
 // RF-40, RF-71, CP-29, CP-34, CP-43).
 func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, p dominio.PedidoCobroVentaTx) (dominio.ResultadoCobroVenta, error) {
 	for _, tr := range p.Tramos {
-		if tr.Medio == "FIADO" {
+		if tr.Medio == "FIADO" && p.VendidaEn == nil {
 			if err := s.exigirFiado(); err != nil {
 				return dominio.ResultadoCobroVenta{}, err
 			}
@@ -1031,8 +1031,12 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 		if err != nil {
 			return dominio.ResultadoCobroVenta{}, err
 		}
-		if !cliAntes.Activo {
+		if !cliAntes.Activo && p.VendidaEn == nil {
 			return dominio.ResultadoCobroVenta{}, dominio.ErrClienteInactivo
+		}
+		fechaCargo := ahora
+		if p.VendidaEn != nil {
+			fechaCargo = p.VendidaEn.UTC().Truncate(time.Millisecond)
 		}
 		supero := dominio.SuperaLimite(cliAntes.SaldoCentavos, cliAntes.LimiteCentavos, res.MontoFiadoCentavos)
 		if supero && (p.AutorizadoPor == nil || *p.AutorizadoPor <= 0) {
@@ -1049,7 +1053,7 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 			UsuarioID:     p.UsuarioID,
 			Tipo:          dominio.MovCargo,
 			MontoCentavos: res.MontoFiadoCentavos,
-			FechaHora:     ahora,
+			FechaHora:     fechaCargo,
 			CreatedAt:     ahora,
 		}
 		movID, err := s.repo.InsertarMovimientoCC(ctx, tx, mov)

@@ -932,7 +932,8 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			case d.motivo == dominio.MotivoFiadoFacturado:
 				cobros[i].MotivoARevisar, cobros[i].Fiados = d.motivo, d.fiados
 				continue
-			case d.motivo == dominio.MotivoCobroAbierto || d.motivo == dominio.MotivoMontoDistintoVenta || d.motivo == dominio.MotivoRestaurado:
+			case d.motivo == dominio.MotivoCobroAbierto || d.motivo == dominio.MotivoMontoDistintoVenta || d.motivo == dominio.MotivoRestaurado ||
+				d.motivo == dominio.MotivoVentaSinSistema:
 				cobros[i].MotivoARevisar, cobros[i].VentaSugerida = d.motivo, d.venta
 				continue
 			case c.MotivoGuardado != "":

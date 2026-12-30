@@ -96,6 +96,18 @@ type ResumenTurno struct {
 	CobrosAnulados  []CobrosAnulados // de cualquier medio, anulados en este turno
 	// CobrosDigitales son las deudas cobradas sin efectivo; las de efectivo están en Componentes.
 	CobrosDigitales []CobrosMedioCuenta
+	SinSistema      VentasSinSistema
+}
+
+// VentasSinSistema son las ventas hechas en un celular sin conexión y pasadas en este turno (RN-28.1). Ya están sumadas en el
+// resto del resumen: es un renglón aparte, no plata de más.
+type VentasSinSistema struct {
+	Cantidad      int
+	MontoCentavos dinero.Centavos
+	PorMedio      []VentasMedio
+	// EfectivoYaContado es el efectivo de las que se cobraron antes de un Cierre Z anterior a pasarlas (RN-28.9): esa plata se
+	// contó en ese cierre. El esperado no cambia (RN-22).
+	EfectivoYaContado dinero.Centavos
 }
 
 // EsperadoCentavos es el efectivo esperado del resumen (RN-22).

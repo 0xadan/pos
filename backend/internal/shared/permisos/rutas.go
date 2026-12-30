@@ -256,6 +256,11 @@ var Permitidas = map[string]bool{
 	"GET /api/celular/cuentas-cobro":         true,
 	"GET /api/celular/ventas/{id}":           true,
 	"POST /api/celular/ventas/{id}/imprimir": true,
+	// T-AND2-04: ventas sin sistema. Pasarlas pide el PIN del Dueño (RN-21).
+	"POST /api/celular/ventas-sin-sistema/revisar":   true,
+	"POST /api/celular/ventas-sin-sistema/pasar":     true,
+	"PUT /api/celular/ventas-sin-sistema/pendientes": true,
+	"GET /api/caja/ventas-en-celulares":              true, // el aviso del Cierre Z (RN-28.9)
 	// Tanda 5: el pago de una deuda, tras un corte.
 	"GET /api/celular/pagos-cuenta/{clave_solicitud}": true,
 	// Mermas (RF-51): el Cajero registra y ve las bajas; los costos los omite el manejador (RN-24).

@@ -78,6 +78,19 @@ del celular (RN-21, como `F11`).
 Todo se relee dentro de la transacción final. Una transferencia se cierra sin consultar, como hoy: si llega, queda en Cobros
 recibidos.
 
+## Pasar las ventas sin sistema
+
+Son las que se hicieron en el celular sin conexión con el local (RN-28, [ADR 0149](../../decisiones/0149-ventas-sin-sistema.md)).
+El backend ya las recibe; las pantallas todavía no están.
+
+1. Al reconectar, el celular avisa lo que tiene guardado (`PUT /api/celular/ventas-sin-sistema/pendientes`). La PC lo lee en
+   `GET /api/caja/ventas-en-celulares`.
+2. `revisar` mira el lote sin escribir: precios que cambiaron, cobros posibles y fiados sobre el límite.
+3. `pasar` guarda todo en una transacción, con un savepoint por venta: la que no cierra se rechaza sola y queda en el celular.
+4. Los pagos digitales se unen a su cobro recibido o quedan esperando. Recién ahí se publica `VentaConfirmada`, sin cajón ni ticket.
+
+Repetir el lote no duplica nada: cada venta lleva su clave y la huella de lo vendido.
+
 ## Dónde mirar
 
 | Qué | Código |
@@ -87,6 +100,7 @@ recibidos.
 | Deuda desde el celular | `backend/internal/contabilidad/servicio/cobro_celular.go`, `cobro_integrado.go`, `espera_transferencia.go` |
 | Lo que no va al celular | `backend/internal/contabilidad/adaptadores/http/celular.go` (`sinDatosPersonales`) |
 | Permisos del celular | `backend/internal/shared/permisos/celular.go` (lista cerrada) |
+| Ventas sin sistema | `backend/internal/pos/servicio/contingencia.go`, `backend/internal/pagos/servicio/contingencia.go`; pruebas en `backend/cmd/server/contingencia*_test.go` |
 | La app | `frontend/src/celular/lib/ventaPendiente.ts`, `celular/stores/venta.svelte.ts`, `celular/stores/cobrosApp.ts`, `celular/vistas/Cobrar.svelte`, `EsperaCobro.svelte` |
 | Pantalla de la PC | `frontend/src/components/cierre/ModalCierreBloqueado.svelte` |
 

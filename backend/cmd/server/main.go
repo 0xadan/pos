@@ -661,6 +661,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return contabilidaddominio.FacturasCobros{Pedidas: f.Pedidas, Retenidas: f.Retenidas, MontoCentavos: f.Monto}, err
 	})
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
+	svcPOS.ConVentasSinSistema(pospagos.Nuevo(svcPagos), reloj.Sistema{}.Ahora()) // T-AND2-04 (RN-28)
 	// T-DIS-22 (RF-12, ADR 0080): cada fuente de códigos se prende o apaga en Configuración, sin reinicio.
 	svcCatalogo.FijarFuenteEANPrendida(func(fuente string) bool { return fuenteEANPrendida(vigentes.Actual(), fuente) })
 	svcCatalogo.FijarDiasPrecioDesactualizado(func() int { return vigentes.Actual().PrecioDesactualizadoDias }) // T-PC6-05 (RF-45)

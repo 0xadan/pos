@@ -19,6 +19,7 @@ type transferenciaAElegirSalida struct {
 	MontoCentavos int64                 `json:"monto_centavos"`
 	Creado        string                `json:"creado"`
 	Candidatos    []cobroRecibidoSalida `json:"candidatos"`
+	SinSistema    bool                  `json:"sin_sistema"` // de una venta hecha sin sistema (RN-28)
 }
 
 // GET /api/transferencias-a-elegir: pagos cuya factura espera que se elija su cobro recibido (ADR 0084).
@@ -35,7 +36,7 @@ func (m *manejador) transferenciasAElegir(w http.ResponseWriter, r *http.Request
 			cs = append(cs, salidaCobro(c))
 		}
 		out = append(out, transferenciaAElegirSalida{PagoID: t.PagoID, VentaID: t.VentaID, NumeroTicket: t.NumeroTicket, Cliente: t.Cliente,
-			CuentaNombre: t.CuentaNombre, MontoCentavos: int64(t.Monto), Creado: db.Fecha(t.CreadoEn), Candidatos: cs})
+			CuentaNombre: t.CuentaNombre, MontoCentavos: int64(t.Monto), Creado: db.Fecha(t.CreadoEn), Candidatos: cs, SinSistema: t.SinSistema})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"transferencias": out})
 }

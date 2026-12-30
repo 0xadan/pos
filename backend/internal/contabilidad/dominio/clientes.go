@@ -202,6 +202,9 @@ type PedidoCobroVentaTx struct {
 	AutorizadoPor      *int64
 	// FacturarManual: con C, el cargo de fiado nace facturado (T-PC3-04).
 	FacturarManual bool
+	// VendidaEn, solo en una venta sin sistema (RN-28.4): el cargo lleva esa fecha, y el fiado entra aunque el cliente esté
+	// de baja o el fiado apagado, porque la mercadería ya salió.
+	VendidaEn *time.Time
 }
 
 // ResultadoCobroVenta devuelve los pagos, el cargo en CC (si hubo fiado) y los
