@@ -174,3 +174,7 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Celular real:** entrá como Dueño, abrí Escanear, elegí «Foto», leé un producto y sacale una foto, también con la linterna prendida. Fijate que salga nítida y que se vea en Productos de la PC. Probá «Quitar fondo» y «Volver a la original».
 - **[Persona] Modo avión:** sacá una foto sin conexión, cerrá la app, volvé a abrirla con conexión y poné tu PIN. Tiene que subir sola.
 - **Para decidir:** ¿querés un filtro «Sin foto» en Productos del celular, para saber a cuáles les falta? Hoy está solo en la PC.
+
+## T-AND3-02 Publicar con Compartir (2026-12-30)
+- **[Persona] Celular real:** entrá como Dueño, abrí Imprimir › Carteles de oferta, tildá una oferta, tocá «Publicar» y «Compartir», y mandátela a vos mismo por WhatsApp. Tienen que llegar la imagen y el texto. Tomá el tiempo desde que abrís la app: la meta es menos de 2 minutos.
+- **[Persona] Estado y canal:** probá el diseño «para Estados» en tu Estado y otro en el canal. Fijate si WhatsApp pone también el texto: en algunos lugares puede mandar solo la imagen.

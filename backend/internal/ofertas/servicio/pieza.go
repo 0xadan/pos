@@ -28,6 +28,8 @@ type Pieza struct {
 	Texto   string
 	Ofertas []Publicacion
 	Fotos   []FotoExtra
+	// Los datos del local que van en la imagen.
+	Comercio, Direccion string
 }
 
 func repetidos(ids []int64) bool {
@@ -104,6 +106,9 @@ func (s *Servicio) PublicacionVarias(ctx context.Context, ofertaIDs, productoIDs
 		out.Titulo = fmt.Sprintf("%d ofertas", n)
 	}
 	out.Texto = s.mensaje(out.Ofertas...)
+	if s.datosLocal != nil {
+		out.Comercio, out.Direccion = s.datosLocal()
+	}
 	var err error
 	out.Fotos, err = s.FotosExtra(ctx, productoIDs)
 	return out, err

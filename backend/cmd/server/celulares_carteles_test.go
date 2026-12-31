@@ -135,7 +135,7 @@ func TestCelular_CartelImpresoraCaida(t *testing.T) {
 	}
 }
 
-// En la PC el Cajero no entra a carteles; en el celular tampoco. Editar modelos y publicar no se abren a nadie.
+// En la PC el Cajero no entra a carteles; en el celular tampoco. Editar modelos no se abre a nadie.
 func TestCelular_CartelesSoloDueno(t *testing.T) {
 	p := nuevoCatalogoPC(t)
 	for _, r := range [][2]string{

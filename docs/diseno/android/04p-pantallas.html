@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 16 · publicar ofertas · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+.lamina .adjunto { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.lamina .adjunto > svg { margin-bottom: 14px; color: var(--primario); }
+.lamina .adjunto .campo { flex: 1; min-width: 0; }
+.lamina .adjunto select { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font: inherit; color: inherit; }
+
+/* Piezas nuevas de esta tanda: la imagen que se manda, entre las dos flechas. La imagen es siempre igual, también en tema oscuro. */
+.disenos { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.disenos svg.imagen { width: auto; height: 280px; min-width: 0; max-width: 224px; border-radius: 6px; border: 1px solid var(--linea); fill: revert; stroke: none; }
+.al-medio { text-align: center; font-size: var(--l-12); color: var(--tinta-2); }
+.caja-aviso .btn.texto { margin: 0 0 -8px -12px; color: inherit; }
+.campo .caja.texto { align-items: flex-start; padding: 12px 14px; min-height: 132px; font-size: var(--l-16); white-space: pre-line; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 16 · publicar ofertas</h1>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND3-02). Completan las dos de <code>04b-pantallas.html</code> («Imprimir · carteles de oferta» y «Publicar con Compartir») y siguen <code>02-app-flow.md</code> §8.</p>
+  <p>Publicar lo ve solo el Dueño.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#disenos">Los cuatro diseños</a></li><li><a href="#armar">Armar</a></li><li><a href="#compartir">Compartir</a></li></ul>
+  </div>
+  <h2 id="disenos">1 · Los cuatro diseños</h2>
+  <div class="fila" id="f-disenos"></div>
+  <h2 id="armar">2 · Armar</h2>
+  <div class="fila" id="f-armar"></div>
+  <h2 id="compartir">3 · Compartir</h2>
+  <div class="fila" id="f-compartir"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const sis = () => `<div class="sis" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const btn = (c, t, no) => `<button type="button" class="btn ${c}"${no ? ' disabled' : ''}>${t}</button>`;
+const barra = (t) => sis() + `<header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button><h1>${t}</h1></header><div class="franja" role="status">${ico('aldia')}<span class="t">Al día · datos de hace 2 min</span></div>`;
+/* Las imágenes, a escala 1 de 10. */
+const t = (x, y, tam, color, texto, peso = 800, mas = '') => `<text x="${x}" y="${y}" font-size="${tam}" font-weight="${peso}" text-anchor="middle" style="fill:${color}" ${mas}>${texto}</text>`;
+const r = (x, y, w, h, color, radio = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radio}" style="fill:${color}"/>`;
+const envase = (cx, cy, k) => `<g transform="translate(${cx} ${cy}) scale(${k})">${r(-9, -16, 18, 32, '#F4D9DF')}${r(-5, -21, 10, 6, '#C2324E', 1)}${r(-9, -6, 18, 12, '#C2324E', 0)}</g>`;
+const foto = (tono, alto, con) => { const A = tono === 'azul'; const f = A ? '#13315C' : '#fff', n = A ? '#fff' : '#0E2647', s = A ? '#D7E0EE' : '#4A5766', p = A ? '#FFC627' : '#13315C', a = alto === 192 ? 23 : 5.6, z = alto - (alto === 192 ? 27 : 5.6);
+  return `<svg class="imagen" viewBox="0 0 108 ${alto}" role="img" aria-label="Imagen para publicar">${r(0, 0, 108, alto, f, 0)}${t(54, a + 5, 5.6, n, 'El Molino', 900)}${con ? r(6.4, a + 9, 95.2, z - a - 9 - 50, A ? '#fff' : '#E9EEF5') + envase(54, (a + 9 + z - 50) / 2, 1.5) + t(54, z - 40, 6.6, n, 'Yogur Tregar 900 ml') : t(54, z - 85, 11, n, 'Yogur') + t(54, z - 72, 11, n, 'Tregar 900 ml')}${t(54, z - 32, 4.6, s, '2 × $3.800', 500, 'text-decoration="line-through"')}${t(54, z - 14, 17, p, '2 × $3.500', 900)}${t(54, z - 1, 4, s, 'Hasta el 31/12 · Luis Braille 763', 600)}</svg>`; };
+const lista = `<svg class="imagen" viewBox="0 0 108 108" role="img" aria-label="Imagen para publicar">${r(0, 0, 108, 108, '#13315C', 0)}${r(18, 30, 72, 9.6, '#fff', 1.6)}${t(54, 36.6, 5, '#0E2647', 'OFERTAS DE LA SEMANA', 900)}${r(6.4, 44, 95.2, 0.3, '#2B4A78', 0)}${t(27, 52.5, 4, '#fff', 'Yogur Tregar 900 ml')}${t(80, 54.5, 8, '#FFC627', '2 × $3.500', 900)}${t(54, 76, 4, '#D7E0EE', 'Hasta el 31/12 · El Molino', 600)}</svg>`;
+const varias = `<svg class="imagen" viewBox="0 0 108 135" role="img" aria-label="Imagen para publicar">${r(0, 0, 108, 135, '#13315C', 0)}${t(54, 10.6, 5.6, '#fff', 'El Molino', 900)}${[[6.4, 17, 'Yogur Tregar', '$3.500'], [55.2, 17, 'Yerba Playadito', '$4.500'], [30.8, 70, 'Azúcar Ledesma', '$1.100']].map(([x, y, n, p]) => r(x, y, 46.4, 50, '#fff') + envase(x + 23.2, y + 18, 0.7) + t(x + 23.2, y + 38, 3.6, '#0E2647', n) + t(x + 23.2, y + 47, 8, '#13315C', p, 900)).join('')}${t(54, 128, 4, '#D7E0EE', 'Hasta el 28/12 · Luis Braille 763', 600)}</svg>`;
+const TEXTO = '🛒 ¡Oferta de la semana en El Molino!\n• 2 × Yogur Tregar 900 ml por $3.500\nHasta el 31/12 o hasta agotar stock.\n📍 Luis Braille 763';
+const IA = '¡Merienda resuelta! Llevá 2 yogures Tregar de 900 ml por $3.500. Hasta el 31/12 en El Molino.';
+const campo = (texto) => `<label class="campo"><span>Texto para acompañar</span><span class="caja texto">${texto}</span></label>`;
+const proponer = (q = 'quedan 27 hoy', no) => btn('texto" style="align-self:flex-start;margin:0 -12px;padding:0 12px;text-align:left;white-space:normal;text-wrap:balance', `${ico('asistente')}Proponer otro texto con IA · ${q}`, no);
+const falta = (tit, b) => `<div class="caja-aviso aten"><b>${ico('alerta')}${tit}</b>${btn('texto', ico('camara') + b)}</div>`;
+const arriba = (img, rotulo) => `<div class="disenos"><button type="button" class="btn-icono" aria-label="Diseño anterior">${ico('atras')}</button>${img}<button type="button" class="btn-icono" aria-label="Diseño siguiente">${ico('ir')}</button></div><p class="al-medio">${rotulo}</p>`;
+const COMPARTIR = btn('lleno principal" style="flex:1', ico('compartir') + 'Compartir');
+const pantalla = (img, rotulo, resto, pie = COMPARTIR, titulo = 'Publicar oferta', encima = '') => barra(titulo) + `<main class="cuerpo">${arriba(img, rotulo)}${resto}</main><div class="pie-fijo-app">${pie}</div>${encima}`;
+const listo = campo(TEXTO) + proponer();
+const hoja = (cuerpo) => `<div class="velo"></div><section class="hoja baja" role="dialog" aria-modal="true" aria-labelledby="h-p"><div class="asa"></div><div class="cabeza"><h2 id="h-p">¿La publicaste?</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div><div class="pie">${btn('texto', 'Todavía no')}${btn('lleno principal', 'Sí')}</div></section>`;
+const nota = (x) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${x}</p>`;
+const fallo = (x) => `<p class="fallo" role="alert">${ico('error')}${x}</p>`;
+pon('f-disenos',
+  lamina('1 · Con foto, azul', pantalla(foto('azul', 135, true), 'Diseño 1 de 4', listo), [['Medida', '1080 × 1350'], ['Al abrir', 'Es el primero, con el texto ya escrito']])
+  + lamina('2 · Con foto, claro', pantalla(foto('claro', 135, true), 'Diseño 2 de 4', listo), [['Medida', '1080 × 1350']])
+  + lamina('3 · Lista', pantalla(lista, 'Diseño 3 de 4', listo), [['Medida', '1080 × 1080, la misma que arma la PC'], ['Sin fotos', 'Sirve cuando a un producto le falta']])
+  + lamina('4 · Estado', pantalla(foto('azul', 192, true), 'Diseño 4 de 4 · para Estados', listo), [['Medida', '1080 × 1920, con nada donde WhatsApp tapa']]));
+pon('f-armar',
+  lamina('Varias ofertas', pantalla(varias, 'Diseño 1 de 4', campo('🛒 ¡Ofertas de la semana en El Molino!\n• 2 × Yogur Tregar 900 ml por $3.500\n• Yerba Playadito 1 kg a $4.500\n• Azúcar Ledesma 1 kg a $1.100\nHasta el 28/12 o hasta agotar stock.') + proponer(), COMPARTIR, 'Publicar 3 ofertas'), [['De 1 a 6', 'Las tildadas en Imprimir › Carteles de oferta'], ['Con más de 6', '«Se publican hasta 6 ofertas juntas.», sin salir de la lista']])
+  + lamina('Falta la foto', pantalla(foto('azul', 135, false), 'Diseño 1 de 4', falta('Este producto no tiene foto', 'Tomar la foto ahora') + listo), [['Tomar la foto', 'Abre la cámara ya encuadrando ese producto (04o) y vuelve acá, con el texto como estaba'], ['Faltan varias', '«2 productos no tienen foto» · «Tomar la de Yerba Playadito 1 kg»'], ['En la lista', 'El aviso no aparece']])
+  + lamina('La IA propone', pantalla(foto('azul', 135, true), 'Diseño 1 de 4', campo(TEXTO) + btn('texto" style="align-self:flex-start;margin:0 -12px;padding:0 12px;text-align:left;white-space:normal;text-wrap:balance', '<span class="gira"></span>Pensando el texto…', true), btn('lleno principal" style="flex:1', ico('compartir') + 'Compartir', true)), [['Mientras piensa', 'No se escribe ni se comparte']])
+  + lamina('Texto nuevo', pantalla(foto('azul', 135, true), 'Diseño 1 de 4', campo(IA) + proponer('quedan 26 hoy'), COMPARTIR, 'Publicar oferta', `<div class="aviso arriba" role="status">${ico('ok')}<span class="t">Texto cambiado</span><button type="button">Deshacer</button></div>`), [['Deshacer', 'Vuelve al texto que había'], ['Sin cupo', '«· no quedan hoy», apagado'], ['Sin IA', 'El botón no aparece']]));
+pon('f-compartir',
+  lamina('Al volver', pantalla(foto('azul', 135, true), 'Diseño 1 de 4', listo, COMPARTIR, 'Publicar oferta', hoja(nota('Si decís que sí, queda anotada como publicada hoy.'))), [['Cuándo', 'Después de elegir dónde mandarla. Si cerraste el menú, no pregunta'], ['Sí', 'Vuelve a la lista: «Anotada como publicada»'], ['Todavía no', 'Sigue en la pantalla, para compartirla otra vez']])
+  + lamina('Ya publicada', pantalla(foto('azul', 135, true), 'Diseño 1 de 4 · Publicada el 23/12 10:20', listo), [['Se puede', 'Volver a compartirla']])
+  + lamina('Sin Compartir', pantalla(foto('azul', 135, true), 'Diseño 1 de 4', listo + nota('Este teléfono no puede compartir la imagen desde acá. Guardala y mandala desde WhatsApp.') + btn('borde ancho', 'Ya la publiqué'), btn('borde" style="flex:1', 'Copiar el texto') + btn('lleno principal" style="flex:1', 'Guardar la imagen')), [['Guardar', '«La imagen queda en Descargas»'], ['Ya la publiqué', 'Hace la misma pregunta']])
+  + lamina('No carga', barra('Publicar oferta') + `<main class="cuerpo">${fallo('Sin conexión con el local.')}${btn('borde ancho', 'Probar de nuevo')}</main>`, []));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

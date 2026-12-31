@@ -64,7 +64,8 @@ Queda anotado que se ofreció y si se aceptó.
 **6. Anunciar.** «Publicar en WhatsApp» (`frontend/src/components/publicar/ModalPublicar.svelte`) arma una imagen y un
 texto con hasta 6 ofertas vigentes. El Dueño copia y pega: **el sistema no manda nada**. Cada vez que copia algo o abre
 WhatsApp Web, las elegidas quedan marcadas como publicadas. «Proponer el texto con IA» escribe otro texto y gasta cupo
-del asistente; si falla, queda el que había.
+del asistente; si falla, queda el que había. Desde el celular del Dueño se manda con el menú Compartir del teléfono, con
+foto, y queda publicada cuando él lo confirma ([publicar con Compartir](../frontend/celular.md#publicar-con-compartir-t-and3-02-láminas-04b-y-04p)).
 
 **7. Cambiarla.** Sin ventas se edita todo. Con la primera venta la ficha se congela: quedan el título y acortar el final.
 Para otro precio se termina y se hace una nueva.
@@ -97,13 +98,13 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 | Cuándo se puede editar | `modificarConVentas` (`backend/internal/ofertas/servicio/ofertas.go`) |
 | Una entrada nueva que arme ofertas | Que deje un borrador, con `crear` del mismo archivo |
 | El aviso en la caja | `AvisoCruzada` (`backend/internal/pos/servicio/ofertas.go`), `backend/internal/pos/dominio/ofertas_falta_una.go` y `frontend/src/components/caja/TarjetaCruzada.svelte` |
-| La imagen para WhatsApp | `frontend/src/lib/publicar/piezaVarias.ts` y `lienzo.ts`; el texto, en `backend/internal/ofertas/dominio/publicacion.go` |
+| La imagen para WhatsApp | `frontend/src/lib/publicar/piezaVarias.ts` y `lienzo.ts`; con foto, para el celular, `piezaFotos.ts`; el texto, en `backend/internal/ofertas/dominio/publicacion.go` |
 
 ## Pruebas que lo cuidan
 
 - `frontend/e2e/`: `ofertas.spec.ts`, `ofertas-kilo.spec.ts`, `combos.spec.ts`, `caja-ofertas.spec.ts`,
-  `publicar.spec.ts` y `sacar-cartel.spec.ts`.
-- `backend/cmd/server/ofertas_test.go` (también las ideas de combo), `ofertas_publicacion_test.go` y
+  `publicar.spec.ts`, `celular-publicar.spec.ts` y `sacar-cartel.spec.ts`.
+- `backend/cmd/server/ofertas_test.go` (también las ideas de combo), `ofertas_publicacion_test.go`, `celulares_publicar_test.go` y
   `ofertas_aviso_simultaneo_test.go`.
 - `backend/internal/pos/dominio/ofertas_test.go` y `ofertas_competencia_test.go`: el descuento en el ticket.
 

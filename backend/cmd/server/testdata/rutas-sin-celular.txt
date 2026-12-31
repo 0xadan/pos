@@ -262,15 +262,12 @@ POST /api/mermas
 POST /api/mermas/imprimir
 POST /api/ofertas
 POST /api/ofertas/carteles/sacados
-POST /api/ofertas/publicacion
 POST /api/ofertas/publicacion/disenos
 POST /api/ofertas/publicacion/disenos/{id}/baja
-POST /api/ofertas/publicacion/texto-ia
 POST /api/ofertas/simular
 POST /api/ofertas/sugerencias/aceptar
 POST /api/ofertas/{id}/activar
 POST /api/ofertas/{id}/finalizar
-POST /api/ofertas/{id}/publicada
 POST /api/operador
 POST /api/operador/salir
 POST /api/pagos-pendientes

@@ -338,6 +338,13 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 /* ───────── Carteles ───────── */
 .cartel-prev { align-self: center; width: fit-content; min-width: 160px; max-width: min(100%, 288px); padding: 8px; background: #FFFFFF; border: 1px solid var(--linea); border-radius: var(--r-panel); }
 .cartel-prev img { display: block; width: auto; height: auto; max-width: 100%; max-height: 30dvh; margin: 0 auto; }
+.disenos { display: flex; align-items: center; justify-content: center; gap: 4px; height: 280px; touch-action: pan-y; }
+/* Alto fijo: al pasar de un diseño a otro no salta lo de abajo. */
+.disenos canvas { display: block; width: auto; height: auto; min-width: 0; max-width: calc(100% - 104px); max-height: 100%; border-radius: 6px; border: 1px solid var(--linea); }
+.al-medio { text-align: center; }
+.caja-aviso .btn.texto { margin: 0 0 -8px -12px; color: inherit; }
+.btn.a-la-izquierda { align-self: flex-start; max-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; text-align: left; white-space: normal; text-wrap: balance; }
+.app .pie-fijo-app.par .btn { min-width: 0; padding: 0 10px; }
 .fuera-de-pantalla { position: absolute; left: -10000px; top: 0; width: 600px; visibility: hidden; }
 .app .renglon:disabled { opacity: .55; cursor: default; }
 

@@ -21,8 +21,9 @@
   import { crearImpresionCarteles, medioDe, modeloPara, SOLO_A4, textoImprimir, vigenciaDe } from '../lib/cartelesCelular'
   import { falloSimple, type FalloSimple } from '../lib/falloSimple'
   import { atrasDe } from '../lib/pasos.svelte'
+  import { MAXIMO_OFERTAS } from '../lib/publicarCelular'
 
-  let { api, pedirCrudo, franja }: { api: Api; pedirCrudo: typeof fetch; franja: 'conectado' | 'sin_red' } = $props()
+  let { api, pedirCrudo, franja, publica = false }: { api: Api; pedirCrudo: typeof fetch; franja: 'conectado' | 'sin_red'; /** Solo el Dueño (RF-57). */ publica?: boolean } = $props()
 
   const PLAZO_IMPRIMIR_MS = 15_000
   // svelte-ignore state_referenced_locally
@@ -38,6 +39,7 @@
   let fallo = $state<FalloSimple | null>(null)
   const elegidas = new SvelteSet<number>()
   const tildadas = $derived((lista ?? []).filter((p) => elegidas.has(p.oferta_id)))
+  const imprimibles = $derived(tildadas.filter((p) => medioDe(p) !== null))
 
   let oculto = $state<HTMLDivElement>()
   let dibujando = $state.raw<{ partes: Partes; medio: Medio; modelo: string } | null>(null)
@@ -81,7 +83,7 @@
     fallo = null
     let enCola = false
     try {
-      for (const p of tildadas) {
+      for (const p of imprimibles) {
         const c = await impresion.imprimir(await imagenDe(p), { copias: 1, ofertaId: p.oferta_id, version: p.version })
         // Lo que ya salió no se vuelve a mandar al reintentar.
         elegidas.delete(p.oferta_id)
@@ -113,13 +115,13 @@
   <Confirmar
     titulo="Carteles"
     {franja}
-    pregunta="¿{textoImprimir(tildadas.length)}?"
+    pregunta="¿{textoImprimir(imprimibles.length)}?"
     boton={{ texto: 'Sí, imprimir', icono: 'imprimir' }}
     {ocupado}
     confirmar={() => void imprimir()}
   >
     <div class="panel">
-      {#each tildadas as p (p.oferta_id)}
+      {#each imprimibles as p (p.oferta_id)}
         <div class="renglon"><span class="t"><b>{p.titulo}</b></span></div>
       {/each}
     </div>
@@ -146,7 +148,7 @@
             class="renglon"
             role="checkbox"
             aria-checked={elegidas.has(p.oferta_id)}
-            disabled={solo}
+            disabled={solo && !publica}
             onclick={() => (elegidas.has(p.oferta_id) ? elegidas.delete(p.oferta_id) : elegidas.add(p.oferta_id))}
           >
             <span class="casilla"><Icono nombre="tilde" /></span>
@@ -159,8 +161,13 @@
 {/if}
 
 {#snippet boton()}
-  <button type="button" class="btn lleno principal ancho" disabled={tildadas.length === 0} onclick={() => (paso = 'confirmar')}>
-    <Icono nombre="imprimir" />{tildadas.length === 0 ? 'Imprimir carteles' : textoImprimir(tildadas.length)}
+  {#if publica}
+    <button type="button" class="btn borde ancho" disabled={tildadas.length === 0 || tildadas.length > MAXIMO_OFERTAS} onclick={() => (location.hash = `#/publicar/${tildadas.map((p) => p.oferta_id).join()}`)}>
+      <Icono nombre="compartir" />{tildadas.length > MAXIMO_OFERTAS ? `Se publican hasta ${MAXIMO_OFERTAS} juntas` : 'Publicar'}
+    </button>
+  {/if}
+  <button type="button" class="btn lleno principal ancho" disabled={imprimibles.length === 0} onclick={() => (paso = 'confirmar')}>
+    <Icono nombre="imprimir" />{imprimibles.length === 0 ? 'Imprimir carteles' : textoImprimir(imprimibles.length)}
   </button>
 {/snippet}
 

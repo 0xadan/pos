@@ -409,7 +409,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* CP-106 a CP-108 y el escenario nuevo de HU-10.
 - [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56). *(cerrada salvo [Persona]: sacar fotos con un celular real, también con la linterna y en modo avión)*
   *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
-- [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57.
+- [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57. *(cerrada salvo [Persona]: compartir por WhatsApp desde un celular real)*
   *Acepta:* CP-27.
 - [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79, con el Inicio del cajero (propuesta 0152).
   *Acepta:* los totales del día coinciden con el Cierre X de la PC.

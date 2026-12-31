@@ -60,11 +60,13 @@ func (m *manejador) publicacionVarias(w http.ResponseWriter, r *http.Request) {
 		ofertas = append(ofertas, aPublicacion(o))
 	}
 	servidor.ResponderJSON(w, http.StatusOK, struct {
-		Titulo  string              `json:"titulo"`
-		Texto   string              `json:"texto"`
-		Ofertas []publicacionSalida `json:"ofertas"`
-		Fotos   []fotoExtraSalida   `json:"fotos"`
-	}{p.Titulo, p.Texto, ofertas, aFotos(p.Fotos)})
+		Titulo    string              `json:"titulo"`
+		Texto     string              `json:"texto"`
+		Ofertas   []publicacionSalida `json:"ofertas"`
+		Fotos     []fotoExtraSalida   `json:"fotos"`
+		Comercio  string              `json:"comercio"`
+		Direccion string              `json:"direccion"`
+	}{p.Titulo, p.Texto, ofertas, aFotos(p.Fotos), p.Comercio, p.Direccion})
 }
 
 type disenoJSON struct {

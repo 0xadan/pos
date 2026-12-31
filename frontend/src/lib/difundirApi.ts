@@ -19,6 +19,9 @@ export interface PiezaVarias {
   texto: string
   ofertas: Publicacion[]
   fotos: FotoCatalogo[]
+  /** Los datos del local, para la imagen. */
+  comercio: string
+  direccion: string
 }
 
 export interface PropuestaIA {
@@ -48,7 +51,7 @@ export function crearClienteDifundir(api: Api): ClienteDifundir {
     async piezaConVarias(ofertaIds, productoIds = []) {
       const cuerpo = { oferta_ids: ofertaIds, ...(productoIds.length > 0 ? { producto_ids: productoIds } : {}) }
       const o = objeto(await api.pedir<unknown>('POST', '/api/ofertas/publicacion', cuerpo))
-      return { titulo: texto(o.titulo), texto: texto(o.texto), ofertas: lista(o.ofertas).map(mapearPublicacion), fotos: lista(o.fotos).map(foto) }
+      return { titulo: texto(o.titulo), texto: texto(o.texto), ofertas: lista(o.ofertas).map(mapearPublicacion), fotos: lista(o.fotos).map(foto), comercio: texto(o.comercio), direccion: texto(o.direccion) }
     },
     async sumarFotoDelCatalogo(ofertaId, productoIds) {
       const o = objeto(await api.pedir<unknown>('GET', `/api/ofertas/${ofertaId}/publicacion?producto_ids=${productoIds.join(',')}`))

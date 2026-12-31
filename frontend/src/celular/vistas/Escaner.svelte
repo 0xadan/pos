@@ -49,10 +49,13 @@
     soloConsultar = false,
     mayorista = undefined,
     fotos = undefined,
+    fotoDe = undefined,
     anotaciones = undefined,
   }: {
     /** Foto rápida (RF-56): solo para el Dueño. */
     fotos?: FotosCelular
+    /** Sacarle la foto a este producto y volver, sin leer códigos: desde «Publicar» (láminas 04p). */
+    fotoDe?: number
     /** Para pedir etiquetas sin conexión; siempre viene, salvo vendiendo y en la vista simple. */
     anotaciones?: ColaDeProductos
     /** La calculadora de pack: solo para quien puede ver costos. */
@@ -188,12 +191,24 @@
 
   async function disparar(): Promise<void> {
     if (!video || !guia || sacada) return
+    // Recién prendida todavía no dio imagen: se espera un poco en vez de fallar.
+    for (let i = 0; i < 20 && video?.videoWidth === 0; i++) await new Promise((r) => setTimeout(r, 100))
+    if (!vivo || !video || !guia || sacada || !encuadrando) return
     const s = await sacarFoto(video, guia).catch(() => null)
     if (s === null) return mostrar('No se pudo sacar la foto. Probá de nuevo.')
     navigator.vibrate?.(60)
     sacada = s
   }
   function fotoCerrada(como?: 'guardada' | 'anotada'): void {
+    if (fotoDe !== undefined) {
+      if (como !== undefined) {
+        avisar(como === 'guardada' ? 'Foto guardada' : `Foto anotada. ${SUBE_SOLO}`)
+        // Con la hoja todavía en el historial se saltea; si la cerró «Atrás», ya no está.
+        if ((history.state as { posAtras?: boolean } | null)?.posAtras !== true) sacada = null
+        salirDelTodo()
+      } else sacada = null
+      return
+    }
     if (como !== undefined) {
       deLaTanda++
       mostrar(como === 'guardada' ? 'Foto guardada' : `Foto anotada. ${rol !== 'DUENO' ? 'Sube cuando entre el Dueño' : sinRed ? 'Sube sola al volver la conexión' : 'Sube sola'}`)
@@ -215,7 +230,7 @@
 
   async function mirar(lienzo: HTMLCanvasElement): Promise<void> {
     const v = video
-    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !encuadrando && !pesar && !simple?.pausa && !venta?.ocupado && Date.now() >= pausaHasta) {
+    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !encuadrando && fotoDe === undefined && !pesar && !simple?.pausa && !venta?.ocupado && Date.now() >= pausaHasta) {
       lienzo.width = v.videoWidth
       lienzo.height = v.videoHeight
       const ctx = lienzo.getContext('2d', { willReadFrequently: true })
@@ -429,6 +444,16 @@
       if (permiso?.state === 'granted') await prender()
       else pantalla = permiso?.state === 'denied' ? 'negado' : 'pedir'
     })()
+    if (fotoDe !== undefined) {
+      void catalogo.ficha(fotoDe).then(
+        (f) => vivo && encuadrar(f),
+        (e: unknown) => {
+          if (!vivo) return
+          avisar(textoFallo(e))
+          salir()
+        },
+      )
+    }
     void ciclo(document.createElement('canvas'))
     return () => {
       vivo = false
@@ -462,7 +487,7 @@
           disabled={linterna === 'no'}
           onclick={() => void alternarLinterna()}><Icono nombre="linterna" /></button
         >
-        {#if !conPie && !encuadrando}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
+        {#if !conPie && !encuadrando && fotoDe === undefined}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
       </div>
       {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
       {#if encuadrando}<div class="producto" role="status"><b>{encuadrando.nombre}</b><small>{detalleFoto(encuadrando)}</small></div>{/if}
@@ -487,12 +512,12 @@
       {/if}
       {#if encuadrando}
         <div class="disparo">
-          <button type="button" class="btn texto" onclick={seguir}>Otro producto</button>
+          {#if fotoDe === undefined}<button type="button" class="btn texto" onclick={seguir}>Otro producto</button>{:else}<span></span>{/if}
           <button type="button" class="disparar" aria-label="Sacar la foto" onclick={() => void disparar()}></button>
           <!-- Con la foto sacada, «Atrás» es de la hoja. -->
-          {#if !sacada}<span use:cierraConAtras={seguir}></span>{/if}
+          {#if !sacada && fotoDe === undefined}<span use:cierraConAtras={seguir}></span>{/if}
         </div>
-      {:else if !venta && !simple && modos.length > 1}
+      {:else if !venta && !simple && fotoDe === undefined && modos.length > 1}
         <div class="modos" class:cuatro={modos.length > 3} role="group" aria-label="Modo de la cámara">
           {#each modos as m (m)}
             <button
@@ -521,9 +546,11 @@
       </ol>
       <button type="button" class="btn borde ancho" onclick={() => void prender()}><Icono nombre="subir" />Probar de nuevo</button>
     </main>
-    <div class="pie-fijo-app">
-      <button type="button" class="btn lleno principal crece" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
-    </div>
+    {#if fotoDe === undefined}
+      <div class="pie-fijo-app">
+        <button type="button" class="btn lleno principal crece" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
+      </div>
+    {/if}
   {:else}
     <Barra titulo={simple?.titulo ?? 'Escanear'} atras={conPie ? undefined : salir} />
     <main class="cuerpo">
@@ -539,7 +566,7 @@
             <b>No se pudo usar la cámara</b>
             <button type="button" class="btn borde" onclick={() => void prender()}>Probar de nuevo</button>
           {/if}
-          <button type="button" class="btn texto" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
+          {#if fotoDe === undefined}<button type="button" class="btn texto" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>{/if}
         </div>
       {/if}
     </main>

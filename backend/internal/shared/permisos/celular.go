@@ -67,7 +67,7 @@ var Celular = map[string]Acceso{
 	"GET /api/productos/{id}/ventas-resumen": SoloDueno,
 	"POST /api/catalogo/precio-sugerido":     SoloDueno,
 
-	// Tanda 3: carteles de oferta. En la caja el Cajero tampoco entra; publicar y editar modelos quedan en la PC. El
+	// Tanda 3: carteles de oferta. En la caja el Cajero tampoco entra; editar modelos queda en la PC. El
 	// Encargado imprime solo de ofertas activas y vigentes (lo controla el servicio).
 	"GET /api/ofertas/carteles":         DuenoOEncargado,
 	"GET /api/ofertas/{id}/cartel":      SoloDueno,
@@ -78,6 +78,11 @@ var Celular = map[string]Acceso{
 	"POST /api/carteles/imprimir":       DuenoOEncargado,
 	"POST /api/carteles/{id}/imprimir":  DuenoOEncargado,
 	"POST /api/carteles/{id}/descartar": DuenoOEncargado,
+
+	// T-AND3-02: publicar ofertas con Compartir (RF-57). Los diseños guardados quedan en la PC.
+	"POST /api/ofertas/publicacion":          SoloDueno,
+	"POST /api/ofertas/publicacion/texto-ia": SoloDueno,
+	"POST /api/ofertas/{id}/publicada":       SoloDueno,
 
 	// T-AND1-04: borradores de ofertas y pedidos y comparación de costos.
 	"GET /api/celular/ofertas":                 DuenoOEncargado,

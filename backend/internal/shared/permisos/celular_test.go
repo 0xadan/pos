@@ -355,6 +355,11 @@ func TestCelular_ListaExacta(t *testing.T) {
 		"POST /api/productos/{id}/foto/volver":       permisos.SoloDueno,
 		"GET /api/productos/{id}/foto":               permisos.ConOperador,
 
+		// T-AND3-02: publicar ofertas.
+		"POST /api/ofertas/publicacion":          permisos.SoloDueno,
+		"POST /api/ofertas/publicacion/texto-ia": permisos.SoloDueno,
+		"POST /api/ofertas/{id}/publicada":       permisos.SoloDueno,
+
 		// T-AND1-03: el asistente.
 		"GET /api/asistente/estado":              permisos.SoloDueno,
 		"POST /api/asistente/mensajes":           permisos.SoloDueno,

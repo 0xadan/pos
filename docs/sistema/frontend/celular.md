@@ -21,6 +21,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
 | Carteles | Sección Imprimir, solo el Dueño | `celular/vistas/Carteles.svelte` |
+| Publicar oferta | `#/publicar/{ids}`, solo el Dueño, desde Carteles: imagen, texto y Compartir | `celular/vistas/Publicar.svelte`, `celular/lib/publicarCelular.ts` |
 | Asistente | `#/asistente`, solo el Dueño, desde Inicio (o Más en la vista simple): preguntas, datos usados, conversaciones y foto de boleta. La compra se revisa en la PC | `Asistente.svelte`, `GloboAsistente.svelte`, `HojaDatosUsados.svelte`, `HojaConversaciones.svelte`, `celular/lib/asistenteCelular.ts`; el controlador es el de la PC, `frontend/src/lib/asistenteVista.ts` |
 | Vender y cobrar | Vender, cobrar, espera del cobro, corte, venta hecha | `Vender.svelte`, `BuscarVender.svelte`, `Cobrar.svelte`, `EsperaCobro.svelte`, `CorteCobro.svelte`, `VentaHecha.svelte` |
 | Vender sin sistema | Sin conexión con el local (o hay un ticket a medias), Dueño y Cajeros, `#/sin-sistema`. No con un cobro en línea en duda | `SinSistema.svelte`, `QuienVende.svelte`, `CobrarSinSistema.svelte`, `VentaGuardada.svelte`, `VentasGuardadas.svelte` |
@@ -133,6 +134,17 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
   piden por separado: Chrome rechaza las dos juntas.
 - La cámara se apaga al ocultarse la app (`visibilitychange`).
 
+## Publicar con Compartir (T-AND3-02, láminas `04b` y `04p`)
+
+- **Los cuatro diseños** están en `DISENOS` (`celular/lib/publicarCelular.ts`). Los que llevan foto los dibuja
+  `frontend/src/lib/publicar/piezaFotos.ts`; la lista es la misma pieza de la PC.
+- **La imagen se arma al elegir el diseño**, no al tocar «Compartir»: el navegador abre el menú solo dentro del toque.
+- **Las fotos se bajan aparte** y se dibujan como `data:`: una imagen común no puede llevar la llave del Dueño.
+- **Publicada** la marca el Dueño al contestar «Sí». El teléfono no avisa si el mensaje se mandó.
+- **Lo escrito** vive en memoria (`crearBorradores`) y se olvida al cambiar de persona. El texto que nadie tocó no se guarda:
+  se pide de nuevo, porque el precio pudo cambiar.
+- **Tomar la foto que falta** abre `#/escanear/foto/{id}`: la cámara encuadra ese producto, sin leer códigos, y vuelve.
+
 ## Service worker y lo que se guarda
 
 - Lo arma el backend (`backend/internal/shared/web/sw.js.tmpl`): lee el manifest de Vite y junta solo los archivos que
@@ -150,7 +162,8 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
   `04g-pantallas.html`, para la copia de datos, el 2026-12-30; `04h-pantallas.html` y `04i-pantallas.html`, para vender sin
   sistema, el 2026-12-30. El asistente está en `04b-pantallas.html` y `04j-pantallas.html`, y lo anotado
   sin conexión en `04l-pantallas.html` (2026-12-30). La compra encargada, en `04-pantallas.html` y `04m-pantallas.html`, y mandarla,
-  en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30). La foto rápida, en `04o-pantallas.html` (2026-12-30).
+  en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30). La foto rápida, en `04o-pantallas.html`, y publicar
+  ofertas, en `04p-pantallas.html` (2026-12-30).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -163,7 +176,7 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
 
 Que la app instalada en un Android real conserve la sesión, que el WebSocket funcione por `tailscale serve`, que abra con la
 PC apagada o sin internet, que la cámara arranque en un Android de gama baja y que una etiqueta con un modelo propio se
-imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
+imprima desde el celular, y que WhatsApp reciba la imagen con el texto. Eso lo prueba el Dueño (ver el runbook).
 
 ## Pruebas que lo cuidan
 
@@ -173,7 +186,7 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-publicar.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

@@ -128,7 +128,7 @@ func TestCelular_AsistenteSoloDueno(t *testing.T) {
 		t.Errorf("quedaron %d mensajes; quiero 0", n)
 	}
 	// Lo que no se usa en el celular sigue cerrado, también para el Dueño.
-	for _, ruta := range []string{"/api/asistente/borradores/oferta", "/api/ofertas/publicacion/texto-ia"} {
+	for _, ruta := range []string{"/api/asistente/borradores/oferta"} {
 		s, b := v.duenoTel.pedir("POST", ruta, map[string]any{})
 		quiereError(t, ruta, s, b, http.StatusForbidden, "no_desde_celular", "")
 	}

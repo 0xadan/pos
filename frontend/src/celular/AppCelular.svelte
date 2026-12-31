@@ -11,6 +11,7 @@
   import { crearAvisoFlotante, type Aviso } from './lib/avisos'
   import { cargarCostos } from './lib/costosCelular'
   import { crearFotosCelular } from './lib/fotoRapida'
+  import { crearBorradores, crearPublicarCelular, idsDe } from './lib/publicarCelular'
   import { crearCostosVistos, type Mayorista } from './lib/mayorista'
   import { seCorto } from './lib/anotarProducto'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
@@ -53,6 +54,7 @@
   import NoVinculado from './vistas/NoVinculado.svelte'
   import PinDeNuevo from './vistas/PinDeNuevo.svelte'
   import Productos from './vistas/Productos.svelte'
+  import Publicar from './vistas/Publicar.svelte'
   import QuienSos from './vistas/QuienSos.svelte'
   import PasarCaja from './vistas/PasarCaja.svelte'
   import SinSistema from './vistas/SinSistema.svelte'
@@ -78,6 +80,9 @@
   // svelte-ignore state_referenced_locally
   const fotos = crearFotosCelular({ api: { pedir: app.api.pedir, fetch: app.fetch }, cola: anotaciones })
   // svelte-ignore state_referenced_locally
+  const publicar = crearPublicarCelular({ pedir: app.api.pedir, fetch: app.fetch })
+  const porPublicar = crearBorradores()
+  // svelte-ignore state_referenced_locally
   const guardarCostoVisto = crearCostosVistos({ api: app.api, nuevaClave: () => crypto.randomUUID(), sinRed: () => sinRed, anotar: anotaciones.anotar })
   // svelte-ignore state_referenced_locally
   const mayorista: Mayorista = { sugerido: app.copia.sugerido, proveedores: proveedoresDeCosto, guardar: guardarCostoVisto }
@@ -99,6 +104,7 @@
     untrack(() => {
       // Lo que se empezó a cargar es de quien lo empezó.
       previo = {}
+      porPublicar.olvidar()
       if (id === null) {
         venta.reiniciar()
         deuda.reiniciar()
@@ -182,6 +188,8 @@
   const seccion = $derived(SECCIONES.find((s) => s.id === seccionDe(`#/${partes.join('/')}`))!)
   const escaner = $derived(partes[0] === 'escanear')
   const enAsistente = $derived(partes[0] === 'asistente')
+  /** Las ofertas que se están publicando; null si la dirección no las dice bien. */
+  const enPublicar = $derived(partes[0] === 'publicar' ? idsDe(partes[1]) : null)
   const vendiendo = $derived(partes[0] === 'mas' && partes[1] === 'vender')
   const deOfertas = $derived(partes[0] === 'ofertas' || partes[1] === 'ofertas')
   const dePedidos = $derived(partes[0] === 'pedidos' || partes[1] === 'pedidos')
@@ -212,7 +220,7 @@
   const flotante = crearAvisoFlotante((a) => (aviso = a))
   const avisar = flotante.avisar
   // Donde hay botones abajo (vender, la cámara, el alta) los avisos van arriba.
-  const avisoArriba = $derived(simple || escaner || enCompra || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
+  const avisoArriba = $derived(simple || enPublicar !== null || escaner || enCompra || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
 
   function alNavegar(): void {
     // Al salir del alta se olvida con qué se había empezado.
@@ -310,6 +318,10 @@
         <PasarCaja venta={sinSistema} {rol} franja={vista.franja} salir={() => (location.hash = simple ? '#/inicio' : '#/mas')} />
       {:else if enAsistente}
         <Asistente api={app.api} franja={vista.franja} {simple} alVencer={app.revisarConexion} />
+      {:else if enPublicar !== null}
+        {#key partes[1]}
+          <Publicar ids={enPublicar} api={app.api} {publicar} borradores={porPublicar} franja={vista.franja} {avisar} alVencer={app.revisarConexion} />
+        {/key}
       {:else if verFaltantes}
         <PantallaFaltantes api={app.api} franja={vista.franja} />
       {:else if verNotas}
@@ -361,7 +373,9 @@
       {:else if dePedidos}
         <Pedidos pedidos={pedidosApi} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
       {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}
-        <CartelesSimple api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
+        <CartelesSimple publica={rol === 'DUENO'} api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
+      {:else if escaner && partes[1] === 'foto' && rol === 'DUENO' && Number(partes[2]) > 0}
+        <Escaner {anotaciones} modoInicial="Foto" fotoDe={Number(partes[2])} {fotos} {rol} {catalogo} productos={app.productos} {avisar} />
       {:else if escaner}
         <Escaner {anotaciones} modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} fotos={rol === 'DUENO' ? fotos : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
@@ -446,7 +460,7 @@
       {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && enPublicar === null && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
   {#if aviso && (vista.operador || consultando || enCompra)}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>

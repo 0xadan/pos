@@ -20,6 +20,7 @@
   import { textoFallo } from '../lib/avisos'
   import { crearImpresionCarteles, medioDe, modeloPara, opcionesDe, SOLO_A4, textoImprimir, vigenciaDe } from '../lib/cartelesCelular'
   import type { Catalogo } from '../lib/fichaCelular'
+  import { MAXIMO_OFERTAS } from '../lib/publicarCelular'
 
   let {
     api,
@@ -48,7 +49,9 @@
 
   const idsSubidos = $derived(subidos.map((m) => m.id))
   const tildadas = $derived((lista ?? []).filter((p) => elegidas.has(p.oferta_id)))
-  const vista = $derived(tildadas[0] ?? (lista ?? []).find((p) => medioDe(p) !== null) ?? null)
+  /** Un cartel que sale solo en A4 se publica, pero acá no se imprime. */
+  const imprimibles = $derived(tildadas.filter((p) => medioDe(p) !== null))
+  const vista = $derived(imprimibles[0] ?? (lista ?? []).find((p) => medioDe(p) !== null) ?? null)
   const opciones = $derived(vista === null ? [] : opcionesDe(vista, subidos))
   const modeloVista = $derived(vista === null ? null : modeloPara(vista, elegido, idsSubidos))
 
@@ -137,7 +140,7 @@
   })
 
   async function imprimir(): Promise<void> {
-    const salen = tildadas.filter((p) => medioDe(p) !== null)
+    const salen = imprimibles
     if (ocupado || salen.length === 0) return
     ocupado = true
     mensaje = null
@@ -168,6 +171,11 @@
       ocupado = false
       await cargarCola()
     }
+  }
+
+  function publicar(): void {
+    if (tildadas.length > MAXIMO_OFERTAS) mensaje = { error: true, texto: `Se publican hasta ${MAXIMO_OFERTAS} ofertas juntas.` }
+    else location.hash = `#/publicar/${tildadas.map((p) => p.oferta_id).join()}`
   }
 
   async function enLaCola(c: Cartel, reintentar: boolean): Promise<void> {
@@ -217,7 +225,6 @@
           class="renglon"
           role="checkbox"
           aria-checked={elegidas.has(p.oferta_id)}
-          disabled={solo}
           onclick={() => (elegidas.has(p.oferta_id) ? elegidas.delete(p.oferta_id) : elegidas.add(p.oferta_id))}
         >
           <span class="casilla"><Icono nombre="tilde" /></span>
@@ -271,9 +278,10 @@
   </div>
 </main>
 {#if lista !== null && lista.length > 0}
-  <div class="pie-fijo-app">
-    <button type="button" class="btn lleno principal crece" disabled={ocupado || tildadas.length === 0} onclick={() => void imprimir()}>
-      {#if ocupado}<span class="gira"></span>{:else}<Icono nombre="imprimir" />{/if}{tildadas.length === 0 ? 'Imprimir carteles' : textoImprimir(tildadas.length)}
+  <div class="pie-fijo-app par">
+    <button type="button" class="btn borde" disabled={ocupado || tildadas.length === 0} onclick={publicar}><Icono nombre="compartir" />Publicar</button>
+    <button type="button" class="btn lleno principal crece" disabled={ocupado || imprimibles.length === 0} onclick={() => void imprimir()}>
+      {#if ocupado}<span class="gira"></span>{:else}<Icono nombre="imprimir" />{/if}{imprimibles.length === 0 ? 'Imprimir carteles' : textoImprimir(imprimibles.length)}
     </button>
   </div>
 {/if}

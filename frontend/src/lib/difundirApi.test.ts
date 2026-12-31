@@ -10,10 +10,10 @@ function apiFalsa(respuesta: unknown): { api: Api; pedir: ReturnType<typeof vi.f
 
 describe('difundirApi', () => {
   it('pieza con varias ofertas: POST con los ids y, si hay, los productos; la foto ajena se trata como sin foto', async () => {
-    const { api, pedir } = apiFalsa({ titulo: '2 ofertas', texto: 'hola', ofertas: [], fotos: [{ producto_id: 3, nombre: 'Coca', foto_url: '//otro/x.png' }] })
+    const { api, pedir } = apiFalsa({ titulo: '2 ofertas', texto: 'hola', ofertas: [], comercio: 'El Molino', direccion: 'Luis Braille 763', fotos: [{ producto_id: 3, nombre: 'Coca', foto_url: '//otro/x.png' }] })
     const r = await crearClienteDifundir(api).piezaConVarias([1, 2], [3])
     expect(pedir).toHaveBeenCalledWith('POST', '/api/ofertas/publicacion', { oferta_ids: [1, 2], producto_ids: [3] })
-    expect(r).toEqual({ titulo: '2 ofertas', texto: 'hola', ofertas: [], fotos: [{ productoId: 3, nombre: 'Coca', fotoUrl: null }] })
+    expect(r).toEqual({ titulo: '2 ofertas', texto: 'hola', ofertas: [], comercio: 'El Molino', direccion: 'Luis Braille 763', fotos: [{ productoId: 3, nombre: 'Coca', fotoUrl: null }] })
   })
   it('texto con IA: texto y cupo', async () => {
     const { api, pedir } = apiFalsa({ texto: 'Oferta', cupo: { usados: 3, total: 30 } })

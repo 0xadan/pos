@@ -359,11 +359,11 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ofertas/carteles | GET | solo Dueño | Dueño o Encargado | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go cartelesLote |
 | /api/ofertas/carteles/colgados | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/cartel_colgado.go cartelesColgados |
 | /api/ofertas/carteles/sacados | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/cartel_colgado.go cartelesSacados |
-| /api/ofertas/publicacion | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go publicacionVarias |
+| /api/ofertas/publicacion | POST | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go publicacionVarias |
 | /api/ofertas/publicacion/disenos | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go listarDisenos |
 | /api/ofertas/publicacion/disenos | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go crearDiseno |
 | /api/ofertas/publicacion/disenos/{id}/baja | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go bajaDiseno |
-| /api/ofertas/publicacion/texto-ia | POST | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go textoOfertas |
+| /api/ofertas/publicacion/texto-ia | POST | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go textoOfertas |
 | /api/ofertas/simular | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go simular |
 | /api/ofertas/sugerencias | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/combos.go sugerencias |
 | /api/ofertas/sugerencias/aceptar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/combos.go aceptarSugerencia |
@@ -373,7 +373,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ofertas/{id}/cartel | GET | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go partesCartel |
 | /api/ofertas/{id}/finalizar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go finalizar |
 | /api/ofertas/{id}/publicacion | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicacion |
-| /api/ofertas/{id}/publicada | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicada |
+| /api/ofertas/{id}/publicada | POST | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicada |
 | /api/ofertas/{id}/resultado | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/combos.go resultado |
 | /api/operador | GET | Cajero y Dueño | - | shared | backend/internal/shared/usuarios/http.go verOperador |
 | /api/operador | POST | Cajero y Dueño | - | shared | backend/internal/shared/usuarios/http.go cambiarOperador |
