@@ -50,6 +50,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   COMPRA_PEDIDO_CAMBIADO: 'Pedido de la compra cambiado',
   PRODUCTO_DADO_DE_BAJA: 'Producto dado de baja',
   AJUSTE_STOCK: 'Stock ajustado',
+  CONTEO_STOCK_APLICADO: 'Conteo de stock aplicado',
   CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
   BACKUP_SUBIDO: 'Copia de seguridad',
   LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
@@ -138,7 +139,7 @@ const GRUPOS_ACCION: readonly (readonly [string, RegExp])[] = [
   ['Cobros y clientes', /^(COBRO|PAGO_QR|PAGO_CC|VINCULO|CUENTA_COBRO|CUOTAS|LOTE_|FIADO|LIMITE_FIADO|DEUDA|PARTE_COBRO|FACTURACION_COBROS)/],
   ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_|VENTAS_)/],
   ['Caja y turno', /^(CAJON|RETIRO|INGRESO|PAGO_PROVEEDOR|PAGO_PENDIENTE|TURNO|CIERRE)/],
-  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|OFERTA|PEDIDO|RUBRO)/],
+  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|CONTEO_STOCK|OFERTA|PEDIDO|RUBRO)/],
   ['Usuarios y PIN', /^(USUARIO|PIN_|DISPOSITIVO)/],
   ['Sistema y copias', /^(CONFIGURACION|BACKUP|RESTAURAR|ACTUALIZACION|VOLVER)/],
 ]

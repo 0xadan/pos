@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1036 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1055 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -285,6 +285,25 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | conciliacion_lote.conciliado | INTEGER | obligatoria, por defecto 0 | - |
 | conciliacion_lote.usuario_id | INTEGER | obligatoria | usuario.id |
 | conciliacion_lote.created_at | TEXT | obligatoria | - |
+| conteo_stock.id | INTEGER | clave primaria | - |
+| conteo_stock.usuario_id | INTEGER | obligatoria | usuario.id |
+| conteo_stock.cierre | TEXT | - | - |
+| conteo_stock.cerrado_por | INTEGER | - | usuario.id |
+| conteo_stock.autorizado_por | INTEGER | - | usuario.id |
+| conteo_stock.cerrado_en | TEXT | - | - |
+| conteo_stock.created_at | TEXT | obligatoria | - |
+| conteo_stock_renglon.id | INTEGER | clave primaria | - |
+| conteo_stock_renglon.conteo_id | INTEGER | obligatoria | conteo_stock.id |
+| conteo_stock_renglon.producto_id | INTEGER | obligatoria | producto.id |
+| conteo_stock_renglon.clave_solicitud | TEXT | obligatoria | - |
+| conteo_stock_renglon.modo | TEXT | obligatoria | - |
+| conteo_stock_renglon.cantidad_milesimas | INTEGER | obligatoria | - |
+| conteo_stock_renglon.contado_milesimas | INTEGER | - | - |
+| conteo_stock_renglon.sistema_milesimas | INTEGER | obligatoria | - |
+| conteo_stock_renglon.tras_movimiento_id | INTEGER | obligatoria | - |
+| conteo_stock_renglon.usuario_id | INTEGER | obligatoria | usuario.id |
+| conteo_stock_renglon.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| conteo_stock_renglon.created_at | TEXT | obligatoria | - |
 | control_gondola.id | INTEGER | clave primaria | - |
 | control_gondola.producto_id | INTEGER | obligatoria | producto.id |
 | control_gondola.coincide | INTEGER | obligatoria | - |

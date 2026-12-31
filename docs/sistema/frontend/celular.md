@@ -22,6 +22,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Productos | Buscador, ficha, cambiar precio y alta | `celular/vistas/Productos.svelte`, `Ficha.svelte`, `Alta.svelte` |
 | Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
+| Contar stock | `#/mas/conteo`, el Dueño y el Cajero: contar, aplicar o descartar | `celular/vistas/ContarStock.svelte`, `celular/componentes/HojaContar.svelte` |
 | Control de góndola | `#/imprimir/control`, los tres roles: lo que hace más tiempo no se mira | `celular/vistas/ControlGondola.svelte`, `celular/componentes/HojaControl.svelte` |
 | Carteles | Sección Imprimir, solo el Dueño | `celular/vistas/Carteles.svelte` |
 | Publicar oferta | `#/publicar/{ids}`, solo el Dueño, desde Carteles: imagen, texto y Compartir | `celular/vistas/Publicar.svelte`, `celular/lib/publicarCelular.ts` |
@@ -156,7 +157,7 @@ Los modos de la cámara (Consultar, Etiqueta, Mayorista, Foto y Control) y cómo
   sin conexión en `04l-pantallas.html` (2026-12-30). La compra encargada, en `04-pantallas.html` y `04m-pantallas.html`, y mandarla,
   en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30). La foto rápida, en `04o-pantallas.html`, y publicar
   ofertas, en `04p-pantallas.html` (2026-12-30). El tablero del Dueño, en `04q-pantallas.html`, y el control de
-  góndola, en `04r-pantallas.html` (2026-12-30).
+  góndola, en `04r-pantallas.html` (2026-12-30). El conteo de stock, en `04s-pantallas.html` (2026-12-31).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -179,7 +180,7 @@ imprima desde el celular, y que WhatsApp reciba la imagen con el texto. Eso lo p
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-control.spec.ts`, `celular-publicar.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-control.spec.ts`, `celular-conteo.spec.ts`, `celular-publicar.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

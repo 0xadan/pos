@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-113 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+115 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -49,6 +49,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | compra_pedido_vigente | catalogo | vista | - | - | 0122 | 0122 | 0 |
 | comprobante_fiscal | fiscal | no se borra | con límites | nunca | 0019 | 0019 | 10 |
 | conciliacion_lote | contabilidad | solo agregado | nunca | nunca | 0013 | 0013 | 4 |
+| conteo_stock | catalogo | no se borra | con límites | nunca | 0144 | 0144 | 3 |
+| conteo_stock_renglon | catalogo | solo agregado | nunca | nunca | 0144 | 0144 | 3 |
 | control_gondola | catalogo | solo agregado | nunca | nunca | 0143 | 0143 | 3 |
 | control_lote | contabilidad | solo agregado | nunca | nunca | 0124 | 0124 | 3 |
 | control_lote_cierre | contabilidad | solo agregado | nunca | nunca | 0124 | 0124 | 3 |
@@ -251,6 +253,12 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | conciliacion_lote | conciliacion_lote_sin_reemplazo | BEFORE INSERT | impide a veces: conciliacion_lote es de solo agregado |
 | conciliacion_lote | conciliacion_lote_sin_update | BEFORE UPDATE | impide siempre: conciliacion_lote es de solo agregado |
 | conciliacion_lote | conciliacion_lote_turno_abierto | BEFORE INSERT | impide a veces: conciliacion_lote: el turno debe estar ABIERTO |
+| conteo_stock | conteo_stock_alta | BEFORE INSERT | impide a veces: conteo_stock: no se pisa un conteo |
+| conteo_stock | conteo_stock_sin_delete | BEFORE DELETE | impide siempre: conteo_stock no se borra |
+| conteo_stock | conteo_stock_update | BEFORE UPDATE | impide a veces: conteo_stock: solo se puede cerrar, una vez |
+| conteo_stock_renglon | conteo_stock_renglon_alta | BEFORE INSERT | impide a veces: conteo_stock_renglon es de solo agregado; conteo_stock_renglon: el conteo está cerrado |
+| conteo_stock_renglon | conteo_stock_renglon_sin_delete | BEFORE DELETE | impide siempre: conteo_stock_renglon es de solo agregado |
+| conteo_stock_renglon | conteo_stock_renglon_sin_update | BEFORE UPDATE | impide siempre: conteo_stock_renglon es de solo agregado |
 | control_gondola | control_gondola_alta | BEFORE INSERT | impide a veces: control_gondola es de solo agregado |
 | control_gondola | control_gondola_sin_delete | BEFORE DELETE | impide siempre: control_gondola es de solo agregado |
 | control_gondola | control_gondola_sin_update | BEFORE UPDATE | impide siempre: control_gondola es de solo agregado |
@@ -521,6 +529,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | comprobante_fiscal | pago_id | pago_id IS NOT NULL AND tipo_cbte = 11 AND estado NOT IN ('Descartado', 'AnuladaConNC') | comprobante_fiscal_pago |
 | comprobante_fiscal | venta_id | tipo_cbte = 11 AND pago_id IS NULL AND cobro_recibido_id IS NULL AND venta_id IS NOT NULL AND estado NOT IN ('Descartado', 'ConNCParcial', 'AnuladaConNC') | comprobante_fiscal_c_venta |
 | conciliacion_lote | turno_id, cuenta_cobro_id, lote | - | en la tabla |
+| conteo_stock | (expresión) | cierre IS NULL | conteo_stock_abierto |
+| conteo_stock_renglon | clave_solicitud | - | en la tabla |
 | correccion_deuda_inicial | clave_solicitud | - | en la tabla |
 | cuenta_cobro | mp_user_id | activo = 1 AND tipo = 'MP' | cuenta_cobro_mp_user_activo |
 | cuenta_cobro | nombre | activo = 1 | cuenta_cobro_nombre_activo |

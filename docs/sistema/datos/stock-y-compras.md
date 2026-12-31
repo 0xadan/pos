@@ -78,6 +78,10 @@ frena una venta.
   (`faltantes.go`). Desde un celular sin conexión entra con la hora en que se anotó.
 - **`anotacion_celular`** son las claves de lo que se anotó sin conexión y ya se aplicó (RN-29, `anotaciones.go`): por eso
   repetir un envío no hace nada. Lo rechazado no se guarda.
+- **`conteo_stock`** y **`conteo_stock_renglon`** son el conteo con el celular (RF-97). Hay uno solo abierto (`cierre` nulo).
+  Los renglones son de solo agregado y vale el último de cada producto; `contado_milesimas` nulo es que se sacó.
+  `sistema_milesimas` y `tras_movimiento_id` dicen contra qué stock se comparó. Aplicar deja un `AJUSTE` por diferencia, con
+  la clave `conteo:<conteo>:<producto>`.
 - **`control_gondola`** es cada vez que alguien comparó con el celular el cartel de un producto con su precio (RF-96): si
   coincidía, el precio que vio, quién y cuándo. Es de solo agregado; la última fila de cada producto dice hace cuánto no se
   mira. Sin conexión, el precio puede ser uno viejo.

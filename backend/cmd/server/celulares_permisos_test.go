@@ -34,7 +34,9 @@ func clavesConPlata(v any) []string {
 }
 
 func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
-	p := nuevoCatalogoPC(t)
+	env, dir := envCelulares(t)
+	escribirFeaturesCobro(t, env["POS_DIR_CONFIG"], map[string]any{"stock_control_global": true}) // para el conteo
+	p := conCelulares(t, arrancarCelulares(t, env, dir))
 	id := p.producto("Yerba 500g", "NORMAL", 250_000, 200_000)
 	p.cambiarPrecioPC(id, "Yerba 500g", 260_000, 210_000) // historial de precio y de costo
 	const codigo = "7799001000011"
@@ -43,6 +45,7 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 	}
 	et := p.producto("Otro", "NORMAL", 100_000, 50_000)
 	n := itoa(id)
+	ejecutar(t, p.dir, "UPDATE producto SET controla_stock = 1 WHERE id = ?", id)
 	// La venta se cobra: turno abierto; y hay un cliente para mirar (T-AND1-02, tanda 4).
 	venderPC{catalogoPC: p}.abrirTurno()
 	// Con documento y teléfono: ninguna respuesta los puede traer (S1).
@@ -141,6 +144,13 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"GET /api/celular/control-gondola", "/api/celular/control-gondola", nil},
 		{"POST /api/celular/anotaciones", "/api/celular/anotaciones", map[string]any{"anotaciones": []any{
 			map[string]any{"clave": "9a1b7c1e-1111-4c1e-8c1e-111111111111", "tipo": "ETIQUETA", "hora": "2026-12-30T12:00:00.000Z", "producto_id": et}}}},
+		// El conteo entero, en TestConteo_DesdeElCelular_CP116.
+		{"GET /api/celular/conteo", "/api/celular/conteo", nil},
+		{"GET /api/celular/conteo/productos/{id}", "/api/celular/conteo/productos/" + n, nil},
+		{"POST /api/celular/conteo/renglones", "/api/celular/conteo/renglones", map[string]any{"clave_solicitud": "c-1",
+			"conteo_id": 0, "producto_id": id, "modo": "CONTAR", "cantidad_milesimas": 3000}},
+		{"POST /api/celular/conteo/{id}/descartar", "/api/celular/conteo/1/descartar", map[string]any{"hasta": 1}},
+		{"POST /api/celular/conteo/{id}/aplicar", "/api/celular/conteo/1/aplicar", map[string]any{"hasta": 1, "pin": pinBueno}},
 		// Después del POST de pagos, que usa clave1: así responde 200 y se revisan sus claves.
 		{"GET /api/celular/pagos-cuenta/{clave_solicitud}", "/api/celular/pagos-cuenta/" + clave1, nil},
 	}

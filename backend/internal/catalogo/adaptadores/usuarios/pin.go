@@ -25,7 +25,7 @@ func (a adaptador) VerificarDueno(ctx context.Context, accion string, operadorID
 	// El PIN incorrecto conserva el texto del módulo; el vacío y el mal formado salen de shared.
 	switch {
 	case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
-		return 0, dominio.ErrPINIncorrecto
+		return 0, sharedusuarios.ConIntentos(dominio.ErrPINIncorrecto, err)
 	case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 		return 0, dominio.ErrFaltaDueno
 	}

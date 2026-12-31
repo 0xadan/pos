@@ -117,6 +117,13 @@ var Celular = map[string]Acceso{
 	// T-AND3-04: control de góndola (RF-96). Lo que se contesta sube como una anotación.
 	"GET /api/celular/control-gondola": ConOperador,
 
+	// T-AND3-05: conteo de stock (RF-97). Sin el Encargado, que no ve el stock. Aplicar pide el PIN del Dueño.
+	"GET /api/celular/conteo":                 ConOperador,
+	"GET /api/celular/conteo/productos/{id}":  ConOperador,
+	"POST /api/celular/conteo/renglones":      ConOperador,
+	"POST /api/celular/conteo/{id}/aplicar":   ConOperador,
+	"POST /api/celular/conteo/{id}/descartar": ConOperador,
+
 	// T-AND3-01: foto rápida de productos (RF-56). Sacarla y quitarle el fondo, el Dueño; en la ficha la ven todos.
 	"POST /api/celular/productos/{id}/foto":      SoloDueno,
 	"POST /api/productos/{id}/foto/quitar-fondo": SoloDueno,

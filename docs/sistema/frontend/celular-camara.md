@@ -19,4 +19,7 @@ que abre una lectura. Lo demás de la app está en [celular.md](celular.md).
   siempre por la cola de anotaciones, y después imprime la etiqueta o, sin conexión, la pide. Con la pregunta abierta no se lee
   otro código. La cuenta (`celular/stores/recorrida.svelte.ts`) vive en memoria, por persona y por día. En la vista simple la
   cámara abre sin los otros modos.
+- **Contar stock** (RF-97, láminas `04b` y `04s`) no es un modo: `ContarStock.svelte` abre la cámara simple y, con la hoja
+  «¿Cuántos hay?» abierta, no se lee otro código. Si se corta al guardar, repetir usa la misma clave hasta que se vuelve a leer
+  el producto (`celular/lib/conteo.ts`): releer la lista por detrás no alcanza, y «Sumar» sumaría dos veces.
 - La cámara se apaga al ocultarse la app (`visibilitychange`).

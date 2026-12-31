@@ -61,6 +61,9 @@
       <a class="renglon" href="#/mas/cobros">
         <Icono nombre="lista" /><span class="t"><b>Cobros recibidos</b>{#if cuentas.aRevisar}<small>{cuentas.aRevisar} a revisar</small>{/if}</span><Icono nombre="ir" clase="ir" />
       </a>
+      <a class="renglon" href="#/mas/conteo">
+        <Icono nombre="contar" /><span class="t"><b>Contar stock</b>{#if cuentas.conteo}<small>{cuentas.conteo}</small>{/if}</span><Icono nombre="ir" clase="ir" />
+      </a>
       {#if operador.rol === 'DUENO'}
         <a class="renglon" href="#/mas/avisos">
           <Icono nombre="campana" /><span class="t"><b>Avisos</b>{#if cuentas.sinVer}<small>{cuentas.sinVer} sin ver</small>{/if}</span><Icono nombre="ir" clase="ir" />

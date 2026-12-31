@@ -18,6 +18,7 @@
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
   import { catalogoConCopia } from './lib/catalogoConCopia'
   import { crearCatalogo } from './lib/fichaCelular'
+  import ContarStock from './vistas/ContarStock.svelte'
   import ControlGondola from './vistas/ControlGondola.svelte'
   import Datos from './vistas/Datos.svelte'
   import ElDia from './vistas/ElDia.svelte'
@@ -218,6 +219,7 @@
   const verDia = $derived(partes[1] === 'hoy' && (partes[0] === 'inicio' || partes[0] === 'mas'))
   const verVencen = $derived((partes[0] === 'productos' || partes[0] === 'mas') && partes[1] === 'vencen')
   const verNotas = $derived(partes[0] === 'mas' && partes[1] === 'notas')
+  const enConteo = $derived(partes[0] === 'mas' && partes[1] === 'conteo')
   // Adentro de una oferta o un pedido no está la barra de abajo.
   const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1] && !verFaltantes)
   const listado = (que: 'ofertas' | 'pedidos') => (simple ? `#/${que}` : `#/compras/${que}`)
@@ -242,7 +244,7 @@
   const flotante = crearAvisoFlotante((a) => (aviso = a))
   const avisar = flotante.avisar
   // Donde hay botones abajo (vender, la cámara, el alta) los avisos van arriba.
-  const avisoArriba = $derived(simple || enPublicar !== null || escaner || enCompra || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
+  const avisoArriba = $derived(simple || enPublicar !== null || escaner || enCompra || enConteo || vendiendo || enAsistente || verSinSistema || partes[1] === 'nuevo')
 
   function alNavegar(): void {
     // Al salir del alta se olvida con qué se había empezado.
@@ -354,6 +356,8 @@
         <PantallaInicio {anotaciones} api={app.api} franja={vista.franja} {avisar} soloNotas />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
         <Datos {anotaciones} operador={vista.operador} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
+      {:else if enConteo}
+        <ContarStock api={app.api} {catalogo} {rol} franja={vista.franja} {avisar} />
       {:else if deOfertas && enBorrador}
         {#key partes[1]}
           <OfertaBorrador
@@ -485,10 +489,10 @@
       {:else}
         <PantallaInicio compras={compras.lista} {anotaciones} api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} tablero={rol === 'DUENO' ? tablero : undefined} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
       {/if}
-      {#if simple && (verDia || verVencen || verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
+      {#if simple && (verDia || verVencen || verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && !enConteo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && enPublicar === null && !verSinSistema && !verDia && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && enPublicar === null && !verSinSistema && !verDia && !enConteo && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
   {#if aviso && (vista.operador || consultando || enCompra)}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>

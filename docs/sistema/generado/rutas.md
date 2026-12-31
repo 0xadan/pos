@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-486 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+491 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -136,6 +136,11 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/celular/anotaciones | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/anotaciones.go subirAnotaciones |
 | /api/celular/caja | GET | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/celular.go cajaCelular |
 | /api/celular/compras/{id}/fotos | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go subirFotoCompra |
+| /api/celular/conteo | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/conteo.go ver |
+| /api/celular/conteo/productos/{id} | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/conteo.go producto |
+| /api/celular/conteo/renglones | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/conteo.go anotar |
+| /api/celular/conteo/{id}/aplicar | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/conteo.go aplicar |
+| /api/celular/conteo/{id}/descartar | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/conteo.go descartar |
 | /api/celular/control-gondola | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/control_gondola.go paraControlar |
 | /api/celular/copia/catalogo | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/copia.go copiaCatalogo |
 | /api/celular/copia/clientes | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/celular.go copiaClientes |

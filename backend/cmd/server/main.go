@@ -799,6 +799,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	diagPantalla := &diagnosticoPantalla{celulares: celulares, sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
 		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
+	conteos := catalogo.NuevosConteos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	codigos := sesion.NuevosCodigos(reloj.Sistema{})
 	svcCelulares := sesion.NuevoCelulares(base, reloj.Sistema{}, codigos, ini.auditoria, difusor, ini.usuarios)
 	// Las rutas que además registra la entrada de celulares (T-AND1-02): se atienden solo las de permisos.Celular.
@@ -897,7 +898,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 			sesion: svcSesion, celulares: svcCelulares, usuarios: ini.usuarios, difusor: difusor,
 			modulos: []servidor.Registrador{rutasCatalogo, rutasPOS, rutasPagos, rutasContabilidad, rutasOfertas, rutasHardware,
 				iahttp.Rutas(svcIA, logger), iahttp.RutasAsistente(svcAsistente, logger),
-				rutasCatalogoCelular, ofertashttp.RutasCelular(svcOfertas, logger), poshttp.RutasCelular(svcPOS, logger),
+				rutasCatalogoCelular, catalogohttp.RutasConteo(conteos, logger), ofertashttp.RutasCelular(svcOfertas, logger), poshttp.RutasCelular(svcPOS, logger),
 				contabilidadhttp.RutasCelular(svcContabilidad, logger),
 				pagoshttp.RutasCelular(svcPagos, func() bool { return vigentes.Actual().MPIntegracionEnabled }, logger)}}))
 	}

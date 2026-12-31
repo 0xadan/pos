@@ -169,6 +169,13 @@ func unir(partes ...string) string {
 	return strings.Join(out, " · ")
 }
 
+func cuantos(n int64, uno, varios string) string {
+	if n == 1 {
+		return "1 " + uno
+	}
+	return strconv.FormatInt(n, 10) + " " + varios
+}
+
 func venta(antes string, numero int64) string {
 	if numero <= 0 {
 		return ""
@@ -243,6 +250,10 @@ func frase(accion string, d detalleResumen, nombre string, numero int64) string 
 		return unir(venta("Venta ", numero), fmt.Sprintf("%d → %d cuotas", elegidas, pagadas), recargo)
 	case "AJUSTE_STOCK":
 		return unir(nombre, d.texto("antes")+" → "+d.texto("despues"), motivo)
+	case "CONTEO_STOCK_APLICADO":
+		contados, _ := d.entero("contados")
+		ajustes, _ := d.entero("ajustes")
+		return unir(cuantos(contados, "producto contado", "productos contados"), cuantos(ajustes, "corregido", "corregidos"))
 	case "LOTE_CONTROLADO":
 		declarado, _ := d.entero("declarado_centavos")
 		cuanto := "Sin diferencia"

@@ -41,6 +41,8 @@ const (
 	AccionProductoBaja  = "PRODUCTO_DADO_DE_BAJA"
 	// AccionAjusteStock: el Dueño corrigió a mano el stock de un producto (propuesta 0133), sin PIN, entidad producto.
 	AccionAjusteStock = "AJUSTE_STOCK"
+	// AccionConteoAplicado: se aplicó un conteo de stock (RF-97), con PIN, entidad conteo_stock.
+	AccionConteoAplicado = "CONTEO_STOCK_APLICADO"
 	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
 	// entidad pago_pendiente, sin PIN.
 	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
@@ -58,7 +60,7 @@ const (
 func Acciones() []string {
 	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionPrecioBajoRechazado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado,
-		AccionPedidoBorrador, AccionPedidoEncargado}
+		AccionPedidoBorrador, AccionPedidoEncargado, AccionConteoAplicado}
 }
 
 // entidadProducto es LOG_AUDITORIA.entidad de los cambios de precio.
@@ -369,6 +371,19 @@ type Repositorio interface {
 	// Control de góndola (RF-96). ListarParaControlar: activos con precio fijo, primero lo que hace más tiempo no se mira.
 	InsertarControl(ctx context.Context, q db.Ejecutor, f FilaControl) error
 	ListarParaControlar(ctx context.Context, q db.Ejecutor, rubroID int64, limite int) ([]dominio.ParaControlar, error)
+	// Conteo de stock (RF-97). RenglonesConteo y RenglonConteo dan el último renglón de cada producto, sin los que se sacaron.
+	ConteoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.ConteoStock, error)
+	LeerConteo(ctx context.Context, q db.Ejecutor, id int64) (dominio.ConteoStock, error)
+	UltimoConteoAplicado(ctx context.Context, q db.Ejecutor) (time.Time, error)
+	InsertarConteo(ctx context.Context, q db.Ejecutor, usuarioID int64, ahora time.Time) (int64, error)
+	CerrarConteo(ctx context.Context, q db.Ejecutor, id int64, como dominio.CierreConteo, usuarioID int64, autorizo *int64, ahora time.Time) error
+	RenglonesConteo(ctx context.Context, q db.Ejecutor, conteoID int64, global bool) ([]dominio.RenglonConteo, error)
+	RenglonConteo(ctx context.Context, q db.Ejecutor, conteoID, productoID int64) (dominio.RenglonConteo, bool, error)
+	LeerFilaConteo(ctx context.Context, q db.Ejecutor, clave string) (FilaConteo, bool, error)
+	InsertarFilaConteo(ctx context.Context, q db.Ejecutor, f FilaConteo) error
+	UltimaFilaConteo(ctx context.Context, q db.Ejecutor, conteoID int64) (int64, error)
+	UltimoMovimientoStock(ctx context.Context, q db.Ejecutor, productoID int64) (int64, error)
+	ContarAjustesDeConteo(ctx context.Context, q db.Ejecutor, conteoID int64) (int, error)
 	RolDeUsuario(ctx context.Context, q db.Ejecutor, id int64) (string, error)
 	QuitarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
 	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.

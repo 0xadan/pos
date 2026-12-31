@@ -38,6 +38,7 @@ export const ICONOS = {
   asistente: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8.5 10.5h.5M12 10.5h.5M15.5 10.5h.5"/>',
   compartir: '<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="m8.2 10.8 7-3.6M8.2 13.2l7 3.6"/>',
   reloj: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  contar: '<path d="M4 4h16v16H4zM4 10h16M10 4v16"/>',
   calendario: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',
 } as const
 

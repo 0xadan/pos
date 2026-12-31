@@ -54,6 +54,19 @@ apagado. Lo mismo al anular una compra.
 
 «Avisar con» (`FijarStockMinimo`) no manda avisos: hace que el producto aparezca en Reposición.
 
+## Contar stock con el celular
+
+`backend/internal/catalogo/servicio/conteo.go` (RF-97; rutas `/api/celular/conteo…`, solo en la entrada de los celulares). Contar
+no mueve el stock. `Aplicar` suma al stock del momento **la diferencia** entre lo contado y lo que decía el sistema al contar, así
+no se pierde lo vendido en el medio; poner el número contado borraría esas ventas. Se niega si:
+
+- después de lo que vio quien aplica (`hasta`) se contó algo más (`Descartar` también);
+- a un producto le ajustaron el stock a mano después de contarlo: hay que contarlo de nuevo.
+
+Lo que dejó de controlar stock se saltea. Aplicar dos veces devuelve lo mismo. «Lo que decía el sistema» se lee al guardar el
+renglón: una venta hecha entre contar los envases y tocar «Guardar» sale como diferencia, igual que una venta sin sistema que
+todavía no se pasó.
+
 ## Cargar una compra
 
 `RegistrarCompraConAlertas` (`compras.go`) sirve para la compra a mano y para la que viene de una boleta. En una sola
@@ -105,7 +118,7 @@ Lo que falta lo decide una persona en la pantalla de revisión. Las listas de pr
 ## Trampas
 
 - **El stock negativo es válido.** Quiere decir que se vendió algo que no se había cargado.
-- **Las claves con dos puntos son del sistema** (`merma:`, `stock-inicial:`, `compra-anulada:`). Un ajuste a mano con
+- **Las claves con dos puntos son del sistema** (`conteo:`, `merma:`, `stock-inicial:`, `compra-anulada:`). Un ajuste a mano con
   una clave así se rechaza: se haría pasar por otra cosa.
 - **Anular una compra con el control prendido después de cargarla no descuenta nada**, porque nunca sumó.
 - **Un renglón con costo 0 no baja el costo**: se toma como «no lo sé».

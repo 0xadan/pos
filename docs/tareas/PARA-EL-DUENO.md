@@ -187,3 +187,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-AND3-04 Control de góndola (2026-12-30)
 - **[Persona] Celular e impresora reales:** en Imprimir › Control de góndola tocá «Escanear», leé un producto y contestá «No, imprimir»: la etiqueta tiene que salir en el momento. Al volver a la lista, ese producto ya no tiene que estar entre los primeros.
 - **[Persona] Sin señal:** en el fondo del local, contestá dos o tres. Al volver la conexión tienen que subir solos, y las etiquetas pedidas aparecen en Imprimir.
+
+## T-AND3-05 Conteo de stock (2026-12-31)
+- **[Persona] Celular real:** con el control de stock prendido, en Más › Contar stock escaneá dos o tres productos, cerrá la app, volvé y aplicá con tu PIN. En la PC el stock tiene que quedar como lo contaste.
+- **Para saber:** antes de contar, pasá a la caja las ventas hechas sin sistema y cargá la mercadería que llegó. Si no, el conteo toma esa diferencia como faltante o sobrante.
+- **Para saber:** si dos personas cuentan el mismo producto a la vez en dos lugares, vale lo último. Para juntar góndola y depósito, el segundo tiene que tocar «Sumar».
