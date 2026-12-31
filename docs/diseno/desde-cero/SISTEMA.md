@@ -40,7 +40,7 @@ Inter (ADR 0076), números tabulares. Escala en px / peso: total 44/900, precio 
 
 ## Componentes
 
-- **Botón**: principal (azul lleno, uno por pantalla o ventana), secundario (borde), fantasma (sin borde), peligro (texto rojo). Estados: normal, mouse encima, foco, deshabilitado. Cobrar es el único grande. Los de solo ícono llevan nombre al pasar el mouse. «Agregar a una lista» va con borde punteado, pegado a la lista.
+- **Botón**: principal (azul lleno, uno por pantalla o ventana), secundario (borde), fantasma (sin borde), peligro (texto rojo). Estados: normal, mouse encima, foco, deshabilitado. Cobrar es el único grande. Los de solo ícono llevan nombre al pasar el mouse. «Agregar a una lista» va con borde azul lleno, fondo transparente y texto azul en negrita, pegado a la lista. El borde punteado quiere decir solo «apagado».
 - **Campo**: rótulo arriba siempre visible; foco con borde azul de 2 px; error con borde rojo, ícono y una frase que dice cómo arreglarlo; unidad a la derecha. Especiales: código de la caja, buscador, lista para elegir, PIN (con teclado físico).
 - **Elegir**: fila de botones (una entre pocas), círculos (una entre varias con detalle), casilla (sí o no), llave con la palabra «prendido/apagado».
 - **Tabla**: encabezado azul que ordena al tocarlo, números a la derecha, selección múltiple con casilla, renglón elegido con fondo, borde y negrita.

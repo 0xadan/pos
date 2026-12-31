@@ -73,7 +73,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-14 | Pedir y guardar un motivo al abrir el cajón con `G` y al dar un descuento con `D`, para que el informe de control (RF-76) lo muestre | T-PC4-05 | Hoy solo las anulaciones tienen motivo |
 | 2026-12-14 | Índice por fecha_hora en log_auditoria (el informe de control recorre la tabla; hoy sin índice) — migración cuando 0035/0036 estén integradas | T-PC4-05 | Revisor de datos |
 | 2026-12-15 | Ofertas por kg para pesables («tomate a $X/kg»): hoy solo van en venta cruzada porque la etiqueta de la balanza trae el importe impreso (RN-06) | T-PC5-01 | Dueño delegado |
-| 2026-12-15 | Devolución parcial de una oferta (1 de 2 yogures 2x$3.500) con recálculo del descuento; hoy se devuelve toda la oferta junta | T-PC5-01 | Abogado del diablo (AD-2) |
+| 2026-12-15 | Devolución parcial de una oferta (1 de 2 yogures 2x$3.500) con recálculo del descuento; hoy se devuelve toda la oferta junta. *Nota 2026-12-31: la propuesta 0192 la cubre en parte (devolución de la escalera y del descuento por monto); la oferta por cantidad sigue como estaba* | T-PC5-01 | Abogado del diablo (AD-2) |
 | 2026-12-15 | ~~Varias ventas cruzadas con el mismo disparador (pan→cheddar y pan→manteca a la vez); hoy un producto está en una sola oferta vigente~~ **Hecha en T-NUE-33 (2026-12-23):** se guardan y la caja aplica la que más conviene (ADR 0098) | T-PC5-01 | Dueño delegado (AD-4) |
 | 2026-12-15 | Limpieza de fotos huérfanas en `fotos/` (hoy nunca se borran) y fotos dentro del backup | T-PC5-04 | ADR 0053 |
 | 2026-12-15 | Respaldo de Open Food Facts para la foto del producto (RF-56) | T-PC5-04 | H1 del análisis |
@@ -96,7 +96,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | «Guardar imagen» en Publicar cuando el portapapeles no deja copiar la imagen (CU-04 lo prevé para el celular) | T-PC5-02 (diseño) | Dueño |
 | 2026-12-15 | Logo del comercio en las piezas de Publicar (CU-04 dice «con logo»; hoy va el nombre de fantasía) | T-PC5-02 (diseño) | Dueño |
 | 2026-12-16 | ~~«Volver a la anterior» en el antes/después de «Quitar fondo» (se puede con las rutas de hoy, volviendo a subir la foto anterior)~~ **Hecha en T-NUE-119 (2026-12-25):** sin volver a subirla (ADR 0053) | T-PC5-04 (diseño) | Dueño |
-| 2026-12-16 | Cartel «Escalera por cantidad» (Llevando 1/2/3 o más): la oferta tiene un solo escalón | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Cartel «Escalera por cantidad» (Llevando 1/2/3 o más): la oferta tiene un solo escalón. *Nota 2026-12-31: la propuesta 0192 la cubre en parte (la escalera de 1 a 3 escalones, después de la puesta en marcha); el cartel queda por dibujar* | T-PC5-03 (diseño) | Dueño |
 | 2026-12-16 | Cartel «Producto nuevo» (no es oferta): con las etiquetas de góndola | T-PC5-03 (diseño) | Dueño |
 | 2026-12-16 | Marcar qué ofertas tienen cartel colgado y avisar al terminar «Sacá el cartel de …» | T-PC5-03 (diseño) | Dueño |
 | 2026-12-16 | Etiquetas de góndola (RF-15) con el estilo de imagen de `Etq80Horizontal`, por el camino de ADR 0068 | T-PC5-03 (diseño) | Dueño |

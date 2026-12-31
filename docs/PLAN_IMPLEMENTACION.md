@@ -436,3 +436,20 @@ Después de cerrar las tareas técnicas y Android, hacer una sola sesión de pue
 - Verificar Mercado Pago con cuentas y transferencias reales.
 - Hacer 50 cobros QR seguidos y un piloto de una semana con StarPOS de respaldo.
 - Confirmar dos semanas operando sin StarPOS y recién ahí apagarlo (era T-PC4-06; criterio de PC-4, doc sección 9).
+
+---
+
+## Después de la puesta en marcha
+
+**No se empiezan hasta que el sistema esté instalado y vendiendo en el local** (alcance congelado del 2026-12-11). Antes de anunciar un sorteo, el Dueño consulta la parte legal (abogado, contador o lotería provincial). Propuesta 0192 (aprobada por el Dueño el 2026-12-31; la aplicación al documento maestro figura en la propia propuesta). Orden de la propuesta: la 157 primero; la 160 usa la lista de participantes de la 159; la 161 es independiente.
+
+- [ ] **T-NUE-157 Oferta que se apaga sola bajo el costo.** RN-25 (propuesta 0192, decisión 2): si el costo de un producto sube y una oferta de precio queda por debajo del costo, deja de aplicarse sola a las unidades que se carguen desde ese momento y avisa «Sacá el cartel», también en las ofertas que ya existen; vuelve cuando el Dueño la corrige. Lámina: `docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofertas/project/P-Oferta-escalera-bajo-margen-1920.dc.html`.
+  *Acepta:* CP-150.
+- [ ] **T-NUE-158 Oferta por escalera.** RF-14, RN-31 y RN-18 (propuesta 0192): de 1 a 3 escalones desde 2 unidades para un producto o un grupo de precio; cada escalón por debajo del anterior; un escalón por debajo del piso de margen se guarda solo con el PIN del Dueño. Láminas: `P-Oferta-escalera-1920.dc.html` y `P-Oferta-escalera-bajo-margen-1920.dc.html`, en la misma carpeta `project/`. Depende de T-NUE-157.
+  *Acepta:* CP-133 y CP-143.
+- [ ] **T-NUE-159 Oferta por categoría.** RF-14, RN-31, RN-18 y RF-16 (propuesta 0192): un porcentaje para los productos de una categoría, con el piso de margen producto por producto (costo real, comisión más alta cargada) y la lista de los que quedan afuera con su motivo; aceptar un producto nuevo lo deja en auditoría (`OFERTA_PRODUCTO_ACEPTADO`). Láminas: `P-Oferta-categoria-1920.dc.html` y `P-Cartel-categoria-80mm.dc.html`, en la misma carpeta `project/`. Depende de T-NUE-158.
+  *Acepta:* CP-134, CP-135, CP-146 y CP-147.
+- [ ] **T-NUE-160 Descuento por monto.** RF-14, RF-84, RN-18 y RN-31 (propuesta 0192): un porcentaje cuando la compra llega a un importe, con el aviso «Le faltan $X para el N % de descuento» y la devolución parcial recalculada (decisión 3). Usa la lista de participantes de T-NUE-159. Láminas: `P-Oferta-monto-1920.dc.html`, `C-Venta-descuento-por-monto-1920.dc.html` y `C-Venta-falta-para-descuento-1920.dc.html`, en la misma carpeta `project/`. Depende de T-NUE-159.
+  *Acepta:* CP-136, CP-137, CP-144 y CP-145.
+- [ ] **T-NUE-161 Sorteo con cupones.** RF-100 y RN-32 (propuesta 0192): sorteo con nombre, premio y números por monto; cupón impreso por el outbox, cupones gratis con tope diario, elección del ganador con PIN y una sola vez, premio retirado como consumo interno, y enlace de WhatsApp validado. Láminas: `P-Sorteos-1920.dc.html`, `P-Sorteo-nuevo-1920.dc.html`, `P-Sorteo-en-marcha-1920.dc.html`, `P-Sorteo-elegir-ganador-1920.dc.html`, `P-Sorteo-ganador-1920.dc.html`, `P-Sorteo-suspender-1920.dc.html`, `P-Sorteos-vacio-1920.dc.html` y los `P-Cupon-sorteo-*-80mm.dc.html`, en la misma carpeta `project/`. Independiente de las otras cuatro.
+  *Acepta:* CP-138 a CP-142, CP-148 y CP-149.

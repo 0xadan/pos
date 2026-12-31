@@ -33,9 +33,9 @@ Los nombres son los archivos del lienzo sin `.dc.html`. Cuando una pantalla exis
 | RF-11 | Facturado de 12 meses, alertas al 80 % y 95 %, sugerir CUIT | H-Facturacion-y-tope-1920, K-Registrando-1920, K-Negocio-1920, Z-Salud-1920, I-Hoy-1920 | A medias: falta la aclaración «facturado, no ingresos brutos» y hay un solo umbral de aviso. |
 | RF-12 | Datos del código al dar de alta, con fuente y foto sugerida | P-Producto-nuevo-1920, C-Producto-nuevo-1024, P-Foto-1920, H-Fiado-precios-y-stock-1920 | Cubierto. |
 | RF-13 | Aumento masivo con etiquetas a la cola | P-Aumento-1920, P-Aumento-confirmar-1920, P-Etiquetas-1920 | Cubierto. |
-| RF-14 | Ofertas: precio, cantidad, combo, venta cruzada, margen mínimo | P-Ofertas-1920, P-Oferta-1920, P-Oferta-bajo-margen-1920, P-Oferta-con-ventas-1920 | Cubierto. |
+| RF-14 | Ofertas: precio, cantidad, combo, venta cruzada, margen mínimo | P-Ofertas-1920, P-Oferta-1920, P-Oferta-bajo-margen-1920, P-Oferta-con-ventas-1920 | Cubierto. Escalera, por categoría y por monto están en `propuestas-2026-12-31-sorteo-ofertas/`: P-Ofertas-tipos-nuevos-1920, P-Oferta-escalera-1920, P-Oferta-escalera-bajo-margen-1920, P-Oferta-categoria-1920 y P-Oferta-monto-1920. Aprobadas por el Dueño el 2026-12-31 (propuesta 0192) y sin programar: se programan después de la puesta en marcha. |
 | RF-15 | Etiquetas de góndola y modelos propios | P-Etiquetas-1920, P-Etiquetas-falla-1920, P-Modelos-1920, P-Modelo-subir-1920 | Cubierto en la PC. La parte del celular es Android. |
-| RF-16 | Carteles de oferta en 80 mm y A4, modelos propios, lista de ofertas | P-Carteles-1920, P-Modelos-1920, P-Modelo-subir-1920, P-Ofertas-1920 | A medias: faltan A4 de a 2 y de a 4 y el precio por kilo o litro en el cartel. |
+| RF-16 | Carteles de oferta en 80 mm y A4, modelos propios, lista de ofertas | P-Carteles-1920, P-Modelos-1920, P-Modelo-subir-1920, P-Ofertas-1920 | A medias: faltan A4 de a 2 y de a 4 y el precio por kilo o litro en el cartel. El cartel de oferta por categoría («en productos participantes») está en `propuestas-2026-12-31-sorteo-ofertas/`: P-Cartel-categoria-80mm. Aprobado por el Dueño el 2026-12-31 (propuesta 0192) y sin programar. |
 | RF-17 | Listas de corredores con IA y comparación | Q-Listas-de-precios-1920, Q-Lista-revisar-1920 | Cubierto. |
 | RF-18 | Reposición por ventas + sugerencias IA | Q-Reposicion-1920, H-Asistente-1920 | A medias: la pantalla no muestra sugerencias de IA; solo llegan por el Asistente. |
 | RF-19 | Stock opcional (global, categoría, producto) | H-Fiado-precios-y-stock-1920, P-Categorias-1920, P-Stock-y-baja-1920 | A medias: no se ve cómo prenderlo o apagarlo por producto. |
@@ -103,7 +103,7 @@ Los nombres son los archivos del lienzo sin `.dc.html`. Cuando una pantalla exis
 | RF-81 | Facturación automática de cobros recibidos | I-Cobros-recibidos-1920, I-Facturar-o-no-es-venta-1920, I-Nota-de-credito-y-pausa-1920, H-Cuentas-de-cobro-1920 | Cubierto. |
 | RF-82 | Asistente IA de consultas | H-Asistente-1920, H-Asistente-estados-1920, H-Asistente-e-IA-1920 | Cubierto en la PC. |
 | RF-83 | Asistente con borradores | H-Asistente-1920, H-Boleta-y-respondiendo-1920 | Cubierto en la PC (pedido, etiquetas y compra a revisar). |
-| RF-84 | Aviso de venta cruzada en la caja | C-Venta-1920, C-Menus-1366 | Cubierto. |
+| RF-84 | Aviso de venta cruzada en la caja | C-Venta-1920, C-Menus-1366 | Cubierto. El aviso «Le faltan $2.400 para el 5 % de descuento» y el descuento por monto aplicado están en `propuestas-2026-12-31-sorteo-ofertas/`: C-Venta-falta-para-descuento-1920 y C-Venta-descuento-por-monto-1920. Aprobadas por el Dueño el 2026-12-31 (propuesta 0192) y sin programar: se programan después de la puesta en marcha. |
 | RF-85 | Combos sugeridos y simulador | P-Ideas-1920, P-Oferta-1920, P-Oferta-bajo-margen-1920 | A medias: período de 30 días (el RF, 90); falta costo real o estimado y avisos mostrados y aceptados. |
 | RF-86 | Antigüedad del fiado y saldo vencido | L-Deudores-1920, L-Clientes-1920, C-Cliente-1024, L-Enviar-saldo-1920, L-Alta-edicion-y-baja-1920 | A medias: el mensaje de WhatsApp no menciona el monto vencido. |
 | RF-87 | Búsqueda tolerante y sinónimos | C-Busqueda-1024, P-Sinonimos-1920, H-Caja-y-teclas-1920 | A medias: el sinónimo no deja elegir uno o dos sentidos. |
@@ -113,6 +113,7 @@ Los nombres son los archivos del lienzo sin `.dc.html`. Cuando una pantalla exis
 | RF-92 | Costo con impuestos | P-Productos-1920, P-Producto-nuevo-1920, Q-Cargar-compra-1920, Q-Proveedores-1920, H-Fiado-precios-y-stock-1920 | A medias: ver sección 2. |
 | RF-93 | Grupos de precio | P-Grupos-1920, P-Grupo-precio-distinto-1920, P-Cambiar-precio-del-grupo-1920, P-Producto-nuevo-1920, P-Aumento-1920, P-Vista-del-cajero-1920 | A medias: la vista del cajero muestra costo y margen. |
 | RF-99 | Vista simple del celular, por persona | `propuestas-2026-12-30-encargado/`: H-Usuarios-encargado-1920 (una llave por persona), H-Usuarios-vista-simple-PIN-1920 | Aprobada por delegación del Dueño el 2026-12-30 (T-AND1-04). Las pantallas del celular están en `docs/diseno/android/04f-pantallas.html`. |
+| RF-100 | Sorteo con cupones | `propuestas-2026-12-31-sorteo-ofertas/`: P-Sorteos-1920, P-Sorteos-vacio-1920, P-Sorteo-nuevo-1920, P-Sorteo-en-marcha-1920, P-Sorteo-suspender-1920, P-Sorteo-elegir-ganador-1920, P-Sorteo-ganador-1920, P-Cupon-sorteo-80mm, P-Cupon-sorteo-reimpresion-80mm, P-Cupon-sorteo-gratis-80mm | Aprobadas por el Dueño el 2026-12-31 (propuesta 0192) y sin programar: se programan después de la puesta en marcha. |
 
 ## 2. RF sin cubrir o cubiertos a medias
 
