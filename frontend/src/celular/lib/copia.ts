@@ -312,6 +312,7 @@ export function fichaDe(c: Copia, id: number, conCosto: boolean, ahora: Date): F
     anterior: null,
     faltante: null,
     categoriaId: p.categoria_id,
+    foto: null,
     proveedor: conCosto ? (c.partes.proveedores.find((x) => x.id === p.proveedor_id)?.nombre ?? null) : null,
     vendido7: null,
     deCopia: cuandoDe(c),

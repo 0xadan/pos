@@ -16,6 +16,7 @@ const (
 	AnotacionEtiqueta   TipoAnotacion = "ETIQUETA"    // pedir la etiqueta de un producto (RF-15)
 	AnotacionCostoVisto TipoAnotacion = "COSTO_VISTO" // la calculadora de pack (RF-42)
 	AnotacionNota       TipoAnotacion = "NOTA"        // nota del turno (RF-91)
+	AnotacionFoto       TipoAnotacion = "FOTO"        // foto rápida de un producto (RF-56); va por su propia ruta
 	// Compra encargada (RF-78): solo de la persona a la que se la mandaron.
 	AnotacionRespuesta TipoAnotacion = "COMPRA_RESPUESTA"
 	AnotacionTerminada TipoAnotacion = "COMPRA_TERMINADA"
@@ -67,5 +68,6 @@ type ResultadoAnotacion struct {
 var (
 	ErrAnotacionTipo        = &Error{CodigoDatosInvalidos, "Esta anotación no se puede subir. Actualizá la app."}
 	ErrAnotacionSoloDueno   = &Error{"sin_permiso", "Un costo visto lo sube solo el Dueño."}
+	ErrFotoSoloDueno        = &Error{"sin_permiso", "La foto de un producto la sube solo el Dueño."}
 	ErrAnotacionNoEncargado = &Error{"sin_permiso", "Una nota del turno la sube el Dueño o un Cajero."}
 )

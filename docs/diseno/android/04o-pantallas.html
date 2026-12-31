@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 15 · foto rápida · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+.lamina .adjunto { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.lamina .adjunto > svg { margin-bottom: 14px; color: var(--primario); }
+.lamina .adjunto .campo { flex: 1; min-width: 0; }
+.lamina .adjunto select { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font: inherit; color: inherit; }
+
+/* Piezas nuevas de esta tanda: el recuadro cuadrado, el disparador y el antes y después. */
+.visor .marco.cuadrado { aspect-ratio: 1; width: min(84%, 420px); }
+.visor .producto { padding: 8px var(--e-4) 10px; background: rgba(7, 12, 20, .82); }
+.visor .producto b { display: block; font-size: var(--l-16); }
+.visor .producto small { font-size: var(--l-14); color: rgba(255, 255, 255, .86); }
+.visor .disparo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; padding: 8px var(--e-4) calc(var(--e-4) + env(safe-area-inset-bottom, 0px)); background: rgba(7, 12, 20, .82); }
+.app .visor .disparo .btn.texto { color: #FFFFFF; justify-self: start; padding: 0; }
+/* Con cuatro modos entran a lo ancho de un teléfono de 360. */
+.visor .modos { gap: 6px; padding-left: 12px; padding-right: 12px; }
+.app .visor .modos .chip { flex: 1 0 auto; justify-content: center; padding: 0 8px; }
+.app .visor .disparar { width: 72px; height: 72px; border-radius: 50%; background: #FFFFFF; border: 4px solid #070C14; outline: 3px solid #FFFFFF; }
+.foto-grande { display: block; width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 1; object-fit: contain; border-radius: var(--r-panel); background: #FFFFFF; border: 1px solid var(--linea); }
+.dos-fotos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-2); margin: 0; }
+.dos-fotos figure { margin: 0; } .dos-fotos figcaption { font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); margin-bottom: 4px; }
+.foto-ficha { width: 72px; height: 72px; flex: none; object-fit: contain; border-radius: var(--r-ctl); background: #FFFFFF; border: 1px solid var(--linea); }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 15 · foto rápida</h1>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND3-01). Siguen el flujo de <code>02-app-flow.md</code> §6.</p>
+  <p>El modo «Foto» lo ve solo el Dueño.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#sacar">Sacar</a></li><li><a href="#fondo">Quitar fondo</a></li><li><a href="#sin">Sin conexión y ficha</a></li></ul>
+  </div>
+  <h2 id="sacar">1 · Sacar</h2>
+  <div class="fila" id="f-sacar"></div>
+  <h2 id="fondo">2 · Quitar fondo</h2>
+  <div class="fila" id="f-fondo"></div>
+  <h2 id="sin">3 · Sin conexión y ficha</h2>
+  <div class="fila" id="f-sin"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const MODOS = ['Consultar', 'Etiqueta', 'Mayorista', 'Foto'];
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const codigo = '<svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"/></svg>';
+const visor = (extra, pista) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${extra}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div><div class="marco">${codigo}</div><p class="pista">${pista}</p>`;
+const hoja = (id, titulo, cuerpo, pie = '', clase = '') => `<section class="hoja ${clase}" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const p12 = (t) => `<p style="font-size:var(--l-12);color:var(--tinta-2)">${t}</p>`;
+const p14 = (t) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${t}</p>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const paquete = (fondo) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${fondo}"/><rect x="30" y="18" width="40" height="66" rx="4" fill="#2E7D4F"/><rect x="34" y="34" width="32" height="22" fill="#fff"/><path d="M38 41h24M38 48h16" stroke="#2E7D4F" stroke-width="3"/></svg>`);
+const CON = paquete('#B79F7E'), SIN = paquete('#FFFFFF');
+const abajo = `<div class="modos" role="group" aria-label="Modo de la cámara">${MODOS.map((m) => `<button type="button" class="chip" aria-pressed="${m === 'Foto'}">${m}</button>`).join('')}</div></div>`;
+const cuenta = (n) => `<span class="cuenta">${n === 1 ? '1 foto' : n + ' fotos'}</span>`;
+const aviso = (t) => `<div class="aviso arriba" role="status">${ico('ok')}<span class="t">${t}</span></div>`;
+const encuadre = (detalle) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${cuenta(7)}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button></div><div class="producto"><b>Yerba Playadito 1 kg</b><small>${detalle}</small></div><div class="marco cuadrado"></div><p class="pista">Que entre todo el producto</p><div class="disparo"><button type="button" class="btn texto">Otro producto</button><button type="button" class="disparar" aria-label="Sacar la foto"></button><span></span></div></div>`;
+const vista = (cuerpo, pie) => visor(cuenta(7), '') + '</div><div class="velo"></div>' + hoja('f', 'Yerba Playadito 1 kg', cuerpo, pie);
+const grande = `<img class="foto-grande" alt="Foto de Yerba Playadito 1 kg" src="${CON}">`;
+const btn = (c, t, no) => `<button type="button" class="btn ${c}"${no ? ' disabled' : ''}>${t}</button>`;
+const dos = `<div class="dos-fotos"><figure><figcaption>Antes</figcaption><img class="foto-grande" alt="Con fondo" src="${CON}"></figure><figure><figcaption>Después</figcaption><img class="foto-grande" alt="Sin fondo" src="${SIN}"></figure></div>`;
+const acciones = (no) => `<div class="opciones">${btn('borde', 'Sacar otra', no)}${btn('borde', 'Quitar fondo', no)}</div>`;
+pon('f-sacar',
+  lamina('Leer el código', visor(cuenta(7), 'Apuntá al código de barras') + abajo, [['Contador', 'Las fotos de esta tanda; con cero no se ve'], ['No está cargado', 'La misma hoja que en Consultar']])
+  + lamina('Encuadrar', encuadre('Sin foto'), [['El recuadro', 'La foto sale cuadrada, con lo que entra ahí'], ['Mientras tanto', 'No lee otro código']])
+  + lamina('Ya tiene foto', encuadre('Ya tiene foto: la nueva la reemplaza'), [])
+  + lamina('Ver la foto', vista(grande + acciones() + p12('Quitar fondo manda la foto a Google.'), btn('lleno principal', 'Guardar')), [['Guardar', 'Vuelve a la cámara, lista para el próximo'], ['Cerrar', 'No guarda nada']])
+  + lamina('Guardada', visor(cuenta(8), 'Apuntá al código de barras') + abajo + aviso('Foto guardada'), []));
+pon('f-fondo',
+  lamina('Quitando', vista(grande + `<div role="status">${p14('Quitando el fondo… Puede tardar hasta 45 segundos.')}</div>`, btn('lleno principal', 'Guardar', true)), [['Ya está guardada', 'La foto con fondo se guarda antes de quitarlo']])
+  + lamina('Antes y después', vista(dos, btn('texto', 'Volver a la original') + btn('lleno principal', 'Guardar')), [])
+  + lamina('No se pudo', vista(grande + `<p class="fallo" role="alert">${ico('error')}No se pudo quitar el fondo. Queda la original.</p>`, btn('lleno principal', 'Seguir')), [['Sin cupo', '«Llegaste al tope de fondos quitados de hoy. Probá mañana. Queda la original.»'], ['Se cortó', '«Se cortó la conexión. Mirá en la ficha cómo quedó.»']]));
+const ficha = (extra) => sis() + `<header class="barra-arriba"><button type="button" class="btn-icono" aria-label="Atrás">${ico('atras')}</button><h1>Producto</h1></header><main class="cuerpo"><div class="cab-prod"><img class="foto-ficha" alt="Foto de Yerba Playadito 1 kg" src="${CON}"><div><b>Yerba Playadito 1 kg</b><small>7790387000016 · Almacén</small>${extra}</div></div><div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong></div></main>`;
+pon('f-sin',
+  lamina('Sin conexión', vista(grande + `<button type="button" class="btn borde ancho">Sacar otra</button>` + p12('El fondo se quita después, desde la ficha.'), btn('lleno principal', 'Guardar')), [['Al guardar', '«Foto anotada. Sube sola al volver la conexión»']])
+  + lamina('Ficha, Dueño', ficha(btn('texto', 'Quitar fondo')), [['Quitar fondo', 'Abre la misma hoja, ya quitándolo'], ['Sin foto', 'La ficha queda como hoy']])
+  + lamina('Ficha, los demás', ficha(''), []));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

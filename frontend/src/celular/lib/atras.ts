@@ -72,6 +72,11 @@ export function atraparAtras(alVolver: () => void): () => void {
   return unico.atrapar(alVolver)
 }
 
+/** Sale de la pantalla aunque haya algo abierto encima, que tiene su propia entrada en el historial. */
+export function salirDelTodo(): void {
+  history.go((history.state as { posAtras?: boolean } | null)?.posAtras === true ? -2 : -1)
+}
+
 /** `use:` para un diálogo que no es una Hoja: el «Atrás» del teléfono lo cierra. */
 export function cierraConAtras(_nodo: Node, cerrar: () => void): { update(c: () => void): void; destroy(): void } {
   let actual = cerrar

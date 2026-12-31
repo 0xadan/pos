@@ -4,7 +4,7 @@
 // 2. Viaja siempre con la misma clave; la PC la aplica una sola vez (CP-114).
 // 3. Sale de acá solo cuando la PC contestó que está, o cuando alguien la descarta (CP-115).
 import { ErrorApi } from '../../lib/api'
-import { POR_ENVIO, leToca, paraEnviar, type AlmacenAnotaciones, type Anotacion, type DatosAnotacion, type TipoAnotacion } from '../lib/anotaciones'
+import { POR_ENVIO, leToca, llevaFoto, paraEnviar, type AlmacenAnotaciones, type Anotacion, type DatosAnotacion, type TipoAnotacion } from '../lib/anotaciones'
 import type { NivelFaltante } from '../../lib/faltantesApi'
 import type { ApiCelular, Rol } from '../lib/apiCelular'
 
@@ -38,7 +38,7 @@ export function crearAnotaciones(op: {
   autor: () => { id: number; nombre: string } | null
   /** Quién sube; null: nadie adentro o sin conexión. */
   sube: () => { usuarioId: number; rol: Rol } | null
-  /** Manda la foto de una boleta. */
+  /** Manda la foto de una boleta o de un producto. */
   subirFoto?: (a: Anotacion) => Promise<void>
   /** Se cortó al mandar. */
   alCortar?: () => void
@@ -93,8 +93,8 @@ export function crearAnotaciones(op: {
       await op.subirFoto!(a)
     } catch (e) {
       if (!(e instanceof ErrorApi) || e.codigo === 'sin_conexion') throw e
-      // Un error de la PC (5xx) se vuelve a probar; lo demás no va a cambiar solo.
-      if (e.estado >= 400 && e.estado < 500 && e.estado !== 401) await rechazar(a, e.message)
+      // Un error de la PC (5xx) o la falta del PIN se vuelve a probar; lo demás no va a cambiar solo.
+      if (e.estado >= 400 && e.estado < 500 && e.estado !== 401 && e.codigo !== 'sin_operador') await rechazar(a, e.message)
       return
     }
     await sacarla([a.clave])
@@ -105,8 +105,8 @@ export function crearAnotaciones(op: {
     const yo = op.sube()
     if (yo === null) return
     const mias = pendientes().filter((a) => leToca(a, yo))
-    const van = mias.filter((a) => a.tipo !== 'COMPRA_FOTO')
-    const fotos = op.subirFoto ? mias.filter((a) => a.tipo === 'COMPRA_FOTO') : []
+    const van = mias.filter((a) => !llevaFoto(a.tipo))
+    const fotos = op.subirFoto ? mias.filter((a) => llevaFoto(a.tipo)) : []
     // Cambió la persona o se cortó mientras subían.
     const sigue = () => op.sube()?.usuarioId === yo.usuarioId && op.sube()?.rol === yo.rol
     try {
@@ -117,10 +117,15 @@ export function crearAnotaciones(op: {
         const lote = van.slice(i, i + POR_ENVIO).filter((a) => lista.includes(a))
         if (lote.length > 0) await mandar(lote)
       }
+      // Si una no entró, las más nuevas del mismo producto la esperan: queda la última sacada.
+      const trabados = new Set<number>()
       for (const [i, f] of fotos.entries()) {
         if (!sigue()) return
         enviando = fotos.length - i
-        if (lista.includes(f)) await mandarFoto(f)
+        const id = f.tipo === 'FOTO' ? f.datos.producto_id : undefined
+        if (!lista.includes(f) || (id !== undefined && trabados.has(id))) continue
+        await mandarFoto(f)
+        if (id !== undefined && lista.includes(f)) trabados.add(id)
       }
     } catch (e) {
       // Quedan guardadas y se mandan en la próxima.

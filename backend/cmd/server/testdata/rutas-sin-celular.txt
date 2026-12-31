@@ -26,7 +26,6 @@ GET /api/caja/panel
 GET /api/caja/recargos-cuotas
 GET /api/caja/teclado
 GET /api/clientes/{id}/aptitud-cobro-cc
-GET /api/productos/{id}/foto
 GET /api/caja/ticket/aptitud-cobro
 GET /api/caja/ticket/codigo/{codigo}
 GET /api/caja/turno
@@ -288,11 +287,9 @@ POST /api/productos/importar
 POST /api/productos/{id}/baja
 POST /api/productos/{id}/codigos
 POST /api/productos/{id}/foto
-POST /api/productos/{id}/foto/quitar-fondo
 POST /api/productos/{id}/foto/sugerida
 POST /api/productos/{id}/foto/sugerida/buscar
 POST /api/productos/{id}/foto/sugerida/descartar
-POST /api/productos/{id}/foto/volver
 POST /api/productos/{id}/reactivar
 POST /api/productos/{id}/stock/ajuste
 POST /api/productos/{id}/stock/inicial

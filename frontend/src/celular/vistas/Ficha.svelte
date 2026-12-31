@@ -16,6 +16,8 @@
   import { NO_ESTA } from '../lib/catalogoConCopia'
   import type { Cotizacion } from '../lib/costosCelular'
   import { cuando, ganancia, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
+  import type { FotosCelular } from '../lib/fotoRapida'
+  import FotoRapida from '../componentes/FotoRapida.svelte'
   import type { ProductosCelular } from '../lib/productosCelular'
   import { precioDeCopia } from '../lib/textoCopia'
 
@@ -27,8 +29,11 @@
     franja,
     avisar,
     costos = undefined,
+    fotos = undefined,
     anotaciones,
   }: {
+    /** Sin nadie adentro no hay: la foto no está en la copia. */
+    fotos?: FotosCelular
     anotaciones: ColaDeProductos
     /** Encargado (lámina 04f): el costo en las listas, en la misma ficha. */
     costos?: () => Promise<Cotizacion[]>
@@ -53,6 +58,18 @@
   const puedeCambiar = $derived(ficha !== null && !ficha.sinPrecioFijo && ficha.precio !== null && (rol === 'DUENO' || ficha.grupo === null))
 
   let cotizaciones = $state.raw<Cotizacion[] | null>(null)
+  /** La foto, cuando llega: la ficha no la espera. */
+  let foto = $state.raw<{ url: string; vista: string } | null>(null)
+  /** Lo que muestra la hoja, tomado al abrirla: si se corta la conexión, la ficha cambia y la hoja no. */
+  let quitandoFondo = $state.raw<{ producto: { id: number; nombre: string }; vista: string; fotos: FotosCelular } | null>(null)
+  const urlFoto = $derived(ficha?.foto ?? null)
+  $effect(() => {
+    const url = urlFoto
+    if (url === null || !fotos) return void (foto = null)
+    void fotos.ver(url).then((vista) => {
+      if (url === urlFoto) foto = vista === null ? null : { url, vista }
+    })
+  })
 
   async function cargar(): Promise<void> {
     error = null
@@ -137,8 +154,15 @@
 <Franja estado={franja} />
 <main class="cuerpo">
   {#if ficha}
-    <div class="cab-prod">
-      <div><b>{ficha.nombre}</b><small>{[ficha.codigo, ficha.rubro].filter(Boolean).join(' · ')}</small></div>
+    <div class="cab-prod" class:al-lado={foto !== null}>
+      {#if foto}<img class="foto-ficha" src={foto.vista} alt="Foto de {ficha.nombre}" />{/if}
+      <div>
+        <b>{ficha.nombre}</b><small>{[ficha.codigo, ficha.rubro].filter(Boolean).join(' · ')}</small>
+        {#if foto && fotos && rol === 'DUENO' && !ficha.deCopia && !fotos.porSubir(ficha.id)}<button
+            type="button"
+            class="btn texto"
+            onclick={() => (quitandoFondo = { producto: { id: ficha!.id, nombre: ficha!.nombre }, vista: foto!.vista, fotos: fotos! })}>Quitar fondo</button>{/if}
+      </div>
     </div>
     <div class="placa grande">
       <small>{ficha.pesable ? 'Precio por kilo' : 'Precio de venta'}</small>
@@ -224,6 +248,17 @@
     <Esqueleto />
   {/if}
 </main>
+{#if quitandoFondo}
+  <FotoRapida
+    producto={quitandoFondo.producto}
+    vista={quitandoFondo.vista}
+    fotos={quitandoFondo.fotos}
+    cerrar={() => {
+      quitandoFondo = null
+      void cargar()
+    }}
+  />
+{/if}
 {#if cambiando && ficha}
   <CambiarPrecio {ficha} {productos} {avisar} {cerrar} cambio={() => void cargar()} />
 {/if}

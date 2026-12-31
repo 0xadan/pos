@@ -1,6 +1,7 @@
 // Estado de la app del celular: une la lógica de lib/ con la API y el WebSocket.
 // Al abrir: primero GET /api/celular/sesion (sin llave, borra la verificación del Dueño) y después el WebSocket.
 import { ErrorApi, type Api } from '../../lib/api'
+import { rutaDeFoto } from '../lib/fotoRapida'
 import { crearEspera } from '../../lib/reconexion'
 import { crearConexion, type SocketMinimo } from '../../lib/ws'
 import type { Actualizacion } from '../lib/actualizacion'
@@ -25,7 +26,7 @@ const ENTRE_COPIAS_MS = 60_000
 const ENTRE_COMPRAS_MS = 20_000
 /** La compra baja al mandarla (RF-78): quien las hace pregunta más seguido que la copia. */
 const CADA_COMPRAS_MS = 60_000
-/** La foto de una boleta con los datos del teléfono. */
+/** Una foto con los datos del teléfono. */
 const ESPERA_FOTO_MS = 75_000
 
 /** El evento de Chrome para instalar con un botón. */
@@ -109,7 +110,7 @@ export function crearCelular(en: Entorno) {
       return o === null ? null : { id: o.usuarioId, nombre: o.nombre }
     },
     sube: () => (vista.franja === 'sin_red' ? null : vista.operador),
-    subirFoto: (a) => api.pedir('POST', `/api/celular/compras/${a.datos.pedido_id}/fotos`, a.foto, { esperaMs: ESPERA_FOTO_MS }),
+    subirFoto: (a) => api.pedir('POST', rutaDeFoto(a), a.foto, { esperaMs: ESPERA_FOTO_MS }),
     alDescartar: (a) => compras.alDescartar(a),
     // Si la PC contesta la sesión pero el envío se corta, se espera cada vez más: si no, sería un bucle.
     alCortar: () => {

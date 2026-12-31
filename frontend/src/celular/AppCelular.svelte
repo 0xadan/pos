@@ -10,6 +10,7 @@
   import { arma, conMas, puedeVer } from './lib/accesoCelular'
   import { crearAvisoFlotante, type Aviso } from './lib/avisos'
   import { cargarCostos } from './lib/costosCelular'
+  import { crearFotosCelular } from './lib/fotoRapida'
   import { crearCostosVistos, type Mayorista } from './lib/mayorista'
   import { seCorto } from './lib/anotarProducto'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
@@ -74,6 +75,8 @@
   const anotaciones = app.anotaciones
   // svelte-ignore state_referenced_locally
   const compras = app.compras
+  // svelte-ignore state_referenced_locally
+  const fotos = crearFotosCelular({ api: { pedir: app.api.pedir, fetch: app.fetch }, cola: anotaciones })
   // svelte-ignore state_referenced_locally
   const guardarCostoVisto = crearCostosVistos({ api: app.api, nuevaClave: () => crypto.randomUUID(), sinRed: () => sinRed, anotar: anotaciones.anotar })
   // svelte-ignore state_referenced_locally
@@ -270,7 +273,7 @@
       {/key}
     {:else if consultando}
       {#if escaner}
-        <Escaner {anotaciones} modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} />
+        <Escaner {anotaciones} modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} fotos={app.copia.conCostos ? fotos : undefined} />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
         <Datos {anotaciones} operador={vista.operador} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if partes[0] === 'productos' && Number(partes[1]) > 0}
@@ -360,7 +363,7 @@
       {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}
         <CartelesSimple api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
       {:else if escaner}
-        <Escaner {anotaciones} modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
+        <Escaner {anotaciones} modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} fotos={rol === 'DUENO' ? fotos : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
         <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {volverAlTicket} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if simple && partes[0] === 'precio'}
@@ -383,6 +386,7 @@
         {#key partes[1]}
           <Ficha
             {anotaciones}
+            {fotos}
             id={Number(partes[1])}
             {rol}
             {catalogo}

@@ -407,7 +407,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* CP-114 y CP-115.
 - [ ] **T-AND2-03 Compra encargada.** RF-78, RF-94, RN-27 y «Queda poco» de RF-18: encargar un pedido a una persona con tope, efectivo y porcentaje de consulta; motivo por renglón; respuestas de un toque; rendición; foto de la boleta (propuesta 0153). Backend primero. Depende de T-AND2-01 y T-AND2-05. *(cerrada salvo [Persona]: hacer una compra de prueba con un celular real)*
   *Acepta:* CP-106 a CP-108 y el escenario nuevo de HU-10.
-- [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56).
+- [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56). *(cerrada salvo [Persona]: sacar fotos con un celular real, también con la linterna y en modo avión)*
   *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
 - [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57.
   *Acepta:* CP-27.

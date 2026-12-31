@@ -68,6 +68,8 @@ export interface Ficha {
   anterior: string | null
   faltante: { desde: string; nivel: NivelFaltante } | null
   categoriaId: number
+  /** La ruta de la foto; null: no tiene, o no se sabe porque salió de la copia. */
+  foto: string | null
   /** Los dos, solo para el Dueño; si no, null. */
   proveedor: string | null
   vendido7: string | null
@@ -199,6 +201,7 @@ export function crearCatalogo(api: Api, rol: Rol) {
         anterior,
         faltante: marca ? { desde: marca.anotadoEn, nivel: marca.nivel } : null,
         categoriaId: p.categoriaId,
+        foto: p.fotoUrl,
         proveedor: rol === 'DUENO' ? (p.proveedorNombre ?? null) : null,
         vendido7: typeof vendido !== 'number' ? null : pesable ? formatearKg(vendido) : `${vendido / 1000} u`,
       }

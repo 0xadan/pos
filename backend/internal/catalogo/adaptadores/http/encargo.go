@@ -16,8 +16,8 @@ import (
 // Compra encargada (T-AND2-03, RF-78, RF-94, RN-27). El Dueño la manda y la mira; quien compra baja las suyas. Lo que
 // responde entra por POST /api/celular/anotaciones.
 
-// plazoFotoCompra es cuánto puede tardar en llegar una foto.
-const plazoFotoCompra = 75 * time.Second
+// plazoFotoCelular es cuánto puede tardar en llegar una foto por la conexión del celular.
+const plazoFotoCelular = 75 * time.Second
 
 // rutasEncargo son las del Dueño, en la PC y en su celular; las de quien compra están en rutasBorradores.
 func (m *manejador) rutasEncargo(mux *http.ServeMux) {
@@ -246,7 +246,7 @@ func (m *manejador) subirFotoCompra(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Sube por la conexión del celular: los 15 s de cualquier pedido no alcanzan.
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(plazoFotoCompra))
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(plazoFotoCelular))
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, servicio.MaxFotoEncargo))
 	if err != nil {
 		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {

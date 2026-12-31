@@ -22,6 +22,7 @@ func (m *manejador) rutasBorradores(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/celular/productos/{id}/costos", m.costosCelular)
 	mux.HandleFunc("POST /api/celular/costos-vistos", m.guardarCostoVisto)
 	mux.HandleFunc("POST /api/celular/anotaciones", m.subirAnotaciones)
+	mux.HandleFunc("POST /api/celular/productos/{id}/foto", m.subirFotoCelular)
 	mux.HandleFunc("GET /api/celular/copia/compras", m.misCompras)
 	mux.HandleFunc("POST /api/celular/compras/{id}/fotos", m.subirFotoCompra)
 }

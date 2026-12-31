@@ -4,6 +4,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Foto rápida de productos con el celular.** Entrás como Dueño, abrís Escanear, elegís «Foto», leés el código y sacás la foto: queda en el producto y se ve en la PC. Si ya tenía una, te avisa que la nueva la reemplaza. «Quitar fondo» manda la foto a Google, te muestra el antes y el después, y podés volver a la original. Sin conexión la foto queda en el celular y sube sola; el fondo se quita después, desde la ficha (T-AND3-01).
+- **La ficha del producto en el celular muestra su foto** a todos los que la usan (T-AND3-01).
 - **Mandar la compra al celular de quien va al mayorista.** Desde un pedido, en la PC o en tu celular, elegís quién compra, hasta cuánto puede gastar, el efectivo que le das y desde qué aumento tiene que consultarte. La persona ve la lista por rubro con el motivo de cada producto y contesta con un toque: «Lo llevé», «Llevé menos», «No había», «Estaba caro» o «Llevé otro». Anda sin conexión. Si algo subió mucho, le arma el WhatsApp para avisarte, y siempre ve cuánto lleva gastado contra el tope. Al terminar saca la foto de la boleta y le dice cuánto vuelto devolver. Podés mandarla sin mostrarle tus costos, y nunca ve precios de venta (T-AND2-03, ADR 0152).
 - **Ver la compra encargada en la PC.** Seguís lo que va contestando, ves la rendición y las fotos de la boleta, la leés con la IA si querés y te avisa si no coincide con lo anotado. «Llegó» carga lo que se compró, con el precio que se pagó. Nada mueve la caja, el stock ni los costos hasta que cargás la compra (T-AND2-03).
 - **Permiso «Hacer las compras»** en Configuración › Usuarios, para un Cajero y con tu PIN. Viene apagado (T-AND2-03).

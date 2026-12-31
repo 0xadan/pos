@@ -135,7 +135,7 @@ func (s *Servicio) UsarFotoSugeridaEAN(ctx context.Context, productoID int64, co
 	if err != nil {
 		return FotoGuardada{}, dominio.AtribucionFoto{}, err
 	}
-	g, err := s.fijarFoto(ctx, productoID, v, nil, &sug.AtribucionFoto)
+	g, err := s.fijarFoto(ctx, productoID, v, nil, &sug.AtribucionFoto, nil)
 	if err != nil {
 		return FotoGuardada{}, dominio.AtribucionFoto{}, err
 	}

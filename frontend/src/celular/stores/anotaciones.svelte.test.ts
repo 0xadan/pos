@@ -221,6 +221,40 @@ describe('subir', () => {
     await q.subir()
     expect([q.porSubir.length, q.rechazadas.length, disco.size]).toEqual([1, 0, 1])
   })
+  const conFotos = (subirFoto: (a: Anotacion) => Promise<void>) =>
+    crearAnotaciones({
+      api: { pedir } as never,
+      almacen: { leer: async () => [], guardar: async (a) => void disco.set(a.clave, a), sacar: async (cs) => cs.forEach((c) => disco.delete(c)) },
+      nuevaClave: () => `f-${++n}`,
+      autor: () => MARTA,
+      sube: () => ({ usuarioId: 1, rol: 'DUENO' }),
+      subirFoto,
+    })
+  const fotoDe = (id: number) => ({ tipo: 'FOTO' as const, nombre: 'Yerba', datos: { producto_id: id }, foto: new Blob(['x']) })
+  it('con la llave vencida (403 sin_operador) la foto espera el PIN: no se rechaza', async () => {
+    const q = conFotos(async () => {
+      throw new ErrorApi('sin_operador', 'Poné tu PIN.', 403)
+    })
+    await q.anotar(fotoDe(7))
+    await q.subir()
+    expect([q.porSubir.length, q.rechazadas.length, disco.size]).toEqual([1, 0, 1])
+  })
+  it('si falla la primera foto de un producto, la segunda la espera: la última sacada es la que queda', async () => {
+    const entraron: string[] = []
+    let falla = true
+    const q = conFotos(async (a) => {
+      if (a.datos.producto_id === 7 && falla) {
+        falla = false
+        throw new ErrorApi('foto_no_guardada', 'x', 500)
+      }
+      entraron.push(a.clave)
+    })
+    const [vieja, nueva, otra] = [await q.anotar(fotoDe(7)), await q.anotar(fotoDe(7)), await q.anotar(fotoDe(8))]
+    await q.subir()
+    expect(entraron).toEqual([otra])
+    await q.subir()
+    expect(entraron).toEqual([otra, vieja, nueva])
+  })
   it('una que se deshace mientras salen las primeras 50 no se manda', async () => {
     const q = await abrir()
     for (let i = 0; i < 51; i++) await q.anotar(etiqueta(i))

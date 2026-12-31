@@ -49,7 +49,7 @@ func (s *Servicio) GuardarFoto(ctx context.Context, productoID int64, datos []by
 	if err != nil {
 		return FotoGuardada{}, err
 	}
-	return s.fijarFoto(ctx, productoID, v, nil, nil)
+	return s.fijarFoto(ctx, productoID, v, nil, nil, nil)
 }
 
 // ReemplazarFotoSi guarda la imagen solo si la foto vigente sigue siendo
@@ -60,12 +60,14 @@ func (s *Servicio) ReemplazarFotoSi(ctx context.Context, productoID int64, anter
 	if err != nil {
 		return FotoGuardada{}, err
 	}
-	return s.fijarFoto(ctx, productoID, v, &anterior, s.atribucionDeFoto(ctx, anterior))
+	return s.fijarFoto(ctx, productoID, v, &anterior, s.atribucionDeFoto(ctx, anterior), nil)
 }
 
 // fijarFoto escribe el archivo y hace el CAS. esperada nil = sin condición;
-// atrib nil = foto propia, sin atribución.
-func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, esperada *string, atrib *dominio.AtribucionFoto) (FotoGuardada, error) {
+// atrib nil = foto propia, sin atribución. enTx, si viene, decide dentro de la
+// transacción si se llama a fijar.
+func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, esperada *string, atrib *dominio.AtribucionFoto,
+	enTx func(tx db.Ejecutor, p dominio.Producto, fijar func() error) error) (FotoGuardada, error) {
 	s.muFoto.Lock()
 	defer s.muFoto.Unlock()
 	p, err := s.repo.LeerProducto(ctx, s.base.Lector(), id)
@@ -103,17 +105,21 @@ func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, espe
 		if esperada != nil && !mismaFoto(actual.FotoPath, *esperada) {
 			return ErrFotoCambio
 		}
-		ok, err := s.repo.FijarFoto(ctx, tx, id, actual.FotoPath, &nombre)
-		if err != nil {
+		fijar := func() error {
+			ok, err := s.repo.FijarFoto(ctx, tx, id, actual.FotoPath, &nombre)
+			if err == nil && !ok {
+				err = ErrFotoCambio
+			}
 			return err
 		}
-		if !ok {
-			return ErrFotoCambio
+		if enTx != nil {
+			return enTx(tx, actual, fijar)
 		}
-		return nil
+		return fijar()
 	})
+	_, deDominio := errors.AsType[*dominio.Error](err)
 	switch {
-	case errors.Is(err, ErrFotoCambio), errors.Is(err, dominio.ErrNoExiste):
+	case errors.Is(err, ErrFotoCambio), errors.Is(err, dominio.ErrNoExiste), deDominio:
 		return FotoGuardada{}, err
 	case err != nil:
 		slog.Error("fotos: no se pudo fijar foto_path", "producto", id, "error", err)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
@@ -71,13 +72,8 @@ func (m *manejador) subirFoto(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cuerpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, dominio.MaxBytesFoto))
-	if err != nil {
-		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-			servidor.ResponderError(w, http.StatusRequestEntityTooLarge, dominio.CodigoFotoMuyGrande, dominio.MensajeFotoMuyGrande)
-			return
-		}
-		servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoFotoInvalida, dominio.MensajeFotoInvalida)
+	cuerpo, ok := leerFoto(w, r)
+	if !ok {
 		return
 	}
 	g, err := m.svc.GuardarFoto(r.Context(), id, cuerpo)
@@ -86,6 +82,54 @@ func (m *manejador) subirFoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, RespuestaFoto(id, g))
+}
+
+func leerFoto(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	cuerpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, dominio.MaxBytesFoto))
+	if err == nil {
+		return cuerpo, true
+	}
+	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
+		servidor.ResponderError(w, http.StatusRequestEntityTooLarge, dominio.CodigoFotoMuyGrande, dominio.MensajeFotoMuyGrande)
+	} else {
+		servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoFotoInvalida, dominio.MensajeFotoInvalida)
+	}
+	return nil, false
+}
+
+// subirFotoCelular: POST /api/celular/productos/{id}/foto?clave=&hora=&usuario= con la foto cruda (RF-56, RN-29). 201, o
+// 200 si con esa clave ya se había guardado.
+func (m *manejador) subirFotoCelular(w http.ResponseWriter, r *http.Request) {
+	id, ok := idFoto(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	a := dominio.Anotacion{Clave: q.Get("clave"), ProductoID: id}
+	var errHora, errUsuario error
+	a.Hora, errHora = time.Parse(time.RFC3339, q.Get("hora"))
+	if u := q.Get("usuario"); u != "" {
+		a.UsuarioID, errUsuario = strconv.ParseInt(u, 10, 64)
+	}
+	if errHora != nil || errUsuario != nil {
+		invalido(w, "Los datos enviados no son válidos.")
+		return
+	}
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(plazoFotoCelular))
+	cuerpo, ok := leerFoto(w, r)
+	if !ok {
+		return
+	}
+	nueva, err := m.svc.GuardarFotoCelular(r.Context(), a, cuerpo)
+	if err != nil {
+		m.fallaFoto(w, r, err)
+		return
+	}
+	estado := http.StatusOK
+	if nueva {
+		estado = http.StatusCreated
+	}
+	servidor.ResponderJSON(w, estado, map[string]any{"guardada": true})
 }
 
 type volverFotoEntrada struct {

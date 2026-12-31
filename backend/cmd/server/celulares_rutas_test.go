@@ -180,6 +180,12 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 		"POST /api/catalogo/costo-con-impuestos":   permisos.DuenoOEncargado,
 		"POST /api/celular/costos-vistos":          permisos.SoloDueno,
 		"POST /api/celular/anotaciones":            permisos.ConOperador,
+		// T-AND3-01: foto rápida.
+		"POST /api/celular/productos/{id}/foto":      permisos.SoloDueno,
+		"POST /api/productos/{id}/foto/quitar-fondo": permisos.SoloDueno,
+		"POST /api/productos/{id}/foto/volver":       permisos.SoloDueno,
+		"GET /api/productos/{id}/foto":               permisos.ConOperador,
+
 		// T-AND1-03: el asistente.
 		"GET /api/asistente/estado":              permisos.SoloDueno,
 		"POST /api/asistente/mensajes":           permisos.SoloDueno,

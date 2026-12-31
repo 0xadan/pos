@@ -1,11 +1,12 @@
 <script lang="ts">
-  // La cámara (láminas 04, 04d y 04k): modos Consultar, Etiqueta y Mayorista. Se apaga al ocultar la app y al salir.
+  // La cámara (láminas 04, 04d, 04k y 04o): modos Consultar, Etiqueta, Mayorista y Foto. Se apaga al ocultar la app y al salir.
   import { getContext, onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import Barra from '../componentes/Barra.svelte'
   import CambiarPrecio from '../componentes/CambiarPrecio.svelte'
   import Franja from '../componentes/Franja.svelte'
   import Esqueleto from '../componentes/Esqueleto.svelte'
+  import FotoRapida from '../componentes/FotoRapida.svelte'
   import Hoja from '../componentes/Hoja.svelte'
   import HojaMayorista from '../componentes/HojaMayorista.svelte'
   import HojaPeso from '../componentes/HojaPeso.svelte'
@@ -20,11 +21,13 @@
   import { cuando, los100g, plata, type Catalogo, type Ficha } from '../lib/fichaCelular'
   import { precioDeCopia } from '../lib/textoCopia'
   import { anotarProducto, deshacerCon, seCorto, type ColaDeProductos } from '../lib/anotarProducto'
+  import { cierraConAtras, salirDelTodo } from '../lib/atras'
+  import { sacar as sacarFoto, type FotosCelular, type Sacada } from '../lib/fotoRapida'
   import { crearLecturas } from '../lib/lecturas'
   import { puedeGuardar, type Mayorista } from '../lib/mayorista'
   import type { Encolada, ProductosCelular } from '../lib/productosCelular'
 
-  type Modo = 'Consultar' | 'Etiqueta' | 'Mayorista'
+  type Modo = 'Consultar' | 'Etiqueta' | 'Mayorista' | 'Foto'
 
   const conexion = getContext<(() => { sinRed: boolean; cuando: Date | null }) | undefined>('celular-copia')
   const sinRed = $derived(conexion?.().sinRed === true)
@@ -45,8 +48,11 @@
     simple = undefined,
     soloConsultar = false,
     mayorista = undefined,
+    fotos = undefined,
     anotaciones = undefined,
   }: {
+    /** Foto rápida (RF-56): solo para el Dueño. */
+    fotos?: FotosCelular
     /** Para pedir etiquetas sin conexión; siempre viene, salvo vendiendo y en la vista simple. */
     anotaciones?: ColaDeProductos
     /** La calculadora de pack: solo para quien puede ver costos. */
@@ -88,6 +94,7 @@
     'Consultar',
     ...((sinRed ? anotaciones !== undefined : !soloConsultar) ? (['Etiqueta'] as const) : []),
     ...(mayorista ? (['Mayorista'] as const) : []),
+    ...(fotos ? (['Foto'] as const) : []),
   ])
   const modo = $derived<Modo>(modos.includes(elegido) ? elegido : 'Consultar')
   let pantalla = $state<'cargando' | 'pedir' | 'negado' | 'visor' | 'sin_camara'>('cargando')
@@ -99,6 +106,11 @@
   // Con la cuenta abierta no se lee otro: se perdería lo escrito.
   const calculando = $derived(consulta !== null && modo === 'Mayorista')
   let ultimoProveedor = $state<number | null>(null)
+  /** El producto al que se le está sacando la foto. Mientras tanto no se lee otro. */
+  let encuadrando = $state.raw<Ficha | null>(null)
+  let sacada = $state.raw<Sacada | null>(null)
+  let guia = $state<HTMLDivElement>()
+  let deLaTanda = $state(0)
   let noEsta = $state<string | null>(null)
   let porCodigo = $state.raw<{ codigo: string; nombre: string | null } | null>(null)
   // Solo el del código que está a la vista: una respuesta que llega tarde no se le pega a otro.
@@ -155,7 +167,41 @@
     pantalla = r === 'encendida' ? 'visor' : r === 'sin_permiso' ? 'negado' : 'sin_camara'
     const pista = camara.flujo()?.getVideoTracks()[0]
     linterna = (pista?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch ? 'apagada' : 'no'
+    if (encuadrando) nitidez()
   }
+
+  /**
+   * Para la foto se pide más nitidez. Nunca en el mismo pedido que la linterna: Chrome lo rechaza. Con la linterna
+   * prendida no se toca, porque se apagaría. Si la cámara no puede, sigue con lo que tenía.
+   */
+  function nitidez(): void {
+    if (linterna === 'prendida') return
+    const medida = encuadrando ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 } }
+    void camara.flujo()?.getVideoTracks()[0]?.applyConstraints(medida).catch(() => {})
+  }
+  function encuadrar(f: Ficha | null): void {
+    if (f === encuadrando) return
+    encuadrando = f
+    sacada = null
+    nitidez()
+  }
+
+  async function disparar(): Promise<void> {
+    if (!video || !guia || sacada) return
+    const s = await sacarFoto(video, guia).catch(() => null)
+    if (s === null) return mostrar('No se pudo sacar la foto. Probá de nuevo.')
+    navigator.vibrate?.(60)
+    sacada = s
+  }
+  function fotoCerrada(como?: 'guardada' | 'anotada'): void {
+    if (como !== undefined) {
+      deLaTanda++
+      mostrar(como === 'guardada' ? 'Foto guardada' : `Foto anotada. ${rol !== 'DUENO' ? 'Sube cuando entre el Dueño' : sinRed ? 'Sube sola al volver la conexión' : 'Sube sola'}`)
+    }
+    seguir()
+  }
+  const detalleFoto = (f: Ficha): string =>
+    fotos?.porSubir(f.id) ? 'Ya le sacaste una: la nueva la reemplaza' : f.foto !== null ? 'Ya tiene foto: la nueva la reemplaza' : f.deCopia ? '' : 'Sin foto'
 
   async function alternarLinterna(): Promise<void> {
     const prendida = linterna !== 'prendida'
@@ -169,7 +215,7 @@
 
   async function mirar(lienzo: HTMLCanvasElement): Promise<void> {
     const v = video
-    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !pesar && !simple?.pausa && !venta?.ocupado && Date.now() >= pausaHasta) {
+    if (v && v.videoWidth > 0 && camara.flujo() && !aMano && !cambiando && !calculando && !encuadrando && !pesar && !simple?.pausa && !venta?.ocupado && Date.now() >= pausaHasta) {
       lienzo.width = v.videoWidth
       lienzo.height = v.videoHeight
       const ctx = lienzo.getContext('2d', { willReadFrequently: true })
@@ -212,6 +258,12 @@
       }
       navigator.vibrate?.(60)
       noEsta = null
+      if (modo === 'Foto' && pantalla === 'visor') {
+        const f = await catalogo.ficha(p.id)
+        // Pudo cambiar de modo mientras contestaba.
+        if (elegido === 'Foto') encuadrar(f)
+        return null
+      }
       if (modo !== 'Etiqueta') {
         codigoLeido = p.codigo
         consulta = await catalogo.ficha(p.id)
@@ -330,6 +382,7 @@
     aMano = false
     lectura = null
     pesar = null
+    encuadrar(null)
     lecturas.olvidar()
     pausaHasta = Date.now() + 1500
   }
@@ -396,11 +449,12 @@
         {#if conPie}
           <h1>{simple?.titulo}</h1>
         {:else}
-          <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={salir}><Icono nombre="cerrar" /></button>
+          <button type="button" class="btn-icono" aria-label="Cerrar la cámara" onclick={encuadrando ? salirDelTodo : salir}><Icono nombre="cerrar" /></button>
           <span class="sep"></span>
         {/if}
         {#if venta}<span class="cuenta">{cuantosProductos(enTicket)}</span>{/if}
         {#if modo === 'Etiqueta' && !sinRed}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
+        {#if modo === 'Foto' && deLaTanda > 0}<span class="cuenta">{deLaTanda === 1 ? '1 foto' : `${deLaTanda} fotos`}</span>{/if}
         <button
           type="button"
           class="btn-icono"
@@ -408,11 +462,12 @@
           disabled={linterna === 'no'}
           onclick={() => void alternarLinterna()}><Icono nombre="linterna" /></button
         >
-        {#if !conPie}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
+        {#if !conPie && !encuadrando}<button type="button" class="btn-icono" aria-label="Escribir el código" onclick={abrirAMano}><Icono nombre="teclado" /></button>{/if}
       </div>
       {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
-      <div class="marco"></div>
-      <p class="pista">{modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : simple?.pista ?? 'Apuntá al código de barras'}</p>
+      {#if encuadrando}<div class="producto" role="status"><b>{encuadrando.nombre}</b><small>{detalleFoto(encuadrando)}</small></div>{/if}
+      <div class="marco" class:cuadrado={encuadrando !== null} bind:this={guia}></div>
+      <p class="pista">{encuadrando ? 'Que entre todo el producto' : modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : simple?.pista ?? 'Apuntá al código de barras'}</p>
       {#if conPie}
         <div class="pie-fijo">
           <button type="button" class="btn borde ancho" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
@@ -430,8 +485,15 @@
           </button>
         </div>
       {/if}
-      {#if !venta && !simple && modos.length > 1}
-        <div class="modos" role="group" aria-label="Modo de la cámara">
+      {#if encuadrando}
+        <div class="disparo">
+          <button type="button" class="btn texto" onclick={seguir}>Otro producto</button>
+          <button type="button" class="disparar" aria-label="Sacar la foto" onclick={() => void disparar()}></button>
+          <!-- Con la foto sacada, «Atrás» es de la hoja. -->
+          {#if !sacada}<span use:cierraConAtras={seguir}></span>{/if}
+        </div>
+      {:else if !venta && !simple && modos.length > 1}
+        <div class="modos" class:cuatro={modos.length > 3} role="group" aria-label="Modo de la cámara">
           {#each modos as m (m)}
             <button
               type="button"
@@ -504,6 +566,8 @@
         </button>
       {/snippet}
     </Hoja>
+  {:else if encuadrando && sacada && fotos}
+    <FotoRapida producto={encuadrando} foto={sacada.blob} vista={sacada.vista} {fotos} {sinRed} otra={() => (sacada = null)} cerrar={fotoCerrada} />
   {:else if noEsta !== null}
     <Hoja titulo={deCopia ? 'No está en los datos de este celular' : 'Este producto no está cargado'} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
       <p class="nota">Código {noEsta}.{propuesto === null ? '' : ` Por el código parece ser «${propuesto}».`}</p>

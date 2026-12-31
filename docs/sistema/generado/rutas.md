@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-483 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+484 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -160,6 +160,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/celular/personas | GET | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go personas |
 | /api/celular/productos | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go altaCelular |
 | /api/celular/productos/{id}/costos | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go costosCelular |
+| /api/celular/productos/{id}/foto | POST | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go subirFotoCelular |
 | /api/celular/productos/{id}/precio | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go precioCelular |
 | /api/celular/productos/{id}/precio-subido | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go precioSubido |
 | /api/celular/proveedores | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go proveedoresCelular |
@@ -415,13 +416,13 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/productos/{id}/faltante | DELETE | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go quitarFaltante |
 | /api/productos/{id}/faltante | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/faltantes.go anotarFaltante |
 | /api/productos/{id}/foto | DELETE | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go quitarFoto |
-| /api/productos/{id}/foto | GET | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go verFoto |
+| /api/productos/{id}/foto | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go verFoto |
 | /api/productos/{id}/foto | POST | Cajero y Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go subirFoto |
-| /api/productos/{id}/foto/quitar-fondo | POST | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/fondo.go quitarFondo |
+| /api/productos/{id}/foto/quitar-fondo | POST | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/fondo.go quitarFondo |
 | /api/productos/{id}/foto/sugerida | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ean.go usarFotoSugerida |
 | /api/productos/{id}/foto/sugerida/buscar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/ean.go buscarFotoSugerida |
 | /api/productos/{id}/foto/sugerida/descartar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos_internet.go descartarFotosSugeridas |
-| /api/productos/{id}/foto/volver | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go volverFoto |
+| /api/productos/{id}/foto/volver | POST | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/fotos.go volverFoto |
 | /api/productos/{id}/historial | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go historial |
 | /api/productos/{id}/historial-precios | GET | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/ficha.go historialPrecios |
 | /api/productos/{id}/reactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/productos.go reactivarProducto |

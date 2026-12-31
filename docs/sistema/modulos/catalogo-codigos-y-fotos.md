@@ -58,6 +58,9 @@ foto da el mismo archivo.
 (`VolverAFoto`), que es lo que hace «deshacer» después de quitar el fondo con IA. Ese recorte lo hace `compras_ia` y
 entra por `ReemplazarFotoSi`, que rechaza el cambio si mientras tanto alguien puso otra foto (`ErrFotoCambio`).
 
+Desde el celular la foto entra por `GuardarFotoCelular` (`catalogo/servicio/fotos_celular.go`): guarda la clave de lo anotado
+en la misma transacción que la foto, así que un envío repetido no pisa una más nueva (RN-29).
+
 ### Buscar las fotos que faltan
 
 `EmpezarBusquedaFotos` (`catalogo/servicio/fotos_internet.go`) recorre de fondo los productos sin foto, uno cada 3
@@ -86,6 +89,7 @@ segundos, y deja lo que encuentra para revisar. No guarda ninguna foto en un pro
 ## Pruebas que lo cuidan
 
 - `backend/internal/catalogo/servicio/ean_test.go` y `ean_fuentes_test.go`: orden, caché y qué pasa si una falla.
+- `backend/cmd/server/celulares_foto_test.go` (la foto desde el celular).
 - `backend/internal/catalogo/servicio/fotos_test.go` y `fotos_internet_test.go`.
 - `cliente_test.go` y `red_test.go`, en la carpeta de cada fuente: contra un servidor de prueba, nunca contra el real.
 - `backend/internal/catalogo/adaptadores/fotos/disco_test.go`.

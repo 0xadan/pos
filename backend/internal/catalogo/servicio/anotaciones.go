@@ -69,56 +69,67 @@ func (s *Servicio) SubirAnotaciones(ctx context.Context, as []dominio.Anotacion)
 }
 
 func (s *Servicio) aplicarAnotacion(ctx context.Context, a dominio.Anotacion) (nueva bool, err error) {
-	if !solicitud.ClaveValida(a.Clave) {
-		return false, dominio.DatosInvalidos("La clave de la anotación no es válida.")
-	}
-	if a.Hora.IsZero() {
-		return false, dominio.DatosInvalidos("Falta la hora de la anotación.")
-	}
-	if err := puedeSubir(ctx, a.Tipo); err != nil {
+	if err := anotacionValida(ctx, a); err != nil {
 		return false, err
 	}
-	huella := huellaAnotacion(a)
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		nueva = false
-		previa, hay, err := s.repo.LeerAnotacion(ctx, tx, a.Clave)
-		if err != nil {
-			return err
-		}
-		if hay {
-			if previa.Huella != huella {
-				return dominio.ErrClaveRepetida
-			}
-			return nil
-		}
-		sube, err := s.actor(ctx, tx)
-		if err != nil {
-			return err
-		}
-		autor := sube.UsuarioID
-		if a.UsuarioID > 0 {
-			rol, err := s.repo.RolDeUsuario(ctx, tx, a.UsuarioID)
-			if err != nil {
-				return err
-			}
-			if puedeFirmar(ctx, a.Tipo, rol) {
-				autor = a.UsuarioID
-			}
-		}
-		ahora := s.ahora()
-		// Un reloj mal puesto no puede fechar algo en el futuro ni años atrás.
-		cuando := a.Hora.UTC().Truncate(time.Millisecond)
-		if cuando.After(ahora) || ahora.Sub(cuando) > antiguedadMaxima {
-			cuando = ahora
-		}
-		if err := s.efectoAnotacion(ctx, tx, a, autor, cuando); err != nil {
-			return err
-		}
-		nueva = true
-		return s.repo.InsertarAnotacion(ctx, tx, FilaAnotacion{Clave: a.Clave, Tipo: a.Tipo, Huella: huella, UsuarioID: autor,
-			SubidaPor: sube.UsuarioID, DispositivoID: sube.DispositivoID, AnotadaEn: cuando, CreatedAt: ahora})
+		nueva, err = s.conClaveTx(ctx, tx, a, huellaAnotacion(a), func(autor int64, cuando time.Time) error {
+			return s.efectoAnotacion(ctx, tx, a, autor, cuando)
+		})
+		return err
 	})
 	return nueva && err == nil, err
+}
+
+// anotacionValida mira lo que no depende de la base.
+func anotacionValida(ctx context.Context, a dominio.Anotacion) error {
+	if !solicitud.ClaveValida(a.Clave) {
+		return dominio.DatosInvalidos("La clave de la anotación no es válida.")
+	}
+	if a.Hora.IsZero() {
+		return dominio.DatosInvalidos("Falta la hora de la anotación.")
+	}
+	return puedeSubir(ctx, a.Tipo)
+}
+
+// conClaveTx hace el efecto y registra la clave, todo en la transacción. Si la clave ya estaba con los mismos datos, no
+// hace nada y nueva es false.
+func (s *Servicio) conClaveTx(ctx context.Context, tx db.Ejecutor, a dominio.Anotacion, huella string, efecto func(autor int64, cuando time.Time) error) (nueva bool, err error) {
+	previa, hay, err := s.repo.LeerAnotacion(ctx, tx, a.Clave)
+	if err != nil {
+		return false, err
+	}
+	if hay {
+		if previa.Huella != huella {
+			return false, dominio.ErrClaveRepetida
+		}
+		return false, nil
+	}
+	sube, err := s.actor(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	autor := sube.UsuarioID
+	if a.UsuarioID > 0 {
+		rol, err := s.repo.RolDeUsuario(ctx, tx, a.UsuarioID)
+		if err != nil {
+			return false, err
+		}
+		if puedeFirmar(ctx, a.Tipo, rol) {
+			autor = a.UsuarioID
+		}
+	}
+	ahora := s.ahora()
+	// Un reloj mal puesto no puede fechar algo en el futuro ni años atrás.
+	cuando := a.Hora.UTC().Truncate(time.Millisecond)
+	if cuando.After(ahora) || ahora.Sub(cuando) > antiguedadMaxima {
+		cuando = ahora
+	}
+	if err := efecto(autor, cuando); err != nil {
+		return false, err
+	}
+	return true, s.repo.InsertarAnotacion(ctx, tx, FilaAnotacion{Clave: a.Clave, Tipo: a.Tipo, Huella: huella, UsuarioID: autor,
+		SubidaPor: sube.UsuarioID, DispositivoID: sube.DispositivoID, AnotadaEn: cuando, CreatedAt: ahora})
 }
 
 // puedeFirmar dice si queda a nombre de quien informa el celular, que la PC no puede comprobar. Una nota la leen todos:
@@ -134,12 +145,15 @@ func puedeFirmar(ctx context.Context, tipo dominio.TipoAnotacion, rol string) bo
 	return rol == operador.RolCajero || (rol == operador.RolDueno && op.Rol == operador.RolDueno)
 }
 
-// puedeSubir: un costo visto es del Dueño (RN-24, RN-30) y las notas del turno no son del Encargado.
+// puedeSubir: un costo visto (RN-24, RN-30) y una foto (RF-56) son del Dueño, y las notas del turno no son del Encargado.
 func puedeSubir(ctx context.Context, tipo dominio.TipoAnotacion) error {
 	op, _ := operador.De(ctx)
+	dueno := op.Rol == operador.RolDueno && op.DuenoVerificado
 	switch {
-	case tipo == dominio.AnotacionCostoVisto && !(op.Rol == operador.RolDueno && op.DuenoVerificado):
+	case tipo == dominio.AnotacionCostoVisto && !dueno:
 		return dominio.ErrAnotacionSoloDueno
+	case tipo == dominio.AnotacionFoto && !dueno:
+		return dominio.ErrFotoSoloDueno
 	case tipo == dominio.AnotacionNota && op.Rol != operador.RolDueno && op.Rol != operador.RolCajero:
 		return dominio.ErrAnotacionNoEncargado
 	}

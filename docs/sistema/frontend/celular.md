@@ -82,6 +82,8 @@ Se acabó, etiqueta, costo visto y nota del turno (RN-29). Nada de eso mueve pla
   (`puedeSubir` en `celular/lib/anotaciones.ts`; la PC lo controla de nuevo). Si el envío se corta, insiste cada vez más espaciado.
 - **Una rechazada** queda en «Datos en el celular» (se abre tocando la franja) con su motivo, para reintentar o descartar.
 - **Las notas del turno van siempre por la cola**, también con conexión: si se pierde la respuesta no quedan dos veces.
+- **La foto de un producto** (`FOTO`) también va siempre por la cola, sola por `POST /api/celular/productos/{id}/foto`. Si una no
+  entró, las más nuevas del mismo producto la esperan. Con el PIN vencido queda pendiente, no rechazada.
 - **«Deshacer»** vale hasta que sale el envío. Después no se sabe si llegó.
 - Ni la baja ni el cambio de persona borran la cola.
 
@@ -125,6 +127,10 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
   Lo tienen el Dueño y el Encargado; sin conexión y con la app bloqueada, solo si la copia es del Dueño (`conCostos`). Desde
   Compras la cámara abre ahí (`#/escanear/mayorista`). Con la cuenta abierta no se lee otro código. Guardar el costo es del
   Dueño; sin conexión queda anotado.
+- **Modo Foto** (RF-56, láminas `04o`): solo el Dueño. Leído el código, `Escaner.svelte` encuadra ese producto y
+  `celular/componentes/FotoRapida.svelte` guarda la foto, saca otra o le quita el fondo. El recorte y la subida están en
+  `celular/lib/fotoRapida.ts`. La vista va como `data:`, porque la CSP no admite `blob:`. La nitidez y la linterna se
+  piden por separado: Chrome rechaza las dos juntas.
 - La cámara se apaga al ocultarse la app (`visibilitychange`).
 
 ## Service worker y lo que se guarda
@@ -144,7 +150,7 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
   `04g-pantallas.html`, para la copia de datos, el 2026-12-30; `04h-pantallas.html` y `04i-pantallas.html`, para vender sin
   sistema, el 2026-12-30. El asistente está en `04b-pantallas.html` y `04j-pantallas.html`, y lo anotado
   sin conexión en `04l-pantallas.html` (2026-12-30). La compra encargada, en `04-pantallas.html` y `04m-pantallas.html`, y mandarla,
-  en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30).
+  en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30). La foto rápida, en `04o-pantallas.html` (2026-12-30).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -167,7 +173,7 @@ imprima desde el celular. Eso lo prueba el Dueño (ver el runbook).
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

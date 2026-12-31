@@ -169,3 +169,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Compra de prueba:** en Configuración › Usuarios dale «Hacer las compras» a un Cajero. Armá un pedido y mandáselo. En su celular, con la app abierta y con señal, tiene que aparecer en un minuto. Poné modo avión, contestá los productos, sacale una foto a una boleta y terminá. Al volver la conexión, en la PC tienen que verse las respuestas, el vuelto y la foto, una sola vez.
 - **Miralo vos primero:** las láminas `docs/diseno/android/04m-pantallas.html`, `04n-pantallas.html` y `docs/diseno/desde-cero/propuestas-2026-12-30-compra-encargada/`. Las aprobé yo por delegación.
 - **Miralo vos:** antes de salir hay que abrir la app con señal; el pedido baja en ese momento. Si sale sin haberla abierto, no lo tiene.
+
+## T-AND3-01 Foto rápida (2026-12-30)
+- **[Persona] Celular real:** entrá como Dueño, abrí Escanear, elegí «Foto», leé un producto y sacale una foto, también con la linterna prendida. Fijate que salga nítida y que se vea en Productos de la PC. Probá «Quitar fondo» y «Volver a la original».
+- **[Persona] Modo avión:** sacá una foto sin conexión, cerrá la app, volvé a abrirla con conexión y poné tu PIN. Tiene que subir sola.
+- **Para decidir:** ¿querés un filtro «Sin foto» en Productos del celular, para saber a cuáles les falta? Hoy está solo en la PC.
