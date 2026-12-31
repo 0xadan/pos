@@ -441,7 +441,7 @@ Después de cerrar las tareas técnicas y Android, hacer una sola sesión de pue
 
 ## Después de la puesta en marcha
 
-**No se empiezan hasta que el sistema esté instalado y vendiendo en el local** (alcance congelado del 2026-12-11). Antes de anunciar un sorteo, el Dueño consulta la parte legal (abogado, contador o lotería provincial). Propuesta 0192 (aprobada por el Dueño el 2026-12-31; la aplicación al documento maestro figura en la propia propuesta). Orden de la propuesta: la 157 primero; la 160 usa la lista de participantes de la 159; la 161 es independiente.
+**Se empiezan ya: el Dueño lo ordenó el 2026-12-31 («Arrancá ahora»), sin esperar a la puesta en marcha.** Es una excepción al alcance congelado del 2026-12-11 solo para estas cinco tareas; el documento maestro las sigue llamando etapa POST. Antes de anunciar un sorteo, el Dueño consulta la parte legal (abogado, contador o lotería provincial). Propuesta 0192 (aprobada por el Dueño el 2026-12-31 y aplicada al documento maestro en v3.65). Orden de la propuesta: la 157 primero; la 160 usa la lista de participantes de la 159; la 161 es independiente.
 
 - [ ] **T-NUE-157 Oferta que se apaga sola bajo el costo.** RN-25 (propuesta 0192, decisión 2): si el costo de un producto sube y una oferta de precio queda por debajo del costo, deja de aplicarse sola a las unidades que se carguen desde ese momento y avisa «Sacá el cartel», también en las ofertas que ya existen; vuelve cuando el Dueño la corrige. Lámina: `docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofertas/project/P-Oferta-escalera-bajo-margen-1920.dc.html`.
   *Acepta:* CP-150.
