@@ -203,7 +203,7 @@ test('celular: RF-99 el Encargado carga un producto por pasos, con el costo y su
 
   await boton(t, 'Producto nuevo').click()
   await boton(t, 'No tiene código').click()
-  await expect(t.getByRole('main')).toContainText('Paso 2 de 6')
+  await expect(t.getByRole('main')).toContainText('Paso 2 de 7')
   await t.getByLabel('Nombre', { exact: true }).fill(nombre)
   await boton(t, 'Seguir').click()
   await t.getByRole('radio', { name: rubro, exact: true }).click()
@@ -219,6 +219,16 @@ test('celular: RF-99 el Encargado carga un producto por pasos, con el costo y su
   await boton(t, 'Falta sumar impuestos').click()
   await expect(t.getByRole('main')).toContainText('$1.815,00')
   await boton(t, 'Seguir').click()
+  // RF-36: el último paso es el vencimiento; «Volver» conserva lo escrito y «Sin fecha» lo borra.
+  await expect(t.getByRole('main')).toContainText('Paso 7 de 7')
+  await expect(boton(t, 'Seguir')).toBeDisabled()
+  await t.getByLabel('Vence el').fill('2099-01-20')
+  await boton(t, 'Sin fecha').click()
+  await expect(t.getByRole('main')).toContainText('Sin fecha')
+  await boton(t, 'Volver').click()
+  await t.getByLabel('Vence el').fill('2099-01-20')
+  await boton(t, 'Seguir').click()
+  await expect(t.getByRole('main')).toContainText('20/01/2099')
   await expect(t.getByRole('main')).toContainText('Vas a crear este producto')
   await boton(t, 'Crear el producto').click()
   await expect(t.getByRole('main')).toContainText('Producto creado')
@@ -226,8 +236,8 @@ test('celular: RF-99 el Encargado carga un producto por pasos, con el costo y su
   await expect(t.getByRole('main')).toContainText('$2.350,00')
   await expect(t.getByRole('main')).toContainText('$1.815,00')
 
-  const prods = (await (await page.request.get('/api/productos?tipo=NORMAL')).json()) as Array<{ nombre: string; costo_centavos: number; precio_venta_centavos: number }>
-  expect(prods.filter((p) => p.nombre === nombre).map((p) => [p.precio_venta_centavos, p.costo_centavos])).toEqual([[235_000, 181_500]])
+  const prods = (await (await page.request.get('/api/productos?tipo=NORMAL')).json()) as Array<{ nombre: string; costo_centavos: number; precio_venta_centavos: number; vence_el: string | null }>
+  expect(prods.filter((p) => p.nombre === nombre).map((p) => [p.precio_venta_centavos, p.costo_centavos, p.vence_el])).toEqual([[235_000, 181_500, '2099-01-20']])
 })
 
 async function ofertasDe(page: Page, productoId: number): Promise<Array<{ id: number; estado: string; titulo: string }>> {
@@ -356,6 +366,25 @@ test('celular: RF-99 el Cajero en vista simple llega a Faltantes y a las notas d
   try {
     await vistaSimple(page, id, true)
     const t = await celularDe(page, browser, { id, nombre })
+    // RF-36: sin el paso del costo, el vencimiento es el 6 de 6.
+    await boton(t, 'Producto nuevo').click()
+    await boton(t, 'No tiene código').click()
+    await t.getByLabel('Nombre', { exact: true }).fill(`Alta cajero ${letras()}`)
+    await boton(t, 'Seguir').click()
+    const categorias = (await (await page.request.get('/api/categorias')).json()) as Array<{ nombre: string; rubro_id: number }>
+    const rubros = (await (await page.request.get('/api/rubros')).json()) as Array<{ id: number; nombre: string }>
+    const general = categorias.find((c) => c.nombre === 'General')!
+    await t.getByRole('radio', { name: rubros.find((x) => x.id === general.rubro_id)!.nombre, exact: true }).click()
+    await boton(t, 'Seguir').click()
+    if (categorias.filter((c) => c.rubro_id === general.rubro_id).length > 1) {
+      await t.getByRole('radio', { name: general.nombre, exact: true }).click()
+      await boton(t, 'Seguir').click()
+    }
+    await t.getByLabel('Precio de venta').fill('2350')
+    await boton(t, 'Seguir').click()
+    await expect(t.getByRole('main')).toContainText('Paso 6 de 6')
+    await expect(t.getByLabel('Vence el')).toBeVisible()
+    await boton(t, 'Inicio').click()
     await boton(t, 'Más').click()
     await t.getByRole('link', { name: 'Faltantes', exact: true }).click()
     await expect(t.getByRole('heading', { name: 'Faltantes', level: 1 })).toBeVisible()

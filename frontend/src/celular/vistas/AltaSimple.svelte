@@ -1,7 +1,10 @@
 <script lang="ts">
   // Vista simple «Producto nuevo» (lámina 04f §4): una pregunta por pantalla. El Cajero no tiene el paso del costo.
+  // El vencimiento es el último (lámina 04u).
   // Solo productos por unidad, como el alta del celular.
   import { onMount } from 'svelte'
+  import { hoyLocal } from '../../lib/fecha'
+  import { fechaVence } from '../../lib/vencimiento'
   import type { Categoria, Rubro } from '../../lib/productosApi'
   import type { Api } from '../../lib/api'
   import { otrosPbDeTexto, IVA_PB_DEFECTO } from '../../lib/costoImpuestos'
@@ -41,11 +44,11 @@
     franja: 'conectado' | 'sin_red'
   } = $props()
 
-  type Paso = 'codigo' | 'camara' | 'escribir' | 'nombre' | 'rubro' | 'categoria' | 'precio' | 'costo' | 'impuestos' | 'cuales' | 'resumen'
+  type Paso = 'codigo' | 'camara' | 'escribir' | 'nombre' | 'rubro' | 'categoria' | 'precio' | 'costo' | 'impuestos' | 'cuales' | 'vence' | 'resumen'
 
   const conCosto = $derived(rol !== 'CAJERO')
-  const total = $derived(conCosto ? 6 : 5)
-  const NUMERO: Record<Paso, number> = { codigo: 1, camara: 1, escribir: 1, nombre: 2, rubro: 3, categoria: 4, precio: 5, costo: 6, impuestos: 6, cuales: 6, resumen: 6 }
+  const total = $derived(conCosto ? 7 : 6)
+  const NUMERO: Record<Exclude<Paso, 'vence' | 'resumen'>, number> = { codigo: 1, camara: 1, escribir: 1, nombre: 2, rubro: 3, categoria: 4, precio: 5, costo: 6, impuestos: 6, cuales: 6 }
 
   // Con el código ya puesto, el primer paso se saltea.
   // svelte-ignore state_referenced_locally
@@ -62,6 +65,9 @@
   let sumar = $state(false)
   let ivaPb = $state<number>(IVA_PB_DEFECTO)
   let otros = $state('0')
+  /** «AAAA-MM-DD»; vacío = sin fecha (RF-36). */
+  let venceEl = $state('')
+  const yaPaso = $derived(venceEl !== '' && venceEl < hoyLocal())
   let rubros = $state.raw<Rubro[]>([])
   let categorias = $state.raw<Categoria[]>([])
   let rubro = $state<number | null>(null)
@@ -170,7 +176,7 @@
 
   function sinElCosto(): void {
     sinCosto = true
-    ir('resumen')
+    ir('vence')
   }
 
   function seguirCosto(): void {
@@ -191,7 +197,7 @@
           : { costoCentavos: neto, costoIvaPb: sumar ? ivaPb : 0, costoOtrosImpuestosPb: sumar ? (otrosPb ?? 0) : 0 }
       // «Producto creado» muestra lo que se mandó.
       const enviado = { nombre: nombre.trim(), precio }
-      const r = await productos.crearProducto({ codigo: codigo || undefined, nombre: enviado.nombre, precioCentavos: enviado.precio, categoriaId: categoria, ...costo })
+      const r = await productos.crearProducto({ codigo: codigo || undefined, nombre: enviado.nombre, precioCentavos: enviado.precio, categoriaId: categoria, ...costo, venceEl: venceEl || undefined })
       creado = { ...r, ...enviado }
     } catch (e) {
       fallo = falloSimple(e)
@@ -206,7 +212,7 @@
   const enfocar = (nodo: HTMLInputElement) => nodo.focus()
 </script>
 
-{#snippet numero()}<p class="paso">Paso {NUMERO[paso]} de {total}</p>{/snippet}
+{#snippet numero()}<p class="paso">Paso {paso === 'vence' || paso === 'resumen' ? total : NUMERO[paso]} de {total}</p>{/snippet}
 
 {#snippet seguir(puede: boolean, hacer: () => void)}
   <button type="button" class="btn lleno principal ancho" disabled={!puede} onclick={hacer}>Seguir</button>
@@ -314,7 +320,7 @@
       <span class="caja"><span class="u" aria-hidden="true">$</span><CampoMonto name="precio" bind:value={textoPrecio} /></span>
     </label>
     {#if textoPrecio.trim() !== '' && precio === null}<p class="fallo" role="alert">No se entiende el importe.</p>{/if}
-    {#snippet accion()}{@render seguir(precio !== null && precio > 0, () => ir(conCosto ? 'costo' : 'resumen'))}{/snippet}
+    {#snippet accion()}{@render seguir(precio !== null && precio > 0, () => ir(conCosto ? 'costo' : 'vence'))}{/snippet}
   </PantallaSimple>
 {:else if paso === 'costo'}
   {@const mal = precio !== null && leerMonto(textoCosto) !== null && leerMonto(textoCosto)! > precio}
@@ -342,7 +348,7 @@
         texto="Ya es el precio final"
         onclick={() => {
           sumar = false
-          ir('resumen')
+          ir('vence')
         }}
       />
       <BotonGrande
@@ -361,7 +367,26 @@
     <p class="sobre">Costo {plata(neto ?? 0)}</p>
     <ImpuestosCosto {api} {neto} bind:ivaPb bind:otros bind:final={sumado} />
     {#if bajo}<p class="fallo" role="alert"><Icono nombre="error" />{porDebajo}</p>{/if}
-    {#snippet accion()}{@render seguir(final !== null && !bajo, () => ir('resumen'))}{/snippet}
+    {#snippet accion()}{@render seguir(final !== null && !bajo, () => ir('vence'))}{/snippet}
+  </PantallaSimple>
+{:else if paso === 'vence'}
+  <PantallaSimple titulo="Producto nuevo" {franja}>
+    {@render numero()}
+    <h2 class="pregunta">¿Cuándo vence?</h2>
+    <label class="campo">
+      <span>Vence el</span>
+      <span class="caja"><input type="date" name="vence" bind:value={venceEl} /></span>
+      {#if yaPaso}<span class="nota-campo" role="status">Esa fecha ya pasó.</span>{/if}
+    </label>
+    <button
+      type="button"
+      class="btn borde ancho"
+      onclick={() => {
+        venceEl = ''
+        ir('resumen')
+      }}>Sin fecha</button
+    >
+    {#snippet accion()}{@render seguir(venceEl !== '', () => ir('resumen'))}{/snippet}
   </PantallaSimple>
 {:else}
   <Confirmar
@@ -378,6 +403,7 @@
       <div class="dato"><span>Rubro</span><b>{nombreRubro}</b></div>
       <div class="dato grande"><span>Precio</span><b>{plata(precio ?? 0)}</b></div>
       {#if conCosto}<div class="dato"><span>Costo</span><b>{final === null ? 'Sin cargar' : plata(final)}</b></div>{/if}
+      <div class="dato"><span>Vence</span><b>{venceEl === '' ? 'Sin fecha' : fechaVence(venceEl)}</b></div>
     </div>
   </Confirmar>
 {/if}

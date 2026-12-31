@@ -114,6 +114,16 @@ describe('cambiar precio', () => {
 })
 
 describe('alta (R6)', () => {
+  it('RF-36: el vencimiento va solo si se cargó, y cambiarlo es otro pedido', async () => {
+    const { p, pedidos } = armar('sin_red', json(201, { producto: { id: 9 }, etiqueta_id: 40 }), json(201, { producto: { id: 10 }, etiqueta_id: 41 }))
+    const datos = { nombre: 'Leche', precioCentavos: 235_000, categoriaId: 2 }
+    await expect(p.crearProducto({ ...datos, venceEl: '2027-01-20' })).rejects.toMatchObject({ codigo: 'sin_conexion' })
+    await p.crearProducto({ ...datos, venceEl: '2027-01-21' })
+    await p.crearProducto({ ...datos, venceEl: undefined })
+    expect(pedidos.map((x) => x.cuerpo?.vence_el)).toEqual(['2027-01-20', '2027-01-21', undefined])
+    expect(pedidos[2].cuerpo).not.toHaveProperty('vence_el')
+    expect(new Set(pedidos.map((x) => x.cuerpo?.clave_solicitud)).size).toBe(3)
+  })
   it('el reintento tras un corte va con la misma clave', async () => {
     const { p, pedidos } = armar('sin_red', json(200, { producto: { id: 9 }, etiqueta_id: 40 }))
     const datos = { nombre: 'Pan casero', precioCentavos: 235_000, categoriaId: 2 }

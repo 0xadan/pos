@@ -76,6 +76,7 @@ type AltaCelular struct {
 	Costo   dinero.Centavos
 	IVAPB   dinero.PuntosBasicos
 	OtrosPB dinero.PuntosBasicos
+	VenceEl *string // "AAAA-MM-DD"; nil = sin fecha (RF-36)
 	Clave   string
 }
 
@@ -382,9 +383,16 @@ func (s *Servicio) AltaDesdeCelular(ctx context.Context, a AltaCelular) (Resulta
 	if a.Costo < 0 || a.Costo > dinero.MaxImporteCentavos {
 		return res, dominio.DatosInvalidos("El costo no es válido.")
 	}
+	vence, err := dominio.ValidarVenceEl(a.VenceEl)
+	if err != nil {
+		return res, err
+	}
 	datos := []any{solicitudAlta, a.Codigo, a.Nombre, a.Marca, a.CategoriaID, a.Precio}
 	if a.Costo != 0 || a.IVAPB != 0 || a.OtrosPB != 0 { // sin costo, las claves de antes siguen valiendo
 		datos = append(datos, a.Costo, a.IVAPB, a.OtrosPB)
+	}
+	if vence != nil {
+		datos = append(datos, *vence)
 	}
 	huella, err := huellaCelular(datos...)
 	if err != nil {
@@ -433,6 +441,11 @@ func (s *Servicio) AltaDesdeCelular(ctx context.Context, a AltaCelular) (Resulta
 		// RN-30: nunca por debajo del costo final, tampoco el Dueño desde el celular.
 		if creado.CostoCentavos > a.Precio {
 			return dominio.ErrPrecioBajoCosto
+		}
+		if vence != nil { // recién creado no tiene movimientos de stock: siempre se puede fechar (RF-36)
+			if err := s.repo.FijarVenceEl(ctx, tx, id, vence, s.ahora()); err != nil {
+				return err
+			}
 		}
 		if res.EtiquetaID, _, err = s.etiquetasPendientesDe(ctx, tx, dominio.Producto{ID: id}); err != nil {
 			return err

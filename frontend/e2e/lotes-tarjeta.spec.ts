@@ -177,7 +177,7 @@ test('los importes de más de un millón con centavos se leen enteros; mientras 
     await page.setViewportSize({ width, height })
     for (const n of [0, 1]) {
       await page.getByTestId('lote-fila').nth(n).click()
-      await expect(page.getByTestId('lote-anulado-otro-turno')).toHaveText(n === 0 ? [] : [/Turno con cobros anulados\s*−\$1\.000\.000/])
+      await expect(page.getByTestId('lote-anulado-otro-turno')).toHaveText(n === 0 ? [] : [/Anulado o devuelto en otro turno\s*−\$1\.000\.000/])
       // El nombre de la cuenta (segunda columna) se puede cortar: está entero en la ficha.
       const cortadas = await page.locator('[data-testid="lote-fila"] td:not(:nth-child(2)), [data-testid="lote-cierre"] td, [data-testid="ficha-lote"] th, [data-testid="tabla-lotes"] th').evaluateAll((celdas) =>
         celdas.filter((c) => [c, ...c.querySelectorAll('*')].some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).overflow !== 'visible')).map((c) => c.textContent),

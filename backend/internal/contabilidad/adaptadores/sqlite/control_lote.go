@@ -14,10 +14,10 @@ import (
 )
 
 // pagosDeLote cuenta los pagos de una conciliacion_lote «cl»: los mismos que suma ResumenTurno (ventas y cobros de cuenta,
-// menos los anulados en ese turno).
+// menos los anulados o devueltos enteros en ese turno).
 const pagosDeLote = `max(0, (SELECT count(*) FROM pago p WHERE p.turno_id = cl.turno_id AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
 		AND p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND p.cuenta_cobro_id = cl.cuenta_cobro_id AND p.lote = cl.lote)
-	- (SELECT count(*) FROM ` + anuladoDeLote + ` a WHERE a.turno_id = cl.turno_id AND a.cuenta = cl.cuenta_cobro_id AND a.lote = cl.lote))`
+	- (SELECT COALESCE(sum(a.pagos), 0) FROM ` + anuladoDeLote + ` a WHERE a.turno_id = cl.turno_id AND a.cuenta = cl.cuenta_cobro_id AND a.lote = cl.lote))`
 
 // HuboLotes dice si alguna vez se cobró con una terminal cargada a mano.
 func (*Repositorio) HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error) {
@@ -28,22 +28,41 @@ func (*Repositorio) HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error) 
 	return hay, nil
 }
 
-// anuladoDeLote son los cobros con tarjeta a mano que ya no están en su lote, con el turno en que se anularon: los de
-// cuenta (ADR 0126) y los de una venta anulada, que devolvió cada medio entero. La devolución se guarda sin lote (ADR 0024):
-// se toma el del cobro. Una venta devuelta en varias veces cuenta en la última; devuelta en parte, no cuenta. El turno sale
-// de la fecha y no del pago: lo devuelto contra el fiado no deja un pago (sin turno abierto, cuenta en el siguiente).
-const anuladoDeLote = `(SELECT a.turno_id, a.created_at, p.turno_id AS turno_cobro, p.cuenta_cobro_id AS cuenta, p.lote, a.monto_centavos AS monto
+// anuladoDeLote es lo que ya no está en el lote de una tarjeta a mano, con el turno en que salió: los cobros de cuenta
+// anulados (ADR 0126) y lo devuelto en la tarjeta de una venta, entero o en parte (RN-22). La devolución se guarda sin lote
+// (ADR 0024): se toma el de la venta. Si la venta tiene tarjetas de más de un lote, o una sin lote, no se sabe a cuál se le
+// devolvió una parte: cuenta recién cuando se devolvió toda la tarjeta, con cada pago en su lote. «pagos» son los que dejan
+// de contarse: los de una venta, cuando su tarjeta quedó devuelta entera.
+const anuladoDeLote = `(SELECT a.turno_id, a.created_at, p.turno_id AS turno_cobro, p.cuenta_cobro_id AS cuenta, p.lote,
+			a.monto_centavos AS monto, 1 AS pagos
 		FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
 		WHERE p.medio = 'TARJETA' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
 	UNION ALL
-	SELECT (SELECT t.id FROM caja_turno t WHERE t.cierre IS NULL OR t.cierre >= d.fecha_hora ORDER BY t.id LIMIT 1),
-			d.fecha_hora, p.turno_id, p.cuenta_cobro_id, p.lote, p.monto_centavos
-		FROM devolucion d JOIN venta v ON v.id = d.venta_id AND v.estado = 'Anulada' JOIN pago p ON p.venta_id = v.id
-		WHERE p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
-			AND NOT EXISTS (SELECT 1 FROM devolucion d2 WHERE d2.venta_id = v.id AND d2.id > d.id))`
+	SELECT r.turno_id, r.created_at, p.turno_id, p.cuenta_cobro_id, p.lote, -r.monto_centavos,
+			CASE WHEN ` + tarjetaDevuelta + ` THEN (SELECT count(*) FROM pago o WHERE ` + otraTarjeta + `) ELSE 0 END
+		FROM pago r JOIN devolucion d ON d.id = r.devolucion_id JOIN pago p ON p.venta_id = d.venta_id
+		WHERE ` + devueltoConLote + ` AND NOT ` + variosLotes + `
+			AND p.id = (SELECT min(o.id) FROM pago o WHERE ` + otraTarjeta + `)
+	UNION ALL
+	SELECT r.turno_id, r.created_at, p.turno_id, p.cuenta_cobro_id, p.lote, p.monto_centavos, 1
+		FROM pago r JOIN devolucion d ON d.id = r.devolucion_id JOIN pago p ON p.venta_id = d.venta_id
+		WHERE ` + devueltoConLote + ` AND ` + variosLotes + ` AND ` + tarjetaDevuelta + `)`
+
+// Piezas de anuladoDeLote: «r» es el pago negativo de la devolución «d» y «p», un pago con tarjeta de esa venta.
+const (
+	devueltoConLote = `r.medio = 'TARJETA' AND r.estado = 'APROBADO'
+			AND p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL`
+	otraTarjeta = `o.venta_id = d.venta_id AND o.medio = 'TARJETA' AND o.estado = 'APROBADO'`
+	variosLotes = `EXISTS (SELECT 1 FROM pago o WHERE ` + otraTarjeta + `
+				AND (o.cuenta_cobro_id IS NOT p.cuenta_cobro_id OR o.lote IS NOT p.lote))`
+	// tarjetaDevuelta: con «r» se terminó de devolver lo cobrado con tarjeta.
+	tarjetaDevuelta = `(SELECT sum(o.monto_centavos) FROM pago o WHERE ` + otraTarjeta + `)
+				= (SELECT -sum(n.monto_centavos) FROM devolucion x JOIN pago n ON n.devolucion_id = x.id
+					WHERE x.venta_id = d.venta_id AND n.medio = 'TARJETA' AND n.estado = 'APROBADO' AND n.id <= r.id)`
+)
 
 // CierresDeLotes devuelve lo que guardó cada Cierre Z de cada lote y, con ConciliacionID 0, el neto de los turnos que lo
-// dejaron afuera porque anularon tanto o más de lo que cobraron (RN-22). Sin conPagos no cuenta los pagos conciliados.
+// dejaron afuera porque anularon o devolvieron tanto o más de lo que cobraron (RN-22). Sin conPagos no cuenta los pagos conciliados.
 func (*Repositorio) CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos bool) ([]dominio.CierreLote, error) {
 	filas, err := q.QueryContext(ctx, `SELECT x.id, x.turno_id, t.orden, x.cuenta_cobro_id, c.nombre, x.lote, x.pagos, x.esperado_centavos,
 			x.declarado_centavos, t.cierre,
@@ -53,7 +72,7 @@ func (*Repositorio) CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos 
 				cl.esperado_centavos, cl.declarado_centavos FROM conciliacion_lote cl
 			UNION ALL
 			SELECT 0, n.turno_id, n.cuenta_cobro_id, n.lote, SUM(n.pagos), SUM(n.monto), NULL FROM (
-				SELECT a.turno_id, a.cuenta AS cuenta_cobro_id, a.lote, -1 AS pagos, -a.monto AS monto FROM `+anuladoDeLote+` a
+				SELECT a.turno_id, a.cuenta AS cuenta_cobro_id, a.lote, -a.pagos AS pagos, -a.monto AS monto FROM `+anuladoDeLote+` a
 				UNION ALL
 				SELECT p.turno_id, p.cuenta_cobro_id, p.lote, 1, p.monto_centavos FROM pago p
 				WHERE p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)

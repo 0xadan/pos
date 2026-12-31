@@ -440,7 +440,7 @@ func TestRehacerPago_FacturaDelCobroRecibido(t *testing.T) {
 
 // ADR 0114: si la plata puede ser la de un cobro ya facturado, primero se elige la transferencia.
 func TestRehacerPago_ConDudaDeOtroCobro(t *testing.T) {
-	const aviso = "Puede que esta plata ya esté facturada. Elegí primero a qué transferencia corresponde."
+	const aviso = "Puede que esta plata ya esté en otra factura: no se facturó de nuevo. Buscá en Cobros recibidos otro cobro por el mismo monto."
 	e := nuevoEntornoPagoNuevo(t)
 	v, f := e.ventaQueso()
 	e.nota(v, f.ID, 0)

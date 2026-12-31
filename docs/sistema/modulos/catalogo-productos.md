@@ -144,6 +144,7 @@ En la pantalla: `frontend/src/components/productos/FormProducto.test.ts`, `Rubro
 ## Alta con costo desde el celular (T-AND1-04, ADR 0147)
 
 - `POST /api/celular/productos` acepta `costo_centavos` y `costo_iva_pb` (0, 1050 o 2100; 0 = ya es el final) y `costo_otros_impuestos_pb`, que se guardan en porcentajes. El Encargado puede cargar IVA e impuestos; el grupo de precio sigue solo del Dueño (`ErrExtrasSoloDueno`).
+- `vence_el` («AAAA-MM-DD», RF-36) es opcional, para los tres roles, y se guarda en la misma transacción. Entra en la huella de la clave: repetir el pedido con otra fecha da 409 `clave_repetida`.
 - Con el costo final resuelto, si el costo supera el precio, 409 `precio_bajo_costo` y se hace rollback. Vale también para el Dueño en el celular.
 - El cajero que manda costo recibe 403 `sin_permiso_costos`, como antes.
 - `POST /api/catalogo/costo-con-impuestos` queda abierta a Dueño y Encargado: es la cuenta del costo del alta (RF-92); el celular no redondea plata.

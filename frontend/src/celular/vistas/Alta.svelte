@@ -1,8 +1,10 @@
 <script lang="ts">
-  // Lámina 04d «Alta rápida»: nombre, precio, rubro y categoría. Solo productos por unidad.
+  // Lámina 04d «Alta rápida»: nombre, precio, rubro y categoría; el costo y el vencimiento (lámina 04u) son opcionales.
+  // Solo productos por unidad.
   import { onMount } from 'svelte'
   import type { Api } from '../../lib/api'
   import { IVA_PB_DEFECTO, otrosPbDeTexto } from '../../lib/costoImpuestos'
+  import { hoyLocal } from '../../lib/fecha'
   import type { Categoria, Rubro } from '../../lib/productosApi'
   import Barra from '../componentes/Barra.svelte'
   import CampoMonto from '../componentes/CampoMonto.svelte'
@@ -66,6 +68,10 @@
   const costoListo = $derived(!conCosto || textoCosto.trim() === '' || (neto !== null && neto > 0 && final !== null))
   const listo = $derived(nombre.trim() !== '' && precio !== null && precio > 0 && categoria !== null && !codigoMal && costoListo && !bajo)
 
+  /** «AAAA-MM-DD»; vacío = sin fecha (RF-36). */
+  let venceEl = $state('')
+  const yaPaso = $derived(venceEl !== '' && venceEl < hoyLocal())
+
   async function cargar(): Promise<void> {
     error = null
     try {
@@ -107,7 +113,7 @@
     try {
       const costo =
         neto === null ? {} : { costoCentavos: neto, costoIvaPb: sumar ? ivaPb : 0, costoOtrosImpuestosPb: sumar ? (otrosPbDeTexto(otros) ?? 0) : 0 }
-      const r = await productos.crearProducto({ codigo: codigo.trim() || undefined, nombre: nombre.trim(), precioCentavos: precio, categoriaId: categoria, ...costo })
+      const r = await productos.crearProducto({ codigo: codigo.trim() || undefined, nombre: nombre.trim(), precioCentavos: precio, categoriaId: categoria, ...costo, venceEl: venceEl || undefined })
       const salida = !imprimir || r.etiquetaId === null ? '' : await imprimirYa(productos, [r.etiquetaId])
       avisar(salida === null ? SIN_IMPRIMIR : salida || 'Producto guardado')
       history.back()
@@ -189,6 +195,11 @@
     {/if}
     {#if bajo}<p class="fallo" role="alert"><Icono nombre="error" />El precio ({plata(precio ?? 0)}) queda por debajo de este costo. Cambiá uno de los dos.</p>{/if}
   {/if}
+  <label class="campo">
+    <span>Vence el (opcional)</span>
+    <span class="caja"><input type="date" name="vence" bind:value={venceEl} /></span>
+    {#if yaPaso}<span class="nota-campo" role="status">Esa fecha ya pasó.</span>{/if}
+  </label>
   <Llave texto="Imprimir la etiqueta ahora" bind:puesta={imprimir} />
   {#if error}
     <p class="fallo" role="alert"><Icono nombre="error" />{error}</p>

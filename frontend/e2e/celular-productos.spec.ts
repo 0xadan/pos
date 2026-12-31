@@ -116,6 +116,12 @@ test('celular: HU-09 cargar un producto y cambiar su precio, con la etiqueta sal
   await t.getByRole('button', { name: rubros.find((r) => r.id === general.rubro_id)!.nombre, exact: true }).click()
   const chip = t.getByRole('group', { name: 'Categoría' }).getByRole('button', { name: general.nombre, exact: true })
   if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+  // RF-36: el vencimiento, también con un Cajero; una fecha pasada avisa y no frena.
+  const vence = t.getByLabel('Vence el (opcional)')
+  await vence.fill('2020-01-20')
+  await expect(t.getByText('Esa fecha ya pasó.')).toBeVisible()
+  await vence.fill('2099-01-20')
+  await expect(t.getByText('Esa fecha ya pasó.')).toHaveCount(0)
   await t.getByRole('button', { name: 'Guardar producto' }).click()
 
   await irA(t, 'Productos')
@@ -129,8 +135,8 @@ test('celular: HU-09 cargar un producto y cambiar su precio, con la etiqueta sal
   await expect(t.getByRole('main')).toContainText('$2.500,00')
   await sinCostos(t)
 
-  const prods = (await (await page.request.get('/api/productos?tipo=NORMAL')).json()) as Array<{ nombre: string; precio_venta_centavos: number }>
-  expect(prods.filter((p) => p.nombre === nombre).map((p) => p.precio_venta_centavos)).toEqual([250_000])
+  const prods = (await (await page.request.get('/api/productos?tipo=NORMAL')).json()) as Array<{ nombre: string; precio_venta_centavos: number; vence_el: string | null }>
+  expect(prods.filter((p) => p.nombre === nombre).map((p) => [p.precio_venta_centavos, p.vence_el])).toEqual([[250_000, '2099-01-20']])
   sinErrores()
 })
 

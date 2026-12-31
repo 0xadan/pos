@@ -164,7 +164,7 @@
       return f ? [`${texto} ${textoPb(f.comisionPb)}`] : []
     })
     if (partes.length > 0) return partes.join(' · ')
-    return conectada ? 'La que informa Mercado Pago' : 'Sin cargar'
+    return 'Sin cargar'
   })
 
   async function cargarListas(): Promise<void> {

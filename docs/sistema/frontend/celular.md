@@ -19,7 +19,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Inicio | Sección Inicio: lo que hay para mirar | `celular/vistas/PantallaInicio.svelte`, `Inicio.svelte` |
 | El día | `#/inicio/hoy` (`#/mas/hoy` en la vista simple), solo el Dueño: lo vendido hoy por medio, contra ayer a la misma hora | `celular/vistas/ElDia.svelte`, `celular/componentes/InicioDueno.svelte` |
 | Por vencer | `#/productos/vencen` (`#/mas/vencen`), Dueño y Cajero: lo vencido y lo que vence en 7 días | `celular/vistas/PorVencer.svelte` |
-| Productos | Buscador, ficha, cambiar precio y alta | `celular/vistas/Productos.svelte`, `Ficha.svelte`, `Alta.svelte` |
+| Productos | Buscador, ficha, cambiar precio y alta (con el costo y el vencimiento, opcionales) | `celular/vistas/Productos.svelte`, `Ficha.svelte`, `Alta.svelte` |
 | Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
 | Contar stock | `#/mas/conteo`, el Dueño y el Cajero: contar, aplicar o descartar | `celular/vistas/ContarStock.svelte`, `celular/componentes/HojaContar.svelte` |

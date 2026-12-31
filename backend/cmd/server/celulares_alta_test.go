@@ -2,7 +2,10 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -73,5 +76,45 @@ func TestCelular_AltaCodigoRepetido_CP74(t *testing.T) {
 	quiereError(t, "código repetido", s, b, http.StatusConflict, "codigo_barra_repetido", "")
 	if n := consultar(t, p.dir, "SELECT count(*) FROM producto"); n != productos {
 		t.Errorf("productos %d → %d", productos, n)
+	}
+}
+
+// RF-36 (propuesta 0187): el alta desde el celular puede llevar el vencimiento, con y sin código y también para el Cajero.
+func TestCelular_AltaConVencimiento_RF36(t *testing.T) {
+	p := nuevoCatalogoPC(t)
+	cat := p.categoria()
+	cuerpo := func(nombre, clave string, vence any) map[string]any {
+		return map[string]any{"nombre": nombre, "precio_centavos": 235_000, "categoria_id": cat, "clave_solicitud": clave, "vence_el": vence}
+	}
+	const guardado = `SELECT count(*) FROM producto WHERE id = ? AND vence_el IS ?`
+	conCodigo := cuerpo("Yogur", "v-2", "2027-01-20")
+	conCodigo["codigo"] = "7790040133402"
+	for _, c := range []struct {
+		cuerpo map[string]any
+		quiero any
+	}{
+		{cuerpo("Leche", "v-1", "2027-01-20"), "2027-01-20"},
+		{conCodigo, "2027-01-20"},
+		{cuerpo("Sal", "v-3", nil), nil},
+	} {
+		r, _ := p.anaTel.alta(c.cuerpo, http.StatusCreated)
+		if n := consultar(t, p.dir, guardado, r.Producto.ID, c.quiero); n != 1 {
+			t.Errorf("%v: el vencimiento guardado no es %v", c.cuerpo["nombre"], c.quiero)
+		}
+	}
+	// Sin fecha, la huella es la de antes: un reintento que cruza la actualización no se rechaza.
+	h := sha256.Sum256(fmt.Appendf(nil, `["ALTA","","Sal",null,%v,235000]`, cat))
+	if n := consultar(t, p.dir, "SELECT count(*) FROM solicitud_celular WHERE clave_solicitud = 'v-3' AND huella = ?", hex.EncodeToString(h[:])); n != 1 {
+		t.Error("cambió la huella de un alta sin fecha")
+	}
+	// La misma clave con la misma fecha no crea otro; con otra fecha, se rechaza.
+	p.anaTel.alta(cuerpo("Leche", "v-1", "2027-01-20"), http.StatusOK)
+	s, b := p.anaTel.pedir("POST", "/api/celular/productos", cuerpo("Leche", "v-1", "2027-01-21"))
+	quiereError(t, "clave con otra fecha", s, b, http.StatusConflict, "clave_repetida", "")
+	// Una fecha que no existe no crea nada.
+	s, b = p.anaTel.pedir("POST", "/api/celular/productos", cuerpo("Manteca", "v-4", "2027-02-30"))
+	quiereError(t, "fecha inválida", s, b, http.StatusBadRequest, "datos_invalidos", "Esa fecha de vencimiento no es válida.")
+	if n := consultar(t, p.dir, "SELECT count(*) FROM producto WHERE nombre IN ('Leche', 'Manteca')"); n != 1 {
+		t.Errorf("productos = %d; quiero solo la leche", n)
 	}
 }

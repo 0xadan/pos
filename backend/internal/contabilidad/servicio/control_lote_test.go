@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -285,7 +286,7 @@ func TestLotesTarjeta_VentaAnulada(t *testing.T) {
 			t.Fatalf("lotes = %+v; quiero 250000 con 900000 anulados en otro turno", l)
 		}
 	})
-	t.Run("con una parte fiada devuelta en otro turno: se resta ahí, no en el ya cerrado", func(t *testing.T) {
+	t.Run("la tarjeta devuelta entera y lo fiado en otro turno: se resta donde se devolvió la tarjeta", func(t *testing.T) {
 		e := nuevoCCDigital(t)
 		e.cobrarLote("0012", 250_000)
 		e.cobrarLote("0012", 900_000)
@@ -298,17 +299,184 @@ func TestLotesTarjeta_VentaAnulada(t *testing.T) {
 		e.exec(`UPDATE venta SET estado = 'Anulada' WHERE id = ?`, venta)
 		e.cerrarDia()
 		l := e.lotes().PorControlar
-		if len(l) != 1 || l[0].EsperadoCentavos != 250_000 || l[0].CantidadPagos != 1 || l[0].AnuladoOtroTurnoCentavos != -900_000 {
-			t.Fatalf("lotes = %+v; quiero 250000 en un pago, con 900000 anulados en otro turno", l)
+		if len(l) != 1 || l[0].EsperadoCentavos != 250_000 || l[0].CantidadPagos != 1 || l[0].AnuladoOtroTurnoCentavos != 0 {
+			t.Fatalf("lotes = %+v; quiero 250000 en un pago, sin nada de otro turno", l)
 		}
 	})
-	t.Run("una devolución de una parte no cambia el lote", func(t *testing.T) {
-		e := nuevoCCDigital(t)
-		e.cobrarLote("0012", 900_000)
-		e.devolverVenta(false, 300_000)
-		if l := lotesDelTurno(e); len(l) != 1 || l[0].EsperadoCentavos != 900_000 {
-			t.Errorf("lotes = %+v; quiero 900000", l)
+}
+
+// Propuesta 0169 (RN-22): lo devuelto en parte resta del lote donde se cobró, en el turno en que se devuelve. El pago se
+// sigue contando hasta que se devuelve entero.
+func TestLotesTarjeta_DevolucionDeUnaParte(t *testing.T) {
+	uno := func(e *ccDigital, esperado int64, pagos int, otroTurno int64) dominio.LoteTarjeta {
+		e.t.Helper()
+		l := e.lotes().PorControlar
+		if len(l) != 1 || int64(l[0].EsperadoCentavos) != esperado || l[0].CantidadPagos != pagos || int64(l[0].AnuladoOtroTurnoCentavos) != otroTurno {
+			e.t.Fatalf("lotes = %+v; quiero %d en %d pagos, con %d de otro turno", l, esperado, pagos, otroTurno)
 		}
+		return l[0]
+	}
+	// otroPago suma un pago a la última venta; lote "" = sin lote, como el Point.
+	otroPago := func(e *ccDigital, cuenta int64, medio, lote, estado string, monto int64) {
+		cupones++
+		e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, lote, cupon, created_at)
+			SELECT id, turno_id, NULLIF(?1, 0), ?5, ?2, 0, ?6, 1, NULLIF(?3, ''), CASE WHEN ?3 = '' THEN NULL ELSE ?4 END, fecha_hora
+			FROM venta ORDER BY id DESC LIMIT 1`, cuenta, monto, lote, fmt.Sprintf("c%d", cupones), medio, estado)
+	}
+	otraCuenta := func(e *ccDigital) int64 {
+		return e.exec(`INSERT INTO cuenta_cobro (cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, created_at, updated_at)
+			SELECT cuit, tipo, 'Otra terminal', 1, 1, 1, created_at, updated_at FROM cuenta_cobro WHERE id = ?`, e.cuenta)
+	}
+	lotesA := func(e *ccDigital, hasta time.Time) (out []string) {
+		e.t.Helper()
+		var r dominio.ResumenTurno
+		if err := e.base.EnLectura(e.t.Context(), func(q db.Ejecutor) (err error) {
+			r, err = e.repo().ResumenTurno(e.t.Context(), q, e.turnoAbierto(), hasta)
+			return err
+		}); err != nil {
+			e.t.Fatal(err)
+		}
+		for _, l := range r.LotesTarjeta {
+			out = append(out, fmt.Sprintf("%s/%s/%d/%d", l.CuentaNombre, l.Lote, l.CantidadPagos, l.EsperadoCentavos))
+		}
+		return out
+	}
+	quiere := func(e *ccDigital, cuando string, quiero ...string) {
+		e.t.Helper()
+		if l := lotesA(e, e.reloj.Ahora()); !slices.Equal(l, quiero) {
+			e.t.Errorf("%s: lotes = %q; quiero %q", cuando, l, quiero)
+		}
+	}
+	t.Run("en el mismo turno", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 1_000_000)
+		e.devolverVenta(false, 300_000)
+		declarado := dineroDe(700_000)
+		e.cerrarDia(dominio.DeclaracionLote{CuentaCobroID: e.cuenta, Lote: "10", DeclaradoCentavos: &declarado})
+		if l := e.lotes().PorControlar; len(l) != 0 {
+			t.Errorf("lotes = %+v; con $7.000 declarados tiene que coincidir", l)
+		}
+	})
+	t.Run("en otro turno: el cierre hecho no cambia y el lote se controla por el neto", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 1_000_000)
+		cobro := e.cerrarDia()
+		e.devolverVenta(false, 300_000)
+		e.cerrarDia()
+		imp, err := e.svc.ImpresionCierre(t.Context(), cobro, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := imp.ConciliacionesLote; len(c) != 1 || c[0].EsperadoCentavos != 1_000_000 || c[0].CantidadPagos != 1 {
+			t.Errorf("cierre del cobro = %+v; quiero un pago por 1000000", c)
+		}
+		l := uno(e, 700_000, 1, -300_000)
+		if r, err := e.svc.ControlarLote(conCaja(t), pedidoLote(l, 700_000)); err != nil || r.Lote.PorControlar || *r.Lote.DiferenciaCentavos != 0 {
+			t.Errorf("control = %+v, %v; quiero que coincida", r, err)
+		}
+	})
+	t.Run("en tres turnos hasta anularla: cada parte una sola vez", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 250_000)
+		e.cobrarLote("10", 1_000_000)
+		e.cerrarDia()
+		e.devolverVenta(false, 300_000)
+		e.cerrarDia()
+		uno(e, 950_000, 2, -300_000)
+		e.devolverVenta(true, 700_000)
+		e.cerrarDia()
+		uno(e, 250_000, 1, -1_000_000)
+	})
+	t.Run("dos tarjetas en el mismo lote", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 600_000)
+		otroPago(e, e.cuenta, "TARJETA", "10", "APROBADO", 400_000)
+		e.devolverVenta(false, 300_000)
+		e.cerrarDia()
+		uno(e, 700_000, 2, 0)
+	})
+	t.Run("dos tarjetas en el mismo lote, devueltas enteras: no queda ninguna", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 250_000)
+		e.cobrarLote("10", 600_000)
+		otroPago(e, e.cuenta, "TARJETA", "10", "APROBADO", 400_000)
+		e.devolverVenta(false, 300_000, 700_000)
+		quiere(e, "devuelta", "Caja B/10/1/250000")
+	})
+	t.Run("lo devuelto en efectivo no resta del lote", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 250_000)
+		e.cobrarLote("10", 600_000)
+		otroPago(e, 0, "EFECTIVO", "", "APROBADO", 600_000)
+		efectivo := func(monto int64) {
+			e.avanzar()
+			f := db.Fecha(e.reloj.Ahora())
+			dev := e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+				SELECT max(id), 'VENTA', ?, ?, 'Se cobró mal', 0, ?, ?, ? FROM venta`, e.dueno, e.dueno, monto, f, f)
+			e.exec(`INSERT INTO pago (devolucion_id, turno_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+				VALUES (?, ?, 'EFECTIVO', ?, 'APROBADO', 0, ?)`, dev, e.turnoAbierto(), -monto, f)
+		}
+		efectivo(600_000) // tanto como la tarjeta: no la da por devuelta
+		quiere(e, "solo efectivo", "Caja B/10/2/850000")
+		e.devolverVenta(false, 200_000)
+		quiere(e, "más una parte de la tarjeta", "Caja B/10/2/650000")
+		e.devolverVenta(true, 400_000)
+		quiere(e, "más el resto", "Caja B/10/1/250000")
+	})
+	t.Run("una tarjeta que no se aprobó no cuenta", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 250_000)
+		e.cobrarLote("10", 600_000)
+		otroPago(e, e.cuenta, "TARJETA", "11", "RECHAZADO", 600_000)
+		e.devolverVenta(false, 200_000)
+		quiere(e, "una parte", "Caja B/10/2/650000")
+		e.devolverVenta(true, 400_000)
+		quiere(e, "entera", "Caja B/10/1/250000")
+	})
+	t.Run("el corte del cierre deja afuera lo devuelto después", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 600_000)
+		corte := e.reloj.Ahora()
+		e.avanzar()
+		e.devolverVenta(false, 200_000)
+		if l := lotesA(e, corte); !slices.Equal(l, []string{"Caja B/10/1/600000"}) {
+			t.Errorf("al corte = %q; quiero 600000", l)
+		}
+		quiere(e, "ahora", "Caja B/10/1/400000")
+	})
+	// Con la tarjeta en más de un lote, una parte no resta de ninguno; toda la tarjeta, sí, de cada uno.
+	for _, c := range []struct {
+		nombre, lote string
+		otra         bool
+		antes        []string
+	}{
+		{"dos lotes", "11", false, []string{"Caja B/10/1/600000", "Caja B/11/1/400000"}},
+		{"el mismo número en otra terminal", "10", true, []string{"Caja B/10/1/600000", "Otra terminal/10/1/400000"}},
+		{"un pago sin lote", "", false, []string{"Caja B/10/1/600000"}},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevoCCDigital(t)
+			cuenta := e.cuenta
+			if c.otra {
+				cuenta = otraCuenta(e)
+			}
+			e.cobrarLote("10", 600_000)
+			otroPago(e, cuenta, "TARJETA", c.lote, "APROBADO", 400_000)
+			e.devolverVenta(false, 300_000)
+			quiere(e, "una parte", c.antes...)
+			e.devolverVenta(true, 700_000)
+			quiere(e, "toda la tarjeta")
+		})
+	}
+	t.Run("dos lotes, devuelta en otro turno", func(t *testing.T) {
+		e := nuevoCCDigital(t)
+		e.cobrarLote("10", 250_000)
+		e.cobrarLote("10", 600_000)
+		otroPago(e, e.cuenta, "TARJETA", "11", "APROBADO", 400_000)
+		e.cerrarDia()
+		e.devolverVenta(true, 300_000, 700_000)
+		e.cerrarDia()
+		uno(e, 250_000, 1, -600_000) // el 11 quedó sin nada
 	})
 }
 

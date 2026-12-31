@@ -20,7 +20,7 @@ var (
 	errNotaRechazada = &dominio.Error{Codigo: dominio.ErrComprobanteRechazado.Codigo,
 		Mensaje: "ARCA rechazó la nota de crédito: resolvela primero en Facturas pendientes."}
 	errPlataYaFacturada = &dominio.Error{Codigo: ErrElegirTransferencia.Codigo,
-		Mensaje: "Puede que esta plata ya esté facturada. Elegí primero a qué transferencia corresponde."}
+		Mensaje: "Puede que esta plata ya esté en otra factura: no se facturó de nuevo. Buscá en Cobros recibidos otro cobro por el mismo monto."}
 	errFaltaDocumento  = &dominio.Error{Codigo: dominio.ErrReceptorRequerido.Codigo, Mensaje: "Hay que poner el documento del cliente."}
 	errPagoConOtroCuit = &dominio.Error{Codigo: dominio.CodigoDatosInvalidos,
 		Mensaje: "La factura de un pago sale siempre con el CUIT de la cuenta que lo cobró."}

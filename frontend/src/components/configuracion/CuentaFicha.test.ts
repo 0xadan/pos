@@ -37,6 +37,9 @@ describe('llavesPorPrender (RF-07, RF-08, RF-53)', () => {
 })
 
 describe('CuentaFicha: aviso de que la caja cobra a mano (I15)', () => {
+  it('T-NUE-132: sin comisión cargada dice «Sin cargar», conectada o no', () => {
+    for (const tieneToken of [true, false]) expect(html(APAGADAS, { tieneToken })).toMatch(/cuenta-comision-qr"[^>]*>Sin cargar</)
+  })
   const html = (valores: Record<string, unknown>, cambio: Partial<CuentaCobro> = {}, esCajero = false) =>
     render(CuentaFicha, {
       props: {

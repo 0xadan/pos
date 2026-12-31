@@ -88,9 +88,10 @@ mano y con la llave `controlar_lotes` prendida, que viene apagada.
   un importe imposible o marcado como conciliado sin importe (`ConciliarLotes`, `contabilidad/dominio/cierre.go`).
 - **Después**, el Dueño compara con la liquidación y `ControlarLote` (`contabilidad/servicio/control_lote.go`) guarda el
   control en otra tabla. No toca el cierre, la caja ni las facturas.
-- **Lo anulado se resta** en el turno en que se anuló: los cobros de cuenta y las ventas anuladas enteras
-  (`anuladoDeLote`, `contabilidad/adaptadores/sqlite/control_lote.go`). Una venta devuelta en parte sigue contando
-  entera, porque la devolución se guarda sin lote (ADR 0024).
+- **Lo anulado o devuelto se resta** en el turno en que pasó: los cobros de cuenta anulados y lo devuelto en la tarjeta de
+  una venta, entero o en parte (`anuladoDeLote`, `contabilidad/adaptadores/sqlite/control_lote.go`). El pago se cuenta
+  hasta que se devuelve entero. La devolución se guarda sin lote (ADR 0024): si la venta tiene tarjetas de más de un
+  lote, o una sin lote, una parte no resta de ninguno hasta que se devuelve toda la tarjeta.
 
 El mismo lote puede cruzar varios turnos seguidos: `JuntarLotes` (`contabilidad/dominio/control_lote.go`) los une. Por
 eso el control manda la lista de cierres que se estaba viendo; si en el medio hubo otro, responde `lote_cambio`. Una

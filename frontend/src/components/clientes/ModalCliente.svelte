@@ -229,7 +229,7 @@
       />
         <Campo
           id="cli-saldo-inicial"
-          rotulo="Deuda inicial"
+          rotulo="Ya debía (deuda inicial)"
           bind:elemento={campoSaldo}
           error={errorCampo?.campo === 'saldo' ? errorCampo.mensaje : null}
           unidad="$"

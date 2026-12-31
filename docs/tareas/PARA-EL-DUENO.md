@@ -81,7 +81,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 
 ## T-NUE-128 Tickets en espera con Q y Enter (2026-12-25)
 - **Para hacer vos:** avisale a quien atiende la caja que cambió la costumbre. Con productos en el ticket, `Q` y `Enter` ahora lo guarda; para retomar otro va su número (`1` a `9`) o las flechas.
-- **Para decidir, un texto del documento maestro:** CP-98 dice que `Enter` antes de que cargue la lista no hace nada. La caja lo cumple con el ticket vacío; si tiene productos, lo guarda en espera igual, porque para eso no hace falta la lista. ¿Aclaramos CP-98 con «con el ticket vacío»?
 
 ## T-NUE-136 «Se acabó» (2026-12-25)
 - **Para hacer vos:** contale a quien atiende la caja que ahora puede anotar «Se acabó» en la búsqueda y en la consulta de precio, sin PIN, y que eso no cambia el stock ni impide vender.
@@ -89,16 +88,13 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 
 ## T-NUE-127 Volver a facturar un pago anulado (2026-12-25)
 - **Para mirar:** en Conciliación pueden aparecer facturas viejas como «Factura anulada y sin rehacer». Si alguna la anulaste a propósito, no hagas nada; si le faltaba la factura nueva, se hace desde la venta.
-- **Para decidir, un caso raro:** si hay un cobro del mismo monto ya facturado, la ventana dice «Puede que esta plata ya esté facturada. Elegí primero a qué transferencia corresponde.», pero a veces ese pago no figura en Facturas pendientes y no hay dónde elegirlo. El sistema no factura, que es lo seguro. ¿Sumamos un lugar para elegirla o cambiamos el texto?
 
 ## T-NUE-123 Anular un cobro de cuenta (2026-12-25)
-- **Para decidir, una regla que la propuesta no nombra:** si el cliente tiene plata a favor que ya salió en la factura de otro cobro, y al anular este esa plata pasaría a una compra que ya tiene su factura, el sistema no lo anula. Dice «Primero anulá ese otro cobro.». Sin esa regla, la misma plata quedaría facturada dos veces. El aviso aparece recién al confirmar con el PIN. ¿La confirmás? (ADR 0126, punto 4)
 - **Para saber:** anular no devuelve plata por Mercado Pago ni por la terminal. Si la plata entró de verdad y hay que devolverla, se hace aparte.
 
 ## T-NUE-135 Ofertas por kilo (2026-12-25)
 - **Para hacer vos:** si usás la balanza que imprime etiquetas con el importe, mandale los precios al empezar y al terminar cada oferta por kilo. La caja cobra siempre lo que dice la etiqueta.
 - **Para saber:** en los modelos de cartel que subís vos, la marca `{precio}` es siempre el precio del kilo, también en fiambrería. Si querés los 100 g en grande, el modelo tiene que usar `{precio_100g}`.
-- **Para decidir, un texto del documento maestro:** el modelo de datos (7.2) no nombra el dato nuevo de la línea del ticket, `por_importe` (si se cargó por importe o con una etiqueta que ya lo trae). ¿Lo agregamos?
 - **Falta:** la lista de precios para la balanza y el resto de CP-89 esperan a que se compre la balanza (tarea 2).
 
 ## T-NUE-129 Atender a otro mientras llega la transferencia (2026-12-25)
@@ -107,7 +103,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-NUE-132 Comisiones de Mercado Pago (2026-12-25)
 - **Para hacer vos:** con los primeros pagos reales, compará uno de cada medio (transferencia, QR y tarjeta) con su detalle en Mercado Pago. Lo descontado que muestra Comisiones tiene que ser todo lo que te sacaron, con el IVA.
 - **Para hacer vos:** prendé «Ver los cobros» en las cuentas que cobran con QR o con el Point. Sin eso, el sistema no ve cuánto te descuentan en esos pagos y no puede avisarte.
-- **Para decidir, un texto:** si no cargaste la comisión, la ficha de la cuenta dice «la que informa Mercado Pago», como en la lámina aprobada, pero el aviso nuevo dice que no la tenés cargada. ¿Ponemos «Sin cargar» en la ficha?
 
 ## T-NUE-130 Aviso de mucho efectivo (2026-12-25)
 - **Para hacer vos:** viene apagado. Después de dos o tres semanas, mirá el efectivo de los Cierres Z y elegí el monto en Configuración › Caja y teclas, «Aviso de retiro».
@@ -126,7 +121,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Para saber:** en una pantalla de menos de 1366 de ancho, la lista no muestra la columna «Pagos»; esa cantidad se ve en la ficha del lote.
 
 ## T-NUE-140 Correcciones del control final (2026-12-25)
-- **Para decidir, un rótulo:** en «Editar cliente» sigue «Ya debía (saldo inicial)»; en el resto ya dice «deuda inicial». ¿Lo cambiamos por «Ya debía (deuda inicial)»?
 - **Para saber:** si anulás un cobro con tarjeta a mano de un turno ya cerrado, «Lotes de tarjeta» lo descuenta y, si el lote ya estaba controlado, vuelve a la lista. El Cierre Z no cambia.
 
 ## T-NUE-155 Una transferencia no paga una venta y una deuda (2026-12-30)
@@ -139,7 +133,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-AND2-01 Consultar sin conexión desde el celular (2026-12-30)
 - **[Persona] Probar en un celular real:** entrá a la app, esperá que arriba diga «Al día», poné modo avión, cerrala y abrila. Tiene que abrir en Productos, encontrar un producto por nombre y con la cámara, y decir de cuándo son los datos. Repetilo con la PC apagada.
 - **[Persona] Probar una baja de producto:** dá de baja un producto en la PC, volvé a la app con conexión, tocá la franja de arriba y «Actualizar ahora». Ese producto no tiene que aparecer más.
-- **Para decidir:** si fuiste vos el último que entró con PIN, tu celular muestra los costos sin conexión y sin pedir el PIN, hasta que alguien elija otro nombre. Es lo que dice el documento (RF-95). Si preferís que a los 15 minutos dejen de verse, decímelo y se cambia.
 
 ## T-AND2-04 Vender sin sistema desde el celular (2026-12-30)
 - **[Persona] QR suelto:** imprimí desde Mercado Pago un QR que no sea el de la caja y cobrate un pago chico con él, con la PC apagada. Después pasá la venta a la caja y fijate que quede unida a ese cobro.
@@ -148,22 +141,17 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Miralo vos primero:** las láminas de cobro y de Cierre (`docs/diseno/android/04h-pantallas.html`, `04i-pantallas.html` y `docs/diseno/desde-cero/propuestas-2026-12-30-sin-sistema/`). Las aprobé yo por delegación.
 - **Miralo vos:** si las ventas se pasan después de un Cierre que ya contó ese efectivo, el turno nuevo va a marcar un faltante por ese importe. El renglón del Cierre dice cuánto es. RN-22 no se cambió.
 - **Miralo vos:** si la conexión se corta justo al cobrar y no se sabe si esa venta quedó hecha, ese celular no vende sin sistema hasta que la caja conteste. Otro celular sí. Evita cobrar dos veces la misma venta.
-- **Para decidir:** si anotaste una transferencia sin sistema y la plata nunca entró, la venta queda en Facturas esperando. Hoy solo se puede facturar o dejar ahí. ¿Querés poder darla por perdida o pasarla a fiado? Hay que sumarlo al documento.
-- **Para decidir:** sin sistema la tarjeta va en 1 cuota y no se muestra el alias de la cuenta. Las dos cosas se pueden sumar si las necesitás.
 
 ## T-AND1-03 Asistente desde el celular (2026-12-30)
 - **[Persona] Celular real:** entrá como Dueño, tocá «Preguntale al asistente» y después «Vendido hoy por medio de pago». Los importes tienen que ser los del informe de hoy en la PC (el fiado no figura).
 - **[Persona] Foto de una boleta:** desde el asistente, sacale una foto a una boleta con los datos del teléfono, sin Wi-Fi, elegí el proveedor y mandá «Cargala». Tiene que aparecer en Compras de la PC para revisar.
-- **Para decidir:** «Armar una oferta con estos» y revisar la compra desde el celular no están. ¿Los querés? Hay que dibujarlos y sumar una tarea.
 
 ## T-AND2-02 Calculadora de pack (2026-12-30)
 - **[Persona] Celular real:** entrá como Dueño, abrí Escanear, elegí «Mayorista» y leé un producto con la cámara. Poné las unidades y el precio del pack: tiene que decir cuánto sale cada uno y la diferencia con tu costo. Fijate si con el teclado abierto se llega a ver el resultado.
 - **[Persona] Modo avión:** repetí lo mismo sin conexión. Calcula igual; «Guardar este costo» lo deja anotado y sube cuando vuelve la conexión (T-AND2-05).
-- **Para decidir:** hoy solo vos podés guardar un costo visto. ¿Querés que el Encargado también pueda?
 
 ## T-AND2-05 Anotar sin conexión (2026-12-30)
 - **[Persona] Celular real:** con la app abierta, poné modo avión. En un producto tocá «Se acabó» y «Pedir etiqueta»: la franja tiene que decir «2 por subir». Cerrá la app del todo, abrila de nuevo y sacá el modo avión. En la PC tienen que aparecer el faltante y la etiqueta, una sola vez cada uno.
-- **Para decidir:** RN-29 también nombra los vencimientos, pero en el celular no hay dónde cargarlos y ninguna tarea del plan lo pide. ¿Querés cargarlos desde el celular?
 
 ## T-AND2-03 Compra encargada (2026-12-30)
 - **[Persona] Compra de prueba:** en Configuración › Usuarios dale «Hacer las compras» a un Cajero. Armá un pedido y mandáselo. En su celular, con la app abierta y con señal, tiene que aparecer en un minuto. Poné modo avión, contestá los productos, sacale una foto a una boleta y terminá. Al volver la conexión, en la PC tienen que verse las respuestas, el vuelto y la foto, una sola vez.
@@ -173,7 +161,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-AND3-01 Foto rápida (2026-12-30)
 - **[Persona] Celular real:** entrá como Dueño, abrí Escanear, elegí «Foto», leé un producto y sacale una foto, también con la linterna prendida. Fijate que salga nítida y que se vea en Productos de la PC. Probá «Quitar fondo» y «Volver a la original».
 - **[Persona] Modo avión:** sacá una foto sin conexión, cerrá la app, volvé a abrirla con conexión y poné tu PIN. Tiene que subir sola.
-- **Para decidir:** ¿querés un filtro «Sin foto» en Productos del celular, para saber a cuáles les falta? Hoy está solo en la PC.
 
 ## T-AND3-02 Publicar con Compartir (2026-12-30)
 - **[Persona] Celular real:** entrá como Dueño, abrí Imprimir › Carteles de oferta, tildá una oferta, tocá «Publicar» y «Compartir», y mandátela a vos mismo por WhatsApp. Tienen que llegar la imagen y el texto. Tomá el tiempo desde que abrís la app: la meta es menos de 2 minutos.
@@ -197,3 +184,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Celular real:** con un pedido enviado, en Compras › Pedidos › «Para recibir» tildá lo que llegó, poné uno de menos, sacale una foto al remito y terminá. En la PC, el pedido tiene que decir qué faltó, y «Llegó: cargar la compra» tiene que abrirla con lo que llegó.
 - **Para saber:** lo que no tildás cuenta como que no llegó. Si te equivocaste, volvé a entrar y corregilo antes de cargar la compra.
 - **Para saber:** la foto del remito queda en la PC, pero no va en la copia de seguridad, igual que las de las boletas.
+
+## FIX-20261230-decisiones (2026-12-31)
+Las preguntas «Para decidir» que había en esta lista ya están contestadas: qué se decidió en cada una está en `DELEGADO-20261230.md`.
+- **[Persona] Vencimiento desde el celular:** en Productos tocá «+», cargá un producto y tocá «Vence el»: tiene que abrirse el calendario del teléfono. En la PC, la ficha tiene que mostrar esa fecha.
+- **[Persona] Lote con una devolución:** la primera vez que devuelvas una parte con tarjeta a mano, mirá la liquidación. Si la devolviste otro día, la terminal puede descontarla del lote de ese día y no del original: el sistema no lo sabe. Si te da distinto, cerrá el lote con una nota y avisá.

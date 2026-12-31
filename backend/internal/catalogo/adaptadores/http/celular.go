@@ -116,6 +116,7 @@ type altaCelularEntrada struct {
 	Costo       *int64  `json:"costo_centavos"`
 	CostoIVAPB  *int64  `json:"costo_iva_pb"`
 	CostoOtros  *int64  `json:"costo_otros_impuestos_pb"`
+	VenceEl     *string `json:"vence_el"`
 	Clave       string  `json:"clave_solicitud"`
 }
 
@@ -132,7 +133,7 @@ func (m *manejador) altaCelular(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := servicio.AltaCelular{Nombre: e.Nombre, Marca: e.Marca, CategoriaID: e.CategoriaID,
-		Precio: dinero.Centavos(e.Precio), Clave: e.Clave}
+		Precio: dinero.Centavos(e.Precio), VenceEl: e.VenceEl, Clave: e.Clave}
 	if e.Costo != nil {
 		a.Costo = dinero.Centavos(*e.Costo)
 	}

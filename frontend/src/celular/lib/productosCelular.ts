@@ -30,6 +30,8 @@ export interface AltaCelular {
   costoCentavos?: number
   costoIvaPb?: number
   costoOtrosImpuestosPb?: number
+  /** «AAAA-MM-DD»; sin fecha no se manda (RF-36). */
+  venceEl?: string
 }
 
 export interface Impresion {
@@ -178,6 +180,7 @@ export function crearProductosCelular(api: Pick<ApiCelular, 'pedir'>, nuevaClave
         ...(a.marca ? { marca: a.marca } : {}),
         ...(a.costoCentavos === undefined ? {} : { costo_centavos: a.costoCentavos, costo_iva_pb: a.costoIvaPb ?? 0 }),
         ...(a.costoCentavos === undefined || a.costoOtrosImpuestosPb === undefined ? {} : { costo_otros_impuestos_pb: a.costoOtrosImpuestosPb }),
+        ...(a.venceEl ? { vence_el: a.venceEl } : {}),
       }
       const r = await api.pedir<{ producto?: { id: number }; etiqueta_id: number | null }>('POST', '/api/celular/productos', {
         ...datos,

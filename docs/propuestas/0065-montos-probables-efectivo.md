@@ -1,6 +1,6 @@
 # Propuesta 0065 — Botones de efectivo con los montos probables del total
 
-- Estado: pendiente (espera la decisión del Dueño)
+- Estado: rechazada por delegación del Dueño (2026-12-30). Siguen los billetes fijos de RF-67, que se acumulan: el lienzo vigente, «POS desde cero», no dibuja los montos probables, y cambiaría la costumbre del cajero
 - Detectada en: implementación del lienzo «POS — Todas las pantallas y flujos», versión `1797783542-64be` (2026-12-20)
 - Sección del documento maestro: 3 (RF-67), 5 (mapa de atajos: `Espacio` y `F6`), 6 (HU-18, escenario «Billetes rápidos acumulados») y CP-31
 

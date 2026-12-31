@@ -109,7 +109,7 @@
     </Tabla>
     {#if lote.anuladoOtroTurnoCentavos !== 0}
       <div class="flex items-baseline justify-between gap-2 px-3 text-control" data-testid="lote-anulado-otro-turno">
-        <span>Turno con cobros anulados</span>
+        <span>Anulado o devuelto en otro turno</span>
         <b>{importeEgreso(-lote.anuladoOtroTurnoCentavos)}</b>
       </div>
     {/if}

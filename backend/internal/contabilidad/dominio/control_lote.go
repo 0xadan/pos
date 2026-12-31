@@ -70,7 +70,8 @@ type LoteTarjeta struct {
 	Control            *ControlLote // el último; si no abarca todos los cierres, ya no vale
 	PorControlar       bool
 	Desde              time.Time // el cierre más viejo sin controlar
-	// AnuladoOtroTurnoCentavos es el neto, cero o negativo, de los turnos que anularon cobros del lote y no lo conciliaron.
+	// AnuladoOtroTurnoCentavos es el neto, cero o negativo, de los turnos que anularon o devolvieron cobros del lote y no
+	// lo conciliaron.
 	AnuladoOtroTurnoCentavos dinero.Centavos
 	anuladoEn                time.Time // el cierre del último de esos turnos
 }

@@ -1,6 +1,6 @@
 # Propuesta 0169 — El lote de tarjeta resta también la devolución de una parte
 
-- Estado: esperando la aprobación del Dueño (sin programar)
+- Estado: aprobada por delegación del Dueño (2026-12-30, lista de decisiones para la corrida nocturna); aplicada al maestro (v3.63, 2026-12-31)
 - Detectada en: revisión de M6, FIX-20261228-simulacion
 - Sección del documento maestro: RN-22
 - Solo importa con «Controlar lotes de tarjeta» prendido (viene apagado).
@@ -22,10 +22,12 @@ no resta de ninguno: se controla a mano.»
 ## Límites
 - **Devolver otro día.** La terminal puede descontar la devolución del lote de ese día y no del original. El sistema no lo
   puede saber. Antes de programarlo conviene mirar una liquidación real con una devolución.
-- **Dos tarjetas de lotes distintos.** El sistema no guarda a cuál se le devolvió la parte. Por eso no resta.
+- **Dos tarjetas de lotes distintos.** El sistema no guarda a cuál se le devolvió la parte. Por eso no resta, hasta que se devuelve toda la tarjeta: ahí sale cada pago de su
+  lote. Lo mismo si uno de los pagos no tiene lote.
 
 ## Impacto
 - Código: `anuladoDeLote` (`backend/internal/contabilidad/adaptadores/sqlite/control_lote.go`) y sus pruebas. Sin
-  migración ni cambios de pantalla.
-- Los cierres ya hechos no cambian.
+  migración. En la ficha del lote, «Turno con cobros anulados» pasa a «Anulado o devuelto en otro turno».
+- Los cierres ya hechos no cambian. El control de un lote viejo sí se recalcula: si tenía una devolución de una parte,
+  puede volver a la lista. Hoy no afecta a nadie, porque el sistema no está instalado.
 - El efectivo esperado no cambia.

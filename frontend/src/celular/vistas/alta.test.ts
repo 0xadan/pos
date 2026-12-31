@@ -19,6 +19,9 @@ describe('alta rápida', () => {
   it('sin sugerencia no dice nada', () => {
     expect(alta({ codigo: '7790040133402', fijo: true })).not.toContain('Sugerido por el código')
   })
+  it('RF-36: el vencimiento es opcional y lo pone cualquiera', () => {
+    for (const rol of ['CAJERO', 'ENCARGADO', 'DUENO'] as const) expect(alta({}, rol)).toContain('Vence el (opcional)')
+  })
   it('RF-92: el costo lo cargan el Dueño y el Encargado, no el Cajero', () => {
     expect(alta({}, 'ENCARGADO')).toContain('Costo (opcional)')
     expect(alta({}, 'DUENO')).toContain('Costo (opcional)')

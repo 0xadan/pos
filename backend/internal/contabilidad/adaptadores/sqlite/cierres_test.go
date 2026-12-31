@@ -318,9 +318,9 @@ func TestArqueoPorCuentaYConciliacionZ(t *testing.T) {
 		t.Errorf("VentasDetalle = %q; quiero %q", renglones, quiero)
 	}
 
-	// LotesTarjeta: 001 (2 pagos, 1.500.000) y 002 (1 pago, 800.000).
+	// LotesTarjeta: 001 (2 pagos, 1.500.000 menos los 300.000 devueltos, propuesta 0169) y 002 (1 pago, 800.000).
 	quieroLotes := []dominio.LoteTarjetaEsperado{
-		{CuentaCobroID: ctaPosnet, CuentaNombre: "Posnet Caja", Lote: "001", CantidadPagos: 2, EsperadoCentavos: 1_500_000},
+		{CuentaCobroID: ctaPosnet, CuentaNombre: "Posnet Caja", Lote: "001", CantidadPagos: 2, EsperadoCentavos: 1_200_000},
 		{CuentaCobroID: ctaPosnet, CuentaNombre: "Posnet Caja", Lote: "002", CantidadPagos: 1, EsperadoCentavos: 800_000},
 	}
 	if !slices.Equal(r.LotesTarjeta, quieroLotes) {
@@ -328,7 +328,7 @@ func TestArqueoPorCuentaYConciliacionZ(t *testing.T) {
 	}
 
 	// Guardar conciliación de lotes antes de cerrar el turno y leerla después.
-	decl := cents(1_450_000)
+	decl := cents(1_150_000)
 	conc, err := dominio.ConciliarLotes(r.LotesTarjeta, []dominio.DeclaracionLote{
 		{CuentaCobroID: ctaPosnet, Lote: "001", DeclaradoCentavos: &decl, Conciliado: true},
 	})

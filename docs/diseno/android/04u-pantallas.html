@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 21 · vencimiento en el alta · aprobada por delegación 2026-12-31)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Las de la vista simple están en sistema.css, debajo de «.app.simple». Estas son las de tandas anteriores que se usan acá. */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja.es-foco { border-color: var(--foco); outline: 2px solid var(--foco); outline-offset: 0; }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.app .vacio .hecho svg { color: inherit; }
+.app .hecho.mal { color: var(--tinta-2); }
+.vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 21 · el vencimiento al dar de alta</h1>
+  <p>RF-36: al cargar un producto nuevo desde el celular se puede poner cuándo vence. Lo pidió el Dueño el 2026-12-30. Completa «Alta rápida» (04d) y «Producto nuevo, por pasos» (04f); el resto de esas pantallas no cambia.</p>
+  <p>Dibujadas el 2026-12-31. Aprobadas ese día por delegación del Dueño (FIX-20261230-decisiones).</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#comun">Vista común</a></li><li><a href="#simple">Vista simple</a></li></ul>
+  </div>
+
+  <h2 id="comun">Vista común</h2>
+  <div class="fila" id="f-comun"></div>
+
+  <h2 id="simple">Vista simple</h2>
+  <div class="fila" id="f-simple"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+/* ───────── Piezas comunes (las de las tandas anteriores) ───────── */
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const conectado = `<div class="franja" role="status">${ico('aldia')}<span class="t">Conectado con el local</span></div>`;
+const sinRed = `<div class="franja sin-red" role="status">${ico('sinred')}<span class="t">Sin conexión con el local</span></div>`;
+const r = (i, t, s, n, extra = '', clase = '') => `<button type="button" class="renglon ${clase}">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}${extra}</span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const quieto = (i, t, s, n = '', extra = '') => `<div class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}${extra}</span>${n ? `<span class="n">${n}</span>` : ''}</div>`;
+const chk = (t, s, puesto) => `<button type="button" class="renglon" role="checkbox" aria-checked="${puesto}"><span class="casilla">${ico('tilde')}</span><span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.importe ? 'importe' : ''} ${opt.mal ? 'mal' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}">${opt.pre ? `<span class="u">${opt.pre}</span>` : ''}<input type="text" inputmode="${opt.modo || 'text'}" name="${opt.name}" autocomplete="off" value="${val}"${opt.ph ? ` placeholder="${opt.ph}"` : ''}${opt.mal ? ` aria-invalid="true" aria-describedby="e-${opt.name}"` : ''}>${opt.post ? `<span class="u">${opt.post}</span>` : ''}</span>${opt.mal ? `<span class="ayuda" id="e-${opt.name}">${ico('error')}${opt.mal}</span>` : ''}</label>`;
+const dato = (a, b, grande) => `<div class="dato${grande ? ' grande' : ''}"><span>${a}</span><b>${b}</b></div>`;
+const datos = (...xs) => `<div class="panel" style="padding:4px 14px">${xs.join('')}</div>`;
+const sello = (clase, i, t) => `<span class="sello ${clase}">${ico(i)}${t}</span>`;
+const espera = sello('aten', 'reloj', 'Espera al Dueño');
+const buscador = (val, foco) => `<div class="buscador"><label class="caja ${foco ? 'es-foco' : ''}">${ico('buscar')}<span class="sr">Buscar por nombre o código</span><input type="search" name="buscar" autocomplete="off" enterkeyhint="search" placeholder="Nombre o código" value="${val}">${val ? `<button type="button" class="btn-icono" aria-label="Borrar lo escrito">${ico('cerrar')}</button>` : ''}</label></div>`;
+const contador = (n, de) => `<span class="contador"><button type="button" class="btn-icono" aria-label="Restar uno a ${de}">${ico('restar')}</button><b>${n}</b><button type="button" class="btn-icono" aria-label="Sumar uno a ${de}">${ico('sumar')}</button></span>`;
+const codigoDibujo = '<svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"/></svg>';
+const lamina = (titulo, cuerpo, notas, clase = 'app simple') => `<article class="lamina"><h3>${titulo}</h3><div class="${clase}" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const laminaC = (titulo, cuerpo, notas) => lamina(titulo, cuerpo, notas, 'app');
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+/* ───────── Piezas de la vista simple ───────── */
+const pieS = `<nav class="pie-simple" aria-label="Volver e Inicio"><button type="button" class="btn borde">${ico('atras')}Volver</button><button type="button" class="btn borde">${ico('inicio')}Inicio</button></nav>`;
+const piePersona = (nombre, rol) => `<div class="pie-simple persona"><span class="quien">${ico('persona')}<span>${nombre}<small>${rol}</small></span></span><button type="button" class="btn borde">Cambiar de persona</button></div>`;
+const grande = (i, t, s = '', marcado) => `<button type="button" class="boton-grande"${marcado === undefined ? '' : ` role="radio" aria-checked="${marcado}"`}>${i ? ico(i) : ''}<span class="t">${t}${s ? `<small>${s}</small>` : ''}</span>${marcado === undefined ? ico('ir', 'ir') : (marcado ? ico('tilde', 'ir') : '')}</button>`;
+const paso = (n, de) => `<p class="paso">Paso ${n} de ${de}</p>`;
+const pregunta = (t) => `<h2 class="pregunta">${t}</h2>`;
+const sobre = (t, s = '') => `<p class="sobre">${t}${s ? `<small>${s}</small>` : ''}</p>`;
+const principal = (t, i = '', clase = 'lleno', apagado = false) => `<button type="button" class="btn ${clase} principal ancho"${apagado ? ' aria-disabled="true"' : ''}>${i ? ico(i) : ''}${t}</button>`;
+const borde = (t, i = '') => `<button type="button" class="btn borde ancho">${i ? ico(i) : ''}${t}</button>`;
+const aviso = (clase, i, t, s = '') => `<div class="caja-aviso ${clase}" role="status"><b>${ico(i)}${t}</b>${s}</div>`;
+/* Una pantalla simple: barra sin flecha, franja, cuerpo, la acción (si hay) y el pie fijo. */
+const S = (titulo, cuerpo, opt = {}) => sis() + barra(titulo, false) + (opt.franja || conectado) + (opt.antes || '')
+  + `<main class="cuerpo">${cuerpo}</main>` + (opt.accion ? `<div class="accion-simple">${opt.accion}</div>` : '') + (opt.pie || pieS);
+const listo = (titulo, t, s, botones = '') => S(titulo, `<div class="vacio" role="status"><span class="hecho">${ico('ok')}</span><b>${t}</b>${s ? `<p>${s}</p>` : ''}</div>`, { accion: botones });
+const visorS = (titulo, pista) => sis(true) + `<div class="visor"><div class="arriba"><h1 style="flex:1;padding-left:12px;font-size:var(--l-19);font-weight:800">${titulo}</h1><button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button></div><div class="marco">${codigoDibujo}</div><p class="pista">${pista}</p><div class="pie-fijo"><button type="button" class="btn borde ancho" style="background:transparent;border-color:rgba(255,255,255,.7);color:#fff">${ico('teclado')}Escribir el código</button></div></div>` + pieS;
+
+
+/* ───────── El vencimiento ───────── */
+const fecha = (rot, val, nota = '') => `<label class="campo"><span>${rot}</span><span class="caja"><input type="date" name="vence" value="${val}"></span>${nota ? `<span class="nota-campo" style="display:block;margin-top:4px;font-size:var(--l-12);color:var(--tinta-2)">${nota}</span>` : ''}</label>`;
+const chips = (rot, xs, elegido) => `<div><h2 class="rotulo" style="padding-top:0">${rot}</h2><div class="chips" style="flex-wrap:wrap;overflow:visible">${xs.map((x) => `<button type="button" class="chip" aria-pressed="${x === elegido}">${x === elegido ? ico('tilde') : ''}${x}</button>`).join('')}</div></div>`;
+const llave = (t) => `<button type="button" class="llave" role="switch" aria-checked="true"><span class="t">${t}</span><span class="palabra">Prendido</span><span class="riel-llave"></span></button>`;
+const alta = (costo, val, nota) => sis() + barra('Producto nuevo', true) + conectado
+  + `<main class="cuerpo">${campo('Nombre', 'Leche entera 1 L', { name: 'nombre' })}${campo('Precio de venta', '2.350,00', { importe: true, pre: '$', name: 'precio' })}
+     ${chips('Rubro', ['Almacén', 'Verdulería', 'Fiambrería'], 'Almacén')}${chips('Categoría', ['Lácteos', 'Galletitas'], 'Lácteos')}
+     ${costo ? campo('Costo (opcional)', '', { importe: true, pre: '$', name: 'costo' }) : ''}${fecha('Vence el (opcional)', val, nota)}${llave('Imprimir la etiqueta ahora')}</main>
+     <div class="pie-fijo-app"><button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal" style="flex:1">Guardar producto</button></div>`;
+pon('f-comun',
+  laminaC('Alta rápida · vence', alta(true, '2027-01-20'), [['Dónde', 'Después del costo, antes de la etiqueta. Arriba sigue el código'], ['Opcional', 'Vacío: el producto queda sin fecha'], ['Tocar el campo', 'Abre el calendario del teléfono']])
+  + laminaC('Alta rápida · Cajero', alta(false, ''), [['Quién', 'Todos, sin PIN, como en la PC (RF-36)'], ['Sin conexión', 'El alta entera pide conexión: «Sin conexión con el local. No se guardó.»']])
+  + laminaC('Alta rápida · la fecha ya pasó', alta(false, '2026-01-20', 'Esa fecha ya pasó.'), [['No frena', 'Se puede guardar: queda como vencido']]));
+const vence = (val, nota, apagado) => S('Producto nuevo', paso(7, 7) + pregunta('¿Cuándo vence?') + fecha('Vence el', val, nota) + borde('Sin fecha'), { accion: principal('Seguir', '', 'lleno', apagado) });
+pon('f-simple',
+  lamina('Producto nuevo · 7 · vencimiento', vence('', '', true), [['Pasos', 'Son 7; con un Cajero, que no ve el costo, 6'], ['«Seguir»', 'Apagado sin fecha'], ['«Sin fecha»', 'Sigue sin vencimiento']])
+  + lamina('Producto nuevo · 7 · con fecha', vence('2027-01-20', '', false), [['«Volver»', 'Al paso anterior, con lo escrito']])
+  + lamina('Producto nuevo · resumen', S('Producto nuevo', pregunta('Vas a crear este producto')
+    + datos(dato('Nombre', 'Leche entera 1 L'), dato('Código', '7790040133402'), dato('Rubro', 'Almacén · Lácteos'), dato('Precio', '$2.350,00', true), dato('Costo', '$1.815,00'), dato('Vence', '20/01/2027')), { accion: principal('Crear el producto', 'tilde') }), [['Sin fecha', 'El renglón dice «Sin fecha»']]));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>
