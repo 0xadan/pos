@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1055 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1072 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -913,6 +913,23 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | pedido_proveedor_item.ultimo_costo_centavos | INTEGER | - | - |
 | pedido_proveedor_item.piezas | INTEGER | - | - |
 | pedido_proveedor_item.motivo | TEXT | - | - |
+| pedido_recepcion.id | INTEGER | clave primaria | - |
+| pedido_recepcion.pedido_id | INTEGER | obligatoria | pedido_proveedor.id |
+| pedido_recepcion.usuario_id | INTEGER | obligatoria | usuario.id |
+| pedido_recepcion.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
+| pedido_recepcion.clave_solicitud | TEXT | obligatoria | - |
+| pedido_recepcion.huella_solicitud | TEXT | obligatoria | - |
+| pedido_recepcion.created_at | TEXT | obligatoria | - |
+| pedido_recepcion_foto.id | INTEGER | clave primaria | - |
+| pedido_recepcion_foto.pedido_id | INTEGER | obligatoria | pedido_proveedor.id |
+| pedido_recepcion_foto.sha256 | TEXT | obligatoria | - |
+| pedido_recepcion_foto.extension | TEXT | obligatoria | - |
+| pedido_recepcion_foto.usuario_id | INTEGER | obligatoria | usuario.id |
+| pedido_recepcion_foto.created_at | TEXT | obligatoria | - |
+| pedido_recepcion_item.recepcion_id | INTEGER | clave primaria | pedido_recepcion.id |
+| pedido_recepcion_item.item_id | INTEGER | clave primaria | pedido_proveedor_item.id |
+| pedido_recepcion_item.esperada_milesimas | INTEGER | obligatoria | - |
+| pedido_recepcion_item.recibida_milesimas | INTEGER | obligatoria | - |
 | primer_uso_dato.clave | TEXT | clave primaria | - |
 | primer_uso_dato.valor | TEXT | obligatoria | - |
 | primer_uso_dato.updated_at | TEXT | obligatoria | - |

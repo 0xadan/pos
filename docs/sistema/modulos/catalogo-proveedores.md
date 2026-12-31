@@ -58,6 +58,13 @@ Nada de eso mueve la caja, el stock, los costos ni los
 precios: eso pasa al cargar la compra. Pantallas: [celular](../frontend/celular-compras.md) (hacer la compra y mandarla)
 y [PC](../frontend/gestion-compras.md) (mandarla, seguirla y ver la rendición).
 
+**Recepción con el celular** (RF-98, `catalogo/servicio/recepcion.go`): el Dueño anota qué llegó de un pedido `ENVIADO` que no
+sea una compra encargada. `RecibirPedido` pide una respuesta por cada renglón que falta (`PorRecibir`: lo pedido menos lo
+comprado); si el pedido cambió en el medio, da `recepcion_cambio`. No mueve stock, costos ni el estado. `SinCargar` dice si
+la última todavía vale: deja de valer al cargar una compra del pedido o al unirle una, y vuelve si esa compra se anula o se
+separa. Pantallas: [celular](../frontend/celular-compras.md) (recibir) y [PC](../frontend/gestion-compras.md) (verla y cargar
+la compra).
+
 `Comparacion` muestra lo pedido contra la suma de todas las compras unidas al pedido.
 
 ## Pagos pendientes

@@ -232,8 +232,10 @@ func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio
 		(SELECT count(DISTINCT r.item_id) FROM pedido_encargo_respuesta r WHERE r.pedido_id = en.pedido_id),
 		EXISTS (SELECT 1 FROM pedido_encargo_cierre c WHERE c.pedido_id = en.pedido_id),
 		CASE WHEN en.pedido_id IS NULL THEN 0 ELSE EXISTS (SELECT 1 FROM compra_pedido_vigente v WHERE v.pedido_id = en.pedido_id
-			AND NOT EXISTS (SELECT 1 FROM compra_anulacion a WHERE a.compra_id = v.compra_id)) END` +
-		joinsPedido + " LEFT JOIN pedido_encargo en ON en.pedido_id = pe.id LEFT JOIN usuario ue ON ue.id = en.comprador_id WHERE 1 = 1"
+			AND NOT EXISTS (SELECT 1 FROM compra_anulacion a WHERE a.compra_id = v.compra_id)) END,
+		re.created_at, (SELECT count(*) FROM pedido_recepcion_item ri WHERE ri.recepcion_id = re.id AND ri.recibida_milesimas < ri.esperada_milesimas)` +
+		joinsPedido + " LEFT JOIN pedido_encargo en ON en.pedido_id = pe.id LEFT JOIN usuario ue ON ue.id = en.comprador_id" +
+		" LEFT JOIN pedido_recepcion re ON pe.estado = 'ENVIADO' AND " + recepcionSinCargar + " WHERE 1 = 1"
 	var args []any
 	if f.Estado != "" {
 		consulta += " AND pe.estado = ?"
@@ -271,10 +273,12 @@ func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio
 			llega              sql.NullString
 			comprador          sql.NullString
 			e                  dominio.ResumenEncargo
+			recibido           sql.NullString
+			faltaron           int64
 		)
 		if err := filas.Scan(&r.ID, &r.ProveedorID, &r.ProveedorNombre, &tel, &r.UsuarioID, &r.UsuarioNombre, &estado,
 			&costos, &r.CantidadItems, &enviado, &cerrado, &creado, &modificado, &total, &llega,
-			&comprador, &e.Respondidos, &e.Terminada, &e.ConCompra); err != nil {
+			&comprador, &e.Respondidos, &e.Terminada, &e.ConCompra, &recibido, &faltaron); err != nil {
 			return nil, fmt.Errorf("leer pedido: %w", err)
 		}
 		r.Telefono = textoNulo(tel)
@@ -284,6 +288,13 @@ func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio
 		if comprador.Valid {
 			e.CompradorNombre = comprador.String
 			r.Encargo = &e
+		}
+		if recibido.Valid {
+			cuando, err := db.LeerFecha(recibido.String)
+			if err != nil {
+				return nil, err
+			}
+			r.Recepcion = &dominio.ResumenRecepcion{RecibidaEn: cuando, Faltaron: faltaron}
 		}
 		if r.EnviadoEn, err = leerFechaNula(enviado); err != nil {
 			return nil, err

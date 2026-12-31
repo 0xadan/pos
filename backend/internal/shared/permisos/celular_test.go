@@ -387,6 +387,12 @@ func TestCelular_ListaExacta(t *testing.T) {
 		"POST /api/pedidos/{id}/enviar":        permisos.SoloDueno,
 		"GET /api/celular/copia/compras":       permisos.ConOperador,
 		"POST /api/celular/compras/{id}/fotos": permisos.ConOperador,
+
+		// T-AND3-06: recibir un pedido (RF-98).
+		"GET /api/celular/pedidos/enviados":              permisos.SoloDueno,
+		"GET /api/celular/pedidos/{id}/recepcion":        permisos.SoloDueno,
+		"POST /api/celular/pedidos/{id}/recepcion":       permisos.SoloDueno,
+		"POST /api/celular/pedidos/{id}/recepcion/fotos": permisos.SoloDueno,
 	}
 	if !maps.Equal(permisos.Celular, quiero) {
 		t.Errorf("Celular = %v", permisos.Celular)

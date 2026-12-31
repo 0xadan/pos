@@ -115,7 +115,7 @@ func (*Repositorio) LeerEncargo(ctx context.Context, q db.Ejecutor, pedidoID int
 	if e.Renglones, err = renglonesEncargo(ctx, q, pedidoID); err != nil {
 		return e, err
 	}
-	e.Fotos, err = fotosEncargo(ctx, q, pedidoID, 0)
+	e.Fotos, err = fotosDePedido(ctx, q, tablaFotosBoleta, pedidoID, 0)
 	return e, err
 }
 
@@ -160,9 +160,11 @@ func renglonesEncargo(ctx context.Context, q db.Ejecutor, pedidoID int64) ([]dom
 	return out, filas.Err()
 }
 
-// fotosEncargo lista las hojas de la boleta (fotoID 0 = todas).
-func fotosEncargo(ctx context.Context, q db.Ejecutor, pedidoID, fotoID int64) ([]dominio.FotoEncargo, error) {
-	filas, err := q.QueryContext(ctx, `SELECT id, sha256, extension, created_at FROM pedido_encargo_foto
+const tablaFotosBoleta = "pedido_encargo_foto"
+
+// fotosDePedido lista las fotos de un pedido (fotoID 0 = todas). tabla es siempre una constante.
+func fotosDePedido(ctx context.Context, q db.Ejecutor, tabla string, pedidoID, fotoID int64) ([]dominio.FotoEncargo, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, sha256, extension, created_at FROM `+tabla+`
 		WHERE pedido_id = ? AND (? = 0 OR id = ?) ORDER BY id`, pedidoID, fotoID, fotoID)
 	if err != nil {
 		return nil, fmt.Errorf("listar las fotos de la compra: %w", err)
@@ -185,7 +187,7 @@ func fotosEncargo(ctx context.Context, q db.Ejecutor, pedidoID, fotoID int64) ([
 
 // LeerFotoEncargo trae una hoja; dominio.ErrCompraNoExiste si no es de ese pedido.
 func (*Repositorio) LeerFotoEncargo(ctx context.Context, q db.Ejecutor, pedidoID, fotoID int64) (dominio.FotoEncargo, error) {
-	fs, err := fotosEncargo(ctx, q, pedidoID, fotoID)
+	fs, err := fotosDePedido(ctx, q, tablaFotosBoleta, pedidoID, fotoID)
 	if err != nil {
 		return dominio.FotoEncargo{}, err
 	}
@@ -238,9 +240,13 @@ func (*Repositorio) InsertarCierreEncargo(ctx context.Context, q db.Ejecutor, pe
 
 // InsertarFotoEncargo agrega una hoja de la boleta.
 func (*Repositorio) InsertarFotoEncargo(ctx context.Context, q db.Ejecutor, f dominio.FotoEncargo, usuarioID int64) error {
-	if _, err := q.ExecContext(ctx, `INSERT INTO pedido_encargo_foto (pedido_id, sha256, extension, usuario_id, created_at) VALUES (?, ?, ?, ?, ?)`,
+	return insertarFotoPedido(ctx, q, tablaFotosBoleta, f, usuarioID)
+}
+
+func insertarFotoPedido(ctx context.Context, q db.Ejecutor, tabla string, f dominio.FotoEncargo, usuarioID int64) error {
+	if _, err := q.ExecContext(ctx, `INSERT INTO `+tabla+` (pedido_id, sha256, extension, usuario_id, created_at) VALUES (?, ?, ?, ?, ?)`,
 		f.PedidoID, f.SHA256, f.Extension, usuarioID, db.Fecha(f.CreatedAt)); err != nil {
-		return fmt.Errorf("guardar la foto de la boleta: %w", err)
+		return fmt.Errorf("guardar la foto del pedido: %w", err)
 	}
 	return nil
 }

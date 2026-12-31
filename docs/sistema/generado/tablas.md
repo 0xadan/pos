@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-115 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+118 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -118,6 +118,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pedido_encargo_respuesta | catalogo | solo agregado | nunca | nunca | 0142 | 0142 | 4 |
 | pedido_proveedor | catalogo | - | con límites | con límites | 0047 | 0137 | 5 |
 | pedido_proveedor_item | catalogo | - | con límites | con límites | 0047 | 0142 | 4 |
+| pedido_recepcion | catalogo | solo agregado | nunca | nunca | 0145 | 0145 | 3 |
+| pedido_recepcion_foto | catalogo | solo agregado | nunca | nunca | 0145 | 0145 | 3 |
+| pedido_recepcion_item | catalogo | solo agregado | nunca | nunca | 0145 | 0145 | 3 |
 | primer_uso_dato | shared | - | sí | sí | 0097 | 0097 | 0 |
 | producto | catalogo | no se borra | con límites | nunca | 0002 | 0127 | 11 |
 | proveedor | catalogo | no se borra | sí | nunca | 0002 | 0094 | 2 |
@@ -458,6 +461,15 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pedido_proveedor_item | pedido_proveedor_item_solo_borrador_delete | BEFORE DELETE | impide a veces: pedido_proveedor_item: el pedido ya no es un borrador |
 | pedido_proveedor_item | pedido_proveedor_item_solo_borrador_insert | BEFORE INSERT | impide a veces: pedido_proveedor_item: el pedido ya no es un borrador |
 | pedido_proveedor_item | pedido_proveedor_item_solo_borrador_update | BEFORE UPDATE | impide a veces: pedido_proveedor_item: el pedido ya no es un borrador |
+| pedido_recepcion | pedido_recepcion_alta | BEFORE INSERT | impide a veces: pedido_recepcion es de solo agregado; pedido_recepcion: el pedido no está enviado |
+| pedido_recepcion | pedido_recepcion_sin_delete | BEFORE DELETE | impide siempre: pedido_recepcion es de solo agregado |
+| pedido_recepcion | pedido_recepcion_sin_update | BEFORE UPDATE | impide siempre: pedido_recepcion es de solo agregado |
+| pedido_recepcion_foto | pedido_recepcion_foto_alta | BEFORE INSERT | impide a veces: pedido_recepcion_foto es de solo agregado |
+| pedido_recepcion_foto | pedido_recepcion_foto_sin_delete | BEFORE DELETE | impide siempre: pedido_recepcion_foto es de solo agregado |
+| pedido_recepcion_foto | pedido_recepcion_foto_sin_update | BEFORE UPDATE | impide siempre: pedido_recepcion_foto es de solo agregado |
+| pedido_recepcion_item | pedido_recepcion_item_alta | BEFORE INSERT | impide a veces: pedido_recepcion_item es de solo agregado; pedido_recepcion_item: el renglón es de otro pedido |
+| pedido_recepcion_item | pedido_recepcion_item_sin_delete | BEFORE DELETE | impide siempre: pedido_recepcion_item es de solo agregado |
+| pedido_recepcion_item | pedido_recepcion_item_sin_update | BEFORE UPDATE | impide siempre: pedido_recepcion_item es de solo agregado |
 | producto | producto_alta_oferta_grupo | AFTER INSERT | escribe en oferta_item |
 | producto | producto_contenido_neto_alta | BEFORE INSERT | impide a veces: producto: el contenido neto lleva cantidad y unidad, y solo va en productos por unidad |
 | producto | producto_contenido_neto_cambio | BEFORE UPDATE OF contenido_milesimas, unidad_contenido, tipo | impide a veces: producto: el contenido neto lleva cantidad y unidad, y solo va en productos por unidad |
@@ -588,6 +600,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | pedido_encargo_foto | pedido_id, sha256 | - | en la tabla |
 | pedido_proveedor | clave_solicitud | clave_solicitud IS NOT NULL | pedido_proveedor_clave_solicitud |
 | pedido_proveedor_item | pedido_id, producto_id | - | en la tabla |
+| pedido_recepcion | clave_solicitud | - | en la tabla |
+| pedido_recepcion_foto | pedido_id, sha256 | - | en la tabla |
 | producto | codigo_generico | codigo_generico IS NOT NULL AND activo = 1 | producto_generico_activo |
 | producto | plu | plu IS NOT NULL AND activo = 1 | producto_plu_activo |
 | producto | referencia | referencia IS NOT NULL AND activo = 1 | producto_referencia_activo |

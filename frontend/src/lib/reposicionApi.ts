@@ -137,6 +137,8 @@ export interface ResumenPedido {
   llega?: string
   /** Solo si se mandó al celular de quien compra. */
   encargo?: ResumenEncargo
+  /** Solo si se recibió con el celular y falta cargar la compra (RF-98). */
+  recibidoEn?: string
 }
 
 export type MedioEnvio = 'WHATSAPP' | 'COPIADO'
@@ -321,6 +323,7 @@ function mapearResumen(v: unknown): ResumenPedido {
     ...(typeof o.total_costo_estimado_centavos === 'number' ? { totalCostoEstimadoCentavos: entero(o.total_costo_estimado_centavos) } : {}),
     ...(typeof o.llega === 'string' && o.llega !== '' ? { llega: o.llega } : {}),
     ...(o.encargo == null ? {} : { encargo: mapearResumenEncargo(o.encargo) }),
+    ...(o.recepcion == null ? {} : { recibidoEn: texto(obj(o.recepcion).recibida_en) }),
   }
 }
 

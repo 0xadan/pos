@@ -294,12 +294,23 @@ func (s *Servicio) terminarCompraTx(ctx context.Context, tx db.Ejecutor, a domin
 // GuardarFotoCompra guarda una hoja de la boleta, también con la compra ya terminada. La misma foto dos veces queda una
 // sola vez (nueva = false).
 func (s *Servicio) GuardarFotoCompra(ctx context.Context, pedidoID int64, datos []byte) (nueva bool, err error) {
+	return s.guardarFotoPedido(ctx, pedidoID, datos, func(q db.Ejecutor) ([]dominio.FotoEncargo, int64, error) {
+		e, yo, err := s.miCompra(ctx, q, pedidoID)
+		return e.Fotos, yo, err
+	}, s.repo.InsertarFotoEncargo)
+}
+
+// guardarFotoPedido guarda una foto de un pedido (boleta o remito). fotosDe revisa que se pueda y da las que ya están y
+// quién la sube.
+func (s *Servicio) guardarFotoPedido(ctx context.Context, pedidoID int64, datos []byte,
+	fotosDe func(db.Ejecutor) ([]dominio.FotoEncargo, int64, error),
+	insertar func(context.Context, db.Ejecutor, dominio.FotoEncargo, int64) error) (nueva bool, err error) {
 	if s.fotosEncargo == nil {
 		return false, ErrFotoNoGuardada
 	}
 	f := dominio.FotoEncargo{PedidoID: pedidoID, Extension: extensionDeFoto(datos)}
 	if f.Extension == "" {
-		if _, _, err := s.miCompra(ctx, s.base.Lector(), pedidoID); err != nil {
+		if _, _, err := fotosDe(s.base.Lector()); err != nil {
 			return false, err
 		}
 		return false, dominio.ErrFotoInvalida
@@ -310,16 +321,16 @@ func (s *Servicio) GuardarFotoCompra(ctx context.Context, pedidoID int64, datos 
 	s.muBoleta.Lock()
 	defer s.muBoleta.Unlock()
 	falta := func(q db.Ejecutor) (bool, int64, error) {
-		e, yo, err := s.miCompra(ctx, q, pedidoID)
+		fotos, yo, err := fotosDe(q)
 		if err != nil {
 			return false, 0, err
 		}
-		for _, x := range e.Fotos {
+		for _, x := range fotos {
 			if x.SHA256 == f.SHA256 {
 				return false, yo, nil
 			}
 		}
-		if len(e.Fotos) >= dominio.MaxFotosEncargo {
+		if len(fotos) >= dominio.MaxFotosEncargo {
 			return false, yo, dominio.ErrMuchasFotos
 		}
 		return true, yo, nil
@@ -343,7 +354,7 @@ func (s *Servicio) GuardarFotoCompra(ctx context.Context, pedidoID int64, datos 
 		}
 		nueva = true
 		f.CreatedAt = s.ahora()
-		return s.repo.InsertarFotoEncargo(ctx, tx, f, yo)
+		return insertar(ctx, tx, f, yo)
 	})
 	return nueva && err == nil, err
 }
@@ -354,6 +365,10 @@ func (s *Servicio) FotoCompra(ctx context.Context, pedidoID, fotoID int64) (domi
 	if err != nil {
 		return f, nil, err
 	}
+	return s.leerFotoPedido(ctx, f)
+}
+
+func (s *Servicio) leerFotoPedido(ctx context.Context, f dominio.FotoEncargo) (dominio.FotoEncargo, []byte, error) {
 	if s.fotosEncargo == nil {
 		return f, nil, ErrSinFoto
 	}

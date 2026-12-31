@@ -73,6 +73,9 @@ frena una venta.
   respuesta: vale la última de cada renglón por la hora anotada (`anotada_en`), no por la de llegada.
   **`pedido_encargo_cierre`** es «Terminé la compra», y **`pedido_encargo_foto`**, las hojas de la boleta: el archivo está
   en `POS_DIR_DATOS/boletas-encargadas/` y no entra en la copia de seguridad. Las cuatro son de solo agregado.
+- **`pedido_recepcion`** y **`pedido_recepcion_item`** son lo que llegó de un pedido, anotado con el celular (RF-98): vale la
+  última, hasta que se carga una compra del pedido o se le une una. `esperada_milesimas` es lo pedido menos lo ya comprado.
+  **`pedido_recepcion_foto`** son las fotos del remito, en la misma carpeta que las boletas. Las tres son de solo agregado.
 - **`faltante_anotado`** es «se acabó» o «queda poco» (`nivel`), anotado desde Reposición. No tiene estado: deja de valer si alguien la
   quita, si pasan 30 días o si después entra una compra del producto. Eso lo calcula `ListarFaltantes`
   (`faltantes.go`). Desde un celular sin conexión entra con la hora en que se anotó.
@@ -115,7 +118,7 @@ stateDiagram-v2
 
 El stock, en `backend/internal/catalogo/servicio/stock.go`; `stock_pendientes.go` y `compras_anular.go` también
 crean ajustes. Lo demás, en `servicio/` y `adaptadores/sqlite/` de catálogo: `compras.go`, `agenda.go` (pagos),
-`reposicion.go` (pedidos), `encargo.go`, `listas.go` y `faltantes.go`.
+`reposicion.go` (pedidos), `encargo.go`, `recepcion.go`, `listas.go` y `faltantes.go`.
 
 ## Borradores de pedidos desde el celular (T-AND1-04, ADR 0147)
 

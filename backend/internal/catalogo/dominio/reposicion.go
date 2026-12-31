@@ -194,6 +194,8 @@ type ResumenPedido struct {
 	Llega         *string
 	// Encargo: nil si no se mandó al celular de quien compra (RF-78).
 	Encargo *ResumenEncargo
+	// Recepcion: lo recibido con el celular que todavía no se cargó en una compra (RF-98); nil si no hay.
+	Recepcion *ResumenRecepcion
 }
 
 // ResumenEncargo dice cómo va una compra encargada.

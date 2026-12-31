@@ -141,6 +141,12 @@ var Celular = map[string]Acceso{
 	"GET /api/celular/copia/compras":       ConOperador,
 	"POST /api/celular/compras/{id}/fotos": ConOperador,
 
+	// T-AND3-06: recibir un pedido (RF-98).
+	"GET /api/celular/pedidos/enviados":              SoloDueno,
+	"GET /api/celular/pedidos/{id}/recepcion":        SoloDueno,
+	"POST /api/celular/pedidos/{id}/recepcion":       SoloDueno,
+	"POST /api/celular/pedidos/{id}/recepcion/fotos": SoloDueno,
+
 	// T-AND2-04: pasar a la caja las ventas hechas sin sistema (RN-28). Avisar cuántas hay no necesita que entre nadie. El
 	// Encargado no vende.
 	"POST /api/celular/ventas-sin-sistema/revisar":   ConOperador,

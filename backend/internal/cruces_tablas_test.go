@@ -36,7 +36,7 @@ var duenoDeTabla = map[string][]string{
 		"importacion_mapeo", "impuesto_compra", "lista_proveedor_carga", "lista_proveedor_item", "modelo_cartel",
 		"modelo_etiqueta", "movimiento_stock", "pago_pendiente_proveedor", "pedido_proveedor",
 		"pedido_proveedor_item", "pedido_encargo", "pedido_encargo_cierre",
-		"pedido_encargo_foto", "pedido_encargo_respuesta", "producto", "proveedor", "rubro", "sinonimo",
+		"pedido_encargo_foto", "pedido_encargo_respuesta", "pedido_recepcion", "pedido_recepcion_foto", "pedido_recepcion_item", "producto", "proveedor", "rubro", "sinonimo",
 		"solicitud_celular"},
 	"compras_ia": {"asistente_adjunto", "asistente_conversacion", "asistente_mensaje", "asistente_paso",
 		"asistente_texto_pedido", "foto_quitar_fondo_uso", "lectura_boleta", "lectura_boleta_resultado",

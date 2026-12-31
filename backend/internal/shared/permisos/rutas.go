@@ -52,6 +52,8 @@ var Vedadas = map[string]bool{
 	"POST /api/pedidos/{id}/encargar":                        true,
 	"GET /api/pedidos/{id}/encargo":                          true,
 	"GET /api/pedidos/{id}/encargo/fotos/{foto}":             true,
+	"GET /api/pedidos/{id}/recepcion":                        true, // T-AND3-06, RF-98
+	"GET /api/pedidos/{id}/recepcion/fotos/{foto}":           true,
 	"GET /api/pedidos/{id}/comparacion":                      true,
 	"POST /api/pedidos/{id}/recibido":                        true,
 	"POST /api/pedidos/{id}/anular":                          true,
@@ -238,35 +240,39 @@ var Permitidas = map[string]bool{
 	"POST /api/celular/productos/{id}/precio":        true,
 	"POST /api/celular/productos/{id}/precio-subido": true,
 	// T-AND1-04: borradores y costos, solo Dueño y Encargado.
-	"GET /api/celular/copia/catalogo":          true,
-	"GET /api/celular/copia/ofertas":           true,
-	"GET /api/celular/copia/cuentas":           true,
-	"GET /api/celular/copia/clientes":          true,
-	"GET /api/celular/ofertas":                 true,
-	"GET /api/celular/ofertas/{id}":            true,
-	"POST /api/celular/ofertas/simular":        true,
-	"POST /api/celular/ofertas":                true,
-	"PUT /api/celular/ofertas/{id}":            true,
-	"POST /api/celular/ofertas/{id}/descartar": true,
-	"GET /api/celular/proveedores":             true,
-	"GET /api/celular/pedidos":                 true,
-	"GET /api/celular/pedidos/{id}":            true,
-	"POST /api/celular/pedidos":                true,
-	"PUT /api/celular/pedidos/{id}":            true,
-	"POST /api/celular/pedidos/{id}/descartar": true,
-	"GET /api/celular/productos/{id}/costos":   true,
-	"POST /api/celular/costos-vistos":          true, // T-AND2-02
-	"POST /api/celular/anotaciones":            true, // T-AND2-05
-	"GET /api/celular/tablero":                 true, // T-AND3-03
-	"GET /api/celular/control-gondola":         true, // T-AND3-04
-	"GET /api/celular/conteo":                  true, // T-AND3-05
-	"GET /api/celular/conteo/productos/{id}":   true, // T-AND3-05
-	"POST /api/celular/conteo/renglones":       true, // T-AND3-05
-	"POST /api/celular/conteo/{id}/aplicar":    true, // T-AND3-05
-	"POST /api/celular/conteo/{id}/descartar":  true, // T-AND3-05
-	"POST /api/celular/productos/{id}/foto":    true, // T-AND3-01
-	"GET /api/celular/copia/compras":           true, // T-AND2-03: el permiso (RF-94) lo mira el servicio
-	"POST /api/celular/compras/{id}/fotos":     true,
+	"GET /api/celular/copia/catalogo":                true,
+	"GET /api/celular/copia/ofertas":                 true,
+	"GET /api/celular/copia/cuentas":                 true,
+	"GET /api/celular/copia/clientes":                true,
+	"GET /api/celular/ofertas":                       true,
+	"GET /api/celular/ofertas/{id}":                  true,
+	"POST /api/celular/ofertas/simular":              true,
+	"POST /api/celular/ofertas":                      true,
+	"PUT /api/celular/ofertas/{id}":                  true,
+	"POST /api/celular/ofertas/{id}/descartar":       true,
+	"GET /api/celular/proveedores":                   true,
+	"GET /api/celular/pedidos":                       true,
+	"GET /api/celular/pedidos/{id}":                  true,
+	"POST /api/celular/pedidos":                      true,
+	"PUT /api/celular/pedidos/{id}":                  true,
+	"POST /api/celular/pedidos/{id}/descartar":       true,
+	"GET /api/celular/pedidos/enviados":              true, // T-AND3-06
+	"GET /api/celular/pedidos/{id}/recepcion":        true, // T-AND3-06
+	"POST /api/celular/pedidos/{id}/recepcion":       true, // T-AND3-06
+	"POST /api/celular/pedidos/{id}/recepcion/fotos": true, // T-AND3-06
+	"GET /api/celular/productos/{id}/costos":         true,
+	"POST /api/celular/costos-vistos":                true, // T-AND2-02
+	"POST /api/celular/anotaciones":                  true, // T-AND2-05
+	"GET /api/celular/tablero":                       true, // T-AND3-03
+	"GET /api/celular/control-gondola":               true, // T-AND3-04
+	"GET /api/celular/conteo":                        true, // T-AND3-05
+	"GET /api/celular/conteo/productos/{id}":         true, // T-AND3-05
+	"POST /api/celular/conteo/renglones":             true, // T-AND3-05
+	"POST /api/celular/conteo/{id}/aplicar":          true, // T-AND3-05
+	"POST /api/celular/conteo/{id}/descartar":        true, // T-AND3-05
+	"POST /api/celular/productos/{id}/foto":          true, // T-AND3-01
+	"GET /api/celular/copia/compras":                 true, // T-AND2-03: el permiso (RF-94) lo mira el servicio
+	"POST /api/celular/compras/{id}/fotos":           true,
 	// Tanda 4: vender desde el celular.
 	"GET /api/celular/caja":                  true,
 	"GET /api/celular/cuentas-cobro":         true,

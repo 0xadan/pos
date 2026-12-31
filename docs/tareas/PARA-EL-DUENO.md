@@ -192,3 +192,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Celular real:** con el control de stock prendido, en Más › Contar stock escaneá dos o tres productos, cerrá la app, volvé y aplicá con tu PIN. En la PC el stock tiene que quedar como lo contaste.
 - **Para saber:** antes de contar, pasá a la caja las ventas hechas sin sistema y cargá la mercadería que llegó. Si no, el conteo toma esa diferencia como faltante o sobrante.
 - **Para saber:** si dos personas cuentan el mismo producto a la vez en dos lugares, vale lo último. Para juntar góndola y depósito, el segundo tiene que tocar «Sumar».
+
+## T-AND3-06 Recibir un pedido (2026-12-31)
+- **[Persona] Celular real:** con un pedido enviado, en Compras › Pedidos › «Para recibir» tildá lo que llegó, poné uno de menos, sacale una foto al remito y terminá. En la PC, el pedido tiene que decir qué faltó, y «Llegó: cargar la compra» tiene que abrirla con lo que llegó.
+- **Para saber:** lo que no tildás cuenta como que no llegó. Si te equivocaste, volvé a entrar y corregilo antes de cargar la compra.
+- **Para saber:** la foto del remito queda en la PC, pero no va en la copia de seguridad, igual que las de las boletas.

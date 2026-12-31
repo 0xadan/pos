@@ -57,6 +57,7 @@
     const deEncargo = estadoDeEncargo(p.estado, p.encargo, p.cantidadItems)
     if (deEncargo !== null) return deEncargo
     if (p.estado === 'BORRADOR') return { tono: 'info', texto: `Borrador · ${dia(null) === hoy ? 'hoy' : dia(null)}` }
+    if (p.estado === 'ENVIADO' && p.recibidoEn !== undefined) return { tono: 'atencion', texto: 'Recibido · falta la compra' }
     if (p.estado === 'ENVIADO') return { tono: 'info', texto: `Enviado el ${dia(p.enviadoEn)}${llega}` }
     if (p.estado === 'RECIBIDO') return { tono: 'listo', texto: `Recibido el ${dia(p.cerradoEn)}` }
     return { tono: 'apagado', texto: `Anulado el ${dia(p.cerradoEn)}` }

@@ -25,7 +25,10 @@
   import TablaEncargo from './TablaEncargo.svelte'
   import ComparacionPedido from './ComparacionPedido.svelte'
   import ModalCerrarPedido from './ModalCerrarPedido.svelte'
-  import { cantidadEnPacks, textoPacks } from './packs'
+  import { textoFaltaron, type ClienteRecepcion, type RecepcionPC } from '../../../lib/recepcion'
+  import Estado from '../../base/Estado.svelte'
+  import FotosRemito from './FotosRemito.svelte'
+  import { cantidadEnPacks, textoLlego, textoPacks } from './packs'
 
   interface Props {
     pedido: Pedido
@@ -36,10 +39,11 @@
     /** Recarga el pedido (tras cerrarlo o ante un 409) y deja el aviso ámbar; null = sin aviso. */
     alRecargar: (p: Pedido | null, aviso: string | null) => void
     encargoApi: Pick<ClienteEncargo, 'ver' | 'hoja'>
+    recepcionApi: ClienteRecepcion
     /** Quien compra respondió algo nuevo o terminó. */
     alAvanzar?: () => void
   }
-  let { pedido, aviso = null, agendaApi, productosApi, alRecargar, encargoApi, alAvanzar = () => {} }: Props = $props()
+  let { pedido, aviso = null, agendaApi, productosApi, alRecargar, encargoApi, recepcionApi, alAvanzar = () => {} }: Props = $props()
   let avisoCerrado = $state(false)
   let comparacion = $state<Comparacion | null>(null)
   let falloComparacion = $state<string | null>(null)
@@ -100,6 +104,28 @@
     return () => clearInterval(t)
   })
 
+  // Lo que se recibió con el celular y no se cargó (RF-98); marcado recibido, se sigue viendo qué faltó. Una compra
+  // encargada no se recibe.
+  let recibido = $state.raw<RecepcionPC | null>(null)
+  let falloRecepcion = $state<string | null>(null)
+  const recepcion = $derived(pedido.estado === 'ANULADO' ? null : (recibido?.recepcion ?? null))
+  const llegado = $derived(new Map(recepcion?.renglones.map((r) => [r.productoId, r])))
+
+  async function cargarRecepcion(): Promise<void> {
+    const { id } = pedido
+    try {
+      const r = await recepcionApi.ver(id)
+      if (id !== pedido.id) return
+      recibido = r
+      falloRecepcion = null
+    } catch (e) {
+      if (id === pedido.id) falloRecepcion = mensajeError(e)
+    }
+  }
+  $effect(() => {
+    if (pedido.encargado !== true && pedido.estado !== 'ANULADO') void cargarRecepcion()
+  })
+
   // Un aviso nuevo (otro texto) se muestra aunque se haya cerrado el anterior.
   $effect(() => {
     void aviso
@@ -118,7 +144,9 @@
     try {
       // Lo último que anotó, aunque todavía no haya tocado consultar; sin respuesta, vale lo que ya se sabe.
       if (pedido.encargado === true) encargo = await encargoApi.ver(pedido.id).catch(() => encargo)
-      await llegoPedido(pedido, productosApi, encargo)
+      // Lo recibido se vuelve a leer: pudo terminar de recibir recién. Si no se puede, no se abre con lo pedido.
+      else recibido = await recepcionApi.ver(pedido.id)
+      await llegoPedido(pedido, productosApi, encargo, recepcion)
     } catch (e) {
       errorAccion = mensajeError(e)
     } finally {
@@ -155,12 +183,13 @@
     }
   }
 
-  const COLUMNAS: ColumnaTabla[] = [
+  const columnas = $derived<ColumnaTabla[]>([
     { id: 'producto', titulo: 'Producto' },
     { id: 'pediste', titulo: 'Pediste', ancho: 128 },
+    ...(recepcion === null ? [] : [{ id: 'llego', titulo: 'Llegó', ancho: 160 }]),
     { id: 'costo', titulo: 'Último costo', ancho: 110, derecha: true },
     { id: 'estimado', titulo: 'Estimado', ancho: 110, derecha: true },
-  ]
+  ])
   function pediste(i: ItemPedido): string {
     const pack = i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack
     if (i.tipo === 'PESABLE' && i.piezas !== undefined) return `${i.piezas} ${i.piezas === 1 ? 'pieza' : 'piezas'} · ${textoCantidad(i.cantidadMilesimas, i.tipo)}`
@@ -238,7 +267,7 @@
       <Aviso tipo="error" titulo={falloComparacion} rol="alert" testid="pedido-comparacion-falla" accion={{ texto: 'Reintentar', onclick: () => void cargarComparacion() }} />
     {/if}
 
-    <Aviso tipo={pedido.estado === 'RECIBIDO' || (pedido.estado === 'ENVIADO' && encargo?.terminada) ? 'listo' : pedido.estado === 'ANULADO' ? 'apagado' : 'info'} testid="pedido-enviado-estado">
+    <Aviso tipo={pedido.estado === 'RECIBIDO' || recepcion !== null || (pedido.estado === 'ENVIADO' && encargo?.terminada) ? 'listo' : pedido.estado === 'ANULADO' ? 'apagado' : 'info'} testid="pedido-enviado-estado">
       {#if pedido.estado === 'RECIBIDO'}
         <b data-testid="pedido-insignia-estado">Recibido</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
       {:else if pedido.estado === 'ANULADO'}
@@ -249,6 +278,9 @@
       {:else if encargo}
         <b data-testid="pedido-insignia-estado">{voyYo(encargo) ? 'Lo tenés en tu celular' : `Lo tiene ${encargo.comprador} en el celular`} desde {cuando(encargo.mandadoEn)}.</b>
         <span class="text-tinta-suave">Respondió {encargo.respondidos} de {encargo.renglones.length}.</span>
+      {:else if recepcion}
+        <b data-testid="pedido-insignia-estado">Lo recibiste con el celular {cuando(recepcion.recibidaEn)}.</b>
+        <span class="text-tinta-suave">{textoFaltaron(recepcion.faltaron)} Falta cargar la compra.</span>
       {:else}
         <b data-testid="pedido-insignia-estado">Enviado el {fecha(pedido.enviadoEn).slice(0, 5)}{como}.</b>
         <span class="text-tinta-suave">Ya no se puede cambiar.{pedido.llega ? ` Llega ${diaLlega(pedido.llega)}.` : ''}</span>
@@ -259,13 +291,13 @@
     {/if}
 
     {#if verComparacion && comparacion}
-      <ComparacionPedido {comparacion} {tipos} />
+      <ComparacionPedido {comparacion} {tipos} {llegado} />
     {:else if encargo}
       <TablaEncargo {encargo} />
     {:else}
-      <Tabla altoFila={40} columnas={COLUMNAS} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
+      <Tabla altoFila={40} {columnas} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
         {#snippet celda(i, c)}
-          {#if c.id === 'producto'}{i.descripcion}{:else if c.id === 'pediste'}{pediste(i)}{:else if c.id === 'costo'}<span data-testid="pedido-costo">{costo(i)}</span>{:else}{estimado(i)}{/if}
+          {#if c.id === 'producto'}{i.descripcion}{:else if c.id === 'pediste'}{pediste(i)}{:else if c.id === 'llego'}{@const r = llegado.get(i.productoId)}{#if r}<Estado {...textoLlego(r, i.tipo)} testid="pedido-llego-renglon" />{:else}—{/if}{:else if c.id === 'costo'}<span data-testid="pedido-costo">{costo(i)}</span>{:else}{estimado(i)}{/if}
         {/snippet}
       </Tabla>
       <div class="flex min-h-8 shrink-0 items-center justify-between gap-2.5 rounded-control border border-linea px-2.5">
@@ -284,6 +316,11 @@
           </div>
         {/each}
       </section>
+    {/if}
+
+    {#if recibido && recibido.fotos.length > 0}<FotosRemito pedidoId={pedido.id} fotos={recibido.fotos} />{/if}
+    {#if falloRecepcion}
+      <Aviso tipo="error" titulo={falloRecepcion} rol="alert" testid="pedido-recepcion-falla" accion={{ texto: 'Reintentar', onclick: () => void cargarRecepcion() }} />
     {/if}
 
     {#if falloEncargo}

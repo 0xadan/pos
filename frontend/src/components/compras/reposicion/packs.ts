@@ -16,3 +16,15 @@ export function textoPacks(milesimas: number, pack: number, tipo: TipoReposicion
   if (c.enPacks) return `${c.numero} ${c.numero === '1' ? 'pack' : 'packs'}`
   return `${c.numero} u.`
 }
+
+/** Lo que llegó de un renglón (RF-98): «2 packs», «1 pack · faltó 1», «12 u. · faltó 4 u.» o «No llegó». */
+export function textoLlego(r: { esperadaMilesimas: number; recibidaMilesimas: number; unidadesPorPack: number }, tipo: TipoReposicion): { tono: 'listo' | 'atencion'; texto: string } {
+  if (r.recibidaMilesimas === 0) return { tono: 'atencion', texto: 'No llegó' }
+  const llego = textoPacks(r.recibidaMilesimas, r.unidadesPorPack, tipo)
+  const falta = r.esperadaMilesimas - r.recibidaMilesimas
+  if (falta <= 0) return { tono: 'listo', texto: llego }
+  const f = cantidadEnPacks(falta, r.unidadesPorPack, tipo)
+  // Si lo que llegó y lo que falta van en packs, la palabra no se repite.
+  const enPacks = f.enPacks && cantidadEnPacks(r.recibidaMilesimas, r.unidadesPorPack, tipo).enPacks
+  return { tono: 'atencion', texto: `${llego} · ${enPacks && f.numero !== '1' ? 'faltaron' : 'faltó'} ${enPacks ? f.numero : textoPacks(falta, r.unidadesPorPack, tipo)}` }
+}

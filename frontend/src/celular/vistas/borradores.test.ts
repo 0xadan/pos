@@ -43,4 +43,16 @@ describe('Pedidos', () => {
     expect(lista([])).toContain('No armaste ningún pedido')
     expect(lista([p], 'Adan')).toContain('armado por Marta')
   })
+  // RF-98 (T-AND3-06, lámina 04t §1).
+  it('los enviados van primero, con lo que falta de cada uno', () => {
+    const enviados = [
+      { id: 4, proveedor: 'Distribuidora Sur', cantidad: 14, enviadoEn: new Date('2026-12-24T01:00:00.000Z'), recibido: false },
+      { id: 5, proveedor: 'Lácteos del Oeste', cantidad: 1, enviadoEn: null, recibido: true },
+    ]
+    const h = render(ListaPedidos, { props: { pedidos: [p], enviados, yo: 'Marta', comun: true, franja: 'conectado', error: null, reintentar: () => {} } }).body
+    for (const t of ['Para recibir · 2', '14 productos · enviado el 23/12', '#/pedidos/4/recibir', 'Recibido · falta cargar la compra', 'Mis pedidos · 1']) expect(h).toContain(t)
+    expect(h.split('falta cargar la compra')).toHaveLength(2)
+    expect(h.indexOf('Para recibir')).toBeLessThan(h.indexOf('Mis pedidos'))
+    expect(lista([p])).not.toContain('Para recibir')
+  })
 })

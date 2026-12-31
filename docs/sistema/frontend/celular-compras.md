@@ -33,3 +33,10 @@ respuestas pero no mueve caja, stock, costos ni precios.
   `POST /api/pedidos/{id}/enviar` están abiertas al celular solo para el Dueño.
 - **«Queda poco»** (RF-18): la ficha y Faltantes muestran el nivel (`nivel` en `frontend/src/lib/faltantesApi.ts`). Sin
   conexión va por la cola; vale el último anotado (`nivelAnotado`).
+
+## Recibir un pedido (T-AND3-06, RF-98)
+
+- «Para recibir» en `ListaPedidos` y `#/pedidos/<id>/recibir` (`celular/vistas/RecibirPedido.svelte`,
+  `celular/componentes/HojaRecibir.svelte`, `celular/lib/recepcion.ts`) son solo del Dueño y con conexión. La compra se carga en la PC.
+- **Lo que queda sin tildar cuenta como que no llegó.** Lo tildado vive en memoria: sigue al navegar, no al cerrar la app.
+- **«Terminar» repite la clave** mientras los datos sean los mismos: si se perdió la respuesta, no queda anotado dos veces.

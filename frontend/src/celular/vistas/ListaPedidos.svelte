@@ -9,10 +9,13 @@
   import PantallaSimple from '../componentes/PantallaSimple.svelte'
   import PestanasCompras from '../componentes/PestanasCompras.svelte'
   import { plata } from '../lib/fichaCelular'
+  import { fechaDM } from '../../lib/fechaAR'
   import { textoProductos, type Resumen } from '../lib/pedidosCelular'
+  import type { PedidoPorRecibir } from '../lib/recepcion'
 
   let {
     pedidos,
+    enviados = [],
     yo,
     comun,
     franja,
@@ -20,6 +23,8 @@
     reintentar,
   }: {
     pedidos: Resumen[] | null
+    /** Los que se mandaron y falta recibir o cargar (RF-98, lámina 04t). */
+    enviados?: PedidoPorRecibir[]
     yo: string
     comun: boolean
     franja: 'conectado' | 'sin_red'
@@ -36,10 +41,26 @@
     <button type="button" class="btn borde ancho" onclick={reintentar}>Probar de nuevo</button>
   {:else if pedidos === null}
     <Esqueleto />
-  {:else if pedidos.length === 0}
+  {:else if pedidos.length === 0 && enviados.length === 0}
     <div class="vacio"><Icono nombre="camion" /><b>No armaste ningún pedido</b></div>
-  {:else}
-    {#if !comun}<h2 class="rotulo">Mis pedidos · {pedidos.length}</h2>{/if}
+  {/if}
+  {#if !error && pedidos !== null && enviados.length > 0}
+    <h2 class="rotulo">Para recibir · {enviados.length}</h2>
+    <div class="panel">
+      {#each enviados as p (p.id)}
+        <a class="renglon" href="#/pedidos/{p.id}/recibir">
+          <span class="t">
+            <b>{p.proveedor}</b>
+            <small>{textoProductos(p.cantidad)}{p.enviadoEn ? ` · enviado el ${fechaDM(p.enviadoEn)}` : ''}</small>
+            {#if p.recibido}<span class="sello aten"><Icono nombre="alerta" />Recibido · falta cargar la compra</span>{/if}
+          </span>
+          <Icono nombre="ir" clase="ir" />
+        </a>
+      {/each}
+    </div>
+  {/if}
+  {#if !error && pedidos !== null && pedidos.length > 0}
+    {#if !comun || enviados.length > 0}<h2 class="rotulo">Mis pedidos · {pedidos.length}</h2>{/if}
     <div class="panel">
       {#each pedidos as p (p.id)}
         <a class="renglon" href="#/pedidos/{p.id}">

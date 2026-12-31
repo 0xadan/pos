@@ -554,6 +554,10 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .renglon.de-conteo > button.t { min-height: var(--toque); text-align: left; }
 .app .renglon.de-conteo > button.t:disabled { opacity: 1; cursor: default; }
 .renglon.de-conteo .t b { white-space: normal; }
+/* Un producto de un pedido que llegó (láminas 04b y 04t): la casilla tilda y el nombre abre la hoja. */
+.renglon.de-recepcion { min-height: 64px; padding-left: 4px; gap: 4px; }
+.app .renglon.de-recepcion > button.t { min-height: var(--toque); text-align: left; }
+.renglon.de-recepcion .t b { white-space: normal; }
 /* La lista sugerida del Dueño (láminas 04b y 04n). */
 .renglon.sugerido { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 10px; padding-bottom: 10px; }
 .renglon.sugerido .t b { white-space: normal; }

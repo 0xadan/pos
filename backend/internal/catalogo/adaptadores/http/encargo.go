@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -201,12 +202,25 @@ func (m *manejador) fotoEncargo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	foto, err := strconv.ParseInt(r.PathValue("foto"), 10, 64)
-	if err != nil || foto <= 0 {
-		invalido(w, "Ese número no es válido.")
+	foto, ok := fotoDe(w, r)
+	if !ok {
 		return
 	}
 	f, b, err := m.svc.FotoCompra(r.Context(), id, foto)
+	m.responderFoto(w, r, f, b, err)
+}
+
+// fotoDe lee el {foto} de la ruta.
+func fotoDe(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	foto, err := strconv.ParseInt(r.PathValue("foto"), 10, 64)
+	if err != nil || foto <= 0 {
+		invalido(w, "Ese número no es válido.")
+		return 0, false
+	}
+	return foto, true
+}
+
+func (m *manejador) responderFoto(w http.ResponseWriter, r *http.Request, f dominio.FotoEncargo, b []byte, err error) {
 	if errors.Is(err, servicio.ErrSinFoto) {
 		servidor.ResponderError(w, http.StatusNotFound, "sin_foto", "La foto no está en esta PC.")
 		return
@@ -241,6 +255,11 @@ func (m *manejador) misCompras(w http.ResponseWriter, r *http.Request) {
 
 // subirFotoCompra: POST /api/celular/compras/{id}/fotos con la foto cruda; 201, o 200 si esa foto ya estaba.
 func (m *manejador) subirFotoCompra(w http.ResponseWriter, r *http.Request) {
+	m.recibirFoto(w, r, m.svc.GuardarFotoCompra)
+}
+
+// recibirFoto lee la foto cruda de un pedido y la guarda.
+func (m *manejador) recibirFoto(w http.ResponseWriter, r *http.Request, guardar func(context.Context, int64, []byte) (bool, error)) {
 	id, ok := idDe(w, r)
 	if !ok {
 		return
@@ -256,7 +275,7 @@ func (m *manejador) subirFotoCompra(w http.ResponseWriter, r *http.Request) {
 		invalido(w, dominio.ErrFotoInvalida.Mensaje)
 		return
 	}
-	nueva, err := m.svc.GuardarFotoCompra(r.Context(), id, b)
+	nueva, err := guardar(r.Context(), id, b)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

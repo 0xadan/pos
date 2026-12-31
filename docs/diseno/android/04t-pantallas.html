@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 20 · recibir un pedido · aprobada por delegación 2026-12-31)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+.lamina .adjunto { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.lamina .adjunto > svg { margin-bottom: 14px; color: var(--primario); }
+.lamina .adjunto .campo { flex: 1; min-width: 0; }
+.lamina .adjunto select { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font: inherit; color: inherit; }
+
+/* De la app (celular.css), tal cual: el botón de abajo y los rubros en una fila que se corre. */
+.accion-simple { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.chips.fila { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.visor .modos { overflow-x: auto; scrollbar-width: none; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 20 · recibir un pedido</h1>
+  <p>Dibujadas el 2026-12-31. Aprobadas ese día por delegación del Dueño (T-AND3-06, RF-98). Completan «Recibir mercadería» de <code>04b-pantallas.html</code>: dónde se entra, cómo se corrige una cantidad, qué falta y qué pasa después.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#lista">El pedido</a></li><li><a href="#cargar">Cuánto llegó</a></li><li><a href="#cerrar">Terminar</a></li><li><a href="#simple">Vista simple</a></li></ul>
+  </div>
+  <h2 id="lista">1 · El pedido</h2>
+  <div class="fila" id="f-lista"></div>
+  <h2 id="cargar">2 · Cuánto llegó</h2>
+  <div class="fila" id="f-cargar"></div>
+  <h2 id="cerrar">3 · Terminar</h2>
+  <div class="fila" id="f-cerrar"></div>
+  <h2 id="simple">4 · Vista simple</h2>
+  <div class="fila" id="f-simple"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const conectado = `<div class="franja" role="status">${ico('aldia')}<span class="t">Conectado con el local</span></div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+const r = (i, t, s, n) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const sinRed = `<div class="franja aten" role="status">${ico('sinred')}<span class="t">Sin conexión · datos de hoy 08:10</span></div>`;
+const visor = (extra, pista) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${extra}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div><div class="marco">${codigo}</div><p class="pista">${pista}</p>`;
+const modos = (act) => `<div class="modos" role="group" aria-label="Modo de la cámara">${['Consultar', 'Etiqueta', 'Mayorista', 'Foto', 'Control'].map((m) => `<button type="button" class="chip" aria-pressed="${m === act}">${m}</button>`).join('')}</div></div>`;
+const hoja = (id, titulo, cuerpo, pie = '', clase = '') => `<section class="hoja ${clase}" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const p14 = (t) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${t}</p>`;
+const codigo = '';
+const btn = (clase, t, i) => `<button type="button" class="btn ${clase}">${i ? ico(i) : ''}${t}</button>`;
+const fallo = (x) => `<p class="fallo" role="alert">${ico('error')}${x}</p><button type="button" class="btn borde ancho">Probar de nuevo</button>`;
+const cant = (n) => `<span class="contador"><button type="button" class="btn-icono" aria-label="Uno menos">${ico('restar')}</button><b>${n}</b><button type="button" class="btn-icono" aria-label="Uno más">${ico('sumar')}</button></span>`;
+const sello = (c, i, t) => `<span style="display:block"><span class="sello ${c}">${ico(i)}${t}</span></span>`;
+const fila = (t, s, fin, m = '') => `<div class="renglon" style="min-height:64px"><span class="t"><b>${t}</b><small>${s}</small>${m}</span>${fin}</div>`;
+const peso = (x) => `<span class="n">${x}</span>`;
+const chk = (t, s, puesto, m = '') => `<div class="renglon" style="min-height:64px;padding-left:4px"><button type="button" class="btn-icono" role="checkbox" aria-checked="${puesto}" aria-label="Llegó ${t}"><span class="casilla">${ico('tilde')}</span></button><button type="button" class="t" style="text-align:left"><b>${t}</b>${s.split(' · ').map((x) => `<small>${x}</small>`).join('')}${m}</button>${ico('ir', 'ir')}</div>`;
+const cam = accion('camara', 'Sacar foto del remito');
+const cuentaDe = (n, de) => `<div class="cuenta-fija"><div class="n"><span translate="no">Distribuidora Sur · 23/12</span><span>${n} de ${de}</span></div><div class="avance" aria-hidden="true"><i style="width:${(100 * n) / de}%"></i></div></div>`;
+const pie = (no = '') => `<div class="pie-fijo-app"><button type="button" class="btn borde" ${no}>Llegó todo</button><button type="button" class="btn lleno principal" style="flex:1" ${no}>Terminar</button></div>`;
+const COCA = chk('Coca-Cola 2,25 L', 'Pediste 4 packs de 8 · Llegaron 4', true);
+const SPRITE = chk('Sprite 2,25 L', 'Pediste 2 packs de 8 · Llegó 1', true, sello('aten', 'alerta', 'Falta 1 pack'));
+const AGUA = chk('Agua Villavicencio 2 L', 'Pediste 3 packs de 6', false);
+const QUESO = chk('Queso cremoso', 'Pediste 2 piezas · 8 kg', false);
+const LISTA = `<div class="panel">${COCA}${SPRITE}${AGUA}${QUESO}</div>`;
+const pantalla = (medio, cuerpo, abajo = pie(), f = conectado, acc = cam, bar = true) => sis() + barra('Recibir pedido', bar, acc) + f + medio + `<main class="cuerpo">${cuerpo}</main>` + abajo;
+const campo = (rotulo, valor, u) => `<label class="campo"><span>${rotulo}</span><span class="caja"><input type="text" value="${valor}">${u ? `<span class="u">${u}</span>` : ''}</span></label>`;
+const pestanas = `<div class="chips"><button type="button" class="chip" aria-pressed="false">Faltantes</button><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Pedidos · 1</button><button type="button" class="chip" aria-pressed="false">Ofertas</button></div>`;
+const mios = `<h2 class="rotulo">Mis pedidos · 1</h2><div class="panel">${r('', 'Maxiconsumo', '5 productos · $238.980,00')}</div>${btn('borde ancho', 'Armar un pedido', 'sumar')}`;
+const env = (t, s, m = '') => `<button type="button" class="renglon"><span class="t"><b>${t}</b><small>${s}</small>${m}</span>${ico('ir', 'ir')}</button>`;
+const enviados = `<h2 class="rotulo">Para recibir · 2</h2><div class="panel">${env('Distribuidora Sur', '14 productos · enviado el 23/12')}${env('Lácteos del Oeste', '6 productos · enviado el 22/12', sello('aten', 'alerta', 'Recibido · falta cargar la compra'))}</div>`;
+const pieS = `<nav class="pie-simple" aria-label="Volver e Inicio">${btn('borde', 'Volver', 'atras')}${btn('borde', 'Inicio', 'inicio')}</nav>`;
+const foto = (t) => `<div class="panel"><div class="renglon">${ico('camara')}<span class="t"><b>${t}</b><small>Remito</small></span>${btn('texto', 'Sacar otra')}</div></div>`;
+pon('f-lista',
+  lamina('Compras › Pedidos', sis() + barra('Compras', false) + conectado + `<main class="cuerpo">${pestanas}${enviados}${mios}</main>${nav('Compras')}`, [['Quién', 'Solo el Dueño ve «Para recibir»'], ['No están', 'Los que se mandaron a comprar: esos se responden en «Compra de hoy»'], ['Recibido', 'Sigue acá hasta que se carga la compra; se puede volver a entrar y corregir']])
+  + lamina('Recién abierto', pantalla(cuentaDe(0, 4), `<div class="panel">${COCA.replace('true', 'false').replace('<small>Llegaron 4</small>', '')}${chk('Sprite 2,25 L', 'Pediste 2 packs de 8', false)}${AGUA}${QUESO}</div>`), [['La casilla', 'Llegó lo que se pidió'], ['El renglón', 'Abre «¿Cuánto llegó?»']])
+  + lamina('Recibiendo', pantalla(cuentaDe(2, 4), LISTA + foto('1 foto sacada')), [['De la 04b', 'Igual; la casilla y el renglón se tocan por separado'], ['Foto del remito', 'Con la cámara de arriba. Queda en el pedido, en la PC'], ['«Llegó todo»', 'Tilda lo que falta; no toca lo ya corregido']])
+  + lamina('Sin conexión', pantalla(cuentaDe(2, 4), LISTA + '<p class="fallo" role="alert">' + ico('error') + 'Sin conexión con el local. Probá de nuevo.</p>', pie(), sinRed), [['Pide conexión', 'Lo tildado sigue en pantalla para reintentar']])
+  + lamina('Ya se cargó todo', pantalla('', `<div class="vacio">${ico('camion')}<b>No falta recibir nada</b><p>Ya se cargó la compra de este pedido.</p></div>`, '', conectado, ''), []));
+const fondo = pantalla(cuentaDe(2, 4), LISTA);
+const dos = (a) => `<div class="opciones" role="group" aria-label="Cómo se cuenta">${['Packs', 'Unidades'].map((t) => `<button type="button" class="btn ${t === a ? 'tonal' : 'borde'}" aria-pressed="${t === a}">${t === a ? ico('tilde') : ''}${t}</button>`).join('')}</div>`;
+const pieH = btn('borde', 'No llegó') + btn('lleno principal', 'Guardar');
+pon('f-cargar',
+  lamina('Por pack', fondo + hoja('h-1', 'Sprite 2,25 L', p14('Pediste 2 packs de 8.') + dos('Packs') + campo('¿Cuántos packs llegaron?', '1'), pieH), [['Más de lo pedido', 'Se puede: se anota lo que llegó']])
+  + lamina('Unidades sueltas', fondo + hoja('h-2', 'Sprite 2,25 L', p14('Pediste 2 packs de 8.') + dos('Unidades') + campo('¿Cuántas unidades llegaron?', '12'), pieH), [['Cuándo', 'Llegó un pack abierto o incompleto']])
+  + lamina('Por kilo', fondo + hoja('h-3', 'Queso cremoso', p14('Pediste 2 piezas · 8 kg.') + campo('¿Cuántos kilos llegaron?', '7,850', 'kg'), pieH), []));
+pon('f-cerrar',
+  lamina('Faltó algo', fondo + hoja('h-4', '¿Terminar?', p14('No llegaron 2 productos y 1 llegó incompleto. Queda anotado en el pedido.'), btn('texto', 'Volver') + btn('lleno principal', 'Terminar')), [['Llegó todo', 'No pregunta']])
+  + lamina('Terminado', sis() + barra('Compras', false) + conectado + `<main class="cuerpo">${pestanas}${enviados}${mios}</main>${nav('Compras')}<div class="aviso" role="status">${ico('ok')}<span class="t">Recibido. La compra se carga en la PC</span></div>`, [['En la PC', '«Llegó: cargar la compra» abre con lo recibido y el último costo'], ['El stock y los costos', 'Cambian recién al guardar la compra']]));
+pon('f-simple',
+  lamina('Pedidos', sis() + barra('Pedidos', false) + conectado + `<main class="cuerpo">${enviados}<div class="panel">${r('', 'Maxiconsumo', '5 productos')}</div></main>${pieS}`, [['Igual', 'Debajo de los botones grandes de siempre']])
+  + lamina('Recibiendo', pantalla(cuentaDe(2, 4), LISTA, pie() + pieS, conectado, cam, false), []));
+document.querySelectorAll('.lamina .app').forEach((a) => a.closest('#f-simple') && a.classList.add('simple'));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

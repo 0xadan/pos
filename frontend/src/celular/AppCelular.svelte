@@ -40,8 +40,10 @@
   import PedidoBorrador from './vistas/PedidoBorrador.svelte'
   import PedidoSugerido from './vistas/PedidoSugerido.svelte'
   import Pedidos from './vistas/Pedidos.svelte'
+  import RecibirPedido from './vistas/RecibirPedido.svelte'
   import { crearClienteOfertas } from './lib/ofertasCelular'
   import { crearClientePedidos } from './lib/pedidosCelular'
+  import { crearRecepcion } from './lib/recepcion'
   import CompraEncargada from './vistas/CompraEncargada.svelte'
   import VerPrecio from './vistas/VerPrecio.svelte'
   import Asistente from './vistas/Asistente.svelte'
@@ -80,6 +82,8 @@
   const ofertas = crearClienteOfertas(app.api, () => crypto.randomUUID())
   // svelte-ignore state_referenced_locally
   const pedidosApi = crearClientePedidos(app.api, () => crypto.randomUUID())
+  // svelte-ignore state_referenced_locally
+  const recepcion = crearRecepcion(app.api)
   // svelte-ignore state_referenced_locally
   const anotaciones = app.anotaciones
   // svelte-ignore state_referenced_locally
@@ -373,6 +377,10 @@
         {/key}
       {:else if deOfertas}
         <Ofertas {ofertas} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
+      {:else if partes[0] === 'pedidos' && Number(partes[1]) > 0 && partes[2] === 'recibir' && rol === 'DUENO'}
+        {#key partes[1]}
+          <RecibirPedido id={Number(partes[1])} api={app.api} franja={vista.franja} {avisar} listado={listado('pedidos')} />
+        {/key}
       {:else if dePedidos && enBorrador}
         {#key partes[1]}
           {#if rol === 'DUENO'}
@@ -401,7 +409,7 @@
           {/if}
         {/key}
       {:else if dePedidos}
-        <Pedidos pedidos={pedidosApi} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
+        <Pedidos pedidos={pedidosApi} recepcion={rol === 'DUENO' ? recepcion : undefined} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
       {:else if partes[0] === 'imprimir' && partes[1] === 'control'}
         <ControlGondola api={app.api} {catalogo} {control} franja={vista.franja} {avisar} />
       {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}

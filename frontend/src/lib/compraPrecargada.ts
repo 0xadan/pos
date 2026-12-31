@@ -9,6 +9,7 @@ import { impuestosDesdePreferencia, impuestosPorDefecto, type ImpuestosBoleta } 
 import type { ClienteProductos, Producto } from './productosApi'
 import type { FichaProveedor } from './proveedores'
 import { compraDeLoRespondido, type EncargoPC } from './encargo'
+import { textoFaltaron, type Recepcion } from './recepcion'
 import type { Pedido } from './reposicionApi'
 
 export interface CompraPrecargada {
@@ -84,6 +85,17 @@ export async function compraDesdeEncargo(p: Pedido, e: EncargoPC, productosApi: 
   return {
     borrador: { ...borradorVacio(crypto.randomUUID(), hoy), proveedorId: p.proveedorId, pedidoId: p.id, lineas: r.lineas },
     aviso: conSalteados(`Es lo que anotó ${e.comprador}, con el precio de hoy. Comparalo con la boleta y corregí lo que cambió.${promedio}${falta}`, r.salteados),
+  }
+}
+
+/** «Llegó» en un pedido recibido con el celular: solo lo que llegó, con el último costo (RF-98, CP-117). */
+export async function compraDesdeRecepcion(p: Pedido, rec: Recepcion, productosApi: Pick<ClienteProductos, 'ver'>, hoy: string): Promise<CompraPrecargada> {
+  const llegaron = rec.renglones.filter((x) => x.recibidaMilesimas > 0)
+  const r = await lineas(llegaron.map((x) => ({ productoId: x.productoId, cantidadMilesimas: x.recibidaMilesimas, unidadesPorPack: x.unidadesPorPack, costoUnitarioCentavos: null })), productosApi)
+  const falta = rec.faltaron === 0 ? '' : ` ${textoFaltaron(rec.faltaron)}`
+  return {
+    borrador: { ...borradorVacio(crypto.randomUUID(), hoy), proveedorId: p.proveedorId, pedidoId: p.id, lineas: r.lineas },
+    aviso: conSalteados(`Es lo que recibiste con el celular, con el último costo de cada producto. Comparalo con la boleta y corregí lo que cambió.${falta}`, r.salteados),
   }
 }
 

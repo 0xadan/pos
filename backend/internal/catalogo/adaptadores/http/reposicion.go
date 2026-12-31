@@ -156,6 +156,8 @@ type resumenPedidoSalida struct {
 	Llega      *string `json:"llega"`
 	// Encargo: null si no se mandó al celular de quien compra (RF-78).
 	Encargo *resumenEncargoSalida `json:"encargo"`
+	// Recepcion: null si no hay nada recibido con el celular y sin cargar (RF-98).
+	Recepcion *resumenRecepcionSalida `json:"recepcion"`
 }
 
 type resumenEncargoSalida struct {
@@ -202,7 +204,8 @@ func (m *manejador) listarPedidos(w http.ResponseWriter, r *http.Request) {
 			TelefonoValido: valido, UsuarioID: p.UsuarioID, UsuarioNombre: p.UsuarioNombre, Estado: string(p.Estado),
 			IncluyeCostos: p.IncluyeCostos, CantidadItems: p.CantidadItems, EnviadoEn: fechaNula(p.EnviadoEn),
 			CerradoEn: fechaNula(p.CerradoEn), CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt),
-			TotalCosto: entero(p.TotalEstimado), Llega: p.Llega, Encargo: salidaResumenEncargo(p.Encargo)})
+			TotalCosto: entero(p.TotalEstimado), Llega: p.Llega, Encargo: salidaResumenEncargo(p.Encargo),
+			Recepcion: salidaResumenRecepcion(p.Recepcion)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

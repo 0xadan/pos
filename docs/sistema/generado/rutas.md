@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-491 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+497 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -160,9 +160,13 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/celular/pagos-cuenta/{clave_solicitud} | GET | Cajero y Dueño | con operador | contabilidad | backend/internal/contabilidad/adaptadores/http/celular.go pagoCuentaPorClave |
 | /api/celular/pedidos | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go pedidosCelular |
 | /api/celular/pedidos | POST | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go crearPedidoCelular |
+| /api/celular/pedidos/enviados | GET | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/recepcion.go pedidosPorRecibir |
 | /api/celular/pedidos/{id} | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go pedidoCelular |
 | /api/celular/pedidos/{id} | PUT | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go modificarPedidoCelular |
 | /api/celular/pedidos/{id}/descartar | POST | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go descartarPedidoCelular |
+| /api/celular/pedidos/{id}/recepcion | GET | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/recepcion.go pedidoPorRecibir |
+| /api/celular/pedidos/{id}/recepcion | POST | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/recepcion.go recibirPedido |
+| /api/celular/pedidos/{id}/recepcion/fotos | POST | Cajero y Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/recepcion.go subirFotoRemito |
 | /api/celular/personas | GET | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go personas |
 | /api/celular/productos | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go altaCelular |
 | /api/celular/productos/{id}/costos | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go costosCelular |
@@ -404,6 +408,8 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/pedidos/{id}/encargo | GET | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go verEncargo |
 | /api/pedidos/{id}/encargo/fotos/{foto} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/encargo.go fotoEncargo |
 | /api/pedidos/{id}/enviar | POST | solo Dueño | solo Dueño | catalogo | backend/internal/catalogo/adaptadores/http/reposicion.go enviarPedido |
+| /api/pedidos/{id}/recepcion | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/recepcion.go verRecepcion |
+| /api/pedidos/{id}/recepcion/fotos/{foto} | GET | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/recepcion.go fotoRemito |
 | /api/pedidos/{id}/recibido | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/agenda.go pedidoRecibido |
 | /api/primer-uso | GET | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go verPrimerUso |
 | /api/primer-uso/terminado | POST | Cajero y Dueño | - | shared | backend/internal/shared/configuracion/primeruso.go terminarPrimerUso |

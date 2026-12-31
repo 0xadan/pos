@@ -36,7 +36,7 @@ pone `PedidosPantalla`.
 | `/listas`, `/listas/subir` | `ListasCorredores`, `SubirLista`, `RevisionLista` | `/api/compras/listas/…`: `listasApi`, `lista` | Q-Listas-de-precios, Q-Lista-revisar |
 | `/proveedores…` | `Proveedores`, `FichaProveedorPanel` | `/api/proveedores…`: `proveedores`, `proveedorFicha` | Q-Proveedores |
 | `/reposicion` | `reposicion/ReposicionLista` | `/api/reposicion…`: `reposicionApi`, `reposicionVista` | Q-Reposicion |
-| `/reposicion/pedidos…` | `reposicion/PedidoBorrador`, `PedidoEnviado`, `PedidoNuevo`; en una compra encargada, `ModalMandarCompra`, `TablaEncargo` y `PanelEncargo` | `/api/pedidos…`: `reposicionApi`, `agendaApi`, `guardadoBorrador`, `encargo` | Q-Pedido-borrador, Q-Pedido-enviado; las de `propuestas-2026-12-30-compra-encargada` |
+| `/reposicion/pedidos…` | `reposicion/PedidoBorrador`, `PedidoEnviado`, `PedidoNuevo`; en una compra encargada, `ModalMandarCompra`, `TablaEncargo` y `PanelEncargo` | `/api/pedidos…`: `reposicionApi`, `agendaApi`, `guardadoBorrador`, `encargo`, `recepcion` | Q-Pedido-borrador, Q-Pedido-enviado; las de `propuestas-2026-12-30-compra-encargada` y `propuestas-2026-12-31-recepcion` |
 | `/reposicion/agenda…` | `agenda/Agenda`, `PagosCerrados`, `ModalPagoNuevo` | `/api/pagos-pendientes…`: `agendaApi` | Q-Pagos, Q-Pago-marcar-y-anotar |
 
 `/boleta/lectura/<id>` abre una boleta ya leída. Llevan ahí el Asistente y «Abrir esa lectura», cuando la foto se repite.
@@ -84,6 +84,9 @@ pedidos](../modulos/catalogo-proveedores.md) y [boletas y listas](../modulos/com
   vuelve a pedir cada 15 segundos mientras siga enviado (las fotos llegan después de «Terminé»). «Llegó» lo pide de nuevo
   y carga lo respondido con el precio que se pagó (`compraDesdeEncargo`); si nadie respondió todavía, lo pedido. Va un
   renglón por producto: a más de un precio, el promedio (con bultos distintos, por unidad).
+- **Lo recibido con el celular (RF-98)** se ve en `PedidoEnviado`: la columna «Llegó» o, si el pedido ya tiene compras, «Con el
+  celular» en `ComparacionPedido`; y las fotos en `FotosRemito`. «Llegó: cargar la compra» lo vuelve a leer y carga eso con el
+  último costo (`compraDesdeRecepcion`); si no se puede leer, no abre la compra con lo pedido.
 - **«Leer la boleta» de una compra encargada no lee nada:** `prepararBoleta` (`stores/boleta.svelte.ts`) deja la foto, el
   proveedor y el pedido puestos, y se manda desde `LeerBoleta`. No pisa una boleta sin terminar. El pedido viaja con la
   foto: otra foto lo pierde.

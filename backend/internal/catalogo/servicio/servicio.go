@@ -144,7 +144,8 @@ type ProductoPanel struct {
 // el ejecutor (transacción de escritura o pool de lectura) de quien llama.
 // Los métodos Leer* devuelven dominio.ErrNoExiste si no está la fila.
 type Repositorio interface {
-	RepositorioEncargo // compra encargada (RF-78)
+	RepositorioEncargo   // compra encargada (RF-78)
+	RepositorioRecepcion // lo que llegó de un pedido (RF-98)
 
 	LeerRubro(ctx context.Context, q db.Ejecutor, id int64) (dominio.Rubro, error)
 	ListarRubros(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Rubro, error)

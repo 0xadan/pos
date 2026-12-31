@@ -417,7 +417,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* una lectura marcada «No, imprimir» manda la etiqueta y queda anotado cuándo se controló el producto.
 - [ ] **T-AND3-05 Conteo de stock.** RF-97 (propuesta 0155). *(cerrada salvo [Persona]: probarlo en un celular real)*
   *Acepta:* CP-116.
-- [ ] **T-AND3-06 Recepción por renglón.** RF-98 (propuesta 0155).
+- [ ] **T-AND3-06 Recepción por renglón.** RF-98 (propuesta 0155). *(cerrada salvo [Persona]: probarlo en un celular real)*
   *Acepta:* CP-117.
 
 ---

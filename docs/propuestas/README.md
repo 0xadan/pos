@@ -194,6 +194,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0183 | La foto rápida entre lo anotado en el celular (7.2) | aprobada por delegación y aplicada (2026-12-30, v3.59) | T-AND3-01 |
 | 0184 | Dónde se guarda el control de góndola (RN-29, 7.2) | aprobada por delegación y aplicada (2026-12-30, v3.60) | T-AND3-04 |
 | 0185 | Dónde se guarda el conteo de stock (RF-97, 7.2) | aprobada por delegación y aplicada (2026-12-31, v3.61) | T-AND3-05 |
+| 0186 | Dónde se guarda lo que se recibe y quién abre la compra (RF-98, 7.2) | aprobada por delegación y aplicada (2026-12-31, v3.62) | T-AND3-06 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

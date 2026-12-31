@@ -102,6 +102,8 @@ GET /api/pagos-pendientes/{id}
 GET /api/pedidos
 GET /api/pedidos/{id}/comparacion
 GET /api/pedidos/{id}/encargo/fotos/{foto}
+GET /api/pedidos/{id}/recepcion
+GET /api/pedidos/{id}/recepcion/fotos/{foto}
 GET /api/primer-uso
 GET /api/productos/desactualizados
 GET /api/productos/marcas

@@ -8,6 +8,7 @@
   import type { ClienteReposicion, Pedido } from '../../../lib/reposicionApi'
   import { clienteAgenda } from '../../../stores/pagosAvisos.svelte'
   import { clienteEncargo } from '../../../stores/encargo.svelte'
+  import { clienteRecepcion } from '../../../stores/recepcion.svelte'
   import type { ClienteAgenda } from '../../../lib/agendaApi'
   import { accionError } from '../../../lib/reposicionVista'
   import Aviso from '../../base/Aviso.svelte'
@@ -93,7 +94,7 @@
     alYaEnviado={(m) => void recargarEnviado(m)}
   />
 {:else if pedido}
-  <PedidoEnviado {pedido} {aviso} {agendaApi} {productosApi} encargoApi={clienteEncargo} alAvanzar={alCambiar} alRecargar={(p, m) => void recargarCerrado(p, m)} />
+  <PedidoEnviado {pedido} {aviso} {agendaApi} {productosApi} encargoApi={clienteEncargo} recepcionApi={clienteRecepcion} alAvanzar={alCambiar} alRecargar={(p, m) => void recargarCerrado(p, m)} />
 {:else if noExiste || falla}
   <Panel etiqueta="Pedido" class="min-w-0 flex-1">
     {#if falla}

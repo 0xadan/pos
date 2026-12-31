@@ -210,6 +210,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/pedidos/{id}/recibido", m.pedidoRecibido)
 		mux.HandleFunc("POST /api/pedidos/{id}/anular", m.anularPedido)
 		m.rutasEncargo(mux)
+		m.rutasRecepcion(mux)
 		mux.HandleFunc("GET /api/pagos-pendientes", m.listarPagosPendientes)
 		mux.HandleFunc("POST /api/pagos-pendientes", m.altaPagoPendiente)
 		mux.HandleFunc("GET /api/pagos-pendientes/avisos", m.avisosPagosPendientes)

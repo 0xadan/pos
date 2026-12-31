@@ -2,17 +2,22 @@
   import { onMount } from 'svelte'
   import { textoFallo } from '../lib/avisos'
   import type { ClientePedidos, Resumen } from '../lib/pedidosCelular'
+  import type { ClienteRecepcion, PedidoPorRecibir } from '../lib/recepcion'
   import ListaPedidos from './ListaPedidos.svelte'
 
-  let { pedidos, yo, comun, franja }: { pedidos: ClientePedidos; yo: string; comun: boolean; franja: 'conectado' | 'sin_red' } = $props()
+  /** recepcion: solo para el Dueño, que además ve lo que falta recibir (RF-98). */
+  let { pedidos, recepcion, yo, comun, franja }: { pedidos: ClientePedidos; recepcion?: ClienteRecepcion; yo: string; comun: boolean; franja: 'conectado' | 'sin_red' } = $props()
 
   let lista = $state.raw<Resumen[] | null>(null)
+  let enviados = $state.raw<PedidoPorRecibir[]>([])
   let error = $state<string | null>(null)
 
   async function cargar(): Promise<void> {
     error = null
     try {
-      lista = await pedidos.listar()
+      const [mios, porRecibir] = await Promise.all([pedidos.listar(), recepcion?.enviados() ?? []])
+      enviados = porRecibir
+      lista = mios
     } catch (e) {
       error = textoFallo(e)
     }
@@ -20,4 +25,4 @@
   onMount(() => void cargar())
 </script>
 
-<ListaPedidos pedidos={lista} {yo} {comun} {franja} {error} reintentar={() => void cargar()} />
+<ListaPedidos pedidos={lista} {enviados} {yo} {comun} {franja} {error} reintentar={() => void cargar()} />
