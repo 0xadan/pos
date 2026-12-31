@@ -1,6 +1,6 @@
 # Propuesta 0192 — Sorteo con cupones y tres ofertas nuevas, todas con control de costo
 
-- Estado: aprobada (2026-12-31, Dueño); pendiente de aplicar al maestro (v3.65): el guardarraíl del documento maestro pide la orden explícita del Dueño en el momento (segunda versión de la propuesta, 2026-12-31: corrige lo que encontraron las revisiones de reglas, de dinero y de pantalla)
+- Estado: aprobada (2026-12-31, Dueño); aplicada al maestro en v3.65, con la orden del Dueño de ese día (segunda versión de la propuesta, 2026-12-31: corrige lo que encontraron las revisiones de reglas, de dinero y de pantalla)
 - Detectada en: pedido del Dueño del 2026-12-31 («capaz un vale para un sorteo», «compra mínima para participar o sumar chances», «acordate de tener en cuenta el costo para no perder plata con las ofertas»)
 - Sección del documento maestro: RF-14, RF-84, RF-95, RN-18, RN-21, RN-25, RN-30, 7.2 y 10.5; nuevos RF-100, RN-31, RN-32 y CP-133 a CP-150
 
