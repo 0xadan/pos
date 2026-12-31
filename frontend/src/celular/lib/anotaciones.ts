@@ -10,6 +10,8 @@ export type TipoAnotacion =
   | 'ETIQUETA'
   | 'COSTO_VISTO'
   | 'NOTA'
+  // Control de góndola (RF-96).
+  | 'CONTROL'
   // La foto rápida de un producto (RF-56), por su propia ruta.
   | 'FOTO'
   // De una compra encargada (RF-78). La foto de la boleta va sola, por su propia ruta.
@@ -28,6 +30,9 @@ export interface DatosAnotacion {
   texto?: string
   /** De un faltante; sin él, «Se acabó». */
   nivel?: NivelFaltante
+  /** De un control de góndola: si el cartel decía ese precio. */
+  coincide?: boolean
+  precio_centavos?: number
   pedido_id?: number
   item_id?: number
   resultado?: Resultado
@@ -83,7 +88,7 @@ const quienesDe = (a: Pick<Anotacion, 'tipo' | 'quien'>): string => (deCompra(a.
 export const aQuienEspera = (a: Pick<Anotacion, 'tipo' | 'quien'>): string => `Sube cuando entre ${quienesDe(a)}`
 export const quienLaResuelve = (a: Pick<Anotacion, 'tipo' | 'quien'>): string => `Para reintentar o descartar tiene que entrar ${quienesDe(a)}`
 
-export const ICONO: Record<TipoAnotacion, NombreIcono> = { FALTANTE: 'falta', ETIQUETA: 'etiqueta', COSTO_VISTO: 'camion', NOTA: 'lapiz', FOTO: 'camara', COMPRA_RESPUESTA: 'carro', COMPRA_TERMINADA: 'carro', COMPRA_FOTO: 'camara' }
+export const ICONO: Record<TipoAnotacion, NombreIcono> = { FALTANTE: 'falta', ETIQUETA: 'etiqueta', COSTO_VISTO: 'camion', NOTA: 'lapiz', CONTROL: 'etiqueta', FOTO: 'camara', COMPRA_RESPUESTA: 'carro', COMPRA_TERMINADA: 'carro', COMPRA_FOTO: 'camara' }
 
 /** Sin importes: lo puede mirar cualquiera. El texto de una nota, solo quien ve las notas del turno. */
 export function titulo(a: Anotacion, rol: Rol | null): string {
@@ -96,6 +101,8 @@ export function titulo(a: Anotacion, rol: Rol | null): string {
       return `Costo visto de ${a.nombre}`
     case 'NOTA':
       return rol !== null && puedeSubir('NOTA', rol) ? `Nota: ${a.nombre}` : 'Nota del turno'
+    case 'CONTROL':
+      return `Control de ${a.nombre}`
     case 'FOTO':
       return `Foto de ${a.nombre}`
     case 'COMPRA_RESPUESTA':

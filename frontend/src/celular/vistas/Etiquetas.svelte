@@ -136,6 +136,7 @@
     {#if !frenada}<button type="button" class="btn texto" onclick={escanear}><Icono nombre="escanear" />Escanear para agregar</button>{/if}
     {#if error}<p class="fallo" role="alert"><Icono nombre="error" />{error}</p>{/if}
   {/if}
+  {#if !frenada}<div class="panel"><a class="renglon" href="#/imprimir/control"><Icono nombre="etiqueta" /><span class="t"><b>Control de góndola</b></span><Icono nombre="ir" clase="ir" /></a></div>{/if}
   {#if aviso}<p class="nota" role="status"><Icono nombre="alerta" />{aviso}</p>{/if}
 </main>
 {#if filas.length > 0}

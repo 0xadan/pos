@@ -20,6 +20,9 @@ type anotacionEntrada struct {
 	PrecioPack  int64     `json:"precio_pack_centavos"`
 	Texto       string    `json:"texto"`
 	Nivel       string    `json:"nivel"`
+	// Control de góndola (RF-96).
+	Coincide    bool  `json:"coincide"`
+	PrecioVisto int64 `json:"precio_centavos"`
 	// Compra encargada (RF-78).
 	PedidoID         int64  `json:"pedido_id"`
 	ItemID           int64  `json:"item_id"`
@@ -52,6 +55,7 @@ func (m *manejador) subirAnotaciones(w http.ResponseWriter, r *http.Request) {
 		as = append(as, dominio.Anotacion{Clave: a.Clave, Tipo: dominio.TipoAnotacion(a.Tipo), Hora: a.Hora, UsuarioID: a.UsuarioID,
 			ProductoID: a.ProductoID, ProveedorID: a.ProveedorID, UnidadesPorPack: a.Unidades, PrecioPack: dinero.Centavos(a.PrecioPack), Texto: a.Texto,
 			Nivel: dominio.NivelFaltante(a.Nivel), PedidoID: a.PedidoID, ItemID: a.ItemID, Gastado: dinero.Centavos(a.Gastado),
+			Coincide: a.Coincide, PrecioVisto: dinero.Centavos(a.PrecioVisto),
 			Compra: dominio.RespuestaCompra{Resultado: dominio.ResultadoCompra(a.Resultado), Cantidad: dinero.Milesimas(a.Cantidad),
 				UnidadesPorBulto: a.UnidadesPorBulto, PrecioBulto: dinero.Centavos(a.PrecioBulto), ReemplazoID: a.ReemplazoID}})
 	}

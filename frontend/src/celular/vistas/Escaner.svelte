@@ -1,5 +1,5 @@
 <script lang="ts">
-  // La cámara (láminas 04, 04d, 04k y 04o): modos Consultar, Etiqueta, Mayorista y Foto. Se apaga al ocultar la app y al salir.
+  // La cámara (láminas 04, 04d, 04k, 04o y 04r): modos Consultar, Etiqueta, Mayorista, Foto y Control. Se apaga al ocultar la app y al salir.
   import { getContext, onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import Barra from '../componentes/Barra.svelte'
@@ -8,6 +8,7 @@
   import Esqueleto from '../componentes/Esqueleto.svelte'
   import FotoRapida from '../componentes/FotoRapida.svelte'
   import Hoja from '../componentes/Hoja.svelte'
+  import HojaControl from '../componentes/HojaControl.svelte'
   import HojaMayorista from '../componentes/HojaMayorista.svelte'
   import HojaPeso from '../componentes/HojaPeso.svelte'
   import type { ItemTicket } from '../../lib/ticket'
@@ -23,11 +24,12 @@
   import { anotarProducto, deshacerCon, seCorto, type ColaDeProductos } from '../lib/anotarProducto'
   import { cierraConAtras, salirDelTodo } from '../lib/atras'
   import { sacar as sacarFoto, type FotosCelular, type Sacada } from '../lib/fotoRapida'
+  import { llevaCartel, type Control } from '../lib/controlGondola'
   import { crearLecturas } from '../lib/lecturas'
   import { puedeGuardar, type Mayorista } from '../lib/mayorista'
   import type { Encolada, ProductosCelular } from '../lib/productosCelular'
 
-  type Modo = 'Consultar' | 'Etiqueta' | 'Mayorista' | 'Foto'
+  type Modo = 'Consultar' | 'Etiqueta' | 'Mayorista' | 'Foto' | 'Control'
 
   const conexion = getContext<(() => { sinRed: boolean; cuando: Date | null }) | undefined>('celular-copia')
   const sinRed = $derived(conexion?.().sinRed === true)
@@ -51,7 +53,10 @@
     fotos = undefined,
     fotoDe = undefined,
     anotaciones = undefined,
+    control = undefined,
   }: {
+    /** Control de góndola (RF-96). */
+    control?: Control
     /** Foto rápida (RF-56): solo para el Dueño. */
     fotos?: FotosCelular
     /** Sacarle la foto a este producto y volver, sin leer códigos: desde «Publicar» (láminas 04p). */
@@ -98,6 +103,7 @@
     ...((sinRed ? anotaciones !== undefined : !soloConsultar) ? (['Etiqueta'] as const) : []),
     ...(mayorista ? (['Mayorista'] as const) : []),
     ...(fotos ? (['Foto'] as const) : []),
+    ...(control && (sinRed || !soloConsultar) ? (['Control'] as const) : []),
   ])
   const modo = $derived<Modo>(modos.includes(elegido) ? elegido : 'Consultar')
   let pantalla = $state<'cargando' | 'pedir' | 'negado' | 'visor' | 'sin_camara'>('cargando')
@@ -106,8 +112,17 @@
   let consulta = $state.raw<Ficha | null>(null)
   /** El código con el que se llegó a esa ficha. */
   let codigoLeido = $state('')
-  // Con la cuenta abierta no se lee otro: se perdería lo escrito.
-  const calculando = $derived(consulta !== null && modo === 'Mayorista')
+  // Con la cuenta o la pregunta abierta no se lee otro: se perdería lo escrito, o se contestaría por otro producto.
+  const calculando = $derived(consulta !== null && (modo === 'Mayorista' || modo === 'Control'))
+  /** En la vista simple el control es una sola cosa: sin los demás modos. */
+  // svelte-ignore state_referenced_locally
+  const soloControl = enSimple?.() === true && modoInicial === 'Control'
+  let filaModos = $state<HTMLDivElement>()
+  // Con cinco modos la fila se corre: el elegido, a la vista.
+  $effect(() => {
+    void modo
+    filaModos?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
   let ultimoProveedor = $state<number | null>(null)
   /** El producto al que se le está sacando la foto. Mientras tanto no se lee otro. */
   let encuadrando = $state.raw<Ficha | null>(null)
@@ -256,6 +271,7 @@
   /** Devuelve el mensaje si no se pudo. */
   async function atender(codigo: string, origen: 'lector' | 'teclado'): Promise<string | null> {
     if (venta) return sumarAlTicket(venta, codigo, origen)
+    const pedidoEn = modo
     try {
       if (simple) {
         navigator.vibrate?.(60)
@@ -279,9 +295,18 @@
         if (elegido === 'Foto') encuadrar(f)
         return null
       }
+      if (modo === 'Control') {
+        const f = await catalogo.ficha(p.id)
+        if (modo !== pedidoEn) return null
+        if (llevaCartel(f)) consulta = f
+        else mostrar('Ese producto no tiene precio fijo: no lleva etiqueta.')
+        return null
+      }
       if (modo !== 'Etiqueta') {
         codigoLeido = p.codigo
-        consulta = await catalogo.ficha(p.id)
+        const f = await catalogo.ficha(p.id)
+        // Cambió de modo mientras contestaba.
+        if (modo === pedidoEn) consulta = f
         return null
       }
       if (sinRed && anotaciones) return await pedirEtiqueta(anotaciones, p)
@@ -390,7 +415,8 @@
     }
   }
 
-  function seguir(): void {
+  /** Con `yaVisto` no se vuelve a leer el código que sigue delante de la cámara. */
+  function seguir(yaVisto = false): void {
     cambiando = false
     consulta = null
     noEsta = null
@@ -398,7 +424,7 @@
     lectura = null
     pesar = null
     encuadrar(null)
-    lecturas.olvidar()
+    if (!yaVisto) lecturas.olvidar()
     pausaHasta = Date.now() + 1500
   }
 
@@ -479,6 +505,7 @@
         {/if}
         {#if venta}<span class="cuenta">{cuantosProductos(enTicket)}</span>{/if}
         {#if modo === 'Etiqueta' && !sinRed}<span class="cuenta">{sumadas.size === 1 ? '1 etiqueta' : `${sumadas.size} etiquetas`}</span>{/if}
+        {#if modo === 'Control' && control && control.cuenta !== ''}<span class="cuenta">{control.cuenta}</span>{/if}
         {#if modo === 'Foto' && deLaTanda > 0}<span class="cuenta">{deLaTanda === 1 ? '1 foto' : `${deLaTanda} fotos`}</span>{/if}
         <button
           type="button"
@@ -492,7 +519,7 @@
       {#if sinRed}<Franja estado="sin_red" precios={venta !== undefined} />{/if}
       {#if encuadrando}<div class="producto" role="status"><b>{encuadrando.nombre}</b><small>{detalleFoto(encuadrando)}</small></div>{/if}
       <div class="marco" class:cuadrado={encuadrando !== null} bind:this={guia}></div>
-      <p class="pista">{encuadrando ? 'Que entre todo el producto' : modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : simple?.pista ?? 'Apuntá al código de barras'}</p>
+      <p class="pista">{encuadrando ? 'Que entre todo el producto' : modo === 'Etiqueta' ? (sinRed ? 'Cada lectura pide una etiqueta' : 'Cada lectura suma una etiqueta') : modo === 'Control' ? 'Apuntá al código y mirá el cartel' : simple?.pista ?? 'Apuntá al código de barras'}</p>
       {#if conPie}
         <div class="pie-fijo">
           <button type="button" class="btn borde ancho" onclick={abrirAMano}><Icono nombre="teclado" />Escribir el código</button>
@@ -512,13 +539,13 @@
       {/if}
       {#if encuadrando}
         <div class="disparo">
-          {#if fotoDe === undefined}<button type="button" class="btn texto" onclick={seguir}>Otro producto</button>{:else}<span></span>{/if}
+          {#if fotoDe === undefined}<button type="button" class="btn texto" onclick={() => seguir()}>Otro producto</button>{:else}<span></span>{/if}
           <button type="button" class="disparar" aria-label="Sacar la foto" onclick={() => void disparar()}></button>
           <!-- Con la foto sacada, «Atrás» es de la hoja. -->
-          {#if !sacada && fotoDe === undefined}<span use:cierraConAtras={seguir}></span>{/if}
+          {#if !sacada && fotoDe === undefined}<span use:cierraConAtras={() => seguir()}></span>{/if}
         </div>
-      {:else if !venta && !simple && fotoDe === undefined && modos.length > 1}
-        <div class="modos" class:cuatro={modos.length > 3} role="group" aria-label="Modo de la cámara">
+      {:else if !venta && !simple && fotoDe === undefined && !soloControl && modos.length > 1}
+        <div class="modos" class:cuatro={modos.length > 3} role="group" aria-label="Modo de la cámara" bind:this={filaModos}>
           {#each modos as m (m)}
             <button
               type="button"
@@ -573,7 +600,7 @@
   {/if}
 
   {#if aMano}
-    <Hoja titulo="Escribir el código" cerrar={seguir}>
+    <Hoja titulo="Escribir el código" cerrar={() => seguir()}>
       <form
         onsubmit={(e) => {
           e.preventDefault()
@@ -596,18 +623,18 @@
   {:else if encuadrando && sacada && fotos}
     <FotoRapida producto={encuadrando} foto={sacada.blob} vista={sacada.vista} {fotos} {sinRed} otra={() => (sacada = null)} cerrar={fotoCerrada} />
   {:else if noEsta !== null}
-    <Hoja titulo={deCopia ? 'No está en los datos de este celular' : 'Este producto no está cargado'} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+    <Hoja titulo={deCopia ? 'No está en los datos de este celular' : 'Este producto no está cargado'} cerrar={() => seguir()} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
       <p class="nota">Código {noEsta}.{propuesto === null ? '' : ` Por el código parece ser «${propuesto}».`}</p>
       {#if !deCopia && nuevo}<button
         type="button"
         class="btn lleno principal ancho"
         onclick={() => nuevo({ codigo: noEsta!, fijo: true, ...(propuesto === null ? {} : { nombre: propuesto, sugerido: true }) })}><Icono nombre="sumar" />Cargarlo ahora</button>{/if}
-      <button type="button" class="btn texto ancho" onclick={seguir}>Seguir escaneando</button>
+      <button type="button" class="btn texto ancho" onclick={() => seguir()}>Seguir escaneando</button>
     </Hoja>
   {:else if pesar && venta}
-    <HojaPeso producto={pesar.producto} codigo={pesar.codigo} {venta} cerrar={seguir} />
+    <HojaPeso producto={pesar.producto} codigo={pesar.codigo} {venta} cerrar={() => seguir()} />
   {:else if leido && venta}
-    <Hoja titulo={leido.descripcion} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+    <Hoja titulo={leido.descripcion} cerrar={() => seguir()} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
       <div class="placa">
         <small>{leido.tipo === 'PESABLE' ? 'Precio por kilo' : 'Precio'}</small>
         <strong>{plata(leido.precioUnitarioCentavos)}</strong>
@@ -634,7 +661,21 @@
           seguir()
           mostrar(como === 'guardado' ? 'Costo guardado' : `Costo anotado. ${rol === 'DUENO' ? SUBE_SOLO : 'Sube cuando entre el Dueño'}`)
         }}
-        cerrar={seguir}
+        cerrar={() => seguir()}
+      />
+    {/key}
+  {:else if consulta && modo === 'Control' && control}
+    {#key consulta.id}
+      <HojaControl
+        ficha={consulta}
+        {control}
+        {sinRed}
+        hecho={(texto, id) => {
+          // Pudo cerrarla mientras imprimía.
+          if (consulta?.id === id) seguir(true)
+          mostrar(texto)
+        }}
+        cerrar={() => seguir()}
       />
     {/key}
   {:else if consulta && cambiando}
@@ -649,7 +690,7 @@
       }}
     />
   {:else if consulta}
-    <Hoja titulo={consulta.nombre} cerrar={seguir} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
+    <Hoja titulo={consulta.nombre} cerrar={() => seguir()} modal={false} baja rotuloCerrar="Cerrar y seguir escaneando">
       <div class="placa">
         <small>{consulta.pesable ? 'Precio por kilo' : 'Precio de venta'}</small>
         <strong>{consulta.precio === null ? 'Sin precio fijo' : plata(consulta.precio)}</strong>

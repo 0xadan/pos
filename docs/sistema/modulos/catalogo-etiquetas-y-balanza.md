@@ -42,6 +42,13 @@ marcar, esa sale otra vez.
 
 A diferencia del ticket, una etiqueta que falló **no se reintenta sola** ni vence.
 
+## Control de góndola
+
+`backend/internal/catalogo/servicio/control_gondola.go` (RF-96). La respuesta del celular entra por `SubirAnotaciones` con el
+tipo `CONTROL` y deja una fila en `control_gondola`. **No manda la etiqueta**: la pide o la imprime el celular aparte; si lo
+hiciera el servidor, una que ya salió se pediría de nuevo. `ParaControlar` (`GET /api/celular/control-gondola`) da hasta 100
+productos activos con precio fijo: primero los que nunca se miraron, después los que hace más tiempo.
+
 ## Los modelos
 
 Un modelo es un dibujo SVG con marcas (`{{precio}}` y otras) que se reemplazan al imprimir. El recorrido:

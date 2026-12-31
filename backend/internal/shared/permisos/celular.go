@@ -114,6 +114,9 @@ var Celular = map[string]Acceso{
 	// T-AND2-05: lo que se anotó sin conexión (RN-29). Qué puede subir cada uno lo controla el servicio.
 	"POST /api/celular/anotaciones": ConOperador,
 
+	// T-AND3-04: control de góndola (RF-96). Lo que se contesta sube como una anotación.
+	"GET /api/celular/control-gondola": ConOperador,
+
 	// T-AND3-01: foto rápida de productos (RF-56). Sacarla y quitarle el fondo, el Dueño; en la ficha la ven todos.
 	"POST /api/celular/productos/{id}/foto":      SoloDueno,
 	"POST /api/productos/{id}/foto/quitar-fondo": SoloDueno,

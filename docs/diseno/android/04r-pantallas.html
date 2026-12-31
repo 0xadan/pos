@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 18 · control de góndola · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+.lamina .adjunto { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.lamina .adjunto > svg { margin-bottom: 14px; color: var(--primario); }
+.lamina .adjunto .campo { flex: 1; min-width: 0; }
+.lamina .adjunto select { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font: inherit; color: inherit; }
+
+/* De la app (celular.css), tal cual: el botón de abajo y los rubros en una fila que se corre. */
+.accion-simple { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.chips.fila { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.visor .modos { overflow-x: auto; scrollbar-width: none; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 18 · control de góndola</h1>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND3-04, RF-96). Completan «Cámara · Control de góndola» de <code>04b-pantallas.html</code>: por dónde se entra, qué se ofrece primero y qué pasa sin conexión.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#lista">Por dónde empezar</a></li><li><a href="#camara">La cámara</a></li><li><a href="#simple">Vista simple</a></li></ul>
+  </div>
+  <h2 id="lista">1 · Por dónde empezar</h2>
+  <div class="fila" id="f-lista"></div>
+  <h2 id="camara">2 · La cámara</h2>
+  <div class="fila" id="f-camara"></div>
+  <h2 id="simple">3 · Vista simple</h2>
+  <div class="fila" id="f-simple"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const conectado = `<div class="franja" role="status">${ico('aldia')}<span class="t">Conectado con el local</span></div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+const r = (i, t, s, n) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const sinRed = `<div class="franja aten" role="status">${ico('sinred')}<span class="t">Sin conexión · datos de hoy 08:10</span></div>`;
+const visor = (extra, pista) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${extra}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div><div class="marco">${codigo}</div><p class="pista">${pista}</p>`;
+const modos = (act) => `<div class="modos" role="group" aria-label="Modo de la cámara">${['Consultar', 'Etiqueta', 'Mayorista', 'Foto', 'Control'].map((m) => `<button type="button" class="chip" aria-pressed="${m === act}">${m}</button>`).join('')}</div></div>`;
+const hoja = (id, titulo, cuerpo, pie = '', clase = '') => `<section class="hoja ${clase}" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const p14 = (t) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${t}</p>`;
+const codigo = '';
+const btn = (clase, t, i) => `<button type="button" class="btn ${clase}">${i ? ico(i) : ''}${t}</button>`;
+const entrada = `<div class="panel">${r('etiqueta', 'Control de góndola', '')}</div>`;
+const chips = (act) => `<div class="chips fila" role="group" aria-label="Rubro">${['Todos', 'Almacén', 'Bebidas', 'Fiambrería', 'Limpieza'].map((x) => `<button type="button" class="chip" aria-pressed="${x === act}">${x}</button>`).join('')}</div>`;
+const LISTA = `<h2 class="rotulo">Hace más que no se miran</h2><div class="panel">${r('', 'Aceite Natura 900 ml', 'Nunca se miró', '$3.200,00')}${r('', 'Arroz Gallo 1 kg', 'Nunca se miró', '$1.890,00')}${r('', 'Yerba Playadito 1 kg', 'Hace 48 días', '$4.850,00')}${r('', 'Jamón cocido', 'Hace 12 días', '$12.000,00 el kilo')}</div>`;
+const escanear = `<div class="accion-simple">${btn('lleno principal ancho', 'Escanear', 'escanear')}</div>`;
+const pantalla = (cuerpo, f = conectado) => sis() + barra('Control de góndola', true) + f + `<main class="cuerpo">${cuerpo}</main>` + escanear;
+const fallo = (x) => `<p class="fallo" role="alert">${ico('error')}${x}</p><button type="button" class="btn borde ancho">Probar de nuevo</button>`;
+const pregunta = (em, precio = '$4.850,00') => hoja('h-ct', 'Yerba Playadito 1 kg', `<div class="placa"><small>El precio es</small><strong>${precio}</strong>${em.map((x) => `<em>${x}</em>`).join('')}</div>${p14('¿El cartel de la góndola dice lo mismo?')}`, btn('borde', 'No, imprimir', 'imprimir') + btn('lleno principal', 'Sí, está bien'), 'baja');
+const cuenta = '<span class="cuenta">12 controlados · 2 mal</span>';
+const PISTA = 'Apuntá al código y mirá el cartel';
+const pieS = `<nav class="pie-simple" aria-label="Volver e Inicio">${btn('borde', 'Volver', 'atras')}${btn('borde', 'Inicio', 'inicio')}</nav>`;
+pon('f-lista',
+  lamina('Imprimir', sis() + barra('Imprimir', false, accion('escanear', 'Escanear para agregar etiquetas')) + conectado + `<main class="cuerpo"><div class="vacio">${ico('imprimir')}<b>No hay etiquetas para imprimir</b><p>Aparecen solas cuando cambia un precio. También podés escanear un producto de la góndola.</p>${btn('lleno principal', 'Escanear para agregar', 'escanear')}</div>${entrada}</main>${nav('Imprimir')}`, [['«Control de góndola»', 'Debajo de la cola, haya o no etiquetas'], ['Quién', 'Todos los que imprimen etiquetas']])
+  + lamina('Hace más que no se miran', pantalla(chips('Todos') + LISTA), [['Orden', 'Primero lo que nunca se miró; después, lo más viejo'], ['Rubro', 'Para recorrer una góndola a la vez'], ['Tocar uno', 'Hace la misma pregunta, sin cámara'], ['Contestado', 'Sale de la lista']])
+  + lamina('Se contestó todo', pantalla(chips('Limpieza') + `<div class="vacio">${ico('ok')}<b>No queda nada por mirar acá</b></div>`), [['Cuándo', 'El rubro no tiene nada con cartel, o ya se miró todo']])
+  + lamina('Sin conexión', pantalla(chips('Todos') + fallo('Sin conexión con el local.'), sinRed), [['Escanear', 'Anda igual, con los precios guardados']]));
+pon('f-camara',
+  lamina('La pregunta', visor(cuenta, PISTA) + modos('Control') + pregunta(['Cambió el 20/12 · etiqueta impresa el 18/12']), [['De la 04b', 'Igual'], ['Con la pregunta abierta', 'No lee otro código: se contesta o se cierra'], ['Cerrar', 'No cuenta como controlado']])
+  + lamina('Con oferta', visor(cuenta, PISTA) + modos('Control') + pregunta(['Cambió el 20/12 · etiqueta impresa el 20/12', 'En oferta: 2 × $8.500,00']), [['Por qué', 'Puede haber dos carteles: el de siempre y el de la oferta']])
+  + lamina('«No, imprimir»', visor('<span class="cuenta">13 controlados · 3 mal</span>', PISTA) + modos('Control') + `<div class="aviso arriba" role="status">${ico('ok')}<span class="t">Etiqueta impresa</span></div>`, [['Si no sale', '«No se pudo imprimir. Quedó en Imprimir.»'], ['«Sí»', 'Avisa «Anotado» y sigue']])
+  + lamina('Sin conexión', visor(cuenta, PISTA).replace('<div class="marco">', sinRed + '<div class="marco">') + modos('Control') + pregunta(['Precio de la copia de hoy 08:10']).replace('No, imprimir', 'No, pedir etiqueta').replace(ico('imprimir'), ''), [['«No»', 'Pide la etiqueta: sale desde Imprimir cuando vuelve la conexión'], ['Lo contestado', 'Sube solo']]));
+pon('f-simple',
+  lamina('Etiquetas', sis() + barra('Etiquetas', false) + conectado + `<main class="cuerpo"><div class="vacio">${ico('etiqueta')}<b>No hay etiquetas para imprimir</b>${btn('borde', 'Agregar con la cámara', 'camara')}</div>${entrada}</main>${pieS}`, [['Se llega', 'Desde «Etiquetas»: el Inicio no suma botones']])
+  + lamina('Hace más que no se miran', sis() + barra('Control de góndola', false) + conectado + `<main class="cuerpo">${chips('Todos')}${LISTA}</main>${escanear}${pieS}`, [])
+  + lamina('La cámara', visor(cuenta, PISTA) + '</div>' + pregunta(['Cambió el 20/12 · etiqueta impresa el 18/12']), [['Un solo modo', 'Sin los demás botones'], ['No pide confirmar', 'La pregunta ya dice qué va a pasar']]));
+document.querySelectorAll('.lamina .app').forEach((a) => a.closest('#f-simple') && a.classList.add('simple'));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

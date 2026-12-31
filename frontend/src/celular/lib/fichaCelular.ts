@@ -66,6 +66,8 @@ export interface Ficha {
   etiqueta: { pendiente: true } | { pendiente: false; impresaEn: string } | null
   oferta: string | null
   anterior: string | null
+  /** Cuándo cambió el precio por última vez, si se sabe. */
+  cambioEn?: string
   faltante: { desde: string; nivel: NivelFaltante } | null
   categoriaId: number
   /** La ruta de la foto; null: no tiene, o no se sabe porque salió de la copia. */
@@ -120,11 +122,11 @@ export function crearCatalogo(api: Api, rol: Rol) {
     return ultima === undefined ? null : { pendiente: false, impresaEn: ultima }
   }
 
-  async function precioAnterior(id: number): Promise<string | null> {
+  async function precioAnterior(id: number): Promise<{ texto: string; cambioEn: string } | null> {
     const h = await api.pedir<Array<{ fecha: string; precio_anterior_centavos: number | null }>>('GET', `/api/productos/${id}/historial-precios`)
     const ultimo = [...h].sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1)
     if (!ultimo || ultimo.precio_anterior_centavos === null) return null
-    return `${plata(ultimo.precio_anterior_centavos)} hasta el ${diaMesDeFecha(fechaEnAR(new Date(ultimo.fecha)))}`
+    return { texto: `${plata(ultimo.precio_anterior_centavos)} hasta el ${diaMesDeFecha(fechaEnAR(new Date(ultimo.fecha)))}`, cambioEn: ultimo.fecha }
   }
 
   return {
@@ -198,7 +200,8 @@ export function crearCatalogo(api: Api, rol: Rol) {
         grupo: p.grupoPrecio ? { nombre: p.grupoPrecio.nombre, cantidad: p.grupoPrecio.cantidadProductos } : null,
         etiqueta,
         oferta,
-        anterior,
+        anterior: anterior?.texto ?? null,
+        ...(anterior ? { cambioEn: anterior.cambioEn } : {}),
         faltante: marca ? { desde: marca.anotadoEn, nivel: marca.nivel } : null,
         categoriaId: p.categoriaId,
         foto: p.fotoUrl,

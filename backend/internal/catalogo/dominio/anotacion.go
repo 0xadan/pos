@@ -17,6 +17,7 @@ const (
 	AnotacionCostoVisto TipoAnotacion = "COSTO_VISTO" // la calculadora de pack (RF-42)
 	AnotacionNota       TipoAnotacion = "NOTA"        // nota del turno (RF-91)
 	AnotacionFoto       TipoAnotacion = "FOTO"        // foto rápida de un producto (RF-56); va por su propia ruta
+	AnotacionControl    TipoAnotacion = "CONTROL"     // control de góndola (RF-96)
 	// Compra encargada (RF-78): solo de la persona a la que se la mandaron.
 	AnotacionRespuesta TipoAnotacion = "COMPRA_RESPUESTA"
 	AnotacionTerminada TipoAnotacion = "COMPRA_TERMINADA"
@@ -40,6 +41,9 @@ type Anotacion struct {
 	Texto           string
 	// Nivel de un faltante; vacío = «Se acabó» (así los manda una app anterior).
 	Nivel NivelFaltante
+	// De un control de góndola: si el cartel decía el precio que mostró el celular, y cuál era.
+	Coincide    bool
+	PrecioVisto dinero.Centavos
 	// De una compra encargada: el pedido, el renglón con su respuesta, o lo gastado al terminar.
 	PedidoID int64
 	ItemID   int64

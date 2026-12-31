@@ -113,7 +113,10 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     for (const t of ['Cuándo', 'Cuenta', 'Operación', 'Qué es', 'Importe', 'Estado']) {
       await expect(tabla.getByRole('columnheader', { name: t, exact: true })).toBeVisible()
     }
-    await expect(filas.first()).toContainText(/Hoy|Ayer/)
+    // El más nuevo es de hace media hora: pasada la medianoche ya es de ayer y sale con la fecha.
+    const enAR = (d: number) => new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }).format(d)
+    const delPago = Date.parse(haceMin(30))
+    await expect(filas.first()).toContainText(enAR(delPago) === enAR(Date.now()) ? 'Hoy' : enAR(delPago))
     await expect(filas.first()).toContainText('Transferencia')
     await expect(filas.first().getByTestId('cobro-operacion')).toHaveText('#89887700009004')
 

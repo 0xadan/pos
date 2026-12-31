@@ -183,3 +183,7 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **[Persona] Celular real:** entrá como Dueño y mirá «Vendido hoy». En la PC pedí un Cierre X: el total y cada medio tienen que coincidir. Si el turno empezó ayer, o hoy hubo más de uno, compará con «Este turno».
 - **[Persona] Con un Cajero:** en su Inicio tiene que aparecer lo que está por vencer, y nada de plata.
 - **Para saber:** «Hoy» de la PC puede dar otro número, porque resta las devoluciones; el celular suma igual que el Cierre X.
+
+## T-AND3-04 Control de góndola (2026-12-30)
+- **[Persona] Celular e impresora reales:** en Imprimir › Control de góndola tocá «Escanear», leé un producto y contestá «No, imprimir»: la etiqueta tiene que salir en el momento. Al volver a la lista, ese producto ya no tiene que estar entre los primeros.
+- **[Persona] Sin señal:** en el fondo del local, contestá dos o tres. Al volver la conexión tienen que subir solos, y las etiquetas pedidas aparecen en Imprimir.

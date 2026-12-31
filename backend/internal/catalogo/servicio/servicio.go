@@ -366,6 +366,9 @@ type Repositorio interface {
 	// Anotaciones de un celular ya aplicadas (RN-29), por su clave.
 	LeerAnotacion(ctx context.Context, q db.Ejecutor, clave string) (FilaAnotacion, bool, error)
 	InsertarAnotacion(ctx context.Context, q db.Ejecutor, f FilaAnotacion) error
+	// Control de góndola (RF-96). ListarParaControlar: activos con precio fijo, primero lo que hace más tiempo no se mira.
+	InsertarControl(ctx context.Context, q db.Ejecutor, f FilaControl) error
+	ListarParaControlar(ctx context.Context, q db.Ejecutor, rubroID int64, limite int) ([]dominio.ParaControlar, error)
 	RolDeUsuario(ctx context.Context, q db.Ejecutor, id int64) (string, error)
 	QuitarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
 	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.

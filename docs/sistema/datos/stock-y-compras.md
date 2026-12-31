@@ -78,6 +78,9 @@ frena una venta.
   (`faltantes.go`). Desde un celular sin conexión entra con la hora en que se anotó.
 - **`anotacion_celular`** son las claves de lo que se anotó sin conexión y ya se aplicó (RN-29, `anotaciones.go`): por eso
   repetir un envío no hace nada. Lo rechazado no se guarda.
+- **`control_gondola`** es cada vez que alguien comparó con el celular el cartel de un producto con su precio (RF-96): si
+  coincidía, el precio que vio, quién y cuándo. Es de solo agregado; la última fila de cada producto dice hace cuánto no se
+  mira. Sin conexión, el precio puede ser uno viejo.
 
 ```mermaid
 stateDiagram-v2

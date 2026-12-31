@@ -24,6 +24,7 @@ func RutasCelular(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeM
 		mux.HandleFunc("POST /api/celular/productos/{id}/precio", m.precioCelular)
 		mux.HandleFunc("POST /api/celular/productos/{id}/precio-subido", m.precioSubido)
 		mux.HandleFunc("GET /api/celular/copia/catalogo", m.copiaCatalogo)
+		mux.HandleFunc("GET /api/celular/control-gondola", m.paraControlar)
 		m.rutasBorradores(mux)
 	}
 }

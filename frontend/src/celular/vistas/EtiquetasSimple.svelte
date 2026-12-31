@@ -85,6 +85,7 @@
       </div>
       <button type="button" class="btn borde ancho" onclick={() => (paso = 'camara')}><Icono nombre="camara" />Agregar con la cámara</button>
     {/if}
+    <div class="panel"><a class="renglon" href="#/imprimir/control"><Icono nombre="etiqueta" /><span class="t"><b>Control de góndola</b></span><Icono nombre="ir" clase="ir" /></a></div>
   </PantallaSimple>
 {/if}
 

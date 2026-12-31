@@ -171,6 +171,8 @@ func (s *Servicio) efectoAnotacion(ctx context.Context, tx db.Ejecutor, a domini
 	case dominio.AnotacionEtiqueta:
 		_, err := s.pedirEtiquetaTx(ctx, tx, a.ProductoID)
 		return err
+	case dominio.AnotacionControl:
+		return s.anotarControlTx(ctx, tx, a, autor, cuando)
 	case dominio.AnotacionCostoVisto:
 		p, err := pedidoCostoVisto(CostoVisto{ClaveSolicitud: a.Clave, ProveedorID: a.ProveedorID, ProductoID: a.ProductoID,
 			UnidadesPorPack: a.UnidadesPorPack, PrecioPack: a.PrecioPack})
@@ -199,6 +201,9 @@ func huellaAnotacion(a dominio.Anotacion) string {
 		a.ProveedorID, a.UnidadesPorPack, a.PrecioPack, a.Texto)
 	if a.Nivel != "" {
 		b = fmt.Appendf(b, "|nivel %s", a.Nivel)
+	}
+	if a.Tipo == dominio.AnotacionControl {
+		b = fmt.Appendf(b, "|control %t|%d", a.Coincide, a.PrecioVisto)
 	}
 	if a.Tipo.DeCompra() {
 		b = fmt.Appendf(b, "|compra %d|%d|%s|%d|%d|%d|%d|%d", a.PedidoID, a.ItemID, a.Compra.Resultado, a.Compra.Cantidad,

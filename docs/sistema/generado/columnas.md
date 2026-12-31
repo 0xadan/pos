@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1029 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1036 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -285,6 +285,13 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | conciliacion_lote.conciliado | INTEGER | obligatoria, por defecto 0 | - |
 | conciliacion_lote.usuario_id | INTEGER | obligatoria | usuario.id |
 | conciliacion_lote.created_at | TEXT | obligatoria | - |
+| control_gondola.id | INTEGER | clave primaria | - |
+| control_gondola.producto_id | INTEGER | obligatoria | producto.id |
+| control_gondola.coincide | INTEGER | obligatoria | - |
+| control_gondola.precio_centavos | INTEGER | obligatoria | - |
+| control_gondola.usuario_id | INTEGER | obligatoria | usuario.id |
+| control_gondola.controlado_en | TEXT | obligatoria | - |
+| control_gondola.created_at | TEXT | obligatoria | - |
 | control_lote.id | INTEGER | clave primaria | - |
 | control_lote.cuenta_cobro_id | INTEGER | obligatoria | cuenta_cobro.id |
 | control_lote.lote | TEXT | obligatoria | - |

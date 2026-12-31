@@ -300,7 +300,7 @@ html, body { margin: 0; background: var(--fondo); overscroll-behavior: none; }
 .visor .cuenta { padding: 4px 10px; border-radius: var(--r-ctl); background: rgba(255, 255, 255, .14); font-size: var(--l-12); font-weight: 700; }
 .visor .marco { margin: auto; width: 76%; max-width: 420px; aspect-ratio: 5 / 3; border: 2px solid rgba(255, 255, 255, .9); border-radius: var(--r-panel); }
 .visor .pista { text-align: center; font-size: var(--l-14); font-weight: 600; padding: 0 var(--e-4) var(--e-3); color: rgba(255, 255, 255, .86); text-shadow: 0 1px 3px #000; }
-.visor .modos { display: flex; gap: var(--e-2); padding: 8px var(--e-4) calc(var(--e-4) + env(safe-area-inset-bottom, 0px)); background: rgba(7, 12, 20, .82); }
+.visor .modos { display: flex; gap: var(--e-2); padding: 8px var(--e-4) calc(var(--e-4) + env(safe-area-inset-bottom, 0px)); background: rgba(7, 12, 20, .82); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .app .visor .modos .chip { border-color: rgba(255, 255, 255, .5); color: #FFFFFF; height: 40px; }
 .app .visor .modos .chip[aria-pressed='true'] { background: #FFFFFF; color: #0E2647; border-color: transparent; }
 .visor .pie-fijo { padding: 0 var(--e-4) var(--e-3); }

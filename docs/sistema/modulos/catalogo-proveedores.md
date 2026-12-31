@@ -86,7 +86,7 @@ calculadora de pack del celular (`GuardarCostoVisto`, `POST /api/celular/costos-
 con la fecha de hoy y el precio final. Entra en la comparación; en «Listas cargadas», no.
 
 **Lo anotado sin conexión** (RN-29, [ADR 0151](../../decisiones/0151-anotar-sin-conexion.md)): `SubirAnotaciones`
-(`catalogo/servicio/anotaciones.go`, `POST /api/celular/anotaciones`) aplica faltantes, etiquetas, costos vistos, notas del turno y
+(`catalogo/servicio/anotaciones.go`, `POST /api/celular/anotaciones`) aplica faltantes, etiquetas, costos vistos, notas del turno, controles de góndola y
 respuestas de una compra encargada, cada una en su transacción con su clave. La nota la guarda `contabilidad`, conectada en `cmd/server` con `ConNotasTurno`.
 La foto de un producto usa las mismas claves por su propia ruta; ver [Las fotos](catalogo-codigos-y-fotos.md#las-fotos).
 

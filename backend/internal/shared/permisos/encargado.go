@@ -42,6 +42,7 @@ var Encargado = map[string]bool{
 	"POST /api/carteles/{id}/descartar":              true,
 	"GET /api/productos/{id}/foto":                   true,
 	"POST /api/celular/anotaciones":                  true, // sin notas del turno ni costos vistos ni fotos
+	"GET /api/celular/control-gondola":               true,
 	"GET /api/celular/copia/catalogo":                true,
 	"GET /api/celular/copia/ofertas":                 true,
 	"GET /api/celular/ofertas":                       true,

@@ -56,6 +56,7 @@ func TestCelular_ListaExactaDelEncargado(t *testing.T) {
 		"POST /api/carteles/imprimir",
 		"POST /api/carteles/{id}/imprimir",
 		"POST /api/carteles/{id}/descartar",
+		"GET /api/celular/control-gondola",
 		"GET /api/celular/copia/catalogo", "GET /api/celular/copia/ofertas",
 		"GET /api/celular/ofertas",
 		"GET /api/celular/ofertas/{id}",

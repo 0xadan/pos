@@ -13,13 +13,16 @@
   import { crearFotosCelular } from './lib/fotoRapida'
   import { crearBorradores, crearPublicarCelular, idsDe } from './lib/publicarCelular'
   import { crearCostosVistos, type Mayorista } from './lib/mayorista'
+  import { crearControl } from './lib/controlGondola'
   import { seCorto } from './lib/anotarProducto'
   import { cargarCuentasMas, type CuentasMas } from './lib/cuentasMas'
   import { catalogoConCopia } from './lib/catalogoConCopia'
   import { crearCatalogo } from './lib/fichaCelular'
+  import ControlGondola from './vistas/ControlGondola.svelte'
   import Datos from './vistas/Datos.svelte'
   import ElDia from './vistas/ElDia.svelte'
   import PorVencer from './vistas/PorVencer.svelte'
+  import { crearRecorrida } from './stores/recorrida.svelte'
   import { crearTablero } from './stores/tablero.svelte'
   import { crearCobrosApp } from './stores/cobrosApp'
   import Vender from './vistas/Vender.svelte'
@@ -87,6 +90,9 @@
   const porPublicar = crearBorradores()
   // svelte-ignore state_referenced_locally
   const tablero = crearTablero(app.api)
+  const recorrida = crearRecorrida()
+  // svelte-ignore state_referenced_locally
+  const control = crearControl({ cola: anotaciones, productos: app.productos, recorrida, sinRed: () => sinRed })
   // svelte-ignore state_referenced_locally
   const guardarCostoVisto = crearCostosVistos({ api: app.api, nuevaClave: () => crypto.randomUUID(), sinRed: () => sinRed, anotar: anotaciones.anotar })
   // svelte-ignore state_referenced_locally
@@ -102,12 +108,18 @@
   // Lo que ya se sabe del producto que se va a cargar.
   let previo = $state.raw<{ codigo?: string; nombre?: string; fijo?: boolean; sugerido?: boolean }>({})
   let quien: number | null = null
+  let recorre: number | null = null
   $effect(() => {
     const id = app.vista.pantalla === 'secciones' ? (app.vista.operador?.usuarioId ?? null) : null
     if (id === quien) return
     const salio = quien !== null
     quien = id
     untrack(() => {
+      // La cuenta del control sigue si vuelve la misma persona (se venció el PIN).
+      if (id !== null && id !== recorre) {
+        recorrida.olvidar()
+        recorre = id
+      }
       // Lo que se empezó a cargar es de quien lo empezó.
       previo = {}
       porPublicar.olvidar()
@@ -291,7 +303,7 @@
       {/key}
     {:else if consultando}
       {#if escaner}
-        <Escaner {anotaciones} modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} fotos={app.copia.conCostos ? fotos : undefined} />
+        <Escaner {anotaciones} {control} modoInicial={partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} {catalogo} productos={app.productos} {avisar} soloConsultar mayorista={app.copia.conCostos ? mayorista : undefined} fotos={app.copia.conCostos ? fotos : undefined} />
       {:else if partes[0] === 'mas' && partes[1] === 'datos'}
         <Datos {anotaciones} operador={vista.operador} copia={app.copia} franja={vista.franja} probando={app.probando} probar={() => void app.probar()} />
       {:else if partes[0] === 'productos' && Number(partes[1]) > 0}
@@ -386,12 +398,14 @@
         {/key}
       {:else if dePedidos}
         <Pedidos pedidos={pedidosApi} yo={vista.operador.nombre} comun={!simple} franja={vista.franja} />
+      {:else if partes[0] === 'imprimir' && partes[1] === 'control'}
+        <ControlGondola api={app.api} {catalogo} {control} franja={vista.franja} {avisar} />
       {:else if partes[0] === 'imprimir' && partes[1] === 'carteles' && (simple || rol === 'ENCARGADO')}
         <CartelesSimple publica={rol === 'DUENO'} api={app.api} pedirCrudo={app.fetch} franja={vista.franja} />
       {:else if escaner && partes[1] === 'foto' && rol === 'DUENO' && Number(partes[2]) > 0}
         <Escaner {anotaciones} modoInicial="Foto" fotoDe={Number(partes[2])} {fotos} {rol} {catalogo} productos={app.productos} {avisar} />
       {:else if escaner}
-        <Escaner {anotaciones} modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : 'Consultar'} mayorista={arma(rol) ? mayorista : undefined} fotos={rol === 'DUENO' ? fotos : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
+        <Escaner {anotaciones} modoInicial={partes[1] === 'etiqueta' ? 'Etiqueta' : partes[1] === 'mayorista' ? 'Mayorista' : partes[1] === 'control' ? 'Control' : 'Consultar'} {control} mayorista={arma(rol) ? mayorista : undefined} fotos={rol === 'DUENO' ? fotos : undefined} {rol} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if vendiendo}
         <Vender sinSistema={app.copia.hay ? () => (location.hash = SIN_SISTEMA) : undefined} {volverAlTicket} {venta} sub={partes[2]} {rol} franja={vista.franja} {catalogo} productos={app.productos} {avisar} {nuevo} />
       {:else if simple && partes[0] === 'precio'}

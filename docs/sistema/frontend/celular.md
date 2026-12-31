@@ -22,6 +22,7 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | Productos | Buscador, ficha, cambiar precio y alta | `celular/vistas/Productos.svelte`, `Ficha.svelte`, `Alta.svelte` |
 | Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
+| Control de góndola | `#/imprimir/control`, los tres roles: lo que hace más tiempo no se mira | `celular/vistas/ControlGondola.svelte`, `celular/componentes/HojaControl.svelte` |
 | Carteles | Sección Imprimir, solo el Dueño | `celular/vistas/Carteles.svelte` |
 | Publicar oferta | `#/publicar/{ids}`, solo el Dueño, desde Carteles: imagen, texto y Compartir | `celular/vistas/Publicar.svelte`, `celular/lib/publicarCelular.ts` |
 | Asistente | `#/asistente`, solo el Dueño, desde Inicio (o Más en la vista simple): preguntas, datos usados, conversaciones y foto de boleta. La compra se revisa en la PC | `Asistente.svelte`, `GloboAsistente.svelte`, `HojaDatosUsados.svelte`, `HojaConversaciones.svelte`, `celular/lib/asistenteCelular.ts`; el controlador es el de la PC, `frontend/src/lib/asistenteVista.ts` |
@@ -123,19 +124,7 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
 
 ## Cámara y lector de códigos
 
-- `celular/lib/camara.ts` usa `zxing-wasm` 3.1.9 (ADR 0145): el `.wasm` sale del build (`?url`) y `locateFile` lo apunta a la
-  app. Se carga la primera vez que se abre la cámara. Sin permiso, «Escribir el código».
-- `celular/lib/lecturas.ts`: EAN-13, EAN-8, UPC-A y UPC-E; dos lecturas iguales y el dígito verificador bien. UPC-A y UPC-E
-  llegan como EAN-13 del lector y se vuelven a su forma corta.
-- **Modo Mayorista** (RF-42, ADR 0150; láminas `04b` y `04k`): `celular/componentes/HojaMayorista.svelte` y `celular/lib/mayorista.ts`.
-  Lo tienen el Dueño y el Encargado; sin conexión y con la app bloqueada, solo si la copia es del Dueño (`conCostos`). Desde
-  Compras la cámara abre ahí (`#/escanear/mayorista`). Con la cuenta abierta no se lee otro código. Guardar el costo es del
-  Dueño; sin conexión queda anotado.
-- **Modo Foto** (RF-56, láminas `04o`): solo el Dueño. Leído el código, `Escaner.svelte` encuadra ese producto y
-  `celular/componentes/FotoRapida.svelte` guarda la foto, saca otra o le quita el fondo. El recorte y la subida están en
-  `celular/lib/fotoRapida.ts`. La vista va como `data:`, porque la CSP no admite `blob:`. La nitidez y la linterna se
-  piden por separado: Chrome rechaza las dos juntas.
-- La cámara se apaga al ocultarse la app (`visibilitychange`).
+Los modos de la cámara (Consultar, Etiqueta, Mayorista, Foto y Control) y cómo se lee un código: [celular-camara.md](celular-camara.md).
 
 ## Publicar con Compartir (T-AND3-02, láminas `04b` y `04p`)
 
@@ -166,7 +155,8 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
   sistema, el 2026-12-30. El asistente está en `04b-pantallas.html` y `04j-pantallas.html`, y lo anotado
   sin conexión en `04l-pantallas.html` (2026-12-30). La compra encargada, en `04-pantallas.html` y `04m-pantallas.html`, y mandarla,
   en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30). La foto rápida, en `04o-pantallas.html`, y publicar
-  ofertas, en `04p-pantallas.html` (2026-12-30). El tablero del Dueño, en `04q-pantallas.html` (2026-12-30).
+  ofertas, en `04p-pantallas.html` (2026-12-30). El tablero del Dueño, en `04q-pantallas.html`, y el control de
+  góndola, en `04r-pantallas.html` (2026-12-30).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo
@@ -189,7 +179,7 @@ imprima desde el celular, y que WhatsApp reciba la imagen con el texto. Eso lo p
 - Go: `backend/internal/shared/web/celular_test.go` (`/` = `celular.html`, `sw.js` sin cachear de más, manifest, CSP remota,
   `wasm-unsafe-eval` solo en esta entrada, `.wasm` con su tipo).
 - Playwright: `frontend/e2e/celular.spec.ts`, `celular-productos.spec.ts`, `celular-vender.spec.ts` y
-  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-publicar.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
+  `celular-asistente.spec.ts`, `celular-copia.spec.ts`, `celular-anotar.spec.ts`, `celular-mayorista.spec.ts`, `celular-foto.spec.ts`, `celular-control.spec.ts`, `celular-publicar.spec.ts`, `celular-compra.spec.ts`, `celular-mandar.spec.ts` y `celular-sin-sistema.spec.ts` (sin red de verdad y mirando lo que quedó en IndexedDB).
 
 ## Vista simple y vista común del Encargado (T-AND1-04, ADR 0147)
 

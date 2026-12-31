@@ -413,7 +413,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* CP-27.
 - [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79, con el Inicio del cajero (propuesta 0152). *(cerrada salvo [Persona]: mirarlo en un celular real y compararlo con el Cierre X)*
   *Acepta:* los totales del día coinciden con el Cierre X de la PC.
-- [ ] **T-AND3-04 Control de góndola.** RF-96 (propuesta 0155).
+- [ ] **T-AND3-04 Control de góndola.** RF-96 (propuesta 0155). *(cerrada salvo [Persona]: probarlo en un celular real con la impresora)*
   *Acepta:* una lectura marcada «No, imprimir» manda la etiqueta y queda anotado cuándo se controló el producto.
 - [ ] **T-AND3-05 Conteo de stock.** RF-97 (propuesta 0155).
   *Acepta:* CP-116.

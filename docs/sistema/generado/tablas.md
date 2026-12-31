@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-112 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+113 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -49,6 +49,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | compra_pedido_vigente | catalogo | vista | - | - | 0122 | 0122 | 0 |
 | comprobante_fiscal | fiscal | no se borra | con límites | nunca | 0019 | 0019 | 10 |
 | conciliacion_lote | contabilidad | solo agregado | nunca | nunca | 0013 | 0013 | 4 |
+| control_gondola | catalogo | solo agregado | nunca | nunca | 0143 | 0143 | 3 |
 | control_lote | contabilidad | solo agregado | nunca | nunca | 0124 | 0124 | 3 |
 | control_lote_cierre | contabilidad | solo agregado | nunca | nunca | 0124 | 0124 | 3 |
 | correccion_deuda_inicial | contabilidad | solo agregado | nunca | nunca | 0115 | 0115 | 3 |
@@ -250,6 +251,9 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | conciliacion_lote | conciliacion_lote_sin_reemplazo | BEFORE INSERT | impide a veces: conciliacion_lote es de solo agregado |
 | conciliacion_lote | conciliacion_lote_sin_update | BEFORE UPDATE | impide siempre: conciliacion_lote es de solo agregado |
 | conciliacion_lote | conciliacion_lote_turno_abierto | BEFORE INSERT | impide a veces: conciliacion_lote: el turno debe estar ABIERTO |
+| control_gondola | control_gondola_alta | BEFORE INSERT | impide a veces: control_gondola es de solo agregado |
+| control_gondola | control_gondola_sin_delete | BEFORE DELETE | impide siempre: control_gondola es de solo agregado |
+| control_gondola | control_gondola_sin_update | BEFORE UPDATE | impide siempre: control_gondola es de solo agregado |
 | control_lote | control_lote_sin_delete | BEFORE DELETE | impide siempre: control_lote es de solo agregado |
 | control_lote | control_lote_sin_reemplazo | BEFORE INSERT | impide a veces: control_lote es de solo agregado |
 | control_lote | control_lote_sin_update | BEFORE UPDATE | impide siempre: control_lote es de solo agregado |
