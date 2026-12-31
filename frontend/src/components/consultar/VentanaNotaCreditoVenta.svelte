@@ -224,6 +224,7 @@
         deshabilitado={enviando}
         estirar
         sinFoco
+        flechas
         class="[&>button]:flex-auto!"
       />
     </div>

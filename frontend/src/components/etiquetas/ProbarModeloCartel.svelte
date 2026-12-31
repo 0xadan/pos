@@ -65,7 +65,7 @@
     <Aviso tipo={aviso.ok ? 'listo' : 'atencion'} rol={aviso.ok ? 'status' : 'alert'} testid="probar-cartel-aviso" titulo={aviso.texto} />
   {/if}
   <div class="flex min-h-0 flex-1 flex-col items-center gap-2 rounded-control border border-linea bg-fondo p-4">
-    <div bind:this={vista} class="flex min-h-0 w-full flex-1 items-center justify-center [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>img]:object-contain [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:border [&>svg]:border-black">
+    <div bind:this={vista} class="flex min-h-0 w-full flex-1 items-center justify-center [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>img]:object-contain [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full">
       {#if 'subido' in cual}
         <VistaModeloCartel svg={cual.subido.svg} alto={cual.subido.alto_px} relleno={rellenoDeCartel(partes)} alt={`Modelo ${nombre}`} testid="probar-cartel-vista" />
       {:else}

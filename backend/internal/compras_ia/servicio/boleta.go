@@ -378,9 +378,10 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
 	hasta := desde.AddDate(0, 0, 1)
 	token := tokenNuevo()
+	modelo := s.modeloTexto(ctx)
 	lecturaID, usadas, err := s.d.Lecturas.RegistrarPedido(ctx, PedidoLectura{
 		Token: token, ProveedorID: proveedorID, UsuarioID: operador.ID(ctx, s.d.DuenoID), DispositivoID: disp.ID,
-		SHA256: sha, Funcion: funcionLeerBoleta, Modelo: s.d.Config.Modelo, FechaHora: ahora, AdjuntoID: adjuntoID,
+		SHA256: sha, Funcion: funcionLeerBoleta, Modelo: modelo, FechaHora: ahora, AdjuntoID: adjuntoID,
 	}, desde.UTC(), hasta.UTC(), s.d.Config.BoletaLecturasPorDia)
 	if err != nil {
 		return ResultadoLectura{}, err
@@ -393,7 +394,7 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoLeerBoleta)
 	defer cancelar()
-	crudas, err := s.d.LLM.LeerBoleta(llmCtx, clave, dominio.ImagenEntrada{MimeType: mime, Datos: foto})
+	crudas, err := s.d.LLM.LeerBoleta(llmCtx, clave, dominio.ImagenEntrada{Modelo: modelo, MimeType: mime, Datos: foto})
 	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

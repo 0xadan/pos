@@ -118,10 +118,17 @@ test('cuenta del cobro: recuadro con rótulo, lista para cambiarla y flechas', a
     await cambiar.click()
     await page.keyboard.press('Escape')
     await expect(cuenta).toContainText('QR lista B')
-    // ← → sobre el botón cambian de cuenta.
+    // FIX-20261231: sin mouse, Espacio sobre el botón abre la lista, ↑ ↓ eligen y Enter usa la cuenta.
     await cambiar.focus()
-    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press(' ')
+    await expect(opciones.getByRole('radio', { name: /QR lista B/ })).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
     await expect(cuenta).toContainText('QR lista A')
+    await expect(cambiar).toBeFocused()
+    // ← → sobre el botón ya no cambian de cuenta: cambian de medio.
+    await page.keyboard.press('ArrowRight')
+    await expect(cuenta).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
   } finally {

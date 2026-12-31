@@ -430,7 +430,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcOfertas.ConComercio(comercio.NombreFantasia)                   // T-PC5-03: encabezado del cartel A4 (RF-16)
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
-	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, func() bool { return vigentes.Actual().IAModuleEnabled }, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
+	modelosIA := ia.CargarModelos(filepath.Join(cfg.DirConfig, ia.ArchivoModelos), cfgIA, logger)
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, modelosIA, func() bool { return vigentes.Actual().IAModuleEnabled }, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
 		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, lectorcat.NuevoLista(svcCatalogo), discoListas, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
@@ -773,10 +774,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	conectarPrimerUso(svcConfig, svcCatalogo, svcContabilidad)
 	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal), avisosComision(svcPagos))
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
-	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, vigentes,
+	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, vigentes, modelosIA,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
 			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{},
-			Etiquetas: svcCatalogo, OfertasBorrador: svcOfertas, Reposiciones: svcCatalogo, Boletas: svcIA}, // T-PC6-09, RF-83
+			Etiquetas: svcCatalogo, OfertasBorrador: svcOfertas, Reposiciones: svcCatalogo, Boletas: svcIA, // T-PC6-09, RF-83
+			Vencimientos: svcCatalogo, Agenda: svcCatalogo, Mermas: svcContabilidad, Deudores: svcContabilidad, // T-NUE-156
+			Topes: svcFiscal, Cuentas: svcPagos},
 		svcOfertas, svcIA, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)

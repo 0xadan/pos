@@ -1,4 +1,4 @@
-// Package herramientas son las 12 funciones de lectura y las 4 de borrador del asistente IA
+// Package herramientas son las 19 funciones de lectura y las 4 de borrador del asistente IA
 // (RF-82, RN-24). Cada una habla con un servicio de otro módulo a través de una
 // interfaz angosta con métodos de solo lectura y devuelve un DTO de lista
 // blanca: nunca el tipo del dominio, así un campo nuevo del servicio no llega
@@ -65,14 +65,22 @@ type Dependencias struct {
 	OfertasBorrador OfertasBorrador
 	Reposiciones    Reposiciones
 	Boletas         LectorBoletas
+	// Lecturas de T-NUE-156.
+	Vencimientos Vencimientos
+	Agenda       Agenda
+	Mermas       Mermas
+	Deudores     Deudores
+	Topes        Topes
+	Cuentas      Cuentas
 }
 
-// Todas devuelve las 16 funciones (12 de lectura y 4 de borrador), siempre declaradas, en orden estable.
+// Todas devuelve las 23 funciones (19 de lectura y 4 de borrador), siempre declaradas, en orden estable.
 func Todas(d Dependencias) []dominio.Herramienta {
 	return []dominio.Herramienta{
 		ventasResumen(d), productosMasVendidos(d), buscarProducto(d), historialPrecioCosto(d),
 		etiquetasPendientes(d), ofertasVigentes(d), cobrosRecibidos(d), cajaTurnoActual(d),
 		rentabilidad(d), comprasResumen(d), compararCostos(d), armarCartel(d),
+		queFalta(d), vencimientos(d), ventasHoraYDia(d), mermas(d), pagosPendientes(d), fiadoTotales(d), facturadoVsTope(d),
 		encolarEtiquetas(d), proponerOferta(d), cargarBoleta(d), armarReposicion(d),
 	}
 }

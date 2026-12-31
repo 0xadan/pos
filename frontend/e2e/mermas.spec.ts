@@ -152,6 +152,8 @@ test('RN-15: el lector elige el producto en «Dar de baja mercadería»', async 
 
   // Consumo interno con «Otro» escrito.
   await escanearConLector(page, a.codigo)
+  // Al llegar el producto nuevo la cantidad se vacía: se escribe después, como quien ve el nombre en pantalla.
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(a.nombre)
   await b.getByTestId('baja-cantidad').fill('2')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Uso del local' }).click()
   const antes = await resumenApi(page)
@@ -162,6 +164,41 @@ test('RN-15: el lector elige el producto en «Dar de baja mercadería»', async 
   const despues = await resumenApi(page)
   expect(despues.costo_consumo_centavos - antes.costo_consumo_centavos).toBe(80_000)
   await expect(m.getByTestId('mermas-consumo')).toHaveText(formatearPantalla(despues.costo_consumo_centavos))
+})
+
+test('RN-15: mientras carga el producto leído no se puede confirmar la baja del anterior', async ({ page }) => {
+  await preparar(page)
+  const a = await crearProducto(page, `Vainillas mermas ${unico()}`, 90_000, 40_000)
+  const b2 = await crearProducto(page, `Turron mermas ${unico()}`, 70_000, 30_000)
+  await abrirListado(page)
+
+  const b = page.getByTestId('baja-modal')
+  const nombre = b.getByTestId('baja-elegido').getByTestId('baja-buscar')
+  await escanearConLector(page, a.codigo)
+  await expect(nombre).toHaveValue(a.nombre)
+  await b.getByTestId('baja-cantidad').fill('2')
+  await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Roto' }).click()
+  await expect(b.getByTestId('baja-confirmar')).toBeEnabled()
+
+  // La consulta de la segunda lectura queda retenida: el formulario todavía muestra el producto anterior.
+  let soltar = (): void => {}
+  const retenida = new Promise<void>((ok) => (soltar = ok))
+  await page.route('**/api/caja/consultor/**', async (ruta) => {
+    await retenida
+    await ruta.continue()
+  })
+  const antes = await resumenApi(page)
+  await escanearConLector(page, b2.codigo)
+  await expect(nombre).toHaveValue(a.nombre)
+  await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
+  await b.getByTestId('baja-cantidad').press('Enter')
+
+  soltar()
+  await expect(nombre).toHaveValue(b2.nombre)
+  expect((await resumenApi(page)).costo_total_centavos).toBe(antes.costo_total_centavos)
+  await b.getByTestId('baja-cantidad').fill('1')
+  await b.getByTestId('baja-confirmar').click()
+  await expect(page.getByTestId('merma-fila').first()).toContainText(b2.nombre)
 })
 
 test('RF-51 RN-15: un pesable con la etiqueta de la balanza carga los gramos, editables, y la fila sale en kg', async ({ page }) => {

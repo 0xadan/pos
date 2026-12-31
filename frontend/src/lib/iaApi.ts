@@ -20,7 +20,35 @@ export interface FichaClaveIA {
   cargadaEn: string | null
 }
 
+/** Los modelos en uso y los originales (T-NUE-156; `modelos.go`). */
+export interface ModelosVigentes {
+  modelo_texto: string
+  modelo_imagen: string
+  fabrica: { modelo_texto: string; modelo_imagen: string }
+}
+
+export interface ModeloDisponible {
+  id: string
+  nombre: string
+}
+
+export interface ModelosDisponibles {
+  texto: ModeloDisponible[]
+  imagen: ModeloDisponible[]
+}
+
+/** Ausente = no cambia; '' = vuelve al original sin probar. */
+export interface CambioModelos {
+  modelo_texto?: string
+  modelo_imagen?: string
+}
+
 export interface ClienteIA {
+  modelos(): Promise<ModelosVigentes>
+  /** Sale a internet: solo cuando el Dueño abre una lista. */
+  modelosDisponibles(): Promise<ModelosDisponibles>
+  /** Prueba el modelo antes de guardar: puede tardar unos 45 s. */
+  guardarModelos(cambio: CambioModelos, pin: string): Promise<ModelosVigentes>
   estado(): Promise<EstadoClaveIA>
   /** El estado y cuándo se cargó la clave (null sin clave o sin fecha). */
   ficha(): Promise<FichaClaveIA>
@@ -30,6 +58,9 @@ export interface ClienteIA {
 
 export function crearClienteIA(api: Api): ClienteIA {
   return {
+    modelos: () => api.pedir<ModelosVigentes>('GET', '/api/ia/modelos'),
+    modelosDisponibles: () => api.pedir<ModelosDisponibles>('GET', '/api/ia/modelos/disponibles'),
+    guardarModelos: (cambio, pin) => api.pedir<ModelosVigentes>('PUT', '/api/ia/modelos', { ...cambio, pin }),
     async estado() {
       const r = await api.pedir<EstadoIAJSON>('GET', '/api/ia/estado')
       return r.clave

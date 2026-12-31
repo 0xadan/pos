@@ -114,6 +114,18 @@ ventana tiene un campo de código que llenar con el lector, va también en `tipo
   botones principales están exceptuados porque ya hacen lo mismo.
 - **Quien usa una tecla lo marca** con `preventDefault` o `usarTecla` (`volver.ts`). Sin eso, el mismo `Esc` cierra la
   ventana y además sale de la pantalla.
+- **Las flechas** (`teclado/flechas.ts`). `flechaOcupada` dice si la flecha es del elemento con foco: el cursor de un
+  texto, un radio o una fila que ya la usa. Si no lo es, `←` `→` quedan libres: en el cobro cambian de medio (`↑` `↓`
+  también; `caja.ts`), y en Escaneo con turno abierto cambian el rubro de los botones rápidos. Una fila de botones
+  (`FilaBotones`) las usa con las props `flechas` (`←` `→` también desde un campo) y `conTab` (se llega con Tab aunque
+  esté `sinFoco`).
+- **En un campo con texto**, `←` `→` mueven el cursor. Solo cambian de medio en la punta del texto, o si el campo está
+  vacío o con todo seleccionado. Una flecha nunca borra lo cargado.
+- **En el cobro**, con el foco en «Cambiar la cuenta» (`CuentaCobro`) o en la fila de cuotas, `←` `→` cambian de medio.
+  La cuenta se abre con `Espacio` o clic; las cuotas se eligen con clic o escribiendo el número (abre «Otra» con ese
+  número). Con el foco en un botón de cuotas, en cambio, `←` `→` mueven esa cuota.
+- **`P` y `Alt+P` reimprimen** el último ticket en Escaneo (`caja.ts`). Si el mapa asigna `P` a otra acción, gana el
+  mapa. Con el turno cerrado no reimprime nada.
 
 ## Foco
 

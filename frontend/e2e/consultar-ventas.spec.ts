@@ -4,7 +4,7 @@
 //   getByLabel('Buscar venta') («Número o importe»), Enter busca;
 //   botón «Reimprimir el ticket» al pie de la ventana;
 //   P con el foco en una [data-testid="venta-fila"] reimprime esa venta;
-//   role="status": "Reimpresión del ticket Nº N enviada."
+//   role="status": "Imprimiendo ticket Nº N"
 import { expect, test, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
@@ -81,18 +81,20 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
   await filas.first().focus()
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('Alt+p')
-  await expect(modal.getByRole('status')).toHaveText(`Reimpresión del ticket Nº ${numero} enviada.`)
+  await expect(modal.getByRole('status')).toHaveText(`Imprimiendo ticket Nº ${numero}`)
   expect(posts).toEqual([`/api/ventas/${id}/reimprimir`])
-  await expect
-    .poll(() => leerImpresoraFalsa().subarray(desde).includes(Buffer.from('REIMPRESI', 'latin1')), { timeout: 10_000 })
-    .toBe(true)
+  // Se vendió sin imprimir: el primer pedido es el ticket original, sin la marca.
+  await expect.poll(() => leerImpresoraFalsa().length, { timeout: 10_000 }).toBeGreaterThan(desde)
+  expect(leerImpresoraFalsa().subarray(desde).includes(Buffer.from('REIMPRESI', 'latin1'))).toBe(false)
 
-  // Botón del panel.
+  // Botón del panel: el segundo pedido ya es reimpresión.
   await filas.first().click()
   desde = leerImpresoraFalsa().length
   await modal.getByRole('button', { name: 'Reimprimir el ticket', exact: true }).click()
   await expect.poll(() => posts.length).toBe(2)
-  await expect.poll(() => leerImpresoraFalsa().length, { timeout: 10_000 }).toBeGreaterThan(desde)
+  await expect
+    .poll(() => leerImpresoraFalsa().subarray(desde).includes(Buffer.from('REIMPRESI', 'latin1')), { timeout: 10_000 })
+    .toBe(true)
 
   // Tras el botón, el foco vuelve a la fila: Enter solo vuelve a elegirla.
   await expect(filas.first()).toBeFocused()

@@ -38,6 +38,8 @@ de tocar algo:
 - **Los costos y márgenes sí salen**, pero solo en las respuestas del asistente al Dueño. Un texto o título de oferta va
   sin costos.
 - Todo pedido pide que Google no lo guarde (`store:false`).
+- **La lista de modelos** (la que ofrece Gemini con la clave) y **la prueba de un modelo nuevo** salen a Gemini sin datos del
+  local: la prueba es un pedido de juguete. Volver al de fábrica no sale a la red.
 
 ### Los topes diarios
 
@@ -101,7 +103,7 @@ por ahí.
 
 ## Rutas
 
-`grep '| compras_ia |' docs/sistema/generado/rutas.md`. Todas son solo del Dueño, menos las tres de estado y clave: esas
+`grep '| compras_ia |' docs/sistema/generado/rutas.md`. Las de modelos: `GET /api/ia/modelos` (lo vigente y lo de fábrica) y `PUT` (con PIN del Dueño) van con las de clave, sin salir a la red; `GET /api/ia/modelos/disponibles` sí sale a Gemini y es solo del Dueño. Todas son solo del Dueño, menos las tres de estado y clave: esas
 las puede abrir un Cajero, y las que cambian la clave piden el PIN del Dueño.
 
 ## Eventos
@@ -139,8 +141,10 @@ Las propias de cada parte están en su documento. Lo común, en `backend/interna
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Un tope diario, el modelo o un plazo de categorías | `config/ia.json`; los límites aceptados, en `compras_ia/servicio/config.go` |
+| Un tope diario o un plazo de categorías | `config/ia.json`; los límites aceptados, en `compras_ia/servicio/config.go` |
+| El modelo de texto o de imágenes | El de fábrica, en `config/ia.json`. Lo que elige el Dueño va a `ia_modelo.json` (en `POS_DIR_CONFIG`, entra en el backup): `compras_ia/servicio/modelos.go`, la lista y la prueba en `compras_ia/adaptadores/gemini/modelos.go` |
 | Una acción nueva con IA | El puerto en `compras_ia/dominio/`, el pedido en `compras_ia/adaptadores/gemini/`, un registro que cuente para el tope, su ruta, y **la regla de `consultas-externas.md`** |
 | La carga de la clave | `GuardarClave` (`servicio.go`), `runLLMClave` (`backend/cmd/server/llmclave.go`) y Configuración › Asistente e IA |
+| La elección de modelos en pantalla | `frontend/src/components/configuracion/ModelosIA.svelte`, dentro del panel «Clave y modelos» (`ClaveIA.svelte`) |
 | Los textos de las ofertas | `compras_ia/servicio/texto_oferta.go` y `texto_combo.go` |
 | Por qué se decidió así | `docs/decisiones/0009-ia-categorizacion-clave.md`, `0053-fotos-producto.md`, `0079-clave-ia-por-pantalla.md`, `0089-difundir-ofertas-y-texto-ia.md` y `0108-titulo-combo-ia.md` |

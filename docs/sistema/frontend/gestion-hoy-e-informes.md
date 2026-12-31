@@ -45,6 +45,9 @@ Trampas:
 - **Varios se llaman `Modal…` y no son ventanas.** Nacieron en la caja y pasaron a ser páginas. `ModalInformeVentas` es
   las dos cosas: con `enPagina` es la pestaña, sin eso es la ventana `Alt+Z`.
 - **En Mermas el lector elige el producto**; en las demás pestañas suena error.
+- **Una baja de mercadería no se confirma mientras carga el producto leído.** Si el lector o el código todavía están
+  buscando, `Enter` y el botón de confirmar no hacen nada hasta que llegue la respuesta; así no se da de baja el producto
+  anterior (`components/mermas/ModalMermaBaja.svelte`, `leyendo`).
 - **Una merma no lleva clave contra repetidos.** Si se perdió la respuesta y se reintenta lo mismo sin salir,
   `crearBajaSinRepetir` (`lib/mermasVista.ts`) busca si ya quedó anotada antes de mandar otra.
 - **En Auditoría, el texto y «Solo con PIN» filtran lo que ya se cargó.** Período, acción y usuario vuelven a pedir. La

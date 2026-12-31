@@ -68,6 +68,9 @@ type Informe struct {
 	Rubros              []FilaRubroInforme
 	// HoraPico: la franja de dos horas con más ventas netas; nil sin ventas.
 	HoraPico *HoraPico
+	// Neto y ventas (tickets) por hora local, de 0 a 23.
+	NetoPorHora    [24]dinero.Centavos
+	TicketsPorHora [24]int
 }
 
 // HoraPico es la franja [HoraDesde, HoraHasta) en hora local y su parte del neto del período.
@@ -250,6 +253,7 @@ func (a *acumInforme) venta(v VentaInforme, fecha string, hora int) error {
 		a.cobros[p.Medio]++
 	}
 	a.sumar(&a.horas[hora], total)
+	a.inf.TicketsPorHora[hora] += tickets
 	a.vendio[hora] = a.vendio[hora] || total > 0
 	a.dia(fecha, tickets, total, 0)
 	return nil
@@ -417,6 +421,7 @@ func (x *AcumuladorInforme) Cerrar() (Informe, error) {
 		return Informe{}, err
 	}
 	a.inf.HoraPico = pico
+	a.inf.NetoPorHora = a.horas
 	return a.inf, nil
 }
 

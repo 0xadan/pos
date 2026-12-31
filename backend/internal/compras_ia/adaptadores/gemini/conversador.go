@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -123,7 +124,7 @@ func (c *Cliente) armarCuerpoTurno(p dominio.PedidoTurno) ([]byte, error) {
 		tools = append(tools, herramientaJSON{Type: "function", Name: d.Nombre, Description: d.Descripcion, Parameters: parametrosJSON(d.Parametros)})
 	}
 	return json.Marshal(pedidoTurno{
-		Model:             c.cfg.Modelo,
+		Model:             cmp.Or(p.Modelo, c.cfg.Modelo),
 		Store:             false,
 		SystemInstruction: p.Instruccion,
 		Input:             in,

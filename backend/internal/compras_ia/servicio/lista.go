@@ -252,9 +252,10 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 	local := ahora.In(reloj.ZonaAR())
 	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
 	hasta := desde.AddDate(0, 0, 1)
+	modelo := s.modeloTexto(ctx)
 	lecturaID, usadas, err := s.d.LecturasLista.RegistrarPedido(ctx, PedidoLecturaLista{
 		Token: token, ProveedorID: proveedorID, UsuarioID: operador.ID(ctx, s.d.DuenoID), DispositivoID: disp.ID,
-		SHA256: sha, MimeType: mime, Modelo: s.d.Config.Modelo, FechaHora: ahora,
+		SHA256: sha, MimeType: mime, Modelo: modelo, FechaHora: ahora,
 	}, desde.UTC(), hasta.UTC(), s.d.Config.ListaLecturasPorDia)
 	if err != nil {
 		return ResultadoLecturaLista{}, err
@@ -267,7 +268,7 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoLeerLista)
 	defer cancelar()
-	crudas, err := s.d.LLM.LeerLista(llmCtx, clave, dominio.DocumentoEntrada{MimeType: mime, Datos: archivo})
+	crudas, err := s.d.LLM.LeerLista(llmCtx, clave, dominio.DocumentoEntrada{Modelo: modelo, MimeType: mime, Datos: archivo})
 	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

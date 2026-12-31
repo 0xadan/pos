@@ -34,7 +34,7 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 | Pieza | Para | Props |
 |---|---|---|
 | `Boton` | todo botón o enlace con forma de botón | `variante?` principal / secundario / fantasma / peligro / peligro-lleno / agregar; `tamano?` renglon 28, chico 30, encabezado 34, normal 36, codigo 40, grande 48, cobrar 62; `icono?`, `soloIcono?` + `nombre` (obligatorio), `atajo?`, `ocupado?` (mandando: conserva el color; el texto pasa a «Guardando…»), `sinFoco?`, `href?`, `bind:elemento`, children. Apagado (`disabled`) lo pinta la pieza: gris y borde punteado; el resto son atributos de `<button>` |
-| `Campo` | campo con rótulo | `rotulo`, `rotuloOculto?`, `bind:value` (o `value` + `oninput`, controlado), `unidad?`, `error?`, `invalido?`, `ayuda?`, `tamano? 'grande'`, `derecha?`, `bind:elemento`, `junto?`, children(`{id, describe}`) para otro control; atributos de `<input>` |
+| `Campo` | campo con rótulo | `rotulo`, `rotuloOculto?`, `bind:value` (o `value` + `oninput`, controlado), `unidad?`, `error?`, `invalido?`, `ayuda?`, `tamano? 'grande'`, `derecha?`, `bind:elemento`, `junto?`, `final?` (botón pegado al borde derecho), children(`{id, describe}`) para otro control; atributos de `<input>` |
 | `CampoCodigo` | código de la caja | `etiqueta?`, `bind:value`, `bind:elemento`, `prefijo?` (snippet), `testidCaja?`; atributos de `<input>` |
 | `Buscador` | búsqueda con lupa | `etiqueta`, `bind:value`, `invalido?`, `bind:elemento`; atributos de `<input>` |
 | `ListaElegir` | select | `rotulo?` o `etiqueta`, `bind:value`, `opciones? {id,nombre,deshabilitado?}[]` o children `<option>`, `error?`, `onchange?(valor)` |
@@ -50,12 +50,12 @@ El botón no escribe la tecla: va en `atajo` y aparece al mantener Alt dentro de
 | `Ventana` | ventana modal | `titulo`, `tituloSufijo?`, `onCerrar`, children, `pie?`, `cabeceraExtra?`, `tamano?` (`max-w-115` por defecto = 460; cobro `max-w-195`; en gestión el velo y el centrado son sobre el contenido, a la derecha del menú; en la caja, toda la pantalla), `cabeceraGrande?`, `claseDialogo?`, `claseCuerpo?`, `clasePie?`, `alinearPie?`, `capa? 'encima'`, `escCierra?`, `cuidaFoco?`, `cerrarDeshabilitado?`, `testid?`, `testidCerrar?`, `ariaCerrar?`, `bind:dialogo`. Foco inicial: primer campo o `data-foco-inicial` |
 | `VentanaPin` | PIN del Dueño | las de siempre (`pedido`, `onEnviandoChange`, `onTerminar`, `onCancelar`, …); `confirmar()` |
 | `PinEnVentana` | PIN del Dueño dentro de una ventana que lo manda en su propio pedido (candado, para qué es, campo y error) | `bind:value`, `bind:elemento`, `texto?`, `error?`, `idError?`, `errorChico?`, `onEnter?`, `onRestaurar?(error)`; atributos de `<input>`. Deshace la ráfaga del lector |
-| `Menu` | desplegable | `texto`, `items ItemMenu[]` (`menu.ts`: id, texto, icono?, href?, onElegir?, deshabilitado?, peligro?, detalle?, atajo?, separador?, testid?), `icono?`, `soloIcono?`, `variante?`, `tamano?`, `atajo?`, `alinear?`, `arriba?`, `testid?`, `deshabilitado?` |
+| `Menu` | desplegable | `texto`, `items ItemMenu[]` (`menu.ts`: id, texto, icono?, href?, onElegir?, deshabilitado?, peligro?, detalle?, atajo?, separador?, testid?), `icono?`, `soloIcono?`, `variante?`, `tamano?`, `atajo?`, `alinear?`, `arriba?`, `testid?`, `deshabilitado?`. Como lista de un campo: `disparador` (snippet), `bind:abierto`, `bind:activo`, `idLista`, children (sin opciones); ítems con `nota?` y `marca?` |
 | `Aviso` | qué pasó y a dónde ir | `tipo` info / listo / atencion / error / sin-internet / apagado, `titulo?`, `texto?`, children, `accion? {texto,onclick?,href?,testid?}`, `acciones?`, `onCerrar?`, `icono?`, `rol?`, `testid?` |
 | `EstadoVacio` | sin datos | `titulo`, `texto?`, `icono?`, `accion?`, `testid?`. Sin recuadro. El título solo va en gris; con texto, ícono o botón, en seminegrita |
 | `CampoFecha` | una fecha a mano, «dd/mm/aaaa» | `value` y `alCambiar` en «AAAA-MM-DD» (vacío si está a medias), `mal`, `max?`; el resto, de `Campo` |
 | `ErrorCarga` | no se pudo leer: va en lugar de la lista, nunca un cero ni «No hay…» | `mensaje`, `texto?`, `onReintentar`, `ocupado?`, `sinFoco?` (caja), `testid?` (el botón es `{testid}-reintentar`) |
-| `Estado` | estado con ícono y palabra | `tono` listo / atencion / error / apagado / info / espera, `texto`, `icono?`, `testid?` |
+| `Estado` | estado con ícono y palabra | `tono` listo / atencion / error / apagado / info / espera, `texto`, `icono?`, `testid?`, `frase?` (se parte en renglones) |
 | `Contador` | «2 nuevos» | `tono?` azul / claro, children |
 | `EtiquetaRubro` | cuadrado con letra | `rubro`, `tamano?` 16 / 18 / 20 |
 | `EtiquetaModo` | modo del teclado | `modo` escaneo / busqueda / ventana / pausa, `texto?`, `testid?` |

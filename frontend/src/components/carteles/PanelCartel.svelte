@@ -339,7 +339,7 @@
         <VistaModeloCartel svg={subidoVista.svg} alto={subidoVista.alto_px} relleno={rellenoDeCartel(vista)} alt={`Cartel ${subidoVista.nombre}`} testid="cartel-vista-subido" />
       </div>
     {:else}
-      <div class="flex h-full w-full min-w-0 justify-center [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:border [&>svg]:border-black [&>svg]:bg-white" data-testid="cartel-molde">
+      <div class="flex h-full w-full min-w-0 justify-center [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:bg-white" data-testid="cartel-molde">
         <VistaMolde partes={vista} {medio} modelo={modeloVista} porHoja={vidriera ? porHoja : 1} {orientacion} {destacar} />
       </div>
     {/if}

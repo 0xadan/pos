@@ -183,6 +183,7 @@ type pedido struct {
 	EsperaCAEHasta      *time.Time `json:"espera_cae_hasta"`
 	ComprobanteID       int64      `json:"comprobante_id"`
 	PagoID              int64      `json:"pago_id"`
+	APedido             bool       `json:"a_pedido"`
 }
 
 // esperaCAEPaso es cada cuánto se vuelve a mirar si llegó el CAE mientras el ticket espera (RN-13, ADR 0043). Con
@@ -389,6 +390,15 @@ func (h *manejador) bytes(ctx context.Context, p pedido, id int64, ahora, vence 
 		if !p.Reimpresion && p.FacturacionEventoID != 0 && sinResolver(fv) && !fv.ConError && ahora.Before(h.limiteEspera(p, id, ahora, vence)) {
 			return nil, marcaEntrega{}, errEsperarCAE
 		}
+		// Pedido a mano: lleva las mismas facturas que la reimpresión, también la de un cobro recibido unido a la
+		// venta, que el ticket automático no imprime solo. La espera y «Resuelta» salen de la lectura anterior.
+		if p.APedido && evID != 0 {
+			resuelta := fv.Resuelta
+			if fv, err = h.m.d.Facturas.FacturasDeVenta(ctx, p.VentaID, 0); err != nil {
+				return nil, marcaEntrega{}, fmt.Errorf("leer las facturas de la venta %d: %w", p.VentaID, err)
+			}
+			fv.Resuelta = resuelta
+		}
 	}
 	d, err := h.m.d.Fuente.DatosTicket(ctx, p.VentaID)
 	if err != nil {
@@ -397,6 +407,12 @@ func (h *manejador) bytes(ctx context.Context, p pedido, id int64, ahora, vence 
 	d.Comercio = comercio
 	d.Reimpresion = p.Reimpresion
 	d.ComprobanteEnTramite = h.m.d.Facturas != nil && sinResolver(fv)
+	if papelUnico(d, fv) {
+		// El papel único también es copia si «Imprimir factura» ya lo había sacado.
+		d.Reimpresion = d.Reimpresion || fv.Facturas[0].Impresa
+		b, marca, err := impresoConDetalle(d, fv.Facturas[0], comercio, columnas)
+		return b, marca, err
+	}
 	b, err := dominio.ImpresoTicket(d, columnas)
 	if err != nil {
 		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar el ticket %d: %w", p.NumeroTicket, err)}
@@ -489,12 +505,58 @@ func (h *manejador) bytesSoloFactura(ctx context.Context, p pedido, comercio dom
 	if err != nil {
 		return nil, marcaEntrega{}, fmt.Errorf("leer la factura %d: %w", p.ComprobanteID, err)
 	}
+	// En el caso de un solo papel, el botón lo saca igual, con los renglones; si ya figuraba impresa, es una copia.
+	d, fv, err := h.ventaDeFactura(ctx, p, f)
+	if err != nil {
+		return nil, marcaEntrega{}, err
+	}
+	if papelUnico(d, fv) && fv.Facturas[0].ComprobanteID == f.ComprobanteID {
+		d.Comercio, d.Reimpresion = comercio, f.Impresa
+		b, marca, err := impresoConDetalle(d, f, comercio, cols)
+		marca.sobrescribir = true
+		return b, marca, err
+	}
 	f.Datos.Comercio = comercio
 	b, err := dominio.ImpresoFactura(f.Datos, cols)
 	if err != nil {
 		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar la factura %d: %w", p.ComprobanteID, err)}
 	}
 	return b, marcaEntrega{ids: []int64{f.ComprobanteID}, sobrescribir: true}, nil
+}
+
+// ventaDeFactura lee la venta de la factura que pide el botón y, solo si podría salir en un papel, sus facturas.
+func (h *manejador) ventaDeFactura(ctx context.Context, p pedido, f FacturaImprimible) (dominio.DatosTicket, FacturasVenta, error) {
+	var d dominio.DatosTicket
+	var fv FacturasVenta
+	if f.Datos.TipoCbte == 13 {
+		return d, fv, nil
+	}
+	d, err := h.m.d.Fuente.DatosTicket(ctx, p.VentaID)
+	if err != nil {
+		return d, fv, fmt.Errorf("leer el ticket %d: %w", p.NumeroTicket, err)
+	}
+	if !dominio.PapelUnico(d, f.Datos) {
+		return d, fv, nil
+	}
+	if fv, err = h.m.d.Facturas.FacturasDeVenta(ctx, p.VentaID, 0); err != nil {
+		return d, fv, fmt.Errorf("leer las facturas de la venta %d: %w", p.VentaID, err)
+	}
+	return d, fv, nil
+}
+
+// papelUnico: toda la facturación resuelta, una sola factura y que cubra la venta entera (RF-55).
+func papelUnico(d dominio.DatosTicket, fv FacturasVenta) bool {
+	return !sinResolver(fv) && len(fv.Facturas) == 1 && dominio.PapelUnico(d, fv.Facturas[0].Datos)
+}
+
+// impresoConDetalle arma el papel único y lo que hay que marcar IMPRESO.
+func impresoConDetalle(d dominio.DatosTicket, f FacturaImprimible, comercio dominio.Comercio, cols int) ([]byte, marcaEntrega, error) {
+	f.Datos.Comercio = comercio
+	b, err := dominio.ImpresoFacturaConDetalle(d, f.Datos, cols)
+	if err != nil {
+		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar la factura %d: %w", f.ComprobanteID, err)}
+	}
+	return b, marcaEntrega{ids: []int64{f.ComprobanteID}}, nil
 }
 
 // bytesCaja arma el ticket interno o el cierre con la fuente de caja; el

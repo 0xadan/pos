@@ -47,7 +47,12 @@ está en [cuándo se factura](../modulos/fiscal-politica.md).
 
 1. Abre con Efectivo elegido. Lo recibido vacío quiere decir que pagó justo.
 2. Al tocar otro medio, si el pago a la vista cubre todo, se cambia de medio. Si cubre una parte, queda anotado y el
-   resto va con el medio nuevo.
+   resto va con el medio nuevo. Lo cargado en un medio que salió del cobro se recuerda en memoria (`recordado` en
+   `ModalCobro.svelte`, el cobro del ticket; el de deuda no lo hace): al volver a elegir ese medio vuelve con marca, cuotas, recargo, lote,
+   cupón y lo recibido, y el monto se calcula de nuevo. No es un pago: muere con el cobro.
+   En Tarjeta (`PanelTarjeta.svelte`), escribir un número con el foco en el grupo de cuotas elige esas cuotas; ← → no las
+   cambian (ahí cambian de medio). Una lectura del lector no cambia las cuotas: el primer dígito se difiere hasta ver si
+   llega una ráfaga (`crearDigitoDiferido`).
 3. `confirmar()` hace según el paso: en una subpantalla (cuenta, receptor, negocio, rubro, devolución) `Enter` **acepta
    ese paso, no cobra**.
 4. Si hay un pago por Mercado Pago, primero se revisan los demás y después se pide ese. La ventana se cierra, se abre la

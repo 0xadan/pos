@@ -9,7 +9,7 @@ export const MENSAJE_SIN_CONEXION_IA = 'No me pude conectar con la IA. Revisá i
 export const MENSAJE_ALGO_FALLO = 'Algo falló. Probá de nuevo.'
 export const MAX_LETRAS_CONSULTA = 1000
 
-/** Las 11 de lectura (decisión 5 de T-PC5-10), las 5 de borrador (decisión 1 de T-PC6-09) y lo que la IA pide sin tener. */
+/** Las de lectura (decisión 5 de T-PC5-10 y T-NUE-156), las 5 de borrador (decisión 1 de T-PC6-09) y lo que la IA pide sin tener. */
 export const NOMBRES_FUNCION: Readonly<Record<string, string>> = {
   ventas_resumen: 'Ventas del período',
   productos_mas_vendidos: 'Más vendidos',
@@ -28,6 +28,13 @@ export const NOMBRES_FUNCION: Readonly<Record<string, string>> = {
   cargar_boleta: 'Leer boleta',
   armar_reposicion: 'Armar pedido',
   cambiar_precio: 'Cambiar un precio',
+  que_falta: 'Qué falta reponer',
+  vencimientos: 'Vencimientos',
+  ventas_por_hora_y_dia: 'Ventas por hora y día',
+  mermas: 'Mermas',
+  pagos_pendientes: 'Pagos a proveedores',
+  fiado_totales: 'Fiado en totales',
+  facturado_vs_tope: 'Facturado y tope',
 }
 
 /** Nombre corto de una función, o null si no está en la tabla. */
@@ -133,8 +140,13 @@ const TITULOS: Readonly<Record<string, string>> = {
   total: 'Total',
   precio: 'Precio',
   tickets: 'Tickets',
+  clientes_con_deuda: 'Clientes con deuda',
+  de_0_a_30_dias: 'De 0 a 30 días',
+  de_31_a_60_dias: 'De 31 a 60 días',
+  mas_de_60_dias: 'Más de 60 días',
+  en_tramite: 'En trámite',
 }
-const DERECHA = /(^|_)(monto|cantidad|neto|neta|ganancia|costo|total|ventas|devoluciones|comision|precio|tickets|compras|descuento|anterior|nuevo)/
+const DERECHA = /(^|_)(monto|cantidad|neto|neta|ganancia|costo|total|ventas|devoluciones|comision|precio|tickets|compras|descuento|anterior|nuevo|facturado|en_tramite|tope|disponible)/
 const OCULTAS = /(_centavos|_milesimas|_id|_pb)$|^(recortado|unidad|estimada|truncado)$/
 
 function titulo(clave: string): string {
@@ -145,6 +157,18 @@ function titulo(clave: string): string {
 
 function esEscalar(v: unknown): v is string | number {
   return typeof v === 'string' || typeof v === 'number'
+}
+
+/** Un importe `{centavos, texto}` se muestra con su texto; una lista de nombres, separada por comas. */
+function aplanar(v: unknown): unknown {
+  if (Array.isArray(v)) return v.length > 0 && v.every((x) => typeof x === 'string') ? v.join(', ') : v
+  if (typeof v !== 'object' || v === null) return v
+  const o = v as { centavos?: unknown; texto?: unknown }
+  return typeof o.centavos === 'number' && typeof o.texto === 'string' ? o.texto : v
+}
+
+function aplanarObjeto(o: object): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, aplanar(v)]))
 }
 
 function primerArreglo(o: Record<string, unknown>): unknown[] | null {
@@ -164,7 +188,7 @@ export function tablaDeResultado(resultado: unknown): TablaDatos | null {
   const obj = resultado as Record<string, unknown>
   const arr = primerArreglo(obj)
   if (arr) {
-    const filasObj = arr as Record<string, unknown>[]
+    const filasObj = arr.map((f) => aplanarObjeto(f as object))
     const claves: string[] = []
     for (const f of filasObj) for (const [k, v] of Object.entries(f)) if (!OCULTAS.test(k) && esEscalar(v) && !claves.includes(k)) claves.push(k)
     if (claves.length === 0) return null
@@ -173,8 +197,10 @@ export function tablaDeResultado(resultado: unknown): TablaDatos | null {
       filas: filasObj.map((f) => claves.map((k) => (esEscalar(f[k]) ? textoValor(f[k]) : '—'))),
     }
   }
-  const pares = Object.entries(obj).filter(([k, v]) => !OCULTAS.test(k) && esEscalar(v))
+  const pares = Object.entries(aplanarObjeto(obj)).filter(([k, v]) => !OCULTAS.test(k) && esEscalar(v))
   if (pares.length === 0) return null
+  // Solo un aviso (pocos clientes con deuda): la frase sola, sin «Dato / Valor».
+  if (pares.length === 1 && pares[0]![0] === 'aviso') return { columnas: [{ clave: 'aviso', titulo: 'Aviso', derecha: false }], filas: [[textoValor(pares[0]![1])]] }
   return {
     columnas: [
       { clave: 'dato', titulo: 'Dato', derecha: false },

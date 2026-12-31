@@ -20,6 +20,7 @@ const (
 // DocumentoEntrada es el archivo de la lista que se le manda al LLM: application/pdf, image/jpeg o
 // image/png (ya validado por su magia de bytes).
 type DocumentoEntrada struct {
+	Modelo   string // "" = el de ia.json
 	MimeType string
 	Datos    []byte
 }

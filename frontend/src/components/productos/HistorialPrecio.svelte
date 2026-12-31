@@ -14,6 +14,7 @@
   // subió, la tabla con los últimos cambios y «Ver todo el historial» (con de dónde salió cada uno). El Cajero ve solo el
   // precio de venta, por otra ruta sin costos (RN-24). El backend da los importes; acá el % solo se muestra.
   import FilaBotones from '../base/FilaBotones.svelte'
+  import { moverEnFila } from '../../teclado/flechas'
   import Boton from '../base/Boton.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import { hrefGestion } from '../../lib/gestion'
@@ -214,7 +215,7 @@
 <section class="flex min-w-0 flex-col gap-2.5 text-texto" aria-label="Historial" data-testid="historial-precio">
   <div class="flex min-h-6 items-end justify-between gap-2 border-b border-linea pb-1">
     <h3 class="m-0 text-detalle font-bold text-azul">Historial</h3>
-    <div class="flex overflow-hidden rounded-control border border-borde-control" role="radiogroup" aria-label="Qué historial ver" data-testid="historial-modo">
+    <div class="flex overflow-hidden rounded-control border border-borde-control" role="radiogroup" tabindex="-1" aria-label="Qué historial ver" data-testid="historial-modo" onkeydown={moverEnFila}>
       {#each [['precio', 'Precio'], ['costo', 'Costo']] as [valor, rotulo] (valor)}
         <button
           type="button"

@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-497 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+500 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -339,6 +339,9 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ia/clave | PUT | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go guardarClave |
 | /api/ia/clave/borrar | POST | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go borrarClave |
 | /api/ia/estado | GET | Cajero y Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/rutas.go estado |
+| /api/ia/modelos | GET | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/modelos.go modelos |
+| /api/ia/modelos | PUT | Cajero y Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/modelos.go cambiarModelos |
+| /api/ia/modelos/disponibles | GET | solo Dueño | - | compras_ia | backend/internal/compras_ia/adaptadores/http/modelos.go modelosDisponibles |
 | /api/impresora/avisos | GET | Cajero y Dueño | - | hardware | backend/internal/hardware/adaptadores/http/rutas.go avisos |
 | /api/impresora/cajon | POST | solo Dueño | - | hardware | backend/internal/hardware/adaptadores/http/rutas.go cajon |
 | /api/impresora/estado | GET | solo Dueño | - | hardware | backend/internal/hardware/adaptadores/http/rutas.go estado |

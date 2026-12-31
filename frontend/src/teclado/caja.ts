@@ -55,6 +55,8 @@ export type AccionCaja =
   | 'elegir_fiado'
   | 'medio_anterior'
   | 'medio_siguiente'
+  | 'rubro_anterior'
+  | 'rubro_siguiente'
   | 'billete_1000'
   | 'billete_2000'
   | 'billete_10000'
@@ -140,8 +142,10 @@ export interface ContextoCaja {
   transferenciaHabilitada?: boolean
   qrHabilitado?: boolean
   tarjetaHabilitada?: boolean
-  /** Cobro con un solo medio y sin cobro en curso: ↑/↓ y las teclas de los medios lo cambian (T-DIS-05, decisión 13). */
+  /** Cobro (ticket o deuda) sin cobro en curso: las flechas cambian de medio; en el ticket, también las teclas de los medios (T-DIS-05, decisión 13). */
   cobroMedioCambiable?: boolean
+  /** La flecha es del elemento con foco (cursor de un texto, radios, cuenta, cuotas): `teclado/flechas.ts`. */
+  flechaOcupada?: boolean
   /** Se ve «Elegí un cliente para fiar» con su botón: la tecla de asignar cliente hace lo mismo (T-NUE-108, M3). */
   cobroFaltaCliente?: boolean
   /** Se ve «Pedir factura» con su tecla: la tecla de la factura la marca también dentro del cobro (F-003). */
@@ -292,6 +296,14 @@ function medioPorTecla(t: TeclaCaja, id: string | null, ctx: ContextoCaja): Acci
   }
 }
 
+/** ↑/← van al medio anterior y ↓/→ al siguiente. */
+function medioPorFlecha(t: TeclaCaja, ctx: ContextoCaja): AccionCaja | null {
+  if (t.repeat || ctx.enRafaga || t.altKey || t.ctrlKey || t.metaKey || ctx.flechaOcupada) return null
+  if (t.key === 'ArrowUp' || t.key === 'ArrowLeft') return 'medio_anterior'
+  if (t.key === 'ArrowDown' || t.key === 'ArrowRight') return 'medio_siguiente'
+  return null
+}
+
 export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   const sinMods = !t.altKey && !t.ctrlKey && !t.metaKey
   const id = idDeEvento(t)
@@ -328,6 +340,11 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
       if (t.key === 'ArrowUp') return 'cliente_anterior'
       if (t.key === 'ArrowDown') return 'cliente_siguiente'
     }
+    // El cobro de deuda (Alt+W) responde a las flechas como el del ticket.
+    if (ctx.cobroCCAbierto && ctx.cobroMedioCambiable === true) {
+      const flecha = medioPorFlecha(t, ctx)
+      if (flecha !== null) return flecha
+    }
     if (ctx.pagoProveedorAbierto && sinMods) {
       if (t.key === 'ArrowUp') return 'proveedor_anterior'
       if (t.key === 'ArrowDown') return 'proveedor_siguiente'
@@ -351,10 +368,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
         ctx.cobroPaso === 'fiado'
       ) {
         if (ctx.cobroMedioCambiable === true) {
-          if (!t.repeat && !ctx.enRafaga && sinMods) {
-            if (t.key === 'ArrowUp') return 'medio_anterior'
-            if (t.key === 'ArrowDown') return 'medio_siguiente'
-          }
+          const flecha = medioPorFlecha(t, ctx)
+          if (flecha !== null) return flecha
           const medio = medioPorTecla(t, id, ctx)
           if (medio !== null) return medio
         }
@@ -418,9 +433,14 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   // Protección para códigos con letras: un carácter dentro de una ráfaga del
   // lector nunca es comando.
   if (ctx.enRafaga && t.key.length === 1) return 'ninguna'
+  // ← → eligen el rubro de los productos rápidos (↑ ↓ son del ticket).
+  if ((t.key === 'ArrowLeft' || t.key === 'ArrowRight') && sinMods && ctx.turno === 'abierto' && !ctx.enRafaga && !ctx.flechaOcupada) {
+    return t.key === 'ArrowLeft' ? 'rubro_anterior' : 'rubro_siguiente'
+  }
   if (mapa === null) return 'ninguna'
 
-  const acc = accionPara(mapa, id, 'escaneo')
+  // FIX-20261231: «P» sola también reimprime el último ticket, salvo que el mapa la use en Escaneo para otra cosa.
+  const acc = accionPara(mapa, id, 'escaneo') ?? (id === 'P' ? 'reimprimir_ultimo' : null)
   if (acc === null || acc === 'volver') return 'ninguna'
   if (acc === 'fondo_fijo') {
     if (ctx.turno === 'sin_turno') return 'abrir_modal'

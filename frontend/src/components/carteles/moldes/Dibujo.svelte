@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Pinta los elementos de un molde (dibujo.ts) dentro de un <svg>. Los moldes de 80 mm van con marco
-  // redondeado y recorte, como el lienzo. La letra es solo CartelSans o CartelSerif.
+  // Pinta los elementos de un molde (dibujo.ts) dentro de un <svg>. Los moldes de 80 mm van sin marco, a
+  // todo el ancho del papel. La letra es solo CartelSans o CartelSerif.
   import CodigoBarras from './CodigoBarras.svelte'
   import type { El } from './dibujo'
 
@@ -8,15 +8,12 @@
     w: number
     h: number
     els: El[]
-    /** Marco redondeado y recorte de las etiquetas de 80 mm. */
-    marco?: boolean
     /** Sombra de la hoja (A4), como el lienzo. */
     hoja?: boolean
     etiqueta?: string
     testid?: string
   }
-  let { w, h, els, marco = false, hoja = false, etiqueta = 'Cartel', testid }: Props = $props()
-  const id = $props.id()
+  let { w, h, els, hoja = false, etiqueta = 'Cartel', testid }: Props = $props()
 </script>
 
 <svg
@@ -28,10 +25,6 @@
   data-testid={testid}
   style="display: block; background: #FFFFFF;{hoja ? ' box-shadow: 0 1px 3px rgba(27,29,31,0.25), 0 8px 24px rgba(27,29,31,0.12);' : ''}"
 >
-  {#if marco}
-    <defs><clipPath id="c{id}"><rect x="0.8" y="0.8" width={w - 1.6} height={h - 1.6} rx="2.4" /></clipPath></defs>
-  {/if}
-  <g clip-path={marco ? `url(#c${id})` : undefined}>
     {#each els as e, i (i)}
       {#if e.k === 't'}
         <text
@@ -70,8 +63,4 @@
         <CodigoBarras x={e.x} y={e.y} codigo={e.codigo} mod={e.mod} h={e.h} dig={e.dig} tr={e.tr} />
       {/if}
     {/each}
-  </g>
-  {#if marco}
-    <rect x="0.8" y="0.8" width={w - 1.6} height={h - 1.6} rx="2.4" fill="none" stroke="#000" stroke-width="0.8" />
-  {/if}
 </svg>

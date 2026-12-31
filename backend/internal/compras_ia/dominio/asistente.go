@@ -127,6 +127,7 @@ type Entrada struct {
 
 // PedidoTurno es una llamada al modelo.
 type PedidoTurno struct {
+	Modelo       string // el mismo en todos los turnos de una pregunta; "" = el de ia.json
 	Instruccion  string
 	Historial    []Entrada
 	Herramientas []Declaracion
@@ -171,7 +172,7 @@ const (
 	PasoError               EstadoPaso = "ERROR"
 )
 
-// Nombres de las funciones de lectura del catálogo (12, siempre declaradas).
+// Nombres de las funciones de lectura del catálogo (19, siempre declaradas).
 const (
 	HerrVentasResumen        = "ventas_resumen"
 	HerrProductosMasVendidos = "productos_mas_vendidos"
@@ -185,4 +186,12 @@ const (
 	HerrComprasResumen       = "compras_resumen"
 	HerrCompararCostos       = "comparar_costos"
 	HerrArmarCartel          = "armar_cartel" // RF-83: de lectura
+	// T-NUE-156.
+	HerrQueFalta          = "que_falta"
+	HerrVencimientos      = "vencimientos"
+	HerrVentasHoraYDia    = "ventas_por_hora_y_dia"
+	HerrMermas            = "mermas"
+	HerrPagosPendientes   = "pagos_pendientes"
+	HerrFiadoTotales      = "fiado_totales"
+	HerrFacturadoVsElTope = "facturado_vs_tope"
 )

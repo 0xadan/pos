@@ -1,4 +1,4 @@
-// RF-82, RF-83, RN-24: las 16 funciones (12 de lectura y 4 de borrador) del asistente solo dejan salir datos
+// RF-82, RF-83, RN-24: las 23 funciones (19 de lectura y 4 de borrador) del asistente solo dejan salir datos
 // de lista blanca (T-PC5-10, tanda 3).
 package herramientas_test
 
@@ -196,6 +196,7 @@ func nuevoEntorno() *entorno {
 		Turnos: fakeTurnos{&condominio.Turno{ID: 1, Estado: "ABIERTO", FondoFijoCentavos: 777700, Apertura: ahora.Add(-3 * time.Hour), UsuarioID: 5, UsuarioNombre: "Cajera Ana", DispositivoID: 1, DispositivoNombre: "Caja PC"}},
 		Reloj:  reloj.NuevoFalso(ahora),
 	}
+	conNegocio(e)
 	return e
 }
 
@@ -273,6 +274,17 @@ var casos = []struct {
 	{dominio.HerrCompararCostos, map[string]any{"producto_id": int64(10)}, []string{"producto_id", "desde", "hasta", "proveedores", "proveedor", "fecha", "costo_unitario_centavos", "costo_unitario"}},
 }
 
+// casos de T-NUE-156, con su lista blanca.
+func init() {
+	for _, c := range casosNegocio {
+		casos = append(casos, struct {
+			nombre     string
+			args       map[string]any
+			permitidas []string
+		}{c.nombre, c.args, c.permitidas})
+	}
+}
+
 // prohibidos son datos que el modelo nunca tiene que ver (RN-24).
 var prohibidos = []string{
 	"FIADO", "Fiado", "SENAS", "123456", "$1.234,56", "424242", "30111222", "Juan", "texto libre", "Otro texto",
@@ -285,8 +297,8 @@ var prohibidos = []string{
 // RN-24: lista blanca de datos; arqueo ciego (RN-22); sin clientes ni fiado.
 func TestHerramientas_ListaBlanca(t *testing.T) {
 	e := nuevoEntorno()
-	if n := len(herramientas.Todas(e.dep)); n != 16 { // RF-83: 12 de lectura + 4 de borrador
-		t.Fatalf("hay %d herramientas; quiero 16", n)
+	if n := len(herramientas.Todas(e.dep)); n != 23 { // 19 de lectura + 4 de borrador
+		t.Fatalf("hay %d herramientas; quiero 23", n)
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -305,7 +317,7 @@ func TestHerramientas_ListaBlanca(t *testing.T) {
 	}
 }
 
-// RN-24, RF-83: son 16, con nombres distintos y declaradas siempre; solo las 4 de la
+// RN-24, RF-83: son 23, con nombres distintos y declaradas siempre; solo las 4 de la
 // lista fija son de clase BORRADOR y el resto es de lectura.
 func TestHerramientas_Declaraciones(t *testing.T) {
 	hs := herramientas.Todas(nuevoEntorno().dep)
@@ -323,8 +335,8 @@ func TestHerramientas_Declaraciones(t *testing.T) {
 		}
 		vistos[d.Nombre] = true
 	}
-	if len(hs) != 16 || borradores != 4 {
-		t.Errorf("hay %d funciones y %d de borrador; quiero 16 y 4", len(hs), borradores)
+	if len(hs) != 23 || borradores != 4 {
+		t.Errorf("hay %d funciones y %d de borrador; quiero 23 y 4", len(hs), borradores)
 	}
 	for _, c := range casos {
 		if !vistos[c.nombre] {
@@ -336,13 +348,14 @@ func TestHerramientas_Declaraciones(t *testing.T) {
 	}
 }
 
-// RN-24, CP-53, RF-83: ninguna de las 16 funciones toca precios de venta, costos, stock, compras aplicadas,
+// RN-24, CP-53, RF-83: ninguna de las 23 funciones toca precios de venta, costos, stock, compras aplicadas,
 // cobro, cajón, impresión, ARCA, envío de pedidos ni configuración: ni en su nombre ni en sus argumentos.
 func TestHerramientas_SinFuncionesProhibidas(t *testing.T) {
 	esperadas := []string{
 		"ventas_resumen", "productos_mas_vendidos", "buscar_producto", "historial_precio_costo", "etiquetas_pendientes",
 		"ofertas_vigentes", "cobros_recibidos", "caja_turno_actual", "rentabilidad", "compras_resumen", "comparar_costos",
 		"armar_cartel", "encolar_etiquetas", "proponer_oferta", "cargar_boleta", "armar_reposicion",
+		"que_falta", "vencimientos", "ventas_por_hora_y_dia", "mermas", "pagos_pendientes", "fiado_totales", "facturado_vs_tope",
 	}
 	prohibidoEnNombre := []string{"cambiar", "modificar", "actualizar", "aplicar", "activar", "confirmar", "cobrar", "imprimir",
 		"cajon", "facturar", "arca", "enviar", "borrar", "eliminar", "anular", "stock", "configur", "pin", "clave", "aumento"}
@@ -388,6 +401,12 @@ func TestHerramientas_SoloMetodosDeLectura(t *testing.T) {
 		"OfertasBorrador": {"CrearBorradorAsistente", "Cartel"},
 		"Reposiciones":    {"Reposicion", "CrearPedidoAsistente", "Proveedores"},
 		"LectorBoletas":   {"LeerBoletaAsistente"},
+		"Vencimientos":    {"ProductosQueVencen"},
+		"Agenda":          {"Pagos"},
+		"Mermas":          {"ListarMermas"},
+		"Deudores":        {"ListarDeudores"},
+		"Topes":           {"ResumenTopes"},
+		"Cuentas":         {"ListarCuentas"},
 	}
 	entradas, err := os.ReadDir(".")
 	if err != nil {

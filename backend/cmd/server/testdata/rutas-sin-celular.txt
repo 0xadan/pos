@@ -250,6 +250,8 @@ POST /api/fotos-internet/detener
 POST /api/grupos-precio
 POST /api/grupos-precio/juntar
 POST /api/grupos-precio/{id}/productos
+GET /api/ia/modelos
+GET /api/ia/modelos/disponibles
 POST /api/ia/categorizacion/sugerir
 POST /api/ia/categorizacion/sugerir-filas
 POST /api/ia/clave/borrar
@@ -337,6 +339,7 @@ PUT /api/fiscal/cuits/{cuit}/rubros
 PUT /api/fiscal/topes/{id}
 PUT /api/grupos-precio/{id}
 PUT /api/ia/clave
+PUT /api/ia/modelos
 PUT /api/ofertas/{id}
 PUT /api/pedidos/{id}
 PUT /api/productos/{id}

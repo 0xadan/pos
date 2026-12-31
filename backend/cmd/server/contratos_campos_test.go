@@ -59,7 +59,7 @@ var lecturas = []struct {
 }{
 	{emiteCajonPos, leeImpresora, "venta_id devolucion_id numero_ticket dispositivo_id vence_en"},
 	{emiteCajonCont, leeImpresora, "movimiento_id pago_id dispositivo_id vence_en"},
-	{emiteTicket, leeImpresora, "venta_id numero_ticket dispositivo_id reimpresion desde_consulta vence_en facturacion_evento_id espera_cae_hasta comprobante_id"},
+	{emiteTicket, leeImpresora, "venta_id numero_ticket dispositivo_id reimpresion desde_consulta vence_en facturacion_evento_id espera_cae_hasta comprobante_id a_pedido"},
 	{emiteCaja, leeImpresora, "tipo movimiento_id movimiento_tipo turno_id hasta reimpresion dispositivo_id vence_en"},
 	{emiteCobroCCImpreso, leeImpresora, "tipo pago_id dispositivo_id reimpresion facturacion_evento_id espera_cae_hasta vence_en"},
 	{emiteFactVenta, leeFactVenta, "venta_id politica facturar_manual cuit_factura tope_centavos"},

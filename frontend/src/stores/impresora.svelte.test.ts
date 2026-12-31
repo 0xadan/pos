@@ -15,7 +15,7 @@
 //       // POST sin cuerpo; 202 {numero_ticket} → {numeroTicket}. numero_ticket
 //       // que no es entero positivo → ErrorApi('error_interno', MENSAJE_GENERICO).
 //       // Los errores HTTP llegan como ErrorApi (404 → codigo 'sin_ticket').
-//     export function mensajeReimprimiendo(numeroTicket: number): string  // 'Reimprimiendo ticket Nº 123'
+//     export function mensajeReimprimiendo(numeroTicket: number): string  // 'Imprimiendo ticket Nº 123'
 //     export type EstadoAvisoImpresora = 'reintentando' | 'descartado' | 'ok'
 //     export type ObjetoImpresora = 'ticket' | 'cajon' | 'caja'   // 'caja' desde T-PC1-18 (movimientos y cierres)
 //     export interface AvisoImpresora {
@@ -133,7 +133,7 @@ describe('impresora: cliente POST /api/caja/ticket/reimprimir-ultimo (RF-47)', (
   })
 
   it('mensajeReimprimiendo usa el número del ticket', () => {
-    expect(mensajeReimprimiendo(123)).toBe('Reimprimiendo ticket Nº 123')
+    expect(mensajeReimprimiendo(123)).toBe('Imprimiendo ticket Nº 123')
   })
 })
 
@@ -146,14 +146,14 @@ describe('impresora store: reimprimirUltimo (RF-47, CP-04, HU-04)', () => {
     expect(llamadas).toHaveLength(0)
   })
 
-  it('202 → sonido ok y «Reimprimiendo ticket Nº 123»', async () => {
+  it('202 → sonido ok y «Imprimiendo ticket Nº 123»', async () => {
     const audio = crearAudioFalso()
     const { cliente, llamadas } = clienteReal(R202)
     const s = crearEstadoImpresora(cliente, audio)
     await expect(s.reimprimirUltimo()).resolves.toBe(true)
     expect(llamadas).toHaveLength(1)
     expect(audio.llamadas).toEqual(['ok'])
-    expect(s.estado.mensaje).toEqual({ texto: 'Reimprimiendo ticket Nº 123', error: false })
+    expect(s.estado.mensaje).toEqual({ texto: 'Imprimiendo ticket Nº 123', error: false })
     expect(s.estado.enviando).toBe(false)
   })
 
@@ -201,7 +201,7 @@ describe('impresora store: reimprimirUltimo (RF-47, CP-04, HU-04)', () => {
     soltar({ numeroTicket: 124 })
     await expect(p1).resolves.toBe(true)
     expect(s.estado.enviando).toBe(false)
-    expect(s.estado.mensaje).toEqual({ texto: 'Reimprimiendo ticket Nº 124', error: false })
+    expect(s.estado.mensaje).toEqual({ texto: 'Imprimiendo ticket Nº 124', error: false })
     expect(audio.llamadas).toEqual(['error', 'ok'])
   })
 
@@ -211,7 +211,7 @@ describe('impresora store: reimprimirUltimo (RF-47, CP-04, HU-04)', () => {
     await s.reimprimirUltimo()
     expect(s.estado.mensaje?.error).toBe(true)
     await s.reimprimirUltimo()
-    expect(s.estado.mensaje).toEqual({ texto: 'Reimprimiendo ticket Nº 123', error: false })
+    expect(s.estado.mensaje).toEqual({ texto: 'Imprimiendo ticket Nº 123', error: false })
     s.cerrarMensaje()
     expect(s.estado.mensaje).toBeNull()
   })
@@ -378,7 +378,7 @@ describe('impresora store: avisos por WS (RF-47, RF-39)', () => {
     await s.reimprimirUltimo()
     s.alMensajeWS(msgImpresora({}), DISPOSITIVO)
     s.alMensajeWS(msgImpresora({ objeto: 'cajon', mensaje: MSG_DESCARTADO_CAJON }), DISPOSITIVO)
-    expect(s.estado.mensaje).toEqual({ texto: 'Reimprimiendo ticket Nº 1', error: false })
+    expect(s.estado.mensaje).toEqual({ texto: 'Imprimiendo ticket Nº 1', error: false })
     s.cerrarAviso('ticket')
     expect(s.estado.avisos.ticket).toBeNull()
     expect(s.estado.avisos.cajon).toMatchObject({ objeto: 'cajon' })

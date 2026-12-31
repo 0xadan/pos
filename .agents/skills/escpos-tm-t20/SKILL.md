@@ -37,7 +37,7 @@ Pulso **solo** cuando un cobro (de venta o de cuenta) incluye efectivo, en una d
 
 ## Contenido (11.1)
 - **Ticket no fiscal:** nombre de fantasía, dirección y teléfono; fecha y hora (Buenos Aires); número de ticket; operador; ítems (descripción, cantidad o peso, unitario, importe); ajustes; total; pagos por medio y vuelto; cliente y saldo si es fiado; "Documento no válido como factura"; "Comprobante en trámite" si corresponde.
-- **Factura C (PC-3):** además datos del emisor, `PV-número`, receptor y su condición IVA, "A CONSUMIDOR FINAL", CAE, vencimiento, QR de ARCA.
+- **Factura C (PC-3):** además datos del emisor, `PV-número`, receptor y su condición IVA, "A CONSUMIDOR FINAL", CAE, vencimiento, QR de ARCA. **Papel único** (FIX-20261231-prueba-real): si un solo medio digital paga toda la venta, sin vuelto, y hay CAE, la Factura C sale sola en lugar del ticket, con los renglones, pagos, nota y pie (`factura_detalle.go`).
 - **Etiqueta 80 mm:** nombre, precio grande, precio por kg y por 100 g en pesables, código de barras si tiene EAN, fecha de actualización.
 - **Ticket interno** (retiro, ingreso, pago a proveedor): tipo, monto, concepto/proveedor, operador, fecha y hora.
 

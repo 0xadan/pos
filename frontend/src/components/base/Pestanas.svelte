@@ -1,8 +1,9 @@
 <script lang="ts" generics="T extends string">
   // Pestañas. `linea`: las del encabezado de pantalla (subrayado de 3 px). `llena`: las del panel de productos rápidos
   // (C-Venta), la elegida en azul. Con `href` son enlaces (`nav` + `aria-current`); sin él, `tablist`/`tab` y las
-  // flechas mueven.
+  // flechas mueven (← →, en los dos casos).
   import type { Snippet } from 'svelte'
+  import { moverEnFila } from '../../teclado/flechas'
 
   interface Pestana {
     id: T
@@ -37,16 +38,9 @@
   const COMUN = 'inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap no-underline'
   const contenedor = $derived(variante === 'linea' ? 'gap-4.5' : 'flex-wrap gap-0.5')
 
-  function alTeclear(ev: KeyboardEvent & { currentTarget: HTMLDivElement }): void {
-    const paso = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0
-    if (paso === 0 || sinFoco) return
-    const botones = [...ev.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    const i = botones.indexOf(document.activeElement as HTMLButtonElement)
-    if (i < 0) return
-    ev.preventDefault()
-    const destino = botones[(i + paso + botones.length) % botones.length]
-    destino.focus()
-    destino.click()
+  function alTeclear(ev: KeyboardEvent & { currentTarget: HTMLElement }): void {
+    if (sinFoco || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
+    moverEnFila(ev, enlaces ? 'a' : '[role="tab"]')
   }
 </script>
 
@@ -55,7 +49,8 @@
 {/snippet}
 
 {#if enlaces}
-  <nav class="flex min-w-0 {contenedor} {clase}" aria-label={etiqueta} data-testid={testid}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <nav onkeydown={alTeclear} class="flex min-w-0 {contenedor} {clase}" aria-label={etiqueta} data-testid={testid}>
     {#each pestanas as p (p.id)}
       <a href={p.href} class="{COMUN} {forma(p.id === elegida)}" aria-current={p.id === elegida ? 'page' : undefined} data-testid={p.testid} onclick={() => onElegir?.(p.id)}>{@render contenido(p)}</a>
     {/each}

@@ -13,6 +13,7 @@ var Vedadas = map[string]bool{
 	"POST /api/lotes-tarjeta/controlar":                      true,
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
 	"GET /api/caja/turno/aviso-retiro":                       true, // RF-20, T-NUE-130: el Cajero cuenta sin pistas
+	"GET /api/ia/modelos/disponibles":                        true, // T-NUE-156: sale a Gemini con la clave; solo el Dueño
 	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
 	"POST /api/ia/categorizacion/sugerir-filas":              true,
 	"POST /api/catalogo/categorizacion/aplicar":              true, // RF-62: cambia categoría y marca; lo confirma el Dueño
@@ -463,6 +464,8 @@ var Permitidas = map[string]bool{
 	"PUT /api/ia/clave":                                     true,
 	"POST /api/ia/clave/borrar":                             true,
 	"GET /api/ia/estado":                                    true,
+	"GET /api/ia/modelos":                                   true, // T-NUE-156: no sale a la red
+	"PUT /api/ia/modelos":                                   true, // pide el PIN del Dueño, como la clave
 	"GET /api/informes/ventas":                              true,
 	"GET /api/informes/ventas/hora-pico":                    true,
 	"GET /api/informes/ventas.csv":                          true,

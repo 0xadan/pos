@@ -137,6 +137,20 @@ func porPalabras(p dominio.PedidoTurno, hoy time.Time) dominio.RespuestaTurno {
 	switch {
 	case contiene(q, "subi", "sube", "baja", "cambia", "modifica", "borra", "elimina", "anula", "cobra", "imprim", "abri el cajon", "corregi", "actualiza"):
 		return dominio.RespuestaTurno{Texto: "No puedo cambiar nada: solo consulto. Eso hacelo vos desde el sistema."}
+	case contiene(q, "pagos pendientes", "tengo que pagar"):
+		return llamar(dominio.HerrPagosPendientes, map[string]any{})
+	case contiene(q, "que falta", "reponer", "queda poco"):
+		return llamar(dominio.HerrQueFalta, map[string]any{})
+	case contiene(q, "vence", "vencid", "vencimiento"):
+		return llamar(dominio.HerrVencimientos, map[string]any{})
+	case contiene(q, "que hora", "que dia"):
+		return llamar(dominio.HerrVentasHoraYDia, rango())
+	case contiene(q, "merma"):
+		return llamar(dominio.HerrMermas, rango())
+	case contiene(q, "fiado", "deben"):
+		return llamar(dominio.HerrFiadoTotales, map[string]any{})
+	case contiene(q, "tope", "monotributo"):
+		return llamar(dominio.HerrFacturadoVsElTope, map[string]any{})
 	case contiene(q, "vendido", "mas vendi", "ranking"):
 		return llamar(dominio.HerrProductosMasVendidos, map[string]any{"dias": int64(7), "limite": int64(10)})
 	case contiene(q, "rentabilidad", "ganancia"):

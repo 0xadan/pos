@@ -28,6 +28,7 @@ func TestReimprimirVenta(t *testing.T) {
 		e.agregarCelular()
 		vieja := e.venderEfectivo(celular, "Pan lactal", 230_000, "7790040000029")
 		e.venderEfectivo(cajaPC, "Leche", 100_000, "7790742000011")
+		e.pedirOriginal(vieja.ID)
 		antes := len(e.filasOutbox())
 		e.reloj.Avanzar(72 * time.Hour)
 		pedida := e.reloj.Ahora().Truncate(time.Millisecond)

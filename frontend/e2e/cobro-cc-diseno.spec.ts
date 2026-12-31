@@ -4,6 +4,7 @@
 // cargos, cc-cliente-debe y cc-va-a-deber); «Recibió» y vuelto en efectivo; «Agregar nota» (cc-agregar-nota) y cobro-cc-confirmar en el pie.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, dialogoCobroCC, escanearConLector, tonosError, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, elegirClienteCC, elegirMedioCC, elegirCuentaCC } from './ayudas'
+import { crearCuentaMedios } from './ayudas-medios'
 
 test.use({ actionTimeout: 15_000 })
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -44,7 +45,7 @@ async function alto(loc: Locator): Promise<number> {
 
 for (const vista of [{ width: 1024, height: 768 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
   test(`cobro-cc-diseno ${vista.width}: monto, medio, qué se paga y «Cobrar $X», sin salirse de la pantalla`, async ({ page }) => {
-    const { d } = await abrir(page, vista)
+    const { d, id } = await abrir(page, vista)
     const caja = (await d.boundingBox())!
     expect(caja.y + caja.height).toBeLessThanOrEqual(vista.height)
     const monto = d.getByLabel(LABEL_PAGA_AHORA)
@@ -64,6 +65,19 @@ for (const vista of [{ width: 1024, height: 768 }, { width: 1366, height: 768 },
     await expect(queda).toHaveText('$234,50')
     await d.getByTestId('cc-todo').click()
     await expect(monto).toHaveValue('1.234,50')
+    // FIX-20261231: las flechas cambian de medio como en el cobro del ticket (con el cursor en la punta del monto).
+    const cuenta = await crearCuentaMedios(page, { nombre: `Flechas CC ${Date.now()}`, medio: 'TRANSFERENCIA' })
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await page.keyboard.press('Alt+w')
+    await elegirClienteCC(d, id)
+    await expect(monto).toBeFocused()
+    await monto.press('End')
+    await page.keyboard.press('ArrowRight')
+    await expect(d.getByTestId('cc-medio-TRANSFERENCIA')).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('ArrowUp')
+    await expect(d.getByTestId('cc-medio-EFECTIVO')).toHaveAttribute('aria-pressed', 'true')
+    await page.request.post(`/api/cuentas-cobro/${cuenta}/baja`, con({ pin: PIN_E2E }))
     await d.getByTestId('marco-cobro-cerrar').click()
     await expect(d).toHaveCount(0)
   })
@@ -368,5 +382,26 @@ test('cobro-cc-diseno: la marca que falta se pide debajo de su campo, con el foc
     expect(cobros).toHaveLength(0)
   } finally {
     await page.request.post(`/api/cuentas-cobro/${cuenta}/baja`, con({ pin: PIN_E2E }))
+  }
+})
+
+// Cambiar de medio y volver no devuelve la cuenta a la primera (deuda).
+test('cobro cc: volver a transferencia conserva la cuenta elegida', async ({ page }) => {
+  const { d, id } = await abrir(page, { width: 1366, height: 768 })
+  const marca = Date.now()
+  const primera = await crearCuentaMedios(page, { nombre: `CC primera ${marca}`, medio: 'TRANSFERENCIA' })
+  const segunda = await crearCuentaMedios(page, { nombre: `CC segunda ${marca}`, medio: 'TRANSFERENCIA' })
+  try {
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await page.keyboard.press('Alt+w')
+    await elegirClienteCC(d, id)
+    await elegirMedioCC(d, 'TRANSFERENCIA')
+    await elegirCuentaCC(d, segunda)
+    await elegirMedioCC(d, 'EFECTIVO')
+    await elegirMedioCC(d, 'TRANSFERENCIA')
+    await expect(d.getByTestId('cc-cuenta')).toHaveValue(String(segunda))
+  } finally {
+    for (const c of [primera, segunda]) await page.request.post(`/api/cuentas-cobro/${c}/baja`, { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } })
   }
 })

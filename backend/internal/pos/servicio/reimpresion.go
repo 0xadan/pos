@@ -69,10 +69,11 @@ func tieneTicket(e dominio.EstadoVenta) bool {
 	return e == dominio.VentaConfirmada || e == dominio.VentaDevueltaParcial || e == dominio.VentaAnulada
 }
 
-// reimprimir, en una transacción, audita TICKET_REIMPRESO sin PIN (RN-21) y
-// publica TicketImpresionPedida con vence_en = ahora + VentanaTicket (la ventana
-// corre desde que se pidió, no desde la venta); después del commit despierta al
-// worker. No depende de impresion_modo.
+// reimprimir, en una transacción, publica TicketImpresionPedida con vence_en = ahora + VentanaTicket (la ventana corre
+// desde que se pidió, no desde la venta) y después del commit despierta al worker. No depende de impresion_modo. El
+// primer pedido del ticket de una venta es el original: sin «REIMPRESIÓN», sin auditoría y esperando el CAE si hay una
+// facturación en curso. Los siguientes, y «Imprimir factura» (comprobanteID), auditan TICKET_REIMPRESO sin PIN (RN-21).
+// Cuál es se decide dentro de la transacción de escritura, que es una sola: dos pedidos a la vez no sacan dos originales.
 func (s *Servicio) reimprimir(ctx context.Context, desdeConsulta bool, comprobanteID int64,
 	buscar func(tx db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)) (ResultadoReimpresion, error) {
 	disp, err := dispositivoDe(ctx)
@@ -88,11 +89,36 @@ func (s *Servicio) reimprimir(ctx context.Context, desdeConsulta bool, comproban
 		if err != nil {
 			return err
 		}
+		p := payloadTicket{
+			VentaID:       v.ID,
+			NumeroTicket:  v.NumeroTicket,
+			DispositivoID: disp.ID,
+			DesdeConsulta: desdeConsulta,
+			ComprobanteID: comprobanteID,
+		}
+		res = ResultadoReimpresion{VentaID: v.ID, NumeroTicket: v.NumeroTicket}
 		if comprobanteID != 0 {
 			if err := s.comprobantes.ComprobanteImprimible(ctx, tx, v.ID, comprobanteID); err != nil {
 				return err
 			}
+		} else {
+			yaPedido, facturacionID, err := s.repo.PedidosDeImpresion(ctx, tx, v.ID)
+			if err != nil {
+				return err
+			}
+			if !yaPedido {
+				ahora := s.ahora()
+				p.VenceEn = ahora.Add(VentanaTicket)
+				p.APedido = true
+				if facturacionID != 0 { // como el ticket del cobro: espera un poco el CAE (RN-13)
+					hasta := ahora.Add(EsperaCAE)
+					p.FacturacionEventoID, p.EsperaCAEHasta = facturacionID, &hasta
+				}
+				_, err := s.outbox.Publicar(ctx, tx, EventoTicketImpresionPedida, p)
+				return err
+			}
 		}
+		p.Reimpresion = true
 		duenoID, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
 			return err
@@ -109,19 +135,9 @@ func (s *Servicio) reimprimir(ctx context.Context, desdeConsulta bool, comproban
 		}); err != nil {
 			return err
 		}
-		if _, err := s.outbox.Publicar(ctx, tx, EventoTicketImpresionPedida, payloadTicket{
-			VentaID:       v.ID,
-			NumeroTicket:  v.NumeroTicket,
-			DispositivoID: disp.ID,
-			Reimpresion:   true,
-			DesdeConsulta: desdeConsulta,
-			VenceEn:       s.ahora().Add(VentanaTicket),
-			ComprobanteID: comprobanteID,
-		}); err != nil {
-			return err
-		}
-		res = ResultadoReimpresion{VentaID: v.ID, NumeroTicket: v.NumeroTicket}
-		return nil
+		p.VenceEn = s.ahora().Add(VentanaTicket)
+		_, err = s.outbox.Publicar(ctx, tx, EventoTicketImpresionPedida, p)
+		return err
 	})
 	if err != nil {
 		return ResultadoReimpresion{}, err

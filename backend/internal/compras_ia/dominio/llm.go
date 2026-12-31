@@ -23,6 +23,7 @@ type RubroDisponible struct {
 
 // PedidoCategorizacion es un lote de productos y los rubros posibles.
 type PedidoCategorizacion struct {
+	Modelo    string // el de texto en uso; "" = el de ia.json
 	Productos []ProductoACategorizar
 	Rubros    []RubroDisponible
 }

@@ -9,7 +9,7 @@
 // Contrato de pantalla que asume la spec (CajaPC.svelte, AvisoImpresora.svelte):
 //   - Alt+P en Escaneo → POST /api/caja/ticket/reimprimir-ultimo (sin cuerpo).
 //     Resultado en data-testid="mensaje-reimpresion" (role="status"):
-//       202 → "Reimprimiendo ticket Nº 123" (sonido ok);
+//       202 → "Imprimiendo ticket Nº 123" (sonido ok);
 //       404 sin_ticket → "No hay ticket para reimprimir." (sonido de error).
 //   - Aviso WS {tipo:"impresora", datos:{estado, objeto, numero_ticket,
 //     dispositivo_id, mensaje}} de este dispositivo → data-testid="aviso-impresora"
@@ -110,7 +110,7 @@ test.afterAll(async ({ browser }) => {
 // (preguntar / no_imprimir) → se abre el cajón, vuelto $50, no se imprime nada;
 // después P en Escaneo reimprime ese ticket (con «REIMPRESIÓN») y el ticket en
 // curso queda igual.
-test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimir y P reimprime', async ({ page }) => {
+test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimir y P imprime', async ({ page }) => {
   const ajenas: string[] = []
   page.on('request', (r) => {
     const u = r.url()
@@ -152,10 +152,10 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
-  // 3) P en Escaneo reimprime el ticket de la venta.
+  // 3) P en Escaneo imprime el ticket de la venta.
   await pausaHumana(page)
   await page.keyboard.press('Alt+p')
-  await expect(page.getByTestId('mensaje-reimpresion')).toHaveText(`Reimprimiendo ticket Nº ${numero}`)
+  await expect(page.getByTestId('mensaje-reimpresion')).toHaveText(`Imprimiendo ticket Nº ${numero}`)
   expect(posts.n).toBe(1)
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
@@ -164,19 +164,28 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
 
   await expect.poll(() => leerImpresoraFalsa().subarray(antes).includes(CORTE), { timeout: 15_000 }).toBe(true)
   const nuevos = leerImpresoraFalsa().subarray(antes)
-  // Todo lo nuevo: un pulso y después un solo ticket, la reimpresión (con Enter no se imprimió).
+  // Todo lo nuevo: un pulso y después un solo ticket, el original (con Enter no se imprimió).
   expect(nuevos.indexOf(PULSO_PIN2)).toBe(0)
   expect(contar(nuevos, PULSO_PIN2)).toBe(1)
   expect(contar(nuevos, INICIO)).toBe(1)
   expect(nuevos.indexOf(INICIO)).toBe(PULSO_PIN2.length)
   expect(contar(nuevos, CORTE)).toBe(1)
   expect(nuevos.subarray(nuevos.length - CORTE.length).equals(CORTE)).toBe(true)
-  expect(nuevos.includes(Buffer.from('REIMPRESI', 'latin1'))).toBe(true)
+  expect(nuevos.includes(Buffer.from('REIMPRESI', 'latin1'))).toBe(false)
   expect(nuevos.includes(ticketN(numero))).toBe(true)
   expect(nuevos.includes(Buffer.from('$4.950,00', 'latin1'))).toBe(true)
   expect(nuevos.includes(Buffer.from('$5.000,00', 'latin1'))).toBe(true)
   expect(nuevos.includes(Buffer.from('$50,00', 'latin1'))).toBe(true)
   expect(nuevos.includes(Buffer.from('Coca-Cola', 'latin1'))).toBe(false)
+
+  // 4) Pedido de nuevo: ahora sí es una reimpresión, sin pulso.
+  const desde = leerImpresoraFalsa().length
+  await pausaHumana(page)
+  await page.keyboard.press('Alt+p')
+  await expect
+    .poll(() => leerImpresoraFalsa().subarray(desde).includes(Buffer.from('REIMPRESI', 'latin1')), { timeout: 15_000 })
+    .toBe(true)
+  expect(leerImpresoraFalsa().subarray(desde).includes(PULSO_PIN2)).toBe(false)
 
   expect(await tonosError(page)).toBe(errores0)
   expect(ajenas).toEqual([])
@@ -207,6 +216,12 @@ test('impresora: RF-47 P sin ticket avisa con error y en Búsqueda la p escribe'
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
 
+  // FIX-20261231: la «P» sola reimprime igual que Alt+P, sin escribir en el campo.
+  await pausaHumana(page)
+  await page.keyboard.press('p')
+  await expect.poll(() => posts.n).toBe(2)
+  await expect(page.getByLabel('Código')).toHaveValue('')
+
   // RN-15: en Búsqueda la p escribe y no reimprime.
   await pausaHumana(page)
   await page.keyboard.press('m')
@@ -214,7 +229,7 @@ test('impresora: RF-47 P sin ticket avisa con error y en Búsqueda la p escribe'
   await expect(campo).toBeFocused()
   await teclearHumano(campo, 'pp')
   await expect(campo).toHaveValue('pp')
-  expect(posts.n).toBe(1)
+  expect(posts.n).toBe(2)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 

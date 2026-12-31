@@ -59,6 +59,14 @@ func (e *entornoCobro) venderEfectivo(disp sesion.Dispositivo, nombre string, pr
 	return res.Venta
 }
 
+// pedirOriginal hace el primer pedido del ticket, para que el siguiente sea una reimpresión.
+func (e *entornoCobro) pedirOriginal(ventaID int64) {
+	e.t.Helper()
+	if _, err := e.pos.ReimprimirVenta(conCaja(e.t), ventaID); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 type filaAuditoria struct {
 	UsuarioID     int64
 	AutorizadoPor *int64
@@ -136,6 +144,7 @@ func TestReimprimirUltimo(t *testing.T) {
 		if _, err := e.pos.CancelarTicket(conCaja(t), "Se arrepintió"); err != nil {
 			t.Fatal(err)
 		}
+		e.pedirOriginal(segunda.ID)
 		antes := len(e.filasOutbox())
 
 		// Con nanosegundos: vence_en se guarda truncado a ms (s.ahora()).
@@ -250,7 +259,9 @@ func TestReimprimirUltimo(t *testing.T) {
 	t.Run("auditoría y evento en la misma tx: si falla publicar no queda auditoría", func(t *testing.T) {
 		pubFalso := posfalso.NuevoPublicadorOutbox()
 		e := nuevoEntornoCobro(t, conOutboxFalso(pubFalso))
-		e.venderEfectivo(cajaPC, "Queso Cremoso", 280_000, "7790200000016")
+		v := e.venderEfectivo(cajaPC, "Queso Cremoso", 280_000, "7790200000016")
+		// Con el outbox falso, el pedido original se anota a mano en la base: los que siguen son reimpresiones.
+		e.publicarCrudo(servicio.EventoTicketImpresionPedida, map[string]any{"venta_id": v.ID})
 		despertares := pubFalso.Despertares()
 
 		pubFalso.FallarCon(errors.New("disco lleno"))

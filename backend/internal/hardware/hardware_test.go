@@ -262,14 +262,16 @@ func TestFlujo_CP04_Golden(t *testing.T) {
 		f := nuevoFlujo(t)
 		f.cp04(false)
 		f.procesarTodo()
-		f.reloj.Avanzar(5 * time.Minute)
-		if _, err := f.pos.ReimprimirUltimo(f.ctx()); err != nil {
-			t.Fatal(err)
+		for range 2 { // el primer pedido es el original; el segundo, la reimpresión
+			f.reloj.Avanzar(5 * time.Minute)
+			if _, err := f.pos.ReimprimirUltimo(f.ctx()); err != nil {
+				t.Fatal(err)
+			}
+			f.procesarTodo()
 		}
-		f.procesarTodo()
 		env := f.imp.Envios()
-		if len(env) != 2 || !bytes.Equal(env[1], golden(t, "reimpresion")) {
-			t.Fatalf("envíos = %d; quiero [solo-pulso, reimpresion]", len(env))
+		if len(env) != 3 || !bytes.Equal(env[1], golden(t, "efectivo-vuelto")) || !bytes.Equal(env[2], golden(t, "reimpresion")) {
+			t.Fatalf("envíos = %d; quiero [solo-pulso, efectivo-vuelto, reimpresion]", len(env))
 		}
 	})
 

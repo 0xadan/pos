@@ -37,6 +37,7 @@ import {
   tonosError, LABEL_RECIBIDO, pagarRestoCon, TITULO_COBRO, elegirCuenta, elegirMedio, pagoAnotado,
   TITULO_CLIENTE,
 } from './ayudas'
+import { crearCuentaMedios } from './ayudas-medios'
 
 const VISTAS = [
   { width: 1366, height: 768 },
@@ -273,11 +274,11 @@ test('cobro: tocar otro medio en el detalle cambia de medio', async ({ page }) =
     await expect(d.getByTestId('cobro-efectivo')).toHaveCount(0)
     await expect(d.getByTestId('medio-transferencia')).toHaveAttribute('aria-pressed', 'true')
     await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'false')
-    // Y de vuelta a efectivo: el campo arranca vacío (los tramos se rehacen) y con el foco.
+    // Y de vuelta a efectivo: con lo que se había escrito y con el foco.
     await d.getByTestId('medio-efectivo').click()
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
     await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
-    await expect(d.getByLabel(LABEL_RECIBIDO)).toHaveValue('')
+    await expect(d.getByLabel(LABEL_RECIBIDO)).toHaveValue('5.000')
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
   } finally {
@@ -744,6 +745,53 @@ test('cobro (lienzo): los dígitos escriben el monto; Alt+1…Alt+5 y ↑/↓ ca
   }
 })
 
+// FIX-20261231 (prueba del Dueño): ← → cambian de medio como ↑ ↓; con texto, primero mueven el cursor.
+test('cobro (lienzo): con dos cuentas de transferencia, → llega hasta el último medio y ← vuelve', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  // Sin cuentas de otras pruebas: el recorrido saltea QR, que queda sin cuenta.
+  const previas = (await (await page.request.get('/api/cuentas-cobro')).json()) as { cuentas: Array<{ id: number }> }
+  for (const c of previas.cuentas) await bajaCuenta(page, c.id)
+  // Con dos cuentas el foco cae solo en «Cambiar la cuenta»: ahí las flechas también cambian de medio.
+  const cuentas = [
+    await cuentaTransferenciaManual(page),
+    await cuentaTransferenciaManual(page),
+    await crearCuentaMedios(page, { nombre: `Terminal flechas ${Date.now()}`, medio: 'TARJETA' }),
+  ]
+  try {
+    const d = await abrirCobro(page, VISTAS[0], true)
+    const recibido = await aEfectivo(page, d)
+    // Con texto y el cursor en el medio, ← mueve el cursor.
+    await page.keyboard.press('5')
+    await page.keyboard.press('2')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
+    // En la punta izquierda no hay medio anterior; con el campo vacío, → pasa al siguiente.
+    await page.keyboard.press('Backspace')
+    await expect(recibido).toHaveValue('')
+    await page.keyboard.press('ArrowRight')
+    await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
+    await expect(d.getByRole('button', { name: 'Cambiar la cuenta' })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(d.getByTestId('cobro-tarjeta')).toBeVisible()
+    await expect(d.getByTestId('medio-tarjeta')).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('ArrowRight')
+    await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('ArrowLeft')
+    await expect(d.getByTestId('cobro-tarjeta')).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+  } finally {
+    await limpiarTicketSiExiste(page)
+    for (const id of cuentas) await bajaCuenta(page, id)
+  }
+})
+
 // Decisión 13 y Dueño 2026-12-26: Alt+5 sin cliente marca Fiado y pide el cliente ahí mismo; no se puede cobrar.
 test('cobro (lienzo): Alt+5 sin cliente marca Fiado y pide el cliente', async ({ page }) => {
   const d = await abrirCobro(page)
@@ -755,4 +803,116 @@ test('cobro (lienzo): Alt+5 sin cliente marca Fiado y pide el cliente', async ({
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
   await limpiarTicketSiExiste(page)
+})
+
+// RN-15: con el foco en el grupo de cuotas, los dígitos de una lectura del lector no eligen cuotas ni tocan el recargo,
+// termine o no en Enter. A mano el número sigue eligiendo.
+async function rafagaSinEnter(page: Page, codigo: string): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  let hora = Date.now()
+  for (const c of codigo) {
+    hora += 5
+    const comun = { key: c, code: `Digit${c}`, windowsVirtualKeyCode: c.charCodeAt(0), timestamp: hora / 1000 }
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', text: c, unmodifiedText: c, ...comun })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...comun })
+  }
+  await cdp.detach()
+}
+
+for (const conTabla of [true, false]) {
+  test(`cobro: el lector sobre las cuotas no cambia nada ${conTabla ? 'con' : 'sin'} tabla de recargos`, async ({ page }) => {
+    if (conTabla) {
+      const cuotas = [1, 3, 6, 9].map((n) => ({ cuotas: n, recargo_pb: (n - 1) * 500 }))
+      await page.route('**/api/caja/recargos-cuotas', (r) => r.fulfill({ json: { configurado: true, cuotas } }))
+    }
+    await contarTonosError(page)
+    await abrirEmparejada(page)
+    const cuentaId = await cuentaManualTodos(page)
+    try {
+      const d = await abrirCobro(page, VISTAS[0], true)
+      await elegirMedio(page, 'TARJETA')
+      const panel = d.getByTestId('cobro-tarjeta')
+      const grupo = panel.getByRole('group', { name: 'Cuotas', exact: true })
+      const elegida = (n: string) => grupo.getByRole('radio', { name: n, exact: true })
+      await expect(elegida('1')).toBeChecked()
+      const total = panel.getByTestId('cobro-tarjeta-total')
+      const antes = conTabla ? await total.innerText() : ''
+      for (const lectura of [() => escanearConLector(page, '7791234567890'), () => rafagaSinEnter(page, '7791234567890')]) {
+        await grupo.focus()
+        await page.waitForTimeout(MS_HUMANO)
+        await lectura()
+        await page.waitForTimeout(MS_HUMANO)
+        await expect(elegida('1')).toBeChecked()
+        if (conTabla) await expect(total).toHaveText(antes)
+        else await expect(panel.getByRole('textbox', { name: 'Cuotas' })).toHaveCount(0)
+        await expect(d).toBeVisible()
+      }
+      // A mano, un número elige: con tabla la fila; sin tabla abre «Otra» con el número.
+      await grupo.focus()
+      await page.waitForTimeout(MS_HUMANO)
+      await page.keyboard.press('3')
+      if (conTabla) await expect(elegida('3')).toBeChecked()
+      else await expect(panel.getByRole('textbox', { name: 'Cuotas' })).toHaveValue('3')
+      if (!conTabla) {
+        await grupo.focus()
+        await page.waitForTimeout(MS_HUMANO)
+        await page.keyboard.type('12', { delay: 80 })
+        await expect(panel.getByRole('textbox', { name: 'Cuotas' })).toHaveValue('12')
+      }
+    } finally {
+      await limpiarTicketSiExiste(page)
+      await bajaCuenta(page, cuentaId)
+    }
+  })
+}
+
+// Volver a un medio recupera lo cargado en él mientras el cobro siga abierto; al cerrarlo se olvida.
+test('cobro: cambiar de medio y volver no pierde lo cargado; cerrar el cobro lo olvida', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  const primera = await cuentaManualTodos(page)
+  const segunda = await cuentaManualTodos(page)
+  try {
+    const d = await abrirCobro(page, VISTAS[0], true)
+    const recibido = d.getByLabel(LABEL_RECIBIDO)
+    await recibido.fill('900000')
+    await elegirMedio(page, 'TARJETA')
+    const panel = d.getByTestId('cobro-tarjeta')
+    await elegirCuenta(panel, segunda)
+    await panel.getByLabel('Marca', { exact: true }).fill('Visa')
+    await panel.getByRole('radio', { name: '3', exact: true }).click()
+    await panel.getByLabel('Recargo (%)').fill('15')
+    await panel.getByLabel('Lote', { exact: true }).fill('12')
+    await panel.getByLabel('Cupón', { exact: true }).fill('345')
+    for (const volver of [() => page.keyboard.press('Alt+4'), () => d.getByTestId('medio-tarjeta').click()]) {
+      await d.getByTestId('medio-efectivo').click()
+      await expect(recibido).toHaveValue('900.000')
+      await volver()
+      await expect(panel.getByLabel('Marca', { exact: true })).toHaveValue('Visa')
+      await expect(panel.getByRole('radio', { name: '3', exact: true })).toBeChecked()
+      await expect(panel.getByLabel('Recargo (%)')).toHaveValue('15')
+      await expect(panel.getByLabel('Lote', { exact: true })).toHaveValue('12')
+      await expect(panel.getByLabel('Cupón', { exact: true })).toHaveValue('345')
+      await expect(panel.locator('[data-testid="cobro-cuenta"]')).toHaveAttribute('data-cuenta', String(segunda))
+    }
+    // Lo recuperado en efectivo queda seleccionado: escribir lo reemplaza.
+    await d.getByTestId('medio-efectivo').click()
+    await expect(recibido).toBeFocused()
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press('7')
+    await expect(recibido).toHaveValue('7')
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press(' ')
+    await expect(d).toBeVisible()
+    await elegirMedio(page, 'TARJETA')
+    await expect(panel.getByLabel('Lote', { exact: true })).toHaveValue('')
+    await expect(panel.getByLabel('Marca', { exact: true })).toHaveValue('')
+  } finally {
+    await limpiarTicketSiExiste(page)
+    await bajaCuenta(page, primera)
+    await bajaCuenta(page, segunda)
+  }
 })

@@ -23,6 +23,7 @@
   } from '../lib/atajosValores'
   import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import type { PedidoAgregarPesable } from '../lib/ticket'
+  import { elegirConFlecha } from '../teclado/flechas'
   import { esDeRafaga } from '../teclado/lectorDom'
   import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Boton from './base/Boton.svelte'
@@ -107,6 +108,7 @@
     // Complemento de una venta cruzada (RF-84): arranca «Por peso» con los gramos del aviso.
     const inicial = producto.gramosIniciales
     if (inicial !== undefined && inicial > 0) textoGramos = String(inicial)
+    aMano = textoGramos !== ''
     campoGramos?.focus()
   })
 
@@ -182,7 +184,10 @@
   function alEditarGramos(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
     const entrada = editarGramos(el.value, ev as InputEvent, textoGramos)
-    if (!intentarRestaurarTrasRafaga('gramos', entrada, ev)) ponerGramos(entrada)
+    if (!intentarRestaurarTrasRafaga('gramos', entrada, ev)) {
+      aMano = entrada !== ''
+      ponerGramos(entrada)
+    }
     el.value = formatearGramosEntrada(textoGramos)
   }
 
@@ -190,7 +195,10 @@
     const el = ev.currentTarget as HTMLInputElement
     const entrada = entradaDesdeTexto(el.value)
     marcaPunto = marcaPuntoDecimal(el.value)
-    if (!intentarRestaurarTrasRafaga('importe', entrada, ev)) ponerImporte(entrada)
+    if (!intentarRestaurarTrasRafaga('importe', entrada, ev)) {
+      aMano = entrada !== ''
+      ponerImporte(entrada)
+    }
     el.value = formatearEntrada(textoImporte)
   }
 
@@ -249,7 +257,14 @@
     errorLocal = null
     onConfirmar({ productoId: producto.productoId, importeCentavos: imp })
   }
+
+  let filaPesos = $state<HTMLDivElement>()
+  /** Hay un peso o importe escrito a mano (o que ya venía cargado): una flecha no lo pisa. */
+  let aMano = false
 </script>
+
+<!-- ← → eligen el peso rápido; el cursor sigue en «Gramos». -->
+<svelte:window onkeydown={(ev) => { if (!aMano) elegirConFlecha(ev, filaPesos) }} />
 
 <Ventana
   titulo={producto.nombre}
@@ -315,7 +330,7 @@
     </div>
     {#if pestana === 'importe'}<AvisoPuntoDecimal marca={marcaPunto} entrada={textoImporte} />{/if}
     {#if pestana === 'peso'}
-      <div class="flex gap-1.5" role="radiogroup" aria-label="Pesos rápidos">
+      <div bind:this={filaPesos} class="flex gap-1.5" role="radiogroup" aria-label="Pesos rápidos">
         {#each ATAJOS_PESO as a (a.rotulo)}
           <Boton
             sinFoco
@@ -324,7 +339,10 @@
             class="h-8! flex-1 {textoGramos === String(a.gramos) ? 'border-azul! bg-azul-claro!' : ''}"
             disabled={enviando}
             data-testid="atajo-valor"
-            onclick={() => ponerGramos(String(a.gramos))}>{a.rotulo}</Boton
+            onclick={() => {
+              aMano = false
+              ponerGramos(String(a.gramos))
+            }}>{a.rotulo}</Boton
           >
         {/each}
       </div>

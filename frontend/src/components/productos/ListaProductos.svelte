@@ -31,6 +31,7 @@
   import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { hrefGestion } from '../../lib/gestion'
+  import { moverEnFila } from '../../teclado/flechas'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
@@ -415,7 +416,8 @@
       </ListaElegir>
     </div>
     {#if !soloLectura && botonesRevisar.length > 0}
-      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Para revisar" data-testid="para-revisar">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Para revisar" data-testid="para-revisar" onkeydown={moverEnFila}>
         <span class="text-detalle font-semibold text-tinta-suave">Para revisar</span>
         {#each botonesRevisar as f (f.filtro)}
           <button

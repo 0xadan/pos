@@ -3,7 +3,7 @@
   // lienzo (precio gigante, estrella, antes y ahora, cinta, de la semana), con los textos y números de
   // `Partes` (RF-16, ADR 0068). La pantalla no calcula plata: solo da forma a lo que trae el backend.
   import Dibujo from './Dibujo.svelte'
-  import { BLANCO, C, L, P, R, T, W, anchoDigitos, badge, cabecera, con, ean, pie, precio, precioCentrado, tach, type El } from './dibujo'
+  import { ANCHO80, BLANCO, BORDE, L, P, R, T, W, badge, cabecera, con, ean, envolver, nombre, pie, precioLleno, tach, type El } from './dibujo'
   import { DIAS_CORTOS, TEXTOS_CARTEL, datosCartel, diasDeSemana, type DatosCartel } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
 
@@ -14,116 +14,182 @@
   }
   let { partes, modelo }: Props = $props()
 
-  const VW = 72
+  const VW = ANCHO80
   const medio = VW / 2
+  /** Borde derecho del contenido y ancho útil: todo el papel menos `BORDE` de cada lado. */
+  const XD = VW - BORDE
+  const UTIL = XD - BORDE
 
-  function lineas(d: DatosCartel, y: number, s: number, yd: number, sd: number): El[] {
-    const o: El[] = [T(medio, y, d.nombre, s, { a: 'middle', maxw: 66 })]
-    if (d.detalle) o.push(T(medio, yd, d.detalle, sd, { b: false, a: 'middle' }))
-    return o
+  /** Nombre (uno o dos renglones) y presentación desde la línea base `y`; `fin` es la última línea usada. */
+  function titulo(d: DatosCartel, y: number, s = 8): { els: El[]; fin: number } {
+    const n = nombre(medio, y, d.nombre, s, UTIL, 'middle')
+    let fin = y + n.extra
+    if (d.detalle) {
+      fin += 5.6
+      n.els.push(T(medio, fin, d.detalle, 4, { b: false, a: 'middle', maxw: UTIL }))
+    }
+    return { els: n.els, fin }
   }
   /** Oferta por kilo (lámina 0130-2): «el kilo» bien grande debajo del precio; en fiambrería, «los 100 g» y el kilo en chico. */
-  function dePeso(d: DatosCartel, y: number): El[] {
-    const o: El[] = [T(medio, y, d.unidad, 6.4, { a: 'middle', maxw: 66 })]
-    if (d.ppu) o.push(T(medio, y + 4.8, d.ppu, 3.4, { a: 'middle', maxw: 66 }))
-    return o
+  function dePeso(d: DatosCartel, y: number): { els: El[]; fin: number } {
+    const o: El[] = [T(medio, y, d.unidad, 7.6, { a: 'middle', maxw: UTIL })]
+    if (d.ppu) o.push(T(medio, y + 6, d.ppu, 4.4, { a: 'middle', maxw: UTIL }))
+    return { els: o, fin: d.ppu ? y + 6 : y }
   }
-  function cierre(d: DatosCartel, yPpu: number): El[] {
-    if (d.porPeso) return dePeso(d, yPpu + 2)
-    return d.ppu ? [T(medio, yPpu, d.ppu, 2.6, { b: false, a: 'middle' })] : []
+  /** Lo que va debajo del precio: de cuánto es (por kilo) o el precio por kilo o litro. `y` es el borde de arriba. */
+  function cierre(d: DatosCartel, y: number): { els: El[]; fin: number } {
+    if (d.porPeso) {
+      const p = dePeso(d, y + 6.6)
+      return { els: p.els, fin: p.fin + 1.6 }
+    }
+    return d.ppu ? { els: [T(medio, y + 4, d.ppu, 3.6, { b: false, a: 'middle', maxw: UTIL })], fin: y + 5 } : { els: [], fin: y }
+  }
+  function antes(d: DatosCartel, y: number, sufijo = ''): El[] {
+    const txt = `Antes ${d.antesTexto}${sufijo}`
+    return tach(medio, y, txt, Math.min(5.6, (5.6 * UTIL) / Math.max(UTIL, W(txt, 5.6))), true, 'middle')
+  }
+  /** Barras y pie negro a partir de `y`. */
+  function barrasYPie(o: El[], d: DatosCartel, y: number, txt: string): { h: number; els: El[] } {
+    if (d.codigo) {
+      o.push(...ean(medio - 11.9, y + 1.5, d.codigo, 0.25, 8, 2.4))
+      y += 1.5 + 11
+    }
+    const p = pie(VW, y + 1.2, txt)
+    o.push(...p.els)
+    return { h: y + 1.2 + p.h, els: o }
   }
 
   function gigante(d: DatosCartel): { h: number; els: El[] } {
-    const h = 110
     const o: El[] = []
-    if (d.comercio) o.push(T(3, 8, d.comercio.toUpperCase(), 2.4, { ls: 0.4, maxw: 44 }))
-    o.push(T(69, 8, d.fecha, 2.4, { a: 'end' }), L(3, 10.5, 69, 10.5, 0.6))
-    o.push(...lineas(d, 21, 5.2, 26.5, 3))
-    if (d.antesTexto) o.push(...tach(medio, 35, `Antes ${d.antesTexto}${d.porPeso ? ` ${d.unidad}` : ''}`, 3.6, true, 'middle'))
-    if (d.precio) {
-      o.push(T(3, 49, '$', 9), T(9, 84, d.precio.entero, 50, { fit: Math.min(52, anchoDigitos(d.precio.entero, 12.2, 2.2), d.porPeso ? 58 : 58 - W(d.unidad, 3.4)) }))
-      o.push(T(69, 49, d.precio.centavos, 7, { a: 'end' }), L(61, 51, 69, 51, 0.6))
-      if (!d.porPeso) o.push(T(69, 84, d.unidad, 3.4, { a: 'end' }))
+    if (d.comercio) o.push(T(BORDE, 5, d.comercio.toUpperCase(), 3.2, { ls: 0.3, maxw: 46 }))
+    o.push(T(XD, 5, d.fecha, 3.2, { a: 'end' }), L(0, 7, VW, 7, 0.8))
+    const t = titulo(d, 16)
+    o.push(...t.els)
+    let y = t.fin + 2
+    if (d.antesTexto) {
+      o.push(...antes(d, y + 6, d.porPeso ? ` ${d.unidad}` : ''))
+      y += 8
     }
-    o.push(L(3, 86, 69, 86, 0.6))
-    // Con precio por kilo o litro, va debajo de la raya y las barras se achican para dejarle lugar.
-    if (d.porPeso) o.push(...dePeso(d, 93))
-    else if (d.ppu) o.push(T(medio, 90, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 91.5, d.codigo, 0.25, 5.5, 1.7))
-    else o.push(...ean(medio - 11.9, 88.5, d.codigo, 0.25, 7, 1.9))
-    o.push(...pie(VW, h, d.vigenciaMayus))
-    return { h, els: o }
+    if (d.precio) {
+      o.push(...precioLleno(BORDE, XD, y + 35, d.precio.entero, d.precio.centavos, 46, { min: 0.55 }))
+      y += 37
+      if (!d.porPeso) {
+        o.push(T(medio, y + 4.4, d.unidad, 5, { a: 'middle', maxw: UTIL }))
+        y += 6
+      }
+    }
+    o.push(L(0, y + 1.5, VW, y + 1.5, 0.8))
+    const c = cierre(d, y + 2)
+    o.push(...c.els)
+    return barrasYPie(o, d, c.fin, d.vigenciaMayus)
   }
 
   function estrella(d: DatosCartel): { h: number; els: El[] } {
-    const h = 114
     const o: El[] = cabecera(VW, d.banda, d.fecha, d.comercio.toUpperCase())
-    const cy = 32
+    let y = 10
     if (d.ahorroTexto) {
+      const cy = y + 22
       const pts: [number, number][] = []
       for (let i = 0; i < 36; i++) {
-        const r = i % 2 === 0 ? 19 : 15.5
+        const r = i % 2 === 0 ? 22 : 18.4
         pts.push([medio + r * Math.cos((Math.PI * i) / 18 - Math.PI / 2), cy + r * Math.sin((Math.PI * i) / 18 - Math.PI / 2)])
       }
-      o.push(P(pts), T(medio, cy - 3, TEXTOS_CARTEL.ahorras.toUpperCase(), 3.4, { a: 'middle', fill: BLANCO, ls: 0.3 }), T(medio, cy + 7, d.ahorroTexto, 9, { a: 'middle', fill: BLANCO, maxw: 24 }))
+      o.push(P(pts), T(medio, cy - 4, TEXTOS_CARTEL.ahorras.toUpperCase(), 4.6, { a: 'middle', fill: BLANCO, ls: 0.3 }), T(medio, cy + 8, d.ahorroTexto, 11, { a: 'middle', fill: BLANCO, maxw: 32 }))
+      y += 45
     }
-    o.push(...lineas(d, 60, 5.8, 65.5, 2.9))
-    if (d.antesTexto) o.push(...tach(medio, 72.5, `Antes ${d.antesTexto}`, 3.4, true, 'middle'))
-    if (d.precio) o.push(...precioCentrado(medio, 91, d.precio.entero, d.precio.centavos, 21, 62))
-    o.push(...cierre(d, 96.5), ...pie(VW, h, d.vigenciaMayus))
-    return { h, els: o }
+    const t = titulo(d, y + 8)
+    o.push(...t.els)
+    y = t.fin + 2
+    if (d.antesTexto) {
+      o.push(...antes(d, y + 6))
+      y += 8
+    }
+    if (d.precio) {
+      o.push(...precioLleno(BORDE, XD, y + 28, d.precio.entero, d.precio.centavos, 38, { min: 0.65 }))
+      y += 30
+    }
+    const c = cierre(d, y)
+    o.push(...c.els)
+    const p = pie(VW, c.fin + 2, d.vigenciaMayus)
+    return { h: c.fin + 2 + p.h, els: [...o, ...p.els] }
   }
 
   function antesAhora(d: DatosCartel): { h: number; els: El[] } {
-    const h = 116
     const o: El[] = cabecera(VW, d.banda, d.fecha, d.comercio.toUpperCase())
-    o.push(...lineas(d, 20, 5.6, 25.5, 2.9))
+    const t = titulo(d, 18)
+    o.push(...t.els)
+    let y = t.fin + 3
     if (d.antesTexto) {
-      const w = W(d.antesTexto, 9)
-      o.push(R(3, 30, 66, 22, 2, BLANCO, '#000', 0.6), T(8, 38, 'ANTES', 3.2, { ls: 0.5 }), T(64, 47.5, d.antesTexto, 9, { a: 'end' }), L(64 - w - 0.5, 44.5, 64.5, 44.5, 0.9))
+      const s = Math.min(13, (13 * 44) / W(d.antesTexto, 13))
+      const w = W(d.antesTexto, s)
+      o.push(R(BORDE, y, UTIL, 18, 1.5, BLANCO, '#000', 0.8), T(2.4, y + 7, 'ANTES', 4.6, { ls: 0.4 }))
+      o.push(T(XD - 2, y + 13.8, d.antesTexto, s, { a: 'end' }), L(XD - 2 - w - 0.8, y + 9.4, XD - 1.2, y + 9.4, 1.2))
+      y += 18
     }
-    o.push(P([[medio - 4, 54], [medio + 4, 54], [medio, 58.5]]), R(3, 60, 66, 32, 2), T(8, 68, 'AHORA', 3.2, { fill: BLANCO, ls: 0.5 }))
-    if (d.precio) {
-      o.push(...precio(64, 88, d.precio.entero, d.precio.centavos, 17, 55, BLANCO).els)
-    }
-    o.push(...cierre(d, 98), ...pie(VW, h, d.vigenciaMayus))
-    return { h, els: o }
+    o.push(P([[medio - 5, y + 1], [medio + 5, y + 1], [medio, y + 6]]))
+    y += 7
+    o.push(R(0, y, VW, 40), T(1.5, y + 7, 'AHORA', 4.6, { fill: BLANCO, ls: 0.4 }))
+    if (d.precio) o.push(...precioLleno(1.2, VW - 1.2, y + 35, d.precio.entero, d.precio.centavos, 34, { min: 0.65, fill: BLANCO }))
+    y += 40
+    const c = cierre(d, y + 0.5)
+    o.push(...c.els)
+    const p = pie(VW, c.fin + 2, d.vigenciaMayus)
+    return { h: c.fin + 2 + p.h, els: [...o, ...p.els] }
   }
 
   function cinta(d: DatosCartel): { h: number; els: El[] } {
-    const h = 110
-    const o: El[] = con([R(-20, 12, 76, 9), T(18, 18.6, d.banda, 4, { a: 'middle', fill: BLANCO, ls: 0.8, maxw: 60 })], 'rotate(-38 18 18)')
-    o.push(T(69, 8, d.fecha, 2.4, { a: 'end' }))
-    o.push(...lineas(d, 34, 6, 40, 2.9), L(3, 44, 69, 44, 0.6))
-    if (d.antesTexto) o.push(...tach(medio, 52, `Antes ${d.antesTexto}`, 3.4, true, 'middle'))
-    if (d.precio) o.push(...precioCentrado(medio, 72, d.precio.entero, d.precio.centavos, 22, 62))
-    if (d.pct) o.push(...badge(medio, 81, `-${d.pct}`, 4.4, 2, true, 'middle').els)
-    o.push(...cierre(d, 88), ...ean(medio - 11.9, 90, d.codigo, 0.25, 6, 1.8), ...pie(VW, h, d.vigenciaMayus))
-    return { h, els: o }
+    const o: El[] = con([R(-20, 13, 80, 11), T(19, 21, d.banda, 5.4, { a: 'middle', fill: BLANCO, ls: 0.5, maxw: 40 })], 'rotate(-38 19 19)')
+    o.push(T(XD, 5, d.fecha, 3.2, { a: 'end' }))
+    const t = titulo(d, 48) // debajo de la cinta, que en la punta izquierda baja hasta los 41 mm
+    o.push(...t.els, L(0, t.fin + 3, VW, t.fin + 3, 0.8))
+    let y = t.fin + 4
+    if (d.antesTexto) {
+      o.push(...antes(d, y + 7))
+      y += 9
+    }
+    if (d.precio) {
+      o.push(...precioLleno(BORDE, XD, y + 30, d.precio.entero, d.precio.centavos, 40, { min: 0.62 }))
+      y += 32
+    }
+    if (d.pct) {
+      o.push(...badge(medio, y + 9, `-${d.pct}`, 8, 3, true, 'middle').els)
+      y += 12
+    }
+    const c = cierre(d, y)
+    o.push(...c.els)
+    return barrasYPie(o, d, c.fin, d.vigenciaMayus)
   }
 
   function semana(d: DatosCartel, p: Partes): { h: number; els: El[] } {
-    const h = 118
-    const o: El[] = [R(0, 0, VW, 17), T(medio, 8, TEXTOS_CARTEL.ofertaSemana[0], 3.4, { a: 'middle', fill: BLANCO, ls: 0.8 }), T(medio, 15, TEXTOS_CARTEL.ofertaSemana[1], 6.2, { a: 'middle', fill: BLANCO, ls: 1.2 })]
+    const o: El[] = [R(0, 0, VW, 22), T(medio, 8, TEXTOS_CARTEL.ofertaSemana[0], 5.4, { a: 'middle', fill: BLANCO, ls: 0.6, maxw: UTIL }), T(medio, 19, TEXTOS_CARTEL.ofertaSemana[1], 11, { a: 'middle', fill: BLANCO, ls: 1.5, maxw: UTIL })]
     const on = diasDeSemana(p.vigencia)
+    const caja = (UTIL - 6 * 0.8 - 0.6) / 7
     DIAS_CORTOS.forEach((dia, i) => {
-      const x = 3 + i * 9.6
-      o.push(R(x, 20, 8.4, 9, 1.2, on[i] ? '#000' : BLANCO, '#000', 0.5), T(x + 4.2, 26.2, dia, 3, { a: 'middle', fill: on[i] ? BLANCO : '#000' }))
+      const x = BORDE + 0.3 + i * (caja + 0.8)
+      o.push(R(x, 24, caja, 10, 1.2, on[i] ? '#000' : BLANCO, '#000', 0.6), T(x + caja / 2, 30.6, dia, 4.4, { a: 'middle', fill: on[i] ? BLANCO : '#000' }))
     })
-    o.push(T(medio, 34, d.vigenciaTexto, 2.7, { b: false, a: 'middle', maxw: 66 }))
-    o.push(...lineas(d, 45, 5.8, 50.5, 2.9))
-    if (d.antesTexto) o.push(...tach(medio, 58, `Antes ${d.antesTexto}`, 3.4, true, 'middle'))
-    if (d.precio) o.push(...precioCentrado(medio, 80, d.precio.entero, d.precio.centavos, 22, 62))
-    if (d.ahorroTexto) o.push(...badge(medio, 89, `${TEXTOS_CARTEL.ahorras.toUpperCase()} ${d.ahorroTexto}`, 3.8, 1.6, true, 'middle').els)
-    // Con precio por kilo o litro, va debajo del ahorro y las barras bajan y se achican.
-    if (d.porPeso) o.push(...dePeso(d, 97))
-    else if (d.ppu) o.push(T(medio, 94, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 96, d.codigo, 0.25, 5.5, 1.7))
-    else o.push(...ean(medio - 11.9, 93, d.codigo, 0.25, 7, 1.9))
-    o.push(...pie(VW, h, TEXTOS_CARTEL.hastaAgotarMayus))
-    return { h, els: o }
+    const vigencia = envolver(d.vigenciaTexto, 3.8, UTIL)
+    vigencia.forEach((r, i) => o.push(T(medio, 39.6 + i * 4.6, r, 3.8, { b: false, a: 'middle', maxw: UTIL })))
+    const t = titulo(d, 50 + (vigencia.length - 1) * 4.6)
+    o.push(...t.els)
+    let y = t.fin + 2
+    if (d.antesTexto) {
+      o.push(...antes(d, y + 6))
+      y += 8
+    }
+    if (d.precio) {
+      o.push(...precioLleno(BORDE, XD, y + 30, d.precio.entero, d.precio.centavos, 40, { min: 0.62 }))
+      y += 32
+    }
+    if (d.ahorroTexto) {
+      const txt = `${TEXTOS_CARTEL.ahorras.toUpperCase()} ${d.ahorroTexto}`
+      o.push(R(BORDE, y + 1.5, UTIL, 10, 1.2), T(medio, y + 8.8, txt, 6.4, { a: 'middle', fill: BLANCO, maxw: UTIL - 3 }))
+      y += 11.5
+    }
+    const c = cierre(d, y)
+    o.push(...c.els)
+    return barrasYPie(o, d, c.fin, TEXTOS_CARTEL.hastaAgotarMayus)
   }
-
-  // Sin código de la estrella central: un círculo de respaldo no hace falta.
-  void C
 
   const dibujo = $derived.by(() => {
     const d = datosCartel(partes)
@@ -142,4 +208,4 @@
   })
 </script>
 
-<Dibujo w={VW} h={dibujo.h} els={dibujo.els} marco etiqueta={`Cartel ${partes.titulo}`} testid="molde-80-vertical" />
+<Dibujo w={VW} h={dibujo.h} els={dibujo.els} etiqueta={`Cartel ${partes.titulo}`} testid="molde-80-vertical" />

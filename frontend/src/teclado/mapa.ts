@@ -108,11 +108,11 @@ export interface FilaFija {
 }
 
 /**
- * Filas de la ayuda H para el teclado del cobro (T-DIS-05, decisión 13): ↑/↓ cambian el medio y los dígitos siempre
+ * Filas de la ayuda H para el teclado del cobro (T-DIS-05, decisión 13): las flechas cambian el medio y los dígitos siempre
  * escriben el monto. Son teclas fijas del modal; la de cada medio (Alt+1…Alt+5 de fábrica) viene del mapa.
  */
 export const FILAS_MEDIO_COBRO: readonly FilaFija[] = [
-  { tecla: '↑ ↓', descripcion: 'En el cobro: medio anterior o siguiente' },
+  { tecla: '↑ ↓ ← →', descripcion: 'En el cobro: medio anterior o siguiente' },
   { tecla: '0…9', descripcion: 'En el cobro: escribir el monto' },
 ]
 

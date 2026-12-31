@@ -275,6 +275,10 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			accion:      "TICKET_REIMPRESO",
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
+				// El primer pedido es el ticket original (no audita); la reimpresión es el segundo.
+				if s, b := c.pedir("POST", "/api/caja/ticket/reimprimir-ultimo", map[string]any{}, origin); s != http.StatusAccepted {
+					return s, b
+				}
 				return c.pedir("POST", "/api/caja/ticket/reimprimir-ultimo", map[string]any{}, origin)
 			},
 			wantStatus: http.StatusAccepted,

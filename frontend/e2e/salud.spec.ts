@@ -209,12 +209,28 @@ test('aviso de backup fallido (a): banda con «El último backup no se subió a 
   await cerrarPreviaZ(page, z)
 })
 
+/**
+ * Sube los topes ya cargados para que nadie los pase: fiscal-tope.spec deja la categoría C en $10.000.000 y
+ * facturacion-pendiente.spec factura esa misma suma; si caen en la misma parte, aparece «pasó el tope anual».
+ */
+async function sinTopesPasados(page: Page): Promise<void> {
+  const topes = (await (await page.request.get('/api/fiscal/topes')).json()) as Array<{ id: number; vigencia_desde: string }>
+  for (const t of topes) {
+    const r = await page.request.put(`/api/fiscal/topes/${t.id}`, {
+      headers: { Origin: ORIGEN },
+      data: { tope_anual_centavos: 100_000_000_000, vigencia_desde: t.vigencia_desde, pin: PIN_E2E },
+    })
+    expect(r.status(), await r.text()).toBe(200)
+  }
+}
+
 // (b) Backend real: backups sin permiso de escritura → el Z deja el backup FALLIDO → el turno nuevo trae la banda roja.
 test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2», ✕ por turno y previa del Z', async ({ page }) => {
   test.setTimeout(180_000)
   const dirBackups = join(process.env.POS_E2E_TMP ?? '', 'pos-e2e-datos', 'backups')
   await abrirEmparejada(page, { saludReal: true })
   await asegurarTurnoAbierto(page)
+  await sinTopesPasados(page)
   const frase = await page.request.post('/api/backups/frase', {
     headers: { Origin: ORIGEN },
     data: { pin: PIN_E2E, frase: FRASE_BACKUP_E2E, confirmacion: FRASE_BACKUP_E2E },

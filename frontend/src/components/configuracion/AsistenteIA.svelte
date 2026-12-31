@@ -111,7 +111,7 @@
       <Aviso
         tipo="info"
         titulo="Qué sale de tu PC:"
-        texto="tu pregunta y los datos que hacen falta para responderla (ventas, costos, márgenes), solo cuando preguntás. Las fotos de boletas, solo cuando tocás «Leer boleta»."
+        texto="tu pregunta y, para responderla, ventas, costos, márgenes, faltantes, vencimientos, mermas, pagos a proveedores con su nombre, fiado solo en totales y facturado contra el tope. Solo cuando preguntás; las fotos, al tocar «Leer boleta»."
       />
       {#if !b.modulo}
         <Aviso tipo="apagado" titulo="Apagado." texto="El asistente y la lectura con IA no aparecen en el sistema." />

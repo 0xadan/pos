@@ -7,6 +7,7 @@
   import Boton from '../base/Boton.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import Icono from '../base/Icono.svelte'
+  import { moverEnFila } from '../../teclado/flechas'
   import Panel from '../base/Panel.svelte'
   import Tarjeta from '../control/Tarjeta.svelte'
   import { MARCO_TABLA, TABLA, TD, TH, TR } from '../control/tabla'
@@ -105,7 +106,8 @@
     </div>
   {:else}
     <Panel titulo="Productos del grupo" class="min-h-80 flex-1" testid="mapa-tabla" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Grupo">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Grupo" onkeydown={(ev) => moverEnFila(ev, 'button[aria-pressed]')}>
         <Boton tamano="chico" data-testid="mapa-volver" onclick={() => onGrupo(null)}>Volver al mapa</Boton>
         {#each grupos as g (g.id)}
           <button

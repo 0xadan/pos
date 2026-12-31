@@ -14,6 +14,7 @@ const maxLadoSinFondo = 4096
 
 // ImagenEntrada es la foto que se le manda al LLM para quitarle el fondo.
 type ImagenEntrada struct {
+	Modelo   string // "" = el de ia.json
 	MimeType string
 	Datos    []byte
 }

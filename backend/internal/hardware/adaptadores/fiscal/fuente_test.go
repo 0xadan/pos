@@ -404,3 +404,23 @@ func TestFuente_FacturasDePago(t *testing.T) {
 		t.Errorf("la factura de un cobro no nombra ningún ticket (%v)", err)
 	}
 }
+
+// La factura avisa si ya figuraba entregada en papel (para marcar la copia del botón «Imprimir factura»).
+func TestFuente_FacturaImpresa(t *testing.T) {
+	x := nuevoFx(t)
+	cid, _ := x.comprobante(fiscaltest.DatosComprobante{})
+	x.facturar(cid, 7)
+	for _, c := range []struct {
+		entrega any
+		quiero  bool
+	}{{nil, false}, {"DIGITAL", false}, {"RECHAZADO", false}, {"IMPRESO", true}} {
+		x.SQL(`UPDATE comprobante_fiscal SET entrega = ? WHERE id = ?`, c.entrega, cid)
+		f, err := x.f.Factura(t.Context(), cid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Impresa != c.quiero {
+			t.Errorf("entrega %v: Impresa = %v; quiero %v", c.entrega, f.Impresa, c.quiero)
+		}
+	}
+}

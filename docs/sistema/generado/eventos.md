@@ -56,7 +56,6 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go guardar |
 | TicketImpresionPedida | pos | backend/internal/pos/servicio/reimpresion.go reimprimir |
 | TicketImpresionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
-| TicketImpresionPedida | pos | backend/internal/pos/servicio/venta_celular.go ImprimirVentaCelular |
 | VentaConfirmada | pos | backend/internal/pos/servicio/cobro.go CobrarTicket |
 | VentaConfirmada | pos | backend/internal/pos/servicio/cobro_parcial.go confirmarIntegrado |
 | VentaConfirmada | pos | backend/internal/pos/servicio/contingencia.go PasarVentasSinSistema |

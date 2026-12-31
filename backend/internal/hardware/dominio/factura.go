@@ -78,11 +78,25 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 		return nil, ErrNotaCreditoSinAsociado
 	}
 	n := columnas
+	l := encabezadoFactura(d, n, false)
+	if d.NumeroTicket > 0 { // la factura de un cobro de cuenta no tiene ticket
+		l = append(l, izquierda("Según ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10)))
+	}
+	l = append(l, lineaTotal(d.MontoCentavos, n), separadorLinea(n))
+	return append(l, autorizacionFactura(d)...), nil
+}
+
+// encabezadoFactura: emisor, tipo y número del comprobante y receptor; termina en un separador.
+func encabezadoFactura(d DatosFactura, n int, reimpresion bool) []Linea {
+	esNC := d.TipoCbte == tipoCbteNotaCredito
 	var l []Linea
 	if s := strings.TrimSpace(d.RazonSocial); s != "" {
 		l = append(l, Linea{Texto: recortar(s, n), Alineacion: AlinearCentro, Negrita: true})
 	}
 	l = append(l, encabezadoComercio(d.Comercio, n)...)
+	if reimpresion {
+		l = append(l, Linea{Texto: "REIMPRESIÓN", Alineacion: AlinearCentro, Negrita: true})
+	}
 	l = append(l, izquierda(recortar("CUIT: "+d.CUIT, n)))
 	if s := strings.TrimSpace(d.IIBB); s != "" {
 		l = append(l, izquierda(recortar("Ing. Brutos: "+s, n)))
@@ -127,19 +141,19 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 	l = append(l,
 		separadorLinea(n),
 	)
-	if d.NumeroTicket > 0 { // la factura de un cobro de cuenta no tiene ticket
-		l = append(l, izquierda("Según ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10)))
+	return l
+}
+
+// autorizacionFactura: CAE, vencimiento y QR.
+func autorizacionFactura(d DatosFactura) []Linea {
+	l := []Linea{
+		izquierda("CAE: " + d.CAE),
+		izquierda("Vto. CAE: " + fechaDDMMAAAA(d.CAEVto)),
 	}
-	l = append(l,
-		Linea{Texto: dosColumnas("TOTAL", dinero.FormatearImpreso(d.MontoCentavos), n), Negrita: true, DobleAlto: true},
-		separadorLinea(n),
-		izquierda("CAE: "+d.CAE),
-		izquierda("Vto. CAE: "+fechaDDMMAAAA(d.CAEVto)),
-	)
 	if d.URLQR != "" {
 		l = append(l, Linea{QR: d.URLQR, Alineacion: AlinearCentro})
 	}
-	return l, nil
+	return l
 }
 
 // EtiquetaDocFactura es el nombre del documento del receptor; "Doc." si no es DNI, CUIT ni CUIL.

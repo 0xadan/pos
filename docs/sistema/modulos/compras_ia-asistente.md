@@ -6,7 +6,7 @@ agregar algo que pueda consultar, un borrador nuevo, o si una pregunta se corta.
 
 ## Para qué está
 
-El modelo de IA no ve la base. Solo puede pedir una de **16 funciones** fijas: 12 que leen y 4 que dejan un borrador. El
+El modelo de IA no ve la base. Solo puede pedir una de **23 funciones** fijas: 19 que leen y 4 que dejan un borrador. El
 servidor la ejecuta, le devuelve el resultado y el modelo decide si pide otra o contesta. Quien manda es el servidor, que
 corta cuando se llega a un límite.
 
@@ -46,8 +46,21 @@ la venta gana un campo nuevo, no se filtra solo.
 | `compras.go` | `compras_resumen`, `comparar_costos` |
 | `ofertas.go`, `pagos.go`, `caja.go` | `ofertas_vigentes`, `cobros_recibidos`, `caja_turno_actual` |
 | `borradores.go` | `armar_cartel`, que no guarda nada aunque esté en ese archivo |
+| `mercaderia.go` | `que_falta`, `vencimientos`, `mermas` |
+| `negocio.go` | `ventas_por_hora_y_dia`, `pagos_pendientes`, `fiado_totales`, `facturado_vs_tope` |
 
-Ninguna da las ventas por hora ([qué hay hecho](pos-devoluciones-e-informes.md#informes)).
+`ventas_por_hora_y_dia` da cantidades e importes por hora y por día de la semana, en el período (hasta 92 días); lo que se
+ve en el informe de ventas está en [pos-devoluciones-e-informes](pos-devoluciones-e-informes.md#informes).
+
+Dos reglas de las funciones nuevas (T-NUE-156, RN-24):
+
+- **Números largos tapados.** Un nombre de proveedor o de cuenta de cobro que tenga 7 dígitos o más, juntos o con espacios,
+  puntos, guiones o barras, sale con esos dígitos reemplazados por «…» (`compras_ia/adaptadores/herramientas/numeros.go`, `sinNumerosLargos`). Pasa
+  por ahí todo nombre de proveedor o de cuenta antes de ir al modelo.
+- **`fiado_totales` con pocos clientes.** Con menos de 3 deudores no da ningún importe, ni el total, y avisa que son muy
+  pocos. Con 3 o más, la cantidad de clientes sale siempre; el vencido se omite si lo componen 1 o 2 clientes (o si el
+  sin vencer los compone 1 o 2), y los tramos de antigüedad se omiten si alguno cae en 1 o 2 clientes. Cuando falta algún
+  importe, el resultado lo dice (`Algunos importes no se informan…`).
 
 **La descripción y los argumentos van con la función**, en `nueva(…)`, y eso es lo que recibe el modelo. Un argumento es
 un entero o una lista de enteros (con mínimo y máximo; en la lista, de cantidad), un texto de hasta 100 letras o una

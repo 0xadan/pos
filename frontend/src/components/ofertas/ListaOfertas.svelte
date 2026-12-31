@@ -28,6 +28,7 @@
   import { operador } from '../../stores/operador.svelte'
   import { precargarOferta } from '../../stores/ofertaPrecargada'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
+  import { moverEnFila } from '../../teclado/flechas'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Cargando from '../base/Cargando.svelte'
@@ -190,7 +191,8 @@
 {:else if !cargado}
   <Cargando class="p-4 text-center text-control" />
 {:else}
-  <div class="grid shrink-0 grid-cols-2 gap-3 min-[64rem]:grid-cols-4">
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class="grid shrink-0 grid-cols-2 gap-3 min-[64rem]:grid-cols-4" role="group" aria-label="Resumen de ofertas" onkeydown={(ev) => moverEnFila(ev, 'button[aria-pressed]')}>
     {@render tarjeta('activas', 'Vigentes', activas.length, '', 'normal')}
     {@render tarjeta('vencen', 'Vencen pronto', porVencer.length, porVencer.length > 0 ? textoVence(diasParaVencer(porVencer[0], ahora)).replace('vence ', '') : '', 'atencion')}
     {@render tarjeta('bajo-piso', 'Bajo tu margen', bajas.length, bajas.length > 0 ? 'revisala' : '', 'error')}

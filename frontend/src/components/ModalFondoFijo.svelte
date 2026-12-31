@@ -10,6 +10,7 @@
   import { ATAJOS_FONDO, entradaDeCentavos, textoUltimoCierre } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
+  import { elegirConFlecha } from '../teclado/flechas'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
   import { operador } from '../stores/operador.svelte'
@@ -100,6 +101,7 @@
     const e = entradaDesdeTexto(c.value)
     if (!guarda.restaurarSi(ev, (p) => e === entradaDesdeTexto(p.texto))) {
       texto = e
+      aMano = e !== ''
       onEditar()
     }
     c.value = formatearEntrada(texto).replace('$', '')
@@ -109,6 +111,7 @@
     const a = ATAJOS_FONDO.find((x) => x.id === id)
     if (enviando || a === undefined) return
     texto = entradaDeCentavos(a.centavos)
+    aMano = false
     onEditar()
   }
   /** «Ana · Cajero»; sin repetir cuando el nombre es el rol («Dueño»). */
@@ -118,7 +121,17 @@
     const rol = o.rol === 'DUENO' ? 'Dueño' : 'Cajero'
     return o.nombre === rol ? rol : `${o.nombre} · ${rol}`
   })
+
+  let filaAtajos = $state<HTMLDivElement>()
+  /** Hay un importe escrito a mano (o que ya venía cargado): una flecha no lo pisa. */
+  let aMano = false
+  onMount(() => {
+    aMano = texto !== ''
+  })
 </script>
+
+<!-- ← → eligen el importe rápido; el cursor sigue en «Efectivo inicial». -->
+<svelte:window onkeydown={(ev) => { if (!aMano) elegirConFlecha(ev, filaAtajos) }} />
 
 <Ventana
   titulo="Abrir turno"
@@ -143,7 +156,7 @@
     bind:elemento={campo}
     error={error}
   />
-  <div class="flex shrink-0 gap-1.5">
+  <div bind:this={filaAtajos} class="flex shrink-0 gap-1.5">
     {#each ATAJOS_FONDO as a (a.id)}
       <Boton class="flex-1" sinFoco disabled={enviando} aria-pressed={atajo === a.id} data-testid="fondo-atajo-{a.id}" onclick={() => elegirAtajo(a.id)}>{a.nombre}</Boton>
     {/each}

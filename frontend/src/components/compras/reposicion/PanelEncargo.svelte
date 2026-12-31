@@ -11,6 +11,7 @@
   import { hrefGestion } from '../../../lib/gestion'
   import { prepararBoleta } from '../../../stores/boleta.svelte'
   import { irA } from '../../../stores/ruta.svelte'
+  import { moverEnFila } from '../../../teclado/flechas'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
   import Panel from '../../base/Panel.svelte'
@@ -90,7 +91,8 @@
     {#if hojas.length === 0}
       <p class="m-0 text-control text-tinta-suave" data-testid="encargo-sin-fotos">{yo ? 'No sacaste' : `${encargo.comprador} no sacó`} la foto de la boleta.</p>
     {:else}
-      <div class="flex shrink-0 gap-2" role="group" aria-label="Fotos de la boleta">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="flex shrink-0 gap-2" role="group" aria-label="Fotos de la boleta" onkeydown={moverEnFila}>
         {#each hojas as h, n (h.id)}
           <button
             type="button"

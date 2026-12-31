@@ -258,7 +258,7 @@
   <FilaBotones opciones={PESTANAS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo de ajuste" semantica="pestanas" testid="ajuste-tipo" deshabilitado={enviando} estirar sinFoco class="[&>button]:flex-auto!" />
   <div class="flex items-start gap-3">
     <Campo id="ajuste-valor" rotulo="Cuánto" class="flex-1" inputmode="decimal" importe={modo === 'IMPORTE' ? true : 'porcentaje'} value={textoValor} oninput={alEscribir} bind:elemento={campoValor} />
-    <FilaBotones opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Porcentaje o importe" testid="ajuste-modo" deshabilitado={enviando} estirar altoCampo sinFoco class="mt-4.75 w-32.5 [&>button]:flex-auto!" />
+    <FilaBotones opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Porcentaje o importe" testid="ajuste-modo" deshabilitado={enviando} estirar altoCampo sinFoco flechas={textoValor === ''} class="mt-4.75 w-32.5 [&>button]:flex-auto!" />
   </div>
   {#if itemSeleccionado !== null}
     <Circulos opciones={alcances} elegido={alcance} onElegir={elegirAlcance} rotulo="Se aplica a" testid="ajuste-alcance" deshabilitado={enviando} />

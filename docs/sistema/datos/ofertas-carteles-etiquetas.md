@@ -63,6 +63,8 @@ verdad se ofreció. Lo controla el servicio, no la base.
 - Hay **una pendiente por producto**. Un segundo cambio de precio no agrega otra: actualiza el motivo.
 - **`modelo_etiqueta`** son los modelos. El clásico es la única fila sin dibujo (`svg` en `NULL`) y no se puede
   dar de baja. Los de fábrica se pueden sacar y volver a poner; un modelo subido que se da de baja no vuelve.
+  Los cuatro de fábrica (`fabrica` = `precio-grande`, `oferta`, `fiambre`, `chica`) ocupan los 72 mm imprimibles, sin
+  marco (migración 0146). Volver a poner uno trae ese diseño.
 
 ## Trampas
 

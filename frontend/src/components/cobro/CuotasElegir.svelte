@@ -1,7 +1,12 @@
 <script lang="ts">
   // Cuotas sin la tabla de recargos, igual en el ticket y en la deuda: 1, 3, 6 o «Otra», que abre el campo. Con el foco
-  // en los botones, ← → cambian y un número escrito abre «Otra» con ese número (RN-15: se puede seguir sin mouse).
-  import { tick } from 'svelte'
+  // en los botones, un número escrito abre «Otra» con ese número (RN-15: se puede seguir sin mouse). ← → no: el foco
+  // cae solo acá al elegir Tarjeta y las flechas cambian de medio (teclado/caja.ts).
+  import { onDestroy, tick } from 'svelte'
+  import { teclado } from '../../stores/teclado.svelte'
+  import { crearDigitoDiferido } from '../../teclado/digitoDiferido'
+  import { UMBRAL_POR_DEFECTO_MS } from '../../teclado/lector'
+  import { esDeRafaga } from '../../teclado/lectorDom'
   import Campo from '../base/Campo.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
 
@@ -29,6 +34,7 @@
   }
 
   function elegir(opcion: string): void {
+    digito.cancelar()
     if (opcion === 'otra') {
       void abrirOtra('')
       return
@@ -37,20 +43,16 @@
     onCambiar(opcion, conValor(opcion))
   }
 
+  // El primer dígito de una lectura del lector no se distingue: «Otra» se abre recién cuando no vino una ráfaga.
+  const digito = crearDigitoDiferido({
+    umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
+    esDeRafaga,
+    hacer: (escritos) => void abrirOtra(escritos),
+  })
+  onDestroy(digito.cancelar)
+
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.altKey || ev.ctrlKey || ev.metaKey || enviando) return
-    if (/^\d$/.test(ev.key)) {
-      ev.preventDefault()
-      ev.stopPropagation()
-      void abrirOtra(ev.key)
-      return
-    }
-    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
-    ev.preventDefault()
-    ev.stopPropagation()
-    const i = HABITUALES.indexOf(valor)
-    const j = i + (ev.key === 'ArrowRight' ? 1 : -1)
-    if (j >= 0 && j < HABITUALES.length) elegir(HABITUALES[j])
+    if (!enviando && digito.alTeclear(ev)) ev.stopPropagation()
   }
 </script>
 

@@ -232,8 +232,10 @@ func TestOperadorModulos_ReimpresionALaVozDelCajero(t *testing.T) {
 	}); s != http.StatusOK {
 		t.Fatalf("cobrar = %d %s", s, b)
 	}
-	if s, b := c.post("/api/caja/ticket/reimprimir-ultimo", map[string]any{}); s != http.StatusOK && s != http.StatusAccepted && s != http.StatusNoContent {
-		t.Fatalf("reimprimir = %d %s", s, b)
+	for range 2 { // el primer pedido es el ticket original; la reimpresión es el segundo
+		if s, b := c.post("/api/caja/ticket/reimprimir-ultimo", map[string]any{}); s != http.StatusAccepted {
+			t.Fatalf("reimprimir = %d %s", s, b)
+		}
 	}
 	base := abrirBase(t, c.dir)
 	defer func() { _ = base.Cerrar() }()

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"pos/backend/internal/shared/operador"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
@@ -95,7 +96,10 @@ type Deps struct {
 	LecturasLista RegistroLecturasLista
 	Autorizador   Autorizador
 	Config        Config
-	IAHabilitada  bool
+	// Modelos es la elección vigente (nil = la de Config, sin guardar); ModelosIA lista y prueba.
+	Modelos      *Modelos
+	ModelosIA    dominio.ProveedorModelos
+	IAHabilitada bool
 	// IAVigente, si está, manda sobre IAHabilitada: la llave se lee en cada pedido (propuesta 0149).
 	IAVigente func() bool
 	DuenoID   int64
@@ -112,12 +116,17 @@ type Servicio struct {
 	leyendoBoleta bool // una lectura de boleta a la vez (RN-24)
 	leyendoLista  bool // una lectura de lista a la vez (RN-24)
 	sugiriendo    bool // un pedido de sugerencias de categorías a la vez
+
+	cambiandoModelo atomic.Bool // un cambio de modelo a la vez
 }
 
 // Nuevo arma el servicio. Sin Logger usa slog.Default().
 func Nuevo(d Deps) *Servicio {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
+	}
+	if d.Modelos == nil {
+		d.Modelos = NuevosModelos(d.Config)
 	}
 	return &Servicio{d: d, enVuelo: map[int64]struct{}{}}
 }
@@ -147,7 +156,7 @@ type UsoIA struct{ Boletas, Listas, Fondos UsoDelDia }
 
 // Estado dice si la IA está habilitada y si la clave está cargada.
 func (s *Servicio) Estado(ctx context.Context) (EstadoIA, error) {
-	est := EstadoIA{Habilitada: s.iaHabilitada(), Modelo: s.d.Config.Modelo, Lote: s.d.Config.Lote}
+	est := EstadoIA{Habilitada: s.iaHabilitada(), Modelo: s.d.Modelos.Vigentes().Texto, Lote: s.d.Config.Lote}
 	_, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
 	switch {
 	case err == nil:

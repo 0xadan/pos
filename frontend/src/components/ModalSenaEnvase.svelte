@@ -212,7 +212,7 @@
   cerrarDeshabilitado={enviando}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  <FilaBotones opciones={ACCIONES} elegido={accion} onElegir={elegirAccion} etiqueta="Recibir o devolver" semantica="pestanas" testid="sena-accion" deshabilitado={enviando} estirar sinFoco class="[&>button]:flex-auto!" />
+  <FilaBotones opciones={ACCIONES} elegido={accion} onElegir={elegirAccion} etiqueta="Recibir o devolver" semantica="pestanas" testid="sena-accion" deshabilitado={enviando} estirar sinFoco flechas class="[&>button]:flex-auto!" />
   <Campo
     id="sena-descripcion"
     rotulo="Qué es"

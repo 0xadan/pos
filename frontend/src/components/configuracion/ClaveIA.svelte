@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Panel «Clave» de Asistente e IA (H-Asistente-e-IA; T-DIS-16, ADR 0079; RF-82, RN-21, RNF-04), solo con el Dueño:
-  // cargada, falta, no se puede leer o rechazada, nunca el valor ni parte de él. Cargar, cambiar y borrar piden el PIN
+  // Panel «Clave y modelos» de Asistente e IA (H-Modelo-IA; T-DIS-16, ADR 0079, T-NUE-156; RF-82, RN-21, RNF-04), solo
+  // con el Dueño. La clave: cargada, falta, no se puede leer o rechazada, nunca el valor ni parte de él. Cargar, cambiar y borrar piden el PIN
   // del Dueño. La clave vive solo en el campo password de este panel: se vacía al enviar y no va a ningún store.
   import { onMount, untrack } from 'svelte'
   import {
@@ -17,6 +17,7 @@
   import Campo from '../base/Campo.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe, type PedirPin } from './comun'
+  import ModelosIA from './ModelosIA.svelte'
   import Resultado from './Resultado.svelte'
   import { fechaDM } from '../../lib/fechaAR'
 
@@ -108,7 +109,8 @@
   })
 </script>
 
-<Panel titulo="Clave" class="shrink-0" testid="ia-clave" data-estado={estado ?? ''}>
+<!-- La lista de modelos se abre por encima del panel de abajo. -->
+<Panel titulo="Clave y modelos" class="shrink-0 overflow-visible!" testid="ia-clave" data-estado={estado ?? ''}>
   {#if estado === 'configurada'}
     <Aviso tipo="listo" titulo="La clave de la IA está cargada." texto="Se cargó el {cargadaEl}." testid="ia-clave-estado" />
   {:else if estado === 'falta'}
@@ -142,5 +144,6 @@
     </form>
   {/if}
   <Resultado estado={resultado} {error} />
-  <p class="m-0 text-detalle text-tinta-suave">La clave es de Google (Gemini).</p>
+  <ModelosIA {ia} claveVersion="{estado} {cargadaEn}" onLlamada={() => void leerEstado()} />
+  <p class="m-0 text-detalle text-tinta-suave">La clave y los modelos son de Google (Gemini).</p>
 </Panel>

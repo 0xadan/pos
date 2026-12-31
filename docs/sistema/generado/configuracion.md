@@ -208,6 +208,7 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | comercio.json | config/comercio.json | backend/cmd/server/configuracion.go, backend/cmd/server/main.go, backend/cmd/server/pruebaimpresora.go, backend/cmd/server/restaurarpantalla.go, backend/internal/shared/configuracion/primeruso.go |
 | features.json | config/features.json | backend/cmd/server/main.go, backend/cmd/server/restaurarpantalla.go, backend/internal/shared/configuracion/secciones.go |
 | ia.json | config/ia.json | backend/cmd/server/main.go, backend/cmd/server/restaurarpantalla.go |
+| ia_modelo.json | no está en el repo: lo crea la pantalla de Configuración | backend/internal/compras_ia/servicio/modelos.go |
 | importador_starpos.json | config/importador_starpos.json | backend/cmd/server/main.go, backend/cmd/server/restaurarpantalla.go |
 | impresora.json | config/impresora.json | backend/cmd/server/configuracion.go, backend/cmd/server/main.go, backend/cmd/server/pruebaimpresora.go, backend/cmd/server/restaurarpantalla.go |
 | recargos_cuotas.json | no está en el repo: lo crea la pantalla de Configuración | backend/cmd/server/configuracion.go |

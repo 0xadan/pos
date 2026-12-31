@@ -13,7 +13,7 @@
 <div class="flex min-h-0 flex-1 flex-col items-center gap-2 rounded-control border border-linea bg-fondo p-3" data-testid="cartel-vista">
   <div
     bind:this={modo.contenedor}
-    class="min-h-0 w-full flex-1 [&>svg]:mx-auto [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:border [&>svg]:border-black"
+    class="min-h-0 w-full flex-1 [&>svg]:mx-auto [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full"
     data-testid="cartel-lista-vista"
   >
     {#if modo.lista.length > 0}

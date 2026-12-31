@@ -125,6 +125,7 @@
   import VentanaTransferenciaRepetida from '../components/cobro/VentanaTransferenciaRepetida.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
+  import { flechaOcupada, indiceVecino } from '../teclado/flechas'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarFocoCaja } from '../teclado/focoCajaDom'
 import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
@@ -192,7 +193,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
-  let modalCobroCCRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
+  let modalCobroCCRef: { confirmar(): Promise<void>; volver(): boolean; medioCambiable(): boolean; moverMedio(delta: -1 | 1): void } | undefined = $state()
+  /** El cobro que responde a las flechas: el de la deuda si está abierto; si no, el del ticket. */
+  const cobroConMedios = () => (modales.cobroCCAbierto ? modalCobroCCRef : modalCobroRef)
+
+  /** ← → sobre los productos rápidos: el rubro vecino, dando la vuelta. */
+  function moverRubro(paso: -1 | 1): void {
+    const datos = panel.estado.panel
+    if (datos) panel.seleccionarPestana(indiceVecino(panel.estado.pestanaActiva, paso, datos.categorias.length + 1))
+    enfocarCampo()
+  }
 
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
   const clienteAptitud = crearClienteAptitud(api)
@@ -1161,8 +1171,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     elegir_qr: () => modalCobroRef?.elegirQr(),
     elegir_tarjeta: () => modalCobroRef?.elegirTarjeta(),
     elegir_fiado: () => modalCobroRef?.elegirFiado(),
-    medio_anterior: () => modalCobroRef?.moverMedio(-1),
-    medio_siguiente: () => modalCobroRef?.moverMedio(1),
+    medio_anterior: () => cobroConMedios()?.moverMedio(-1),
+    medio_siguiente: () => cobroConMedios()?.moverMedio(1),
+    rubro_anterior: () => moverRubro(-1),
+    rubro_siguiente: () => moverRubro(1),
     billete_1000: () => modalCobroRef?.aplicarBillete('billete_1000'),
     billete_2000: () => modalCobroRef?.aplicarBillete('billete_2000'),
     billete_10000: () => modalCobroRef?.aplicarBillete('billete_10000'),
@@ -1295,7 +1307,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       transferenciaHabilitada: cobro.transferenciaHabilitada,
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
-      cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
+      cobroMedioCambiable: cobroConMedios()?.medioCambiable() ?? false,
+      flechaOcupada: flechaOcupada(ev),
       cobroFaltaCliente: modalCobroRef?.faltaCliente() ?? false,
       cobroPuedeFacturar: modalCobroRef?.puedePedirFactura() ?? false,
       enCampoTexto: cobro.enCampoTexto,

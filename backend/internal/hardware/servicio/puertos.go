@@ -35,6 +35,8 @@ type FuenteTicket interface {
 type FacturaImprimible struct {
 	ComprobanteID int64
 	Datos         dominio.DatosFactura
+	// Impresa: ya figuraba entregada en papel; el papel único del botón sale marcado como copia.
+	Impresa bool
 }
 
 // FacturasVenta es el estado de la facturación de una venta y sus facturas con CAE (T-PC3-06, RF-55, RN-13).

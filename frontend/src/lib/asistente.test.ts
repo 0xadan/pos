@@ -25,7 +25,7 @@ import {
 import datos from './fixtures/asistente.json'
 
 describe('nombres de las funciones', () => {
-  it('las 11 de lectura y las 5 de borrador (decisión 1 de T-PC6-09)', () => {
+  it('las de lectura (con las 7 de T-NUE-156) y las 5 de borrador (decisión 1 de T-PC6-09)', () => {
     expect(NOMBRES_FUNCION).toEqual({
       ventas_resumen: 'Ventas del período',
       productos_mas_vendidos: 'Más vendidos',
@@ -44,6 +44,13 @@ describe('nombres de las funciones', () => {
       cargar_boleta: 'Leer boleta',
       armar_reposicion: 'Armar pedido',
       cambiar_precio: 'Cambiar un precio',
+      que_falta: 'Qué falta reponer',
+      vencimientos: 'Vencimientos',
+      ventas_por_hora_y_dia: 'Ventas por hora y día',
+      mermas: 'Mermas',
+      pagos_pendientes: 'Pagos a proveedores',
+      fiado_totales: 'Fiado en totales',
+      facturado_vs_tope: 'Facturado y tope',
     })
     expect(nombreCorto('productos_mas_vendidos')).toBe('Más vendidos')
     expect(nombreCorto('historial_precio_costo')).toBe('Historial de precio y costo')
@@ -115,6 +122,36 @@ describe('tablaDeResultado', () => {
     expect(tablaDeResultado(null)).toBeNull()
     expect(tablaDeResultado([1, 2])).toBeNull()
     expect(tablaDeResultado({ a_centavos: 1 })).toBeNull()
+  })
+})
+
+describe('tablaDeResultado: las consultas de T-NUE-156', () => {
+  const plata = (texto: string) => ({ centavos: 1, texto })
+
+  it('el fiado con muy pocos clientes es solo el aviso, a la izquierda', () => {
+    const aviso = 'Hay menos de 3 clientes con deuda: son muy pocos para dar totales.'
+    expect(tablaDeResultado({ muy_pocos_clientes: true, aviso })).toEqual({
+      columnas: [{ clave: 'aviso', titulo: 'Aviso', derecha: false }],
+      filas: [[aviso]],
+    })
+  })
+
+  it('los importes que vienen como {centavos, texto} se muestran con su texto', () => {
+    const t = tablaDeResultado({ clientes_con_deuda: 5, deuda_total: plata('$12.000'), mas_de_60_dias: plata('$0') })!
+    expect(t.filas).toEqual([
+      ['Clientes con deuda', '5'],
+      ['Deuda total', '$12.000'],
+      ['Más de 60 días', '$0'],
+    ])
+  })
+
+  it('cada monotributo se identifica por sus cuentas', () => {
+    const t = tablaDeResultado({ desde: '2025-12-31', monotributos: [{ cuentas: ['Mercado Pago', 'Banco'], facturado: plata('$100'), porcentaje_usado_pb: 5 }] })!
+    expect(t.columnas.map((c) => [c.titulo, c.derecha])).toEqual([
+      ['Cuentas', false],
+      ['Facturado', true],
+    ])
+    expect(t.filas).toEqual([['Mercado Pago, Banco', '$100']])
   })
 })
 

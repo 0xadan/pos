@@ -163,8 +163,8 @@ func TestAPI_Asistente_CajeroYDuenoSinVerificar403(t *testing.T) {
 	if err := json.Unmarshal(b, &est); err != nil {
 		t.Fatalf("estado %s: %v", b, err)
 	}
-	if !est.Disponible || est.Motivo != nil || est.UsadosHoy != 0 || est.MaxPasos != 6 || est.Plazo != 90 || est.Cupo != 30 || len(est.Herr) != 16 {
-		t.Errorf("estado = %s; quiero disponible, sin uso, 6 pasos, 90 s, cupo 30 y 16 funciones", b)
+	if !est.Disponible || est.Motivo != nil || est.UsadosHoy != 0 || est.MaxPasos != 6 || est.Plazo != 90 || est.Cupo != 30 || len(est.Herr) != 23 {
+		t.Errorf("estado = %s; quiero disponible, sin uso, 6 pasos, 90 s, cupo 30 y 23 funciones", b)
 	}
 	if s, b := c.pedir("GET", "/api/asistente/conversaciones", nil, nil); s != http.StatusOK || !strings.Contains(string(b), `"conversaciones":[]`) {
 		t.Errorf("los 403 dejaron conversaciones: %d %s", s, b)

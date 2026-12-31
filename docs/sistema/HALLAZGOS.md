@@ -109,8 +109,9 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   que pide el PIN siempre, y con el Dueño verificado no (ADR 0133); el de `ClaseHerramienta`
   (`backend/internal/compras_ia/dominio/asistente.go`) dice que solo existe LECTURA; el de `agregarCodigo` quedó sobre
   `enEspera` (`frontend/src/components/etiquetas/PestanaEtiquetas.svelte`); y el de `NOMBRES_FUNCION`
-  (`frontend/src/lib/asistente.ts`) dice 11 funciones de lectura y 5 de borrador, igual que un título de
-  `asistente.test.ts`, y son 12 y 4. Tandas 9 y 13.
+  (`frontend/src/lib/asistente.ts`) decía 11 funciones de lectura y 5 de borrador, igual que un título de
+  `asistente.test.ts`. Hoy el comentario no da números, pero el mapa `NOMBRES_FUNCION` tiene `cambiar_precio`, que el backend no
+  tiene, y el comentario dice 5 borradores cuando el backend tiene 4. Tandas 9 y 13.
 - **Baja.** Un cartel impreso con un modelo subido por el Dueño queda siempre «Pendiente: cambió la oferta» en la pestaña
   Carteles, aunque no haya cambiado. `EncolarEImprimirConModelo` (`backend/internal/ofertas/servicio/cola_cartel.go`) guarda
   la versión combinada con el modelo (`VersionConModelo`), y `estadoCartel` (`frontend/src/lib/colaCarteles.ts`) la compara

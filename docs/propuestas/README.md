@@ -197,6 +197,9 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0186 | Dónde se guarda lo que se recibe y quién abre la compra (RF-98, 7.2) | aprobada por delegación y aplicada (2026-12-31, v3.62) | T-AND3-06 |
 | 0187 | El vencimiento al dar de alta un producto desde el celular (RF-36) | aprobada por el Dueño y aplicada (2026-12-31, v3.63) | FIX-20261230-decisiones |
 | 0188 | `Enter` con el ticket vacío (CP-98) y `por_importe` (7.2) | aprobada por delegación y aplicada (2026-12-31, v3.63) | FIX-20261230-decisiones |
+| 0189 | Papel único: la Factura C con los renglones cuando un solo medio digital paga toda la venta (RF-04, RF-55, 11.1) | propuesta | FIX-20261231-prueba-real |
+| 0190 | El asistente ve más datos de solo lectura y el Dueño elige el modelo de IA (RF-82, RN-24) | propuesta | T-NUE-156 |
+| 0191 | Flechas ← → en el cobro y las filas de botones; `P` reimprime el último ticket en Escaneo (RF-47, sección 5; revierte en parte la 0059) | propuesta | FIX-20261231-prueba-real |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

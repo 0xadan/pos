@@ -14,6 +14,7 @@
   import Casilla from '../base/Casilla.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import { miles } from '../../lib/dinero'
+  import { moverEnFila } from '../../teclado/flechas'
 
   const TANDA = 12
   const SEGUIR_CADA_MS = 3000
@@ -131,7 +132,8 @@
                 <img class="size-full object-contain" src={t.opciones[t.elegida].url} alt="Foto encontrada para {t.nombre}" draggable="false" onerror={() => (t.rota = true)} />
               {/if}
             </div>
-            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Fotos encontradas">
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Fotos encontradas" onkeydown={moverEnFila}>
               {#each t.opciones as o, i (o.url)}
                 <Boton tamano="renglon" aria-pressed={t.elegida === i} class={t.elegida === i ? 'border-azul bg-azul-claro' : ''} disabled={guardando} onclick={() => { t.elegida = i; t.rota = false; t.sirve = true }}>{nombreFuente(o.fuente)}</Boton>
               {/each}

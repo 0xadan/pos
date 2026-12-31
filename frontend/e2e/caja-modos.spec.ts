@@ -399,6 +399,18 @@ test('modos: lector sin turno → "Primero abrí el turno."', async ({ page }) =
   await page.unroute('**/api/caja/turno')
 })
 
+// Buscar en la ayuda una tecla encuentra su fila aunque muestre más de una.
+test('modos: la ayuda encuentra una fila por cualquiera de sus teclas', async ({ page }) => {
+  await cajaLista(page)
+  await page.keyboard.press('h')
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
+  const buscar = ayuda.getByRole('searchbox').or(ayuda.getByLabel('Buscar en la ayuda')).first()
+  for (const [tecla, accion] of [['p', 'reimprimir_ultimo'], ['Alt+P', 'reimprimir_ultimo'], ['←', 'panel_pestana_1']]) {
+    await buscar.fill(tecla)
+    await expect(ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="${accion}"]`), tecla).toBeVisible()
+  }
+})
+
 // RF-27 huecos 6, 7 y 15: H abre la ayuda generada del mapa (disponibles,
 // "Próximamente", "Desde PC-x", eliminadas); H, Esc y Alt+V la cierran; una
 // tecla del mapa sin implementar avisa y no toca el ticket.
@@ -441,9 +453,12 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   const acciones = (await ayuda.locator('[data-testid="ayuda-fila"]').evaluateAll((fs) => fs.map((f) => f.getAttribute('data-acciones') ?? ''))).flatMap((a) => a.split(' '))
   expect(acciones).toHaveLength(51)
   expect(new Set(acciones).size).toBe(51)
-  for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I', 'P']) {
+  for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I']) {
     await expect(ayuda.getByTestId('ayuda-eliminadas')).toContainText(k)
   }
+  // FIX-20261231: «P» sola también reimprime, así que ya no figura sin uso.
+  await expect(ayuda.getByTestId('ayuda-eliminadas')).not.toContainText(/\bP\b/)
+  await expect(fila('reimprimir_ultimo')).toHaveAttribute('data-tecla', 'P Alt+P')
   // Hallazgo 6 (hueco 15): también las teclas fijas, las bloqueadas y las reservadas de la API.
   const fijas = ayuda.getByTestId('ayuda-fija')
   // T-DIS-05, decisión 13: más las dos del teclado del cobro (↑ ↓ y los dígitos del monto); Alt+1…Alt+5 salen del mapa (D41). Y las dos de «Tickets en espera» (CP-98).

@@ -61,7 +61,7 @@ func (c *Cliente) LeerLista(ctx context.Context, clave registro.Secreto, doc dom
 	}
 	tope := cmp.Or(c.cfg.ListaMaxOutputTokens, c.cfg.MaxOutputTokens)
 	cuerpo, err := json.Marshal(pedidoBoleta{
-		Model:             c.cfg.Modelo,
+		Model:             cmp.Or(doc.Modelo, c.cfg.Modelo),
 		Store:             false,
 		SystemInstruction: instruccionLista,
 		Input: []contenidoEntrada{

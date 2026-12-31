@@ -1253,17 +1253,17 @@ describe('teclado caja: Alt+P reimprime el último ticket (T-PC1-17, T-DIS-11)',
     expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(true)
   })
 
-  // RF-47 (propuesta 0059): la P sola no hace nada en Escaneo; reimprime Alt+P.
+  // RF-47: reimprime Alt+P; desde FIX-20261231 (pedido del Dueño) también la P sola.
   it('Alt+P (también con Bloq Mayús o Shift) en Escaneo → reimprimir_ultimo', () => {
     expect(accionCaja(t('p', { alt: true }), ESCANEO)).toBe('reimprimir_ultimo')
     expect(accionCaja(t('P', { alt: true }), ESCANEO)).toBe('reimprimir_ultimo')
     expect(accionCaja(t('P', { alt: true, shift: true }), ESCANEO)).toBe('reimprimir_ultimo')
   })
 
-  it('RF-47: p, P y Shift+P sin Alt no hacen nada en Escaneo', () => {
-    expect(accionCaja(t('p'), ESCANEO)).toBe('ninguna')
-    expect(accionCaja(t('P'), ESCANEO)).toBe('ninguna')
-    expect(accionCaja(t('P', { shift: true }), ESCANEO)).toBe('ninguna')
+  it('RF-47: p, P y Shift+P sin Alt también reimprimen en Escaneo', () => {
+    expect(accionCaja(t('p'), ESCANEO)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('P'), ESCANEO)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('P', { shift: true }), ESCANEO)).toBe('reimprimir_ultimo')
   })
 
   it('de cualquier turno y sin tocar el ticket en curso: sin turno, con aviso y con entrada', () => {
@@ -1821,5 +1821,61 @@ describe('teclado caja: + y - en el ticket', () => {
       expect(accionCaja(t(k), SIN_TURNO)).toBe('ninguna')
       expect(accionCaja(t(k), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
     }
+  })
+})
+
+// FIX-20261231: ← → eligen el medio igual que ↑ ↓, salvo que la flecha sea del elemento con foco.
+describe('cobro: ← → cambian de medio (FIX-20261231)', () => {
+  const COBRO: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo', cobroMedioCambiable: true }
+
+  it('← es el anterior y → el siguiente, en el ticket y en la deuda', () => {
+    for (const ctx of [COBRO, { ...ESCANEO, modalAbierto: true, cobroCCAbierto: true, cobroMedioCambiable: true }]) {
+      expect(accionCaja(t('ArrowLeft'), ctx)).toBe('medio_anterior')
+      expect(accionCaja(t('ArrowRight'), ctx)).toBe('medio_siguiente')
+      expect(accionCaja(t('ArrowUp'), ctx)).toBe('medio_anterior')
+      expect(accionCaja(t('ArrowDown'), ctx)).toBe('medio_siguiente')
+    }
+  })
+
+  it('mismas guardas que ↑ ↓, y no si la flecha es del campo o del grupo con foco', () => {
+    for (const k of [t('ArrowRight', { repeat: true }), t('ArrowRight', { alt: true }), t('ArrowRight', { ctrl: true })]) {
+      expect(accionCaja(k, COBRO)).toBe('ninguna')
+    }
+    expect(accionCaja(t('ArrowRight'), { ...COBRO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('ArrowRight'), { ...COBRO, cobroMedioCambiable: false })).toBe('ninguna')
+    expect(accionCaja(t('ArrowRight'), { ...COBRO, flechaOcupada: true })).toBe('ninguna')
+  })
+})
+
+describe('Escaneo: ← → cambian el rubro de los productos rápidos (FIX-20261231)', () => {
+  it('← anterior y → siguiente con el campo libre', () => {
+    expect(accionCaja(t('ArrowLeft'), ESCANEO)).toBe('rubro_anterior')
+    expect(accionCaja(t('ArrowRight'), ESCANEO)).toBe('rubro_siguiente')
+    expect(accionCaja(t('ArrowRight'), { ...ESCANEO, flechaOcupada: true })).toBe('ninguna')
+    expect(accionCaja(t('ArrowRight'), { ...ESCANEO, turno: 'sin_turno' })).toBe('ninguna')
+    expect(accionCaja(t('ArrowRight', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('ArrowRight'), { ...ESCANEO, busqueda: true })).toBe('ninguna')
+  })
+})
+
+describe('Escaneo: P también reimprime el último ticket (FIX-20261231, RF-47)', () => {
+  it('P y p reimprimen, con o sin turno; Alt+P sigue', () => {
+    for (const turno of ['abierto', 'sin_turno'] as const) {
+      expect(accionCaja(t('p'), { ...ESCANEO, turno })).toBe('reimprimir_ultimo')
+      expect(accionCaja(t('P'), { ...ESCANEO, turno })).toBe('reimprimir_ultimo')
+      expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, turno })).toBe('reimprimir_ultimo')
+    }
+  })
+
+  it('no con ventana abierta, en Búsqueda, repetida ni en ráfaga del lector', () => {
+    expect(accionCaja(t('p'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, busqueda: true })).toBe('ninguna')
+    expect(accionCaja(t('p', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+  })
+
+  it('si P está asignada a otra acción de Escaneo, gana el mapa', () => {
+    const mapa = crearMapa([{ accion: 'consultar_precio', tecla: 'P', modo: 'escaneo', descripcion: '', etapa: 'PC-1' }])
+    expect(accionCaja(t('p'), { ...ESCANEO, mapa })).toBe('abrir_consultor')
   })
 })

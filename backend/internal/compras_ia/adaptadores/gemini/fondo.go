@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -49,7 +50,7 @@ type respuestaImagen struct {
 // los bytes de la primera imagen de model_output, sin validarlos (RF-56).
 func (c *Cliente) QuitarFondo(ctx context.Context, clave registro.Secreto, img dominio.ImagenEntrada) ([]byte, error) {
 	cuerpo, err := json.Marshal(pedidoImagen{
-		Model: c.cfg.ModeloImagen,
+		Model: cmp.Or(img.Modelo, c.cfg.ModeloImagen),
 		Store: false,
 		Input: []contenidoEntrada{
 			{Type: "text", Text: instruccionFondo},

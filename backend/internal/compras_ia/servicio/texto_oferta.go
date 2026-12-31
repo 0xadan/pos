@@ -97,6 +97,7 @@ func (s *Asistente) pedirTexto(ctx context.Context, dispID int64, clave registro
 	s.mu.Unlock()
 
 	resp, err := s.d.Conversador.Turno(run, clave, dominio.PedidoTurno{
+		Modelo:      s.d.Modelos.Vigentes().Texto,
 		Instruccion: instruccion,
 		Historial:   []dominio.Entrada{{Tipo: dominio.EntradaDueno, Texto: string(datos)}},
 	})

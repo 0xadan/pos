@@ -31,19 +31,26 @@
   } = $props()
 
   let busqueda = $state('')
+  // «P» sola también reimprime en la caja (teclado/caja.ts), salvo que el mapa la use en Escaneo para otra cosa.
+  const pLibre = $derived(!filas.some((f) => f.tecla === 'P' && (f.modo === 'escaneo' || f.modo === 'global')))
   const columnas = $derived.by(() => {
     const q = normalizarNombre(busqueda)
-    const todas = columnasAyuda(filas, fijas)
+    const todas = columnasAyuda(filas, fijas).map((c) => ({
+      ...c,
+      filas: c.filas.map((f) => {
+        if (pLibre && f.acciones.includes('reimprimir_ultimo')) return { ...f, tecla: `P ${f.tecla}` }
+        // ← → también pasan de rubro en los productos rápidos (teclado/caja.ts).
+        return f.acciones.includes('panel_pestana_1') ? { ...f, tecla: `← → ${f.tecla}` } : f
+      }),
+    }))
     if (q === '') return todas
-    return todas.map((c) => ({ ...c, filas: c.filas.filter((f) => normalizarNombre(f.texto).includes(q) || f.tecla.toLowerCase() === q) }))
+    // Una fila puede mostrar varias teclas: alcanza con que se busque una.
+    const esTecla = (tecla: string): boolean => tecla.split(' ').some((k) => normalizarNombre(k) === q)
+    return todas.map((c) => ({ ...c, filas: c.filas.filter((f) => normalizarNombre(f.texto).includes(q) || esTecla(f.tecla)) }))
   })
-  // P ya no reimprime en la caja (es Alt+P): solo sirve dentro del cobro, así que en Escaneo queda sin uso (RF-47).
-  // Si una instalación vieja sigue con P para reimprimir (su atajos.json), P no se lista como sin uso.
-  const pReimprime = $derived(filas.some((f) => f.tecla === 'P' && f.accion === 'reimprimir_ultimo'))
-  const sinUsoEscaneo = $derived(eliminadas.includes('P') || pReimprime ? eliminadas : [...eliminadas, 'P'])
   const sinUso = $derived(
     [
-      { testid: 'ayuda-eliminadas', texto: 'Sin uso', teclas: sinUsoEscaneo },
+      { testid: 'ayuda-eliminadas', texto: 'Sin uso', teclas: eliminadas },
       { testid: 'ayuda-bloqueadas', texto: 'Bloqueadas', teclas: bloqueadas },
       { testid: 'ayuda-reservadas', texto: 'Reservadas', teclas: reservadas },
     ].filter((g) => g.teclas.length > 0),

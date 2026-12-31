@@ -17,4 +17,8 @@ export interface ItemMenu {
   /** Línea separadora antes del ítem. */
   separador?: boolean
   testid?: string
+  /** Solo en la lista de un campo: dato en gris pegado al texto. */
+  nota?: string
+  /** Solo en la lista de un campo: es el que está en uso; lleva tilde y esta palabra. */
+  marca?: string
 }

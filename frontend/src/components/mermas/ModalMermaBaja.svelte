@@ -69,6 +69,8 @@
   let errorCantidad = $state<string | null>(null)
   let errorMotivo = $state<string | null>(null)
   let enviando = $state(false)
+  /** Hay una lectura sin respuesta: hasta que llegue, lo elegido puede ser el producto anterior (RN-15). */
+  let leyendo = $state(false)
   // svelte-ignore state_referenced_locally
   const darDeBaja = crearBajaSinRepetir(cliente)
 
@@ -167,6 +169,7 @@
   function limpiar(): void {
     buscador.cancelar()
     lecturaN++
+    leyendo = false
     texto = ''
     resultados = []
     elegido = null
@@ -195,6 +198,7 @@
     if (enviando) return false
     // Dos lecturas seguidas: solo vale la última (la respuesta vieja no pisa el producto nuevo).
     const n = ++lecturaN
+    leyendo = true
     try {
       const p = await cliente.consultarCodigo(codigo)
       if (n !== lecturaN) return true
@@ -209,12 +213,14 @@
       if (n !== lecturaN) return true
       aviso = mensajeConsultor(e)
       return false
+    } finally {
+      if (n === lecturaN) leyendo = false
     }
   }
 
   /** Enter (lo reparte la caja): elige el resultado marcado; con producto, registra la baja. */
   export async function confirmar(): Promise<void> {
-    if (enviando) return
+    if (enviando || leyendo) return
     if (elegido === null) {
       if (listaAbierta) elegirFila(resultados[activo])
       else aviso = 'Elegí un producto.'
@@ -364,6 +370,6 @@
     {/if}
 
     <span class="flex-1"></span>
-    <Boton variante="peligro-lleno" tamano="grande" class="w-full" data-testid="baja-confirmar" ocupado={enviando} disabled={!puede} onclick={() => void confirmar()}>{TEXTO_BOTON_BAJA}</Boton>
+    <Boton variante="peligro-lleno" tamano="grande" class="w-full" data-testid="baja-confirmar" ocupado={enviando} disabled={!puede || leyendo} onclick={() => void confirmar()}>{TEXTO_BOTON_BAJA}</Boton>
   </div>
 </Panel>

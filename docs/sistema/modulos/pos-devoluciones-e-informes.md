@@ -47,10 +47,14 @@ pasa la mitad (`excedePermiso`).
 ## Consultar y reimprimir
 
 - `ListarVentasDelPeriodo` y `DetalleVenta` alimentan la ventana de Consultar ventas (`Alt+T`).
-- `ReimprimirUltimo` (`Alt+P`) busca la última venta **confirmada** de esa pantalla. Una con devolución no cuenta:
+- Al pedir la reimpresión, la caja avisa «Imprimiendo ticket Nº N» (`mensajeReimprimiendo`, `frontend/src/lib/impresora.ts`).
+- `ReimprimirUltimo` (`P` y `Alt+P` en Escaneo) busca la última venta **confirmada** de esa pantalla. Una con devolución no cuenta:
   hay que buscarla en Consultar ventas.
 - `ReimprimirComprobante` imprime una sola factura, y solo si ya tiene CAE (el número con que ARCA la autoriza).
-- Reimprimir no pide PIN y queda en la auditoría. Pasa por la cola, con 120 segundos de ventana desde que se pide.
+- Reimprimir no pide PIN. El **primer** pedido del ticket de una venta (el del cobro, o el primero de `Alt+P`/`Alt+T` si el
+  cobro no imprimió) sale sin «REIMPRESIÓN», sin auditoría y esperando el CAE si hay facturación en curso. Los siguientes
+  salen con «REIMPRESIÓN» y quedan en la auditoría (`TICKET_REIMPRESO`); «Imprimir factura» también audita. Pasa por la cola, con
+  120 segundos de ventana desde que se pide.
 - `AbrirCajonSinVenta` (`G`) pide PIN, o el permiso «abrir cajón».
 
 ## Informes

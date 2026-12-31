@@ -299,7 +299,7 @@ func nombresActivos(ps []catdominio.Proveedor) string {
 		if len(nombres) == maxNombresError {
 			break
 		}
-		nombres = append(nombres, p.Nombre)
+		nombres = append(nombres, sinNumerosLargos(p.Nombre))
 	}
 	return strings.Join(nombres, ", ")
 }
@@ -313,7 +313,8 @@ func proveedorPorNombre(ctx context.Context, d Dependencias, nombre string) (cat
 	buscado := catdominio.NormalizarTexto(nombre)
 	var coinciden []catdominio.Proveedor
 	for _, p := range ps {
-		if catdominio.NormalizarTexto(p.Nombre) == buscado {
+		// El modelo pudo ver el nombre con los números tapados: también se encuentra así.
+		if catdominio.NormalizarTexto(p.Nombre) == buscado || catdominio.NormalizarTexto(sinNumerosLargos(p.Nombre)) == buscado {
 			coinciden = append(coinciden, p)
 		}
 	}
@@ -345,7 +346,7 @@ func resultadoPedido(v catservicio.PedidoVista, yaHabia bool, omitidos int) domi
 		items = append(items, item{Nombre: it.Descripcion, Cantidad: cantidadTexto(it.Cantidad, unidad)})
 	}
 	return dominio.Resultado{Datos: map[string]any{
-		"pedido_id": v.ID, "proveedor": v.ProveedorNombre, "items": items, "total_items": len(v.Items), "ya_habia": yaHabia, "omitidos": omitidos,
+		"pedido_id": v.ID, "proveedor": sinNumerosLargos(v.ProveedorNombre), "items": items, "total_items": len(v.Items), "ya_habia": yaHabia, "omitidos": omitidos,
 	}, Filas: len(items), Recortado: len(v.Items) > len(items)}
 }
 

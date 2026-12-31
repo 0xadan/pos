@@ -177,6 +177,8 @@ test('confirmar el cambio de precio del grupo: «3 productos» y 3 etiquetas (09
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await page.getByRole('dialog', { name: '¿Cambiar el precio del grupo?' }).getByRole('button', { name: 'Cambiar los 3' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // La ventana se cierra al confirmar y la ficha sigue en «Guardando…»: recién «Guardado» dice que el servidor lo tiene.
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
   for (const id of [ids.a, ids.b, ids.c]) expect((await producto(page, id)).precio_venta_centavos).toBe(280_000)
   for (const p of Object.values(PRODUCTOS)) expect(await etiquetasPendientes(page, p.nombre)).toBe(1)
 })

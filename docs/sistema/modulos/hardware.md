@@ -60,12 +60,16 @@ salir un papel o un pulso de más. Es un riesgo aceptado (ADR 0018).
 
 ### El ticket espera la factura
 
-Una venta con pago digital imprime el ticket y, detrás, una factura por cada pago, cada una con su corte. ARCA tarda
-unos segundos en dar el CAE (el número que autoriza la factura), así que el ticket espera hasta 10 segundos desde la
-confirmación. Mientras tanto suelta la cola, se vuelve a mirar cada 2 segundos y se despierta apenas termina una
-emisión. Esperar no gasta intentos.
+Una venta con pago digital imprime el ticket y, detrás, una factura por cada pago, cada una con su corte. Si un único
+medio digital paga toda la venta, sin vuelto, no hay ticket: sale solo la Factura C con los renglones, los pagos y el
+pie (el papel único, RF-55; `factura_detalle.go`). Con mixtos, el ticket y las facturas como antes. ARCA tarda unos
+segundos en dar el CAE (el número que autoriza la factura), así que el ticket espera hasta 10 segundos desde la
+confirmación, y el papel único espera lo mismo. Mientras tanto suelta la cola, se vuelve a mirar cada 2 segundos y se
+despierta apenas termina una emisión. Esperar no gasta intentos. En el papel único, «Imprimir factura» (`Alt+T`) lleva
+«REIMPRESIÓN» si esa factura ya figuraba entregada en papel; la factura común no lleva esa marca.
 
-No espera cuando no sirve: si la facturación ya falló, si no hay nada que facturar o si es una reimpresión. Si el CAE
+No espera cuando no sirve: si la facturación ya falló, si no hay nada que facturar o si es una reimpresión (desde el
+segundo pedido del ticket de la venta; el primero sí espera). Si el CAE
 no llegó a tiempo, el ticket sale con «Comprobante en trámite» y la factura se saca después desde `Alt+T`. El
 comprobante de un cobro de cuenta (`Alt+W`) espera igual, pero su factura se saca reimprimiendo ese comprobante.
 

@@ -191,25 +191,89 @@ export function precio(xr: number, yb: number, entero: string, cent: string, s: 
     w: precioAncho(entero, cent, sc),
   }
 }
-/** Precio centrado en `cx` (achicado hasta que entre en `maxw`). */
-export function precioCentrado(cx: number, yb: number, entero: string, cent: string, s: number, maxw: number, fill = NEGRO): El[] {
-  let sc = s
-  while (precioAncho(entero, cent, sc) > maxw && sc > 4) sc -= 0.25
-  return precio(cx + precioAncho(entero, cent, sc) / 2, yb, entero, cent, sc, undefined, fill).els
-}
-/** Cabecera negra de las etiquetas de 80 mm: pastilla blanca con la banda, comercio (si hay lugar) y fecha. */
-export function cabecera(w: number, pill: string, fecha: string, tienda: string, h = 7): El[] {
-  const o: El[] = [R(0, 0, w, h + 0.8)]
-  const pw = W(pill, 2.9) + 0.35 * pill.length + 3
-  o.push(R(2.6, 1.9, pw, h - 2.2, 1.1, BLANCO))
-  o.push(T(2.6 + pw / 2, 1.9 + (h - 2.2) * 0.74, pill, 2.9, { a: 'middle', ls: 0.35 }))
-  if (tienda && pw < 17) o.push(T(2.6 + pw + (w - 2.6 - pw - 12) / 2, 1.9 + (h - 2.2) * 0.72, tienda, 2.2, { a: 'middle', fill: BLANCO, ls: 0.3 }))
-  o.push(T(w - 2.6, 1.9 + (h - 2.2) * 0.72, fecha, 2.5, { a: 'end', fill: BLANCO }))
+// ---------- Etiquetas de 80 mm: sin marco, a todo el ancho del papel (72 mm = 576 puntos) ----------
+/** Ancho del papel imprimible y margen de rayas, recuadros y textos contra el borde. */
+export const ANCHO80 = 72
+export const BORDE = 0.4
+
+/** Palabras en renglones de hasta `maxw` (una palabra sola más ancha queda en su renglón). */
+export function envolver(txt: string, s: number, maxw: number): string[] {
+  const o: string[] = []
+  for (const palabra of txt.split(' ').filter((x) => x)) {
+    const junto = o.length > 0 ? `${o[o.length - 1]} ${palabra}` : palabra
+    if (o.length > 0 && W(junto, s) <= maxw) o[o.length - 1] = junto
+    else o.push(palabra)
+  }
   return o
 }
-/** Franja negra del pie con la vigencia. */
-export function pie(w: number, h: number, txt: string): El[] {
-  return [R(0, h - 8.6, w, 8.6), T(w / 2, h - 3.4, txt, 2.5, { a: 'middle', fill: BLANCO, maxw: w - 6 })]
+
+/**
+ * Nombre en renglones (dos, o `max` en las columnas angostas): si entra apretando poco, uno; si no, se parte,
+ * achicando la letra hasta el 65 %. `y` es la línea base del primero; `extra`, lo que se corre lo que sigue.
+ */
+export function nombre(x: number, y: number, txt: string, s: number, maxw: number, a: Ancla = 'start', max = 2): { els: El[]; extra: number } {
+  if (W(txt, s) <= maxw * 1.15) return { els: [T(x, y, txt, s, { a, maxw })], extra: 0 }
+  let sc = s
+  let r = envolver(txt, sc, maxw)
+  while (sc > s * 0.65 && (r.length > max || r.some((t) => W(t, sc) > maxw * 1.15))) {
+    sc -= 0.25
+    r = envolver(txt, sc, maxw)
+  }
+  if (r.length > max) r = [...r.slice(0, max - 1), r.slice(max - 1).join(' ')]
+  const paso = sc * 1.1
+  return { els: r.map((t, i) => T(x, y + i * paso, t, sc, { a, maxw })), extra: (r.length - 1) * paso }
+}
+
+/**
+ * Precio que llena de `x0` a `x1`: `$`, entero y centavos con la letra `s`; si no entra se aprieta (hasta
+ * `min`) y recién después se achica; si sobra lugar, se estira hasta un 20 %.
+ */
+export function precioLleno(x0: number, x1: number, yb: number, entero: string, cent: string, s: number, o: { min?: number; fill?: string } = {}): El[] {
+  const min = o.min ?? 0.75
+  const fill = o.fill ?? NEGRO
+  const avail = x1 - x0
+  let sc = s
+  while (precioAncho(entero, cent, sc) * min > avail && sc > 4) sc -= 0.25
+  const natural = precioAncho(entero, cent, sc)
+  const f = Math.min(avail / natural, 1.2)
+  const wd = W('$', sc * 0.42) * f
+  const wi = W(entero, sc) * f
+  const wc = W(cent, sc * 0.38) * f
+  const xd = x0 + (avail - natural * f) / 2
+  const xi = xd + wd + 0.5 * f
+  const xc = xi + wi + 0.4 * f
+  const cap = sc * 0.72
+  const yc = yb - cap + sc * 0.38 * 0.72
+  return [
+    T(xd, yb - cap + sc * 0.42 * 0.72, '$', sc * 0.42, { fill, fit: wd }),
+    T(xi, yb, entero, sc, { fill, fit: wi }),
+    T(xc, yc, cent, sc * 0.38, { fill, fit: wc }),
+    L(xc, yc + 1, xc + wc, yc + 1, Math.max(0.4, sc * 0.035), fill),
+  ]
+}
+
+/** Cabecera negra de las etiquetas de 80 mm: pastilla blanca con la banda, comercio (si hay lugar) y fecha. */
+export function cabecera(w: number, pill: string, fecha: string, tienda: string, h = 9): El[] {
+  const o: El[] = [R(0, 0, w, h)]
+  const pw = Math.min(W(pill, 4) + 0.35 * pill.length + 3, 44)
+  o.push(R(1, 1.4, pw, h - 2.8, 1.1, BLANCO))
+  o.push(T(1 + pw / 2, h - 3, pill, 4, { a: 'middle', ls: 0.35, maxw: pw - 2 }))
+  const libre = w - 1 - W(fecha, 3.4) - 1.5 - (1 + pw + 1.5)
+  // El comercio va solo si se lee: apretado a menos del 80 % no entra.
+  if (tienda && libre >= W(tienda, 2.8) * 0.8) o.push(T(1 + pw + 1.5 + libre / 2, h - 3.2, tienda, 2.8, { a: 'middle', fill: BLANCO, maxw: libre }))
+  o.push(T(w - 1, h - 3.1, fecha, 3.4, { a: 'end', fill: BLANCO }))
+  return o
+}
+/** Franja negra del pie con la vigencia, en los renglones que haga falta. `y` es su borde de arriba. */
+export function pie(w: number, y: number, txt: string, s = 3.4): { els: El[]; h: number } {
+  const corte = txt.indexOf(' O HASTA ')
+  const partes = corte < 0 ? [txt] : [txt.slice(0, corte), txt.slice(corte + 1)]
+  const renglones = partes.flatMap((p) => envolver(p, s, w - 2))
+  const h = renglones.length * s * 1.25 + 2.6
+  return {
+    els: [R(0, y, w, h), ...renglones.map((t, i) => T(w / 2, y + 1.6 + s * 0.8 + i * s * 1.25, t, s, { a: 'middle', fill: BLANCO, maxw: w - 2 }))],
+    h,
+  }
 }
 /** Código de barras EAN (no dibuja nada si no hay código; los módulos los resuelve CodigoBarras). */
 export function ean(x: number, y: number, codigo: string | null | undefined, mod = 0.25, h = 9, dig = 2.1): El[] {

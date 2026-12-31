@@ -1,7 +1,8 @@
 <script lang="ts">
   // «Cuenta que cobra» (lienzo K-Transferencia): la cuenta elegida en un recuadro, «Sugerida» si es la del negocio
-  // con más margen y «Cambiar la cuenta», que abre la lista (ElegirCuenta). ← → cambian de cuenta sin abrirla.
-  // El botón lleva data-campo="cuenta": ahí va el foco al elegir el medio o cuando falta elegir.
+  // con más margen y «Cambiar la cuenta», que abre la lista (ElegirCuenta).
+  // El botón lleva data-campo="cuenta": ahí va el foco al elegir el medio o cuando falta elegir. Se abre con Espacio
+  // o clic (Enter confirma el cobro); las flechas ahí cambian de medio (teclado/caja.ts).
   import type { CuentaCobro } from '../../lib/cobro'
   import Boton from '../base/Boton.svelte'
 
@@ -16,20 +17,10 @@
     sugerida: boolean
     enviando: boolean
     onCambiar: () => void
-    onElegir: (id: number) => void
   }
-  const { cuentas, cuentaId, elegida, rotulo, detalle, sugerida, enviando, onCambiar, onElegir }: Props = $props()
+  const { cuentas, cuentaId, elegida, rotulo, detalle, sugerida, enviando, onCambiar }: Props = $props()
 
   const terminal = $derived(rotulo === 'Terminal')
-
-  function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
-    if (ev.altKey || ev.ctrlKey || ev.metaKey || enviando) return
-    ev.preventDefault()
-    const i = cuentas.findIndex((c) => c.id === cuentaId)
-    const j = i < 0 ? 0 : i + (ev.key === 'ArrowRight' ? 1 : -1)
-    if (j >= 0 && j < cuentas.length && j !== i) onElegir(cuentas[j].id)
-  }
 </script>
 
 <div class="flex shrink-0 flex-col gap-1" role="group" aria-label={rotulo} data-testid="cobro-cuenta" data-cuenta={cuentaId ?? ''}>
@@ -47,7 +38,7 @@
       <span class="shrink-0 rounded-etiqueta border border-azul px-1.5 text-minimo font-bold text-azul">Sugerida</span>
     {/if}
     {#if cuentas.length > 1 || elegida === null}
-      <Boton tamano="chico" sinFoco disabled={enviando} data-campo="cuenta" onkeydown={alTeclear} onclick={onCambiar}>
+      <Boton tamano="chico" sinFoco disabled={enviando} data-campo="cuenta" onclick={onCambiar}>
         {#if elegida === null}
           {terminal ? 'Elegir la terminal' : 'Elegir la cuenta'}
         {:else}

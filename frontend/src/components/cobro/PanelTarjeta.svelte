@@ -2,7 +2,11 @@
   // Tarjeta (lienzo K-Tarjeta-Point y -a-mano): «Con el Point / A mano», la terminal o cuenta, los datos del cupón a
   // mano (RF-77), cuotas y recargo (RF-53). Solo presentación: los handlers y los importes (recargo y total, con
   // aritmética entera) llegan de ModalCobro.
-  import type { Snippet } from 'svelte'
+  import { onDestroy, type Snippet } from 'svelte'
+  import { teclado } from '../../stores/teclado.svelte'
+  import { crearDigitoDiferido } from '../../teclado/digitoDiferido'
+  import { UMBRAL_POR_DEFECTO_MS } from '../../teclado/lector'
+  import { esDeRafaga } from '../../teclado/lectorDom'
   import type { CampoTramo } from '../../lib/tramosCobro'
   import { porcentajeDePb, type RecargoCuotas } from '../../lib/recargosCuotas'
   import Aviso from '../base/Aviso.svelte'
@@ -54,13 +58,29 @@
     return fila.recargoPb === 0 ? `${n}: sin recargo` : `Recargo por ${n}: ${porcentajeDePb(fila.recargoPb)} %`
   })
 
-  /** ← → cambian las cuotas de la tabla sin Tab (RN-15: el foco queda en el grupo). */
+  /**
+   * Con el foco en el grupo, escribir el número elige esas cuotas de la tabla («12» también), sin Tab (RN-15). ← → no:
+   * el foco cae solo acá con el Point y las flechas cambian de medio (teclado/caja.ts).
+   */
+  // El primer dígito de una lectura del lector no se distingue: el número se usa recién cuando no vino una ráfaga.
+  const digito = crearDigitoDiferido({
+    umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
+    esDeRafaga,
+    hacer: (escritos) => {
+      let n = valores.cuotas
+      for (const d of escritos) n = [n + d, d].find((x) => recargos.some((r) => String(r.cuotas) === x)) ?? n
+      if (n !== valores.cuotas) ponerCuotas(n)
+    },
+  })
+  onDestroy(digito.cancelar)
+
   function alTeclearCuotas(ev: KeyboardEvent): void {
-    if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || ev.altKey || ev.ctrlKey || ev.metaKey || enviando) return
-    ev.preventDefault()
-    const i = recargos.findIndex((x) => String(x.cuotas) === valores.cuotas)
-    const j = i + (ev.key === 'ArrowRight' ? 1 : -1)
-    if (j >= 0 && j < recargos.length) ponerCuotas(String(recargos[j].cuotas))
+    if (!enviando) digito.alTeclear(ev)
+  }
+
+  function elegirCuotas(n: string): void {
+    digito.cancelar()
+    ponerCuotas(n)
   }
 
   const marcaJunto = $derived(!integrada && !controlarLotes)
@@ -83,6 +103,7 @@
       deshabilitado={enviando}
       estirar
       sinFoco
+      conTab
       class="[&>button]:h-8"
     />
   {/if}
@@ -103,10 +124,10 @@
     <div>
       <div class="mb-0.75 text-minimo font-semibold text-tinta-suave" aria-hidden="true">Cuotas</div>
       <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-        <!-- El foco del teclado va al grupo: ← → cambian las cuotas. -->
+        <!-- El foco del teclado va al grupo: un número elige las cuotas. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <div role="group" aria-label="Cuotas" tabindex="0" data-campo="cuotas" data-cuotas={valores.cuotas} class="rounded-control" onkeydown={alTeclearCuotas}>
-          <FilaBotones etiqueta="Cantidad de cuotas" opciones={deTabla} elegido={valores.cuotas} onElegir={ponerCuotas} deshabilitado={enviando} sinFoco class="[&>button]:h-8.5 [&>button]:w-8.5" />
+          <FilaBotones etiqueta="Cantidad de cuotas" opciones={deTabla} elegido={valores.cuotas} onElegir={elegirCuotas} deshabilitado={enviando} sinFoco class="[&>button]:h-8.5 [&>button]:w-8.5" />
         </div>
         <span class="flex min-w-0 items-center gap-1.5 text-control text-tinta-suave" data-testid="cobro-recargo-fijo">
           <Icono nombre="candado" tamano={15} /><span><b class="text-tinta">{reglaRecargo}</b></span>

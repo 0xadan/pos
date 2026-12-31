@@ -17,7 +17,7 @@ function flags(editables: string[], valores: Record<string, unknown> = VALORES, 
   return { huella: 'h1', pendienteReinicio, valores, catalogo }
 }
 
-const iaFalsa = (): ClienteIA => ({ estado: vi.fn(), ficha: vi.fn(), guardarClave: vi.fn(), borrarClave: vi.fn() })
+const iaFalsa = (): ClienteIA => ({ modelos: vi.fn(), modelosDisponibles: vi.fn(), guardarModelos: vi.fn(), estado: vi.fn(), ficha: vi.fn(), guardarClave: vi.fn(), borrarClave: vi.fn() })
 const html = (f: Configuracion['flags'], conClave = false) =>
   render(AsistenteIA, { props: { flags: f, guardar: vi.fn(), clave: conClave ? { ia: iaFalsa(), pedirPin: vi.fn() } : undefined } }).body
 const htmlClave = (inicial: EstadoClaveIA) => render(ClaveIA, { props: { ia: iaFalsa(), pedirPin: vi.fn(), inicial } }).body
@@ -58,8 +58,24 @@ describe('Asistente e IA: clave de la IA (RN-21, RNF-04)', () => {
     expect(html(flags(['ia_module_enabled']))).not.toContain('data-testid="ia-clave"')
   })
 
-  it('con el Dueño dibuja el panel «Clave»', () => {
+  it('con el Dueño dibuja el panel «Clave y modelos», con los dos campos y sin pedir la lista', () => {
+    const ia = iaFalsa()
+    const h = render(ClaveIA, { props: { ia, pedirPin: vi.fn(), inicial: 'configurada' } }).body
     expect(html(flags(['ia_module_enabled']), true)).toContain('data-testid="ia-clave"')
+    expect(h).toContain('Clave y modelos')
+    expect(h).toContain('Modelo de texto')
+    expect(h).toContain('Modelo de imágenes')
+    expect(h).toContain('Probar y guardar')
+    expect(h).toContain('Volver al original')
+    expect(h).toContain('La clave y los modelos son de Google (Gemini).')
+    expect(ia.modelosDisponibles).not.toHaveBeenCalled()
+  })
+
+  it('«Qué sale de tu PC» nombra los datos que salen al preguntar (T-NUE-156, RN-24)', () => {
+    const h = html(flags([]))
+    for (const dato of ['faltantes', 'vencimientos', 'mermas', 'pagos a proveedores con su nombre', 'fiado solo en totales', 'facturado contra el tope']) {
+      expect(h).toContain(dato)
+    }
   })
 
   it('cargada: la dice, Cambiar y Borrar, y ningún campo con la clave', () => {

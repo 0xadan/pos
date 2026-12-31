@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -73,7 +74,7 @@ func esquemaBoleta() map[string]any {
 // otro tipo quedan vacíos.
 func (c *Cliente) LeerBoleta(ctx context.Context, clave registro.Secreto, img dominio.ImagenEntrada) ([]dominio.LineaBoletaCruda, error) {
 	cuerpo, err := json.Marshal(pedidoBoleta{
-		Model:             c.cfg.Modelo,
+		Model:             cmp.Or(img.Modelo, c.cfg.Modelo),
 		Store:             false,
 		SystemInstruction: instruccionBoleta,
 		Input: []contenidoEntrada{

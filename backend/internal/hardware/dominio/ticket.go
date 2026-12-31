@@ -93,16 +93,35 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 	if d.Reimpresion {
 		l = append(l, Linea{Texto: "REIMPRESIÓN", Alineacion: AlinearCentro, Negrita: true})
 	}
-	fecha := d.FechaHora.In(locBuenosAires).Format("02/01/2006 15:04")
+	l = append(l, separadorLinea(n))
+	l = append(l, datosVenta(d, n)...)
+	l = append(l, separadorLinea(n))
+	l = append(l, renglonesVenta(d, n)...)
+	l = append(l, separadorLinea(n), lineaTotal(d.TotalCentavos, n))
+	l = append(l, pagosVenta(d, n)...)
 	l = append(l,
 		separadorLinea(n),
-		izquierda(dosColumnas("Ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10), fecha, n)),
+		Linea{Texto: "Documento no válido como factura", Alineacion: AlinearCentro},
 	)
+	if d.ComprobanteEnTramite {
+		l = append(l, Linea{Texto: "Comprobante en trámite", Alineacion: AlinearCentro})
+	}
+	return append(l, pieVenta(d, n)...), nil
+}
+
+// datosVenta: número de ticket con fecha y hora, y operador.
+func datosVenta(d DatosTicket, n int) []Linea {
+	fecha := d.FechaHora.In(locBuenosAires).Format("02/01/2006 15:04")
+	l := []Linea{izquierda(dosColumnas("Ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10), fecha, n))}
 	if op := strings.TrimSpace(d.Operador); op != "" {
 		l = append(l, izquierda(recortar("Operador: "+op, n)))
 	}
-	l = append(l, separadorLinea(n))
+	return l
+}
 
+// renglonesVenta: los ítems con sus ofertas y las líneas de ajuste.
+func renglonesVenta(d DatosTicket, n int) []Linea {
+	var l []Linea
 	for _, it := range d.Items {
 		for _, r := range partirPorPalabra(it.Descripcion, n, lineasDescripcion) {
 			l = append(l, izquierda(r))
@@ -115,10 +134,16 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 	for _, a := range d.Ajustes {
 		l = append(l, izquierda(dosColumnas(normalizar(a.Descripcion), dinero.FormatearImpreso(a.ImporteCentavos), n)))
 	}
-	l = append(l,
-		separadorLinea(n),
-		Linea{Texto: dosColumnas("TOTAL", dinero.FormatearImpreso(d.TotalCentavos), n), Negrita: true, DobleAlto: true},
-	)
+	return l
+}
+
+func lineaTotal(total dinero.Centavos, n int) Linea {
+	return Linea{Texto: dosColumnas("TOTAL", dinero.FormatearImpreso(total), n), Negrita: true, DobleAlto: true}
+}
+
+// pagosVenta: pagos por medio, vuelto y cliente con su saldo.
+func pagosVenta(d DatosTicket, n int) []Linea {
+	var l []Linea
 	for _, p := range d.Pagos {
 		monto := p.MontoCentavos
 		if p.RecibidoCentavos > monto {
@@ -135,13 +160,12 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 			izquierda(dosColumnas("Saldo", dinero.FormatearImpreso(d.Cliente.SaldoCentavos), n)),
 		)
 	}
-	l = append(l,
-		separadorLinea(n),
-		Linea{Texto: "Documento no válido como factura", Alineacion: AlinearCentro},
-	)
-	if d.ComprobanteEnTramite {
-		l = append(l, Linea{Texto: "Comprobante en trámite", Alineacion: AlinearCentro})
-	}
+	return l
+}
+
+// pieVenta: la nota del ticket y el mensaje al pie del comercio.
+func pieVenta(d DatosTicket, n int) []Linea {
+	var l []Linea
 	if nota := normalizar(d.Nota); nota != "" {
 		l = append(l, separadorLinea(n))
 		for _, r := range partirPorPalabra("Nota: "+nota, n, lineasNota) {
@@ -151,7 +175,7 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 	if pie := strings.TrimSpace(d.Comercio.MensajePie); pie != "" {
 		l = append(l, Linea{Texto: recortar(pie, n), Alineacion: AlinearCentro})
 	}
-	return l, nil
+	return l
 }
 
 // encabezadoComercio: nombre centrado en negrita, dirección y "Tel. …"

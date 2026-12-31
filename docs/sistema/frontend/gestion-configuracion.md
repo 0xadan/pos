@@ -28,7 +28,7 @@ verificado; al entrar sin verificar, la pantalla le pide el PIN (`Configuracion.
 | `usuarios` | `Usuarios`, `UsuarioAlta`, `UsuarioCambioPin`, `UsuarioBaja`, `PinDueno` | [seguridad](../modulos/shared-seguridad.md) | H-Usuarios-y-PIN |
 | `dispositivos` | `Dispositivos` (lista, código con QR y baja) | [seguridad](../modulos/shared-seguridad.md); flujo [vincular un celular](../flujos/vincular-celular.md) | `H-Dispositivos*` (`propuestas-2026-12-29-dispositivos/`) |
 | `backup` | `BackupDrive`, con `FraseBackup` adentro; `FraseModal` (la ventana), `RecuperarCopia` | [backups](../modulos/backups.md) | H-Copias-de-seguridad, H-Recuperar-copia |
-| `asistente-e-ia` | `AsistenteIA`, `ClaveIA` | [compras_ia](../modulos/compras_ia.md) | H-Asistente-e-IA |
+| `asistente-e-ia` | `AsistenteIA`, `ClaveIA` (panel «Clave y modelos», con `ModelosIA` adentro: el modelo de texto y el de imágenes, con la lista de Gemini o a mano, «Probar y guardar» con PIN) | [compras_ia](../modulos/compras_ia.md) | H-Asistente-e-IA; lámina de la elección de modelo `propuestas-2026-12-31-modelo-ia` (aprobada 2026-12-31) |
 | `diagnostico` | `Diagnostico` | [hardware](../modulos/hardware.md) | H-Diagnostico |
 
 Tres subsecciones no están en el menú: `cobros-recibidos`, `tope-anual` y `pin`. Las direcciones viejas (`impresora`,

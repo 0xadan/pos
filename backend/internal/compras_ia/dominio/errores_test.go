@@ -20,6 +20,8 @@ func TestErrores_SinClaveNiCuerpo(t *testing.T) {
 		"ErrLLMRespuestaInvalida": dominio.ErrLLMRespuestaInvalida,
 		"ErrClaveInvalida":        dominio.ErrClaveInvalida,
 		"ErrSinClave":             dominio.ErrSinClave,
+		"ErrModeloNoExiste":       dominio.ErrModeloNoExiste,
+		"ErrModeloNoSirve":        dominio.ErrModeloNoSirve,
 	}
 	vistos := map[string]string{}
 	for nombre, e := range errs {

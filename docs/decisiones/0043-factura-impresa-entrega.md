@@ -26,7 +26,7 @@ Desde T-PC3-04 una venta con pagos digitales genera comprobantes con CAE pendien
    - `fiscal/servicio.PlazoEmision` = **9 s** total por `Emitir`. Un solo contexto cubre `puntoVenta` (TA de WSAA), `FECompUltimoAutorizado`, `FECAESolicitar` y `FECompConsultar`. Las escrituras en la base usan el contexto original, así que el resultado se guarda aunque el plazo haya vencido.
    - **TA de WSAA en segundo plano.** Si hay que renovar el TA, el pedido a WSAA y su guardado corren en una goroutine con contexto desligado. El llamador espera hasta su propio contexto; si vence, devuelve `ErrWSAANoDisponible`. Un TA que llega tarde se guarda y el próximo `Emitir` lo usa. La goroutine retiene el candado de la serie (CUIT) hasta guardar el TA: nadie pide un segundo TA en paralelo.
 4. **Orden de publicación en el repartidor:** cajón → facturación → ticket. El cajón ya no queda detrás de ARCA. El ticket va al final porque necesita el id de la facturación. La cola toma `ORDER BY id`, así que el orden se mantiene.
-5. **Reimpresión** (`P` y el botón de `Alt+T`): el ticket sale con "REIMPRESIÓN" más las facturas con CAE, sin espera, y con la misma leyenda de "en trámite" que el original (`!Resuelta || Pendientes > 0`). Imprimir una factura desde `Alt+T` manda solo esa factura, sin ticket. Una factura sin CAE se rechaza como error permanente (no reintenta).
+5. **Reimpresión** (`P` y el botón de `Alt+T`; ver la enmienda de 2026-12-31 para el primer pedido): el ticket sale con "REIMPRESIÓN" más las facturas con CAE, sin espera, y con la misma leyenda de "en trámite" que el original (`!Resuelta || Pendientes > 0`). Imprimir una factura desde `Alt+T` manda solo esa factura, sin ticket. Una factura sin CAE se rechaza como error permanente (no reintenta).
 6. **Entrega** (campo `entrega` de `comprobante_fiscal`: `IMPRESO`, `DIGITAL`, `RECHAZADO`, o NULL = sin entrega):
    - `IMPRESO` lo marca `MarcarImpresos`, en la misma transacción que cierra el evento. Sin sobrescribir: la impresión automática y `P` solo escriben si `entrega IS NULL`.
    - `DIGITAL` (se abrió el enlace de WhatsApp) y `RECHAZADO` (el cliente no la quiere, elección explícita) los registra la API con `PUT /api/fiscal/comprobantes/{id}/entrega`, sobrescribiendo. El botón "Imprimir factura" de `Alt+T` también sobrescribe, porque es una acción deliberada. El rechazo de ARCA (`RechazadaARCA`) es otra cosa y no se mezcla.
@@ -60,3 +60,20 @@ Desde T-PC3-04 una venta con pagos digitales genera comprobantes con CAE pendien
 - Los plazos vuelven a los de ARCA anteriores (`PlazoSolicitarCAE` y `PlazoEmision` quitados).
 - Las migraciones 0023 y 0024 no se revierten (solo hacia adelante, RF-74). Sus triggers no impiden nada en el uso de PC-1.
 - Los datos de `entrega` ya guardados quedan como están.
+
+## Enmienda (2026-12-31, FIX-20261231-prueba-real)
+
+Aprobada por el Dueño el 2026-12-31 («Perfecto, apruebo los cambios»), después de probar con la impresora real. Cambia la
+decisión 1 y el contenido de la factura (decisión 9). Lo demás queda igual.
+
+- **Papel único.** Si un solo medio digital (Transferencia, QR o Tarjeta) paga toda la venta, sin vuelto, y el comprobante
+  tiene CAE, no sale el ticket: sale una sola Factura C con los renglones de la venta (número, fecha y operador; renglones
+  con sus ofertas y ajustes; total; pagos; pie con nota y mensaje del comercio) y al final CAE y QR. Lo arma
+  `ComponerFacturaConDetalle` (`hardware/dominio/factura_detalle.go`) y lo decide `PapelUnico`. No lleva «Documento no
+  válido como factura». En «Imprimir factura» (`Alt+T`), el papel único lleva «REIMPRESIÓN» si esa factura ya figuraba entregada en papel (`entrega` = `IMPRESO`); la factura común no lleva esa marca.
+- **Reimpresión del ticket (`P`, `Alt+P`, `Alt+T` de la venta y el celular).** El primer pedido del ticket de la venta, sea el del cobro o el primero que se pide después, sale sin «REIMPRESIÓN», sin `TICKET_REIMPRESO` y esperando el CAE si hay facturación en curso. Desde el segundo pedido, sale con «REIMPRESIÓN» y queda auditado sin PIN (RN-21). Lo decide `reimprimir` (`pos/servicio/reimpresion.go`) dentro de la transacción, mirando si ya hay un `TicketImpresionPedida` de la venta en el outbox.
+- **Sin cambios:** los mixtos (ticket y una factura por pago, como en la decisión 1); los casos sin CAE a tiempo (ticket
+  con «Comprobante en trámite»); la espera de 10 s (decisión 2); la entrega (decisión 6).
+- **Decisión 9:** la factura común sigue sin los renglones. El papel único sí los trae; las partes del ticket que usan
+  los dos papeles son `datosVenta`, `renglonesVenta`, `pagosVenta` y `pieVenta`.
+- Dependencias nuevas: ninguna. Cambios en `CLAUDE.md`: no. Golden nuevos: `testdata/escpos/factura-c-detalle-*` (`golden_factura_detalle_test.go`).

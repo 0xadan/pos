@@ -13,6 +13,7 @@ import MoldeA4 from './moldes/MoldeA4.svelte'
 import MoldeFiambre from './moldes/MoldeFiambre.svelte'
 import MoldeLista from './moldes/MoldeLista.svelte'
 import { buscarLetra, LETRAS } from '../../lib/cartelesLetras'
+import { W } from './moldes/dibujo'
 import type { Partes } from '../../lib/cartelesApi'
 
 // 3 × $2.500 sobre $1.000 con 500 g: antes $3.000, ahorro $500, 16 %, por kilo $1.666,67.
@@ -182,7 +183,7 @@ describe('moldes de carteles', () => {
     const largo: Partes = { ...PARTES, tipo: 'PRECIO', cada_una_centavos: null, antes_centavos: null, productos: [], titulo: 'Llevando Hamburguesas Paty y Pan lactal: descuento en Manteca Sancor a $2.500' }
     const html = svg(MoldeLista, { lista: [largo] })
     const t = textos(html)
-    expect(t).toContain('|Hamburguesas Paty|')
+    expect(t).toContain('|3 × Llevando Hamburguesas|Paty y Pan lactal: descuento|en Manteca Sancor|')
     expect(t).not.toContain('a $2.500')
     expect(t).not.toContain('Llevando Hamburguesas Paty y Pan lactal')
     expect(html).not.toMatch(/textLength="33"[^>]*>Llevando/)
@@ -220,7 +221,9 @@ describe('moldes de carteles', () => {
 
   it('RF-16 los números grandes conservan textLength y lengthAdjust', () => {
     const t = svg(Molde80Vertical, { partes: PARTES, modelo: 'precio_gigante' })
-    expect(t).toMatch(/font-size="50"[^>]*textLength="[\d.]+"[^>]*lengthAdjust="spacingAndGlyphs"/)
+    // El precio grande es la letra más grande del cartel, apretada para entrar en los 72 mm.
+    const precio = /font-size="([\d.]+)"[^>]*textLength="[\d.]+"[^>]*lengthAdjust="spacingAndGlyphs"[^>]*>2\.500</.exec(t)
+    expect(Number(precio?.[1])).toBeGreaterThanOrEqual(38)
     const a = svg(MoldeA4, { partes: PARTES, modelo: 'precio', orientacion: 'vertical', porHoja: 1 })
     expect(a).toMatch(/font-size="118"[^>]*textLength="[\d.]+"[^>]*lengthAdjust="spacingAndGlyphs"/)
   })
@@ -311,5 +314,117 @@ describe('oferta por kilo', () => {
     const m = /<text([^>]*)>1\.900</.exec(s)
     expect(m?.[1]).toBeDefined()
     expect(Number(/ x="([\d.]+)"/.exec(m![1])?.[1])).toBeLessThan(40)
+  })
+})
+
+// FIX-20261231-prueba-real: las etiquetas de 80 mm van sin marco y a todo el ancho del papel (576 puntos).
+describe('etiquetas de 80 mm a todo el ancho', () => {
+  interface Caja { x0: number; x1: number; y0: number; y1: number; que: string }
+  const num = (a: string, n: string): number => Number(new RegExp(`(?:^|\\s)${n}="([-\\d.]+)"`).exec(a)?.[1] ?? NaN)
+  const str = (a: string, n: string): string | undefined => new RegExp(`(?:^|\\s)${n}="([^"]*)"`).exec(a)?.[1]
+  /** Cajas de lo dibujado, sin lo girado (la cinta en diagonal se corta a propósito en el borde). */
+  function cajas(html: string): Caja[] {
+    const o: Caja[] = []
+    for (const m of html.matchAll(/<(rect|line|circle|polygon)\b([^>]*?)\/?>/g)) {
+      const [, tipo, a] = m
+      if (str(a, 'transform')) continue
+      if (tipo === 'rect') o.push({ x0: num(a, 'x'), x1: num(a, 'x') + num(a, 'width'), y0: num(a, 'y'), y1: num(a, 'y') + num(a, 'height'), que: 'rect' })
+      if (tipo === 'line') o.push({ x0: num(a, 'x1'), x1: num(a, 'x2'), y0: num(a, 'y1'), y1: num(a, 'y2'), que: 'line' })
+      if (tipo === 'circle') o.push({ x0: num(a, 'cx') - num(a, 'r'), x1: num(a, 'cx') + num(a, 'r'), y0: num(a, 'cy') - num(a, 'r'), y1: num(a, 'cy') + num(a, 'r'), que: 'circle' })
+      if (tipo === 'polygon') {
+        const p = str(a, 'points')!.split(' ').map((x) => x.split(',').map(Number))
+        o.push({ x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), y0: Math.min(...p.map((q) => q[1])), y1: Math.max(...p.map((q) => q[1])), que: 'polygon' })
+      }
+    }
+    return [...o, ...textosConCaja(html)]
+  }
+  function textosConCaja(html: string): Caja[] {
+    const o: Caja[] = []
+    for (const [, a, t] of html.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+      if (str(a, 'transform') || t === '') continue
+      const s = num(a, 'font-size')
+      const ls = Number(str(a, 'letter-spacing') ?? 0)
+      const w = str(a, 'textLength') !== undefined ? num(a, 'textLength') : W(t, s, str(a, 'font-weight') === '700') + ls * t.length
+      const ancla = str(a, 'text-anchor')
+      const x0 = num(a, 'x') - (ancla === 'end' ? w : ancla === 'middle' ? w / 2 : 0)
+      o.push({ x0, x1: x0 + w, y0: num(a, 'y') - 0.72 * s, y1: num(a, 'y'), que: t })
+    }
+    return o
+  }
+
+  const pesos: Partes = {
+    ...PARTES,
+    tipo: 'PRECIO',
+    banda: 'OFERTA',
+    productos: [{ ...PARTES.productos[0], nombre: 'Tomate redondo', pesable: true, codigo_barras: null }],
+    cada_una_centavos: null,
+    precio_unidad: { unidad: 'KG', por_unidad_centavos: 1_490_000, por_100_centavos: 149_000, llevando: null, destacar: '100', antes_por_100_centavos: 190_000, ahorro_por_100_centavos: 41_000 },
+  }
+  const largo: Partes = {
+    ...PARTES,
+    titulo: 'Hamburguesas Paty clásicas con pan lactal Bimbo y manteca Sancor',
+    productos: [{ ...PARTES.productos[0], nombre: 'Hamburguesas Paty clásicas de carne vacuna congeladas por cuatro unidades', presentacion: 'Caja de 4 unidades de 80 gramos cada una, congeladas' }],
+    precio_centavos: 1_234_567,
+    antes_centavos: 1_599_999,
+    ahorro_centavos: 365_432,
+  }
+  const chico: Partes = { ...PARTES, precio_centavos: 50_000, antes_centavos: null, ahorro_centavos: null, porcentaje: null }
+  const DATOS: [string, Partes][] = [['común', PARTES], ['nombre largo y 5 cifras', largo], ['7 cifras', { ...PARTES, precio_centavos: 123_456_700 }], ['barato sin antes', chico], ['por peso', pesos], ['combo', COMBO]]
+
+  const moldes: [string, (p: Partes) => string, 'ancho' | 'tira'][] = [
+    ...M80.flatMap((m): [string, (p: Partes) => string, 'ancho'][] => [
+      [`vertical ${m}`, (p) => svg(Molde80Vertical, { partes: p, modelo: m }), 'ancho'],
+      [`horizontal ${m}`, (p) => svg(Molde80Horizontal, { partes: p, modelo: m }), 'ancho'],
+    ]),
+    ...['estante', 'verduleria', 'dos_por_uno', 'combo', 'tira'].map((m): [string, (p: Partes) => string, 'tira'] => [`tira ${m}`, (p) => svg(MoldeTira, { partes: p, modelo: m }), 'tira']),
+    ['lista', (p) => svg(MoldeLista, { lista: [p, COMBO] }), 'ancho'],
+  ]
+
+  it.each(moldes)('%s: sin marco, dentro del papel, a todo el ancho y sin textos encimados', (nombreMolde, dibujar, clase) => {
+    for (const [caso, partes] of DATOS) {
+      const html = dibujar(partes)
+      expect(html, caso).not.toMatch(/clip-?path/i)
+      const [, vw, vh] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(html)!.map(Number)
+      const todas = cajas(html)
+      for (const c of todas) {
+        const quien = `${caso}: ${c.que} ${JSON.stringify(c)}`
+        expect(c.x0, quien).toBeGreaterThanOrEqual(-0.05)
+        expect(c.x1, quien).toBeLessThanOrEqual(vw + 0.05)
+        expect(c.y0, quien).toBeGreaterThanOrEqual(-0.05)
+        expect(c.y1, quien).toBeLessThanOrEqual(vh + 0.05)
+      }
+      // Lo que mide 72 mm es el ancho del papel: el ancho del dibujo, o el alto en la tira (sale girada).
+      const usado = clase === 'ancho' ? Math.max(...todas.map((c) => c.x1)) - Math.min(...todas.map((c) => c.x0)) : Math.max(...todas.map((c) => c.y1)) - Math.min(...todas.map((c) => c.y0))
+      expect(usado, caso).toBeGreaterThanOrEqual(70)
+      expect(clase === 'ancho' ? vw : vh, caso).toBe(72)
+      const t = textosConCaja(html)
+      for (let i = 0; i < t.length; i++) {
+        for (let j = i + 1; j < t.length; j++) {
+          const [a, b] = [t[i], t[j]]
+          const encima = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.3 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.3
+          expect(encima, `${nombreMolde} ${caso}: «${a.que}» pisa «${b.que}»`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('las bandas negras van de borde a borde', () => {
+    const bandas = (html: string): [number, number][] =>
+      [...html.matchAll(/<rect\b([^>]*?)\/?>/g)]
+        .map((m) => m[1])
+        .filter((a) => str(a, 'fill') === '#000' && !str(a, 'transform') && num(a, 'width') > 60 && num(a, 'height') > 5 && str(a, 'rx') === '0')
+        .map((a) => [num(a, 'x'), num(a, 'width')])
+    for (const m of M80) {
+      for (const html of [svg(Molde80Vertical, { partes: PARTES, modelo: m }), svg(Molde80Horizontal, { partes: PARTES, modelo: m })]) {
+        for (const b of bandas(html)) expect(b, m).toEqual([0, 72])
+      }
+    }
+    expect(bandas(svg(MoldeLista, { lista: [PARTES] }))).toEqual([[0, 72], [0, 72]])
+  })
+
+  it('el código de barras conserva el módulo de 0,25 mm (2 puntos)', () => {
+    const html = svg(Molde80Vertical, { partes: PARTES, modelo: 'precio_gigante' })
+    const barras = [...html.matchAll(/<rect\b([^>]*?)\/?>/g)].map((m) => num(m[1], 'width')).filter((w) => w > 0 && w < 1.1)
+    expect(Math.min(...barras)).toBe(0.25)
   })
 })

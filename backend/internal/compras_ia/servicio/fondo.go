@@ -92,7 +92,7 @@ func (s *Servicio) QuitarFondo(ctx context.Context, productoID int64) (FotoGuard
 	if foto.Formato == "png" {
 		mime = "image/png"
 	}
-	crudo, err := s.d.LLM.QuitarFondo(llmCtx, clave, dominio.ImagenEntrada{MimeType: mime, Datos: foto.Bytes})
+	crudo, err := s.d.LLM.QuitarFondo(llmCtx, clave, dominio.ImagenEntrada{Modelo: s.d.Modelos.Vigentes().Imagen, MimeType: mime, Datos: foto.Bytes})
 	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

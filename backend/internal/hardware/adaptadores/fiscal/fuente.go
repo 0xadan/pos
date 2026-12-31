@@ -296,7 +296,7 @@ func (f *Fuente) armar(ctx context.Context, c fiscalservicio.ComprobanteVenta, t
 	if c.TipoCbte == 13 && c.Asociado != nil {
 		asoc = &hwdominio.AsociadoFactura{TipoCbte: c.Asociado.Tipo, PuntoVenta: c.Asociado.PtoVta, Numero: c.Asociado.Nro}
 	}
-	return servicio.FacturaImprimible{ComprobanteID: c.ID, Datos: hwdominio.DatosFactura{
+	return servicio.FacturaImprimible{ComprobanteID: c.ID, Impresa: c.Entrega == fiscaldominio.EntregaImpreso, Datos: hwdominio.DatosFactura{
 		TipoCbte: c.TipoCbte, Asociado: asoc,
 		RazonSocial: c.RazonSocial, CUIT: c.CUIT, IIBB: c.IIBB, Domicilio: c.Domicilio, InicioActividades: c.InicioActividades,
 		PuntoVenta: c.PuntoVenta, Numero: c.Numero, FechaCbte: c.FechaCbte, DocTipo: c.DocTipo, DocNro: c.DocNro,

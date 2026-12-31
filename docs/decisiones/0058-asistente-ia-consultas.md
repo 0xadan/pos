@@ -76,3 +76,28 @@ Las decisiones de cada punto se tomaron como «la opción más conservadora» de
 1. Apagar `asistente_enabled` (y `ia_module_enabled` si hace falta) en `config/features.json` o en Configuración. Las rutas quedan y responden 409 `asistente_desactivado`.
 2. Para sacar el asistente del código: quitar `RutasAsistente` de `main.go` y el cableado de `llmclave.go`. Las tablas 0045 quedan (solo agregado, nunca se borran; RN-21).
 3. Si los costos no deben salir, quitar las cuatro funciones del catálogo (punto 5), sin tocar la migración.
+
+## Enmienda (2026-12-31, T-NUE-156)
+
+La lista blanca crece de 12 a 19 funciones de lectura (23 con los 4 borradores). Se suman `que_falta`, `vencimientos`,
+`ventas_por_hora_y_dia`, `mermas`, `pagos_pendientes`, `fiado_totales` y `facturado_vs_tope`, en
+`compras_ia/adaptadores/herramientas/mercaderia.go` y `negocio.go`, y se declaran en `Todas`. Siguen valiendo las reglas
+de la decisión 4 y 5: solo lectura, campo por campo, sin nombres de clientes ni de quien pagó, sin documentos ni
+teléfonos, sin efectivo esperado en caja.
+
+Lo nuevo que sale hacia el proveedor de IA:
+
+- `fiado_totales`: solo sumas (cuánto se debe, cuántos clientes, cuánto vencido y por antigüedad). No dice quién debe.
+- `ventas_por_hora_y_dia`: cantidades e importes por hora del día y por día de la semana.
+- `pagos_pendientes`: proveedor, monto y vencimiento de cada pago a proveedor pendiente. Sale el nombre del proveedor, a quien
+  se le debe (no quien debe). Si eso entra en la prohibición de RN-24 y de `CLAUDE.md`, lo confirma el Dueño (propuesta 0190).
+- `que_falta`, `vencimientos` y `mermas`: nombres de productos, stock, proveedor y costos de mermas (los costos salen,
+  como en la decisión 5).
+- `facturado_vs_tope`: facturado y tope por cuenta de cobro, con el nombre de la cuenta.
+
+Reglas de exposición que se agregan con estas funciones: un nombre de proveedor o de cuenta con 7 dígitos o más sale
+con esos dígitos tapados (`…`, `numeros.go`). `fiado_totales` no da importes con menos de 3 deudores (ni el total) y omite
+los importes que compongan 1 o 2 clientes, sea el vencido o un tramo de antigüedad.
+
+El modelo que atiende las consultas ya no es fijo: el de fábrica sigue en `config/ia.json` y el Dueño puede elegir otro
+(`ia_modelo.json` en la carpeta de configuración, con su PIN y auditoría). La lista blanca no cambia por eso.

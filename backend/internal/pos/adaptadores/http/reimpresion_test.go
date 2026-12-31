@@ -82,6 +82,10 @@ func TestHTTP_ReimprimirUltimo(t *testing.T) {
 			t.Fatalf("respuesta = %s; quiero solo numero_ticket=%d", b, cobro.Venta.NumeroTicket)
 		}
 
+		// Se cobró sin imprimir: ese pedido fue el original y recién el segundo es reimpresión.
+		if s, b = a.post(ruta, ""); s != http.StatusAccepted {
+			t.Fatalf("segundo pedido = %d %s; quiero 202", s, b)
+		}
 		var n int
 		if err := a.base.Lector().QueryRowContext(t.Context(), `SELECT count(*) FROM outbox
 			WHERE evento = 'TicketImpresionPedida' AND json_extract(payload_json, '$.reimpresion') = 1`).Scan(&n); err != nil {

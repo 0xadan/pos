@@ -37,6 +37,9 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/ia/estado", m.estado)
+		mux.HandleFunc("GET /api/ia/modelos", m.modelos)
+		mux.HandleFunc("GET /api/ia/modelos/disponibles", m.modelosDisponibles)
+		mux.HandleFunc("PUT /api/ia/modelos", m.cambiarModelos)
 		mux.HandleFunc("PUT /api/ia/clave", m.guardarClave)
 		mux.HandleFunc("POST /api/ia/clave/borrar", m.borrarClave)
 		mux.HandleFunc("POST /api/ia/categorizacion/sugerir", m.sugerir)

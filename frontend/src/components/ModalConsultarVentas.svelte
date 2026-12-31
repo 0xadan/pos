@@ -164,7 +164,7 @@
     limpiarMensajes()
     try {
       const r = await devolucionesApi.reimprimirVenta(id)
-      mensajeExito = `Reimpresión del ticket Nº ${r.numero_ticket} enviada.`
+      mensajeExito = `Imprimiendo ticket Nº ${r.numero_ticket}`
     } catch (e) {
       audio.error()
       error = mensajeError(e)

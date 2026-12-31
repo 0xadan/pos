@@ -38,7 +38,11 @@ type LLM struct {
 	// ResponderLista programa LeerLista (RF-17).
 	ResponderLista func(context.Context, registro.Secreto, dominio.DocumentoEntrada) ([]dominio.LineaListaCruda, error)
 
+	// ErrorModelos programa la falla de listar y probar modelos (T-NUE-156).
+	ErrorModelos error
+
 	mu             sync.Mutex
+	probados       []string
 	llamadasLista  []LlamadaLista
 	llamadas       []Llamada
 	llamadasFondo  []LlamadaFondo

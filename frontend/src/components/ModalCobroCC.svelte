@@ -213,22 +213,49 @@
   /** CUIT con los que se puede facturar el efectivo: los de las cuentas cargadas. */
   const cuits = $derived([...new Map(cuentas.map((c) => [c.cuit, c])).values()])
 
+  // La cuenta y el «a mano» de cada medio: volver a él no vuelve a la primera. Muere con el cobro.
+  const elegidoEn: Partial<Record<MedioCC, { cuenta: string; aMano: boolean }>> = {}
+
   function elegirMedio(m: MedioCC): void {
+    elegidoEn[medio] = { cuenta: cuentaIdStr, aMano }
+    const antes = elegidoEn[m]
     medio = m
     error = null
     integrado.limpiarAviso()
-    aMano = false
+    aMano = antes?.aMano ?? false
     faltaReceptor = false
     const lista = cuentasDe(m)
-    cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
+    const sigue = lista.some((c) => String(c.id) === antes?.cuenta)
+    cuentaIdStr = sigue ? antes!.cuenta : lista.length > 0 ? String(lista[0].id) : ''
     // Tarjeta: la última terminal a mano usada, no la del Point (U-113).
     if (m === 'TARJETA') void opciones.asegurar()
-    if (m === 'TARJETA' && lista.length > 0) {
+    if (m === 'TARJETA' && lista.length > 0 && !sigue) {
       const terminales = lista.map((c) => ({ id: c.id, conPoint: usaPointIntegrado(true, true, c), admiteAMano: true, cuit: c.cuit }))
       cuentaIdStr = String(terminalAMano(lista[0].id, terminales))
     }
   }
   let error = $state<string | null>(null)
+
+  /** Se ve la tira de medios y no se está cobrando: las flechas los cambian, como en el cobro del ticket. */
+  export function medioCambiable(): boolean {
+    return (
+      !enviando && !cargando && !buscando && !enPanel && integrado.cobro === null && !(formulario && transferencia.espera !== null) && deudorSeleccionado !== null
+    )
+  }
+
+  /** El medio vecino habilitado, sin dar la vuelta (igual que ModalCobro). */
+  export function moverMedio(delta: -1 | 1): void {
+    if (!medioCambiable()) return
+    for (let j = itemsMedios.findIndex((x) => x.elegido) + delta; j >= 0 && j < itemsMedios.length; j += delta) {
+      if (itemsMedios[j].deshabilitado) continue
+      elegirMedio(itemsMedios[j].medio as MedioCC)
+      // El campo que tenía el foco puede haber salido: el teclado sigue en la ventana.
+      void tick().then(() => {
+        if (document.activeElement === document.body) dialogo?.focus()
+      })
+      return
+    }
+  }
 
   const deudorSeleccionado = $derived(deudores.find((d) => String(d.cliente.id) === clienteIdStr) ?? null)
   const deudoresFiltrados = $derived(filtrarDeudoresCC(deudores, textoBuscar))
@@ -1021,6 +1048,7 @@
               deshabilitado={enviando}
               estirar
               sinFoco
+              conTab
               class="[&>button]:h-8"
             />
             <div class="flex items-start gap-2">

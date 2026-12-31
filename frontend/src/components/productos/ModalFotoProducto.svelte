@@ -10,6 +10,7 @@
   import ModalWebcam from './ModalWebcam.svelte'
   import { onMount } from 'svelte'
   import { nombreFuente } from '../../lib/ean'
+  import { moverEnFila } from '../../teclado/flechas'
   import type { OpcionFoto } from '../../lib/fotosApi'
   import { mensajeError } from '../../lib/api'
 
@@ -143,7 +144,8 @@
         {/if}
       </div>
       {#if elegida === 'sugerida' && opciones.length > 0}
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Fotos encontradas">
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Fotos encontradas" onkeydown={moverEnFila}>
           {#each opciones as o (o.url)}
             <Boton tamano="renglon" aria-pressed={sugerida?.url === o.url} class={sugerida?.url === o.url ? 'border-azul bg-azul-claro' : ''} onclick={() => { if (sugerida?.url !== o.url) { sugeridaVista = false; sugerida = o } }}>{nombreFuente(o.fuente)}</Boton>
           {/each}

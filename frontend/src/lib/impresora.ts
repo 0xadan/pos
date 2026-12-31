@@ -46,7 +46,7 @@ export function crearClienteImpresora(api: Api): ClienteImpresora {
 }
 
 export function mensajeReimprimiendo(numeroTicket: number): string {
-  return `Reimprimiendo ticket Nº ${numeroTicket}`
+  return `Imprimiendo ticket Nº ${numeroTicket}`
 }
 
 export type EstadoAvisoImpresora = 'reintentando' | 'descartado' | 'ok'

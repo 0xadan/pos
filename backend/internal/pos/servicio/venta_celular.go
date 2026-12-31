@@ -83,52 +83,19 @@ func (s *Servicio) EstadoVentaCelular(ctx context.Context, ventaID int64) (Estad
 	return out, err
 }
 
-// ImprimirVentaCelular pide el ticket de una venta de ese celular. El primer pedido es el ticket original y los
-// siguientes, reimpresiones. Cuál es se decide dentro de la transacción de escritura, que es una sola: dos pedidos a la
-// vez no sacan dos originales.
+// ImprimirVentaCelular pide el ticket de una venta de ese celular: la primera vez el original y después
+// reimpresiones, como en la PC (reimprimir).
 func (s *Servicio) ImprimirVentaCelular(ctx context.Context, ventaID int64) (ResultadoReimpresion, error) {
-	disp, err := dispositivoDe(ctx)
-	if err != nil {
-		return ResultadoReimpresion{}, err
-	}
-	if s.outbox == nil {
-		return ResultadoReimpresion{}, errors.New("pos: publicador de outbox sin configurar")
-	}
-	var res ResultadoReimpresion
-	var yaPedido bool
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	return s.reimprimir(ctx, true, 0, func(tx db.Ejecutor, _ int64) (*dominio.Venta, error) {
 		v, err := s.ventaDelCelular(ctx, tx, ventaID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !tieneTicket(v.Venta.Estado) {
-			return dominio.ErrVentaNoReimprimible
+			return nil, dominio.ErrVentaNoReimprimible
 		}
-		var facturacionID int64
-		if yaPedido, facturacionID, err = s.repo.PedidosDeImpresion(ctx, tx, ventaID); err != nil || yaPedido {
-			return err
-		}
-		ahora := s.ahora()
-		p := payloadTicket{VentaID: v.Venta.ID, NumeroTicket: v.Venta.NumeroTicket, DispositivoID: disp.ID,
-			VenceEn: ahora.Add(VentanaTicket)}
-		if facturacionID != 0 { // como el ticket original: espera un poco el CAE (RN-13)
-			hasta := ahora.Add(EsperaCAE)
-			p.FacturacionEventoID, p.EsperaCAEHasta = facturacionID, &hasta
-		}
-		if _, err := s.outbox.Publicar(ctx, tx, EventoTicketImpresionPedida, p); err != nil {
-			return err
-		}
-		res = ResultadoReimpresion{VentaID: v.Venta.ID, NumeroTicket: v.Venta.NumeroTicket}
-		return nil
+		return &v.Venta, nil
 	})
-	if err != nil {
-		return ResultadoReimpresion{}, err
-	}
-	if yaPedido {
-		return s.ReimprimirVenta(ctx, ventaID) // audita TICKET_REIMPRESO y sale con «REIMPRESIÓN»
-	}
-	s.outbox.Despertar()
-	return res, nil
 }
 
 // OpcionesCelular es lo que un celular necesita saber de la caja para vender, también sin conexión (RF-95).

@@ -29,7 +29,7 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
   ['billete_20000', 'cobro', 'Billete de $20.000'], ['justo', 'cobro', 'Agregar otro pago'], ['confirmar_imprimir', 'cobro', 'Confirmar e imprimir'],
   ['medio_efectivo', 'cobro', 'Medio de pago'], ['medio_transferencia', 'cobro', 'Medio de pago'], ['medio_qr', 'cobro', 'Medio de pago'],
   ['medio_tarjeta', 'cobro', 'Medio de pago'], ['medio_fiado', 'cobro', 'Medio de pago'],
-  ['↑ ↓', 'cobro', 'Otro medio'], ['0…9', 'cobro', 'Escribir el monto'], [', .', 'cobro', 'Decimales (o el punto del numérico)'],
+  ['↑ ↓ ← →', 'cobro', 'Otro medio'],['0…9', 'cobro', 'Escribir el monto'], [', .', 'cobro', 'Decimales (o el punto del numérico)'],
   ['Enter', 'cobro', 'Confirmar'], ['Esc', 'cobro', 'Volver'],
   ['consultar_ventas', 'ir', 'Ventas y devoluciones'], ['etiquetas', 'ir'], ['reportes', 'ir', 'Informes'],
   ['panel_pestana_1', 'ir', 'Pestañas de rápidos'], ['panel_pestana_2', 'ir', 'Pestañas de rápidos'], ['panel_pestana_3', 'ir', 'Pestañas de rápidos'],

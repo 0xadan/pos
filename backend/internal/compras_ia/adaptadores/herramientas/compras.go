@@ -101,10 +101,11 @@ func comprasResumen(d Dependencias) dominio.Herramienta {
 				}
 				p.Compras++
 				p.TotalCentavos += int64(c.TotalCentavos)
-				filas = append(filas, dtoCompra{ID: c.ID, Fecha: c.Fecha, Proveedor: n, TotalCentavos: int64(c.TotalCentavos), Total: texto(c.TotalCentavos)})
+				filas = append(filas, dtoCompra{ID: c.ID, Fecha: c.Fecha, Proveedor: sinNumerosLargos(n), TotalCentavos: int64(c.TotalCentavos), Total: texto(c.TotalCentavos)})
 			}
 			resumen := make([]dtoPorProveedor, 0, len(porProv))
 			for _, p := range porProv {
+				p.Proveedor = sinNumerosLargos(p.Proveedor) // recién acá: se agrupa por el nombre entero
 				p.Total = texto(dinero.Centavos(p.TotalCentavos))
 				resumen = append(resumen, *p)
 			}
@@ -163,7 +164,7 @@ func compararCostos(d Dependencias) dominio.Herramienta {
 					if n == "" {
 						n = "Proveedor sin nombre"
 					}
-					out = append(out, dtoCostoProveedor{Proveedor: n, Fecha: c.Fecha, CostoUnitarioCentavos: int64(it.CostoUnitario), CostoUnitario: texto(it.CostoUnitario)})
+					out = append(out, dtoCostoProveedor{Proveedor: sinNumerosLargos(n), Fecha: c.Fecha, CostoUnitarioCentavos: int64(it.CostoUnitario), CostoUnitario: texto(it.CostoUnitario)})
 					break
 				}
 			}

@@ -33,6 +33,8 @@
     class?: string
     elemento?: HTMLInputElement
     junto?: Snippet
+    /** Botón pegado al borde derecho del recuadro (la flecha de una lista). */
+    final?: Snippet
     children?: Snippet<[{ id: string; describe: string | undefined }]>
   }
 
@@ -51,6 +53,7 @@
     class: clase = '',
     elemento = $bindable(),
     junto,
+    final,
     children,
     id = propio,
     type = 'text',
@@ -72,7 +75,7 @@
     {#if junto}{@render junto()}{/if}
   </span>
   <span
-    class="flex items-center gap-1.5 rounded-control border px-2.5 {tamano === 'grande' ? 'h-14' : 'h-8.5'} {disabled ? 'bg-fondo text-tinta-suave' : 'bg-superficie'} {mal
+    class="flex items-center gap-1.5 rounded-control border {final ? 'overflow-hidden pl-2.5' : 'px-2.5'} {tamano === 'grande' ? 'h-14' : 'h-8.5'} {disabled ? 'bg-fondo text-tinta-suave' : 'bg-superficie'} {mal
       ? 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]'
       : 'border-borde-control focus-within:border-azul focus-within:shadow-[inset_0_0_0_1px_var(--color-azul)]'}"
   >
@@ -104,6 +107,7 @@
       />
     {/if}
     {#if unidad}<span class="shrink-0 text-detalle whitespace-nowrap text-tinta-suave">{unidad}</span>{/if}
+    {#if final}{@render final()}{/if}
   </span>
   {#if error}
     <ErrorCampo id="{id}-error">{error}</ErrorCampo>

@@ -117,6 +117,7 @@
       variante="pildoras"
       testid="filtro-cuenta-cobros"
       sinFoco
+      conTab
       class="min-w-0 flex-wrap"
     />
     {/if}

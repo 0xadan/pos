@@ -14,7 +14,7 @@ cargan en Configuración.
 ## Qué lleva hoy el ticket
 
 Lo arma `ComponerTicket` (`backend/internal/hardware/dominio/ticket.go`), en este orden: datos del local, «REIMPRESIÓN»
-si corresponde, número y fecha, **«Operador»**, renglones con sus ofertas, descuentos y recargos, total, pagos, vuelto,
+si es una reimpresión (desde el segundo pedido de la venta), número y fecha, **«Operador»**, renglones con sus ofertas, descuentos y recargos, total, pagos, vuelto,
 cliente y saldo si hay fiado, «Documento no válido como factura», «Comprobante en trámite» si falta el CAE, la nota y el
 mensaje del pie. Un dato vacío no imprime su renglón.
 
@@ -38,7 +38,14 @@ La arma `ComponerFactura` (`backend/internal/hardware/dominio/factura.go`), en e
 5. «Según ticket Nº», salvo en un cobro de cuenta, y el total. **No lleva los productos.**
 6. CAE, su vencimiento y el QR, que es lo último.
 
-**No tiene texto al pie.** Para sumar uno, los datos del local ya le llegan (`Comercio`, en `DatosFactura`), con el
+**Con un solo medio digital por toda la venta** la factura sale en lugar del ticket (papel único, RF-55). La arma
+`ComponerFacturaConDetalle` (`hardware/dominio/factura_detalle.go`): lo de arriba, pero con los datos de la venta
+(número, fecha, operador), los renglones con sus ofertas y ajustes, el total, los pagos y el pie (nota y mensaje del
+comercio), y al final CAE y QR. No lleva «Documento no válido como factura». Lo decide `PapelUnico`: un pago digital por
+el total, sin vuelto, factura con CAE y renglones que suman el total. Las partes del ticket (`datosVenta`, `renglonesVenta`,
+`pagosVenta`, `pieVenta`) las usan los dos papeles: un cambio ahí llega a los dos, y el golden de cada uno lo muestra.
+
+**La factura común no tiene texto al pie** (el papel único sí, con la nota y el mensaje). Para sumar uno, los datos del local ya le llegan (`Comercio`, en `DatosFactura`), con el
 mensaje incluido; falta el renglón. Lo que tiene que llevar está en la sección 11.1 del documento maestro.
 
 ## Pasos
@@ -59,6 +66,7 @@ la operación. No lo busques al imprimir: la cola imprime después y no sabe qui
 | Otro papel | Cómo se arma | De dónde salen los datos |
 | :--- | :--- | :--- |
 | Factura | `hardware/dominio/factura.go` | `hardware/adaptadores/fiscal/fuente.go` |
+| Factura con los renglones (papel único) | `hardware/dominio/factura_detalle.go` | `hardware/adaptadores/pos/fuente.go` (la venta) y `hardware/adaptadores/fiscal/fuente.go` |
 | Cierre X y Z, retiros, ingresos | `hardware/dominio/cierre.go` y sus vecinos | `hardware/adaptadores/contabilidad/` |
 | Cobro de una deuda | `hardware/dominio/cobro_cc.go` | `hardware/adaptadores/cobrocc/` |
 

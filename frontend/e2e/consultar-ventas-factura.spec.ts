@@ -84,10 +84,10 @@ test.beforeEach(async ({ page }) => {
   await limpiarTicketSiExiste(page)
 })
 
-// RF-55 RN-13 RN-04 11.1: la venta por transferencia imprime ticket + Factura C (con QR) y deja la entrega IMPRESO;
+// RF-55 RN-13 RN-04 11.1: la venta pagada entera por transferencia imprime un solo papel, la Factura C con los productos y el QR, y deja la entrega IMPRESO;
 // desde Alt+T se reimprime la factura, se ofrece WhatsApp (sin teléfono, deshabilitado; con teléfono, enlace wa.me que
 // registra DIGITAL) y "No la quiere" registra RECHAZADO. Todo con botones (ADR 0028).
-test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, WhatsApp y no la quiere)', async ({ page, context }) => {
+test('factura: un solo papel con los productos y entrega desde Alt+T (imprimir, WhatsApp y no la quiere)', async ({ page, context }) => {
   const cuenta = await prepararFiscal(page)
   await asegurarProducto(page, { nombre: 'Aceite Factura Impresa', precioCentavos: 495_000, codigos: [{ codigo: EAN }] })
   await escanearConLector(page, EAN)
@@ -101,7 +101,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   )
   expect(cobro.status(), await cobro.text()).toBe(200)
 
-  // ARCA falso da el CAE; la impresora recibe el ticket y la factura (un solo trabajo) y la entrega queda IMPRESO.
+  // ARCA falso da el CAE; la impresora recibe un solo papel y la entrega queda IMPRESO.
   // El worker crea el comprobante después del cobro: hasta entonces el último es el de antes (con su CAE).
   // Se espera el CAE de un comprobante nuevo, no el del último que haya.
   const caeNuevo = () => {
@@ -115,8 +115,9 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
     .poll(() => conLatin1(leerImpresoraFalsa().subarray(desdeBytes), 'FACTURA C'), { timeout: 20_000 })
     .toBe(true)
   const impreso = leerImpresoraFalsa().subarray(desdeBytes)
-  expect(conLatin1(impreso, 'Documento no v')).toBe(true) // el ticket de siempre sale primero
-  expect(impreso.indexOf(Buffer.from('Documento no v', 'latin1'))).toBeLessThan(impreso.indexOf(Buffer.from('FACTURA C', 'latin1')))
+  expect(conLatin1(impreso, 'Documento no v')).toBe(false) // la factura reemplaza al ticket
+  expect(conLatin1(impreso, 'Aceite Factura Impresa')).toBe(true)
+  expect(conLatin1(impreso, 'REIMPRESI')).toBe(false)
   expect(impreso.includes(Buffer.from([0x1b, 0x70]))).toBe(false) // transferencia: sin pulso del cajón
   expect(impreso.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(true) // QR nativo GS ( k
   await expect.poll(() => ultimoComprobante()?.entrega ?? null, { timeout: 20_000 }).toBe('IMPRESO')
@@ -133,7 +134,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   await expect(modal.getByTestId(`estado-${id}`)).toHaveText('Facturada')
   await expect(modal.getByTestId(`entrega-${id}`)).toContainText('Impresa')
 
-  // Imprimir factura: reimprime solo la factura (sin ticket) y no cambia IMPRESO.
+  // Imprimir factura: ya estaba impresa, sale el mismo papel con «REIMPRESIÓN» y no cambia IMPRESO.
   const antesImp = leerImpresoraFalsa().length
   const posts: string[] = []
   page.on('request', (r) => {
@@ -145,6 +146,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
     .poll(() => conLatin1(leerImpresoraFalsa().subarray(antesImp), 'FACTURA C'), { timeout: 20_000 })
     .toBe(true)
   expect(conLatin1(leerImpresoraFalsa().subarray(antesImp), 'Documento no v')).toBe(false)
+  expect(conLatin1(leerImpresoraFalsa().subarray(antesImp), 'REIMPRESI')).toBe(true)
   expect(ultimoComprobante()?.entrega).toBe('IMPRESO')
 
   // WhatsApp sin teléfono: el botón pide el número. Tipeado, es un enlace wa.me.

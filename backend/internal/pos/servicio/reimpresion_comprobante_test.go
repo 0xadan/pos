@@ -141,6 +141,7 @@ func TestReimprimirComprobante(t *testing.T) {
 func TestReimprimirVentaIncluyeFacturas(t *testing.T) {
 	e := nuevoEntornoCobro(t)
 	v := e.ventaParaFactura()
+	e.pedirOriginal(v.ID)
 	if _, err := e.pos.ReimprimirVenta(conCaja(t), v.ID); err != nil {
 		t.Fatal(err)
 	}

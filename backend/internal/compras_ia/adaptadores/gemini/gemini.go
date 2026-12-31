@@ -10,6 +10,7 @@ package gemini
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -159,7 +160,7 @@ func (c *Cliente) armarCuerpo(p dominio.PedidoCategorizacion) ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(pedido{
-		Model:             c.cfg.Modelo,
+		Model:             cmp.Or(p.Modelo, c.cfg.Modelo),
 		Store:             false,
 		SystemInstruction: instruccion,
 		Input:             string(textoInput),
@@ -278,11 +279,17 @@ func leerRespuesta(crudo []byte) ([]dominio.SugerenciaCruda, error) {
 // llevan ni la URL ni el cuerpo: ErrLLMClaveRechazada, ErrLLMNoDisponible o, si la respuesta
 // pasa de max, ErrLLMRespuestaInvalida.
 func (c *Cliente) enviar(ctx context.Context, clave registro.Secreto, cuerpo []byte, max int) ([]byte, error) {
+	crudo, _, err := c.enviarConEstado(ctx, clave, cuerpo, max)
+	return crudo, err
+}
+
+// enviarConEstado es enviar con el estado HTTP de la respuesta (0 = no hubo respuesta).
+func (c *Cliente) enviarConEstado(ctx context.Context, clave registro.Secreto, cuerpo []byte, max int) ([]byte, int, error) {
 	// io.NopCloser: sin GetBody, net/http no reintenta el POST por su cuenta.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
 	if err != nil {
 		c.logger.Error("ia: endpoint inválido")
-		return nil, dominio.ErrLLMNoDisponible
+		return nil, 0, dominio.ErrLLMNoDisponible
 	}
 	req.ContentLength = int64(len(cuerpo))
 	req.Header.Set("Content-Type", "application/json")
@@ -293,26 +300,26 @@ func (c *Cliente) enviar(ctx context.Context, clave registro.Secreto, cuerpo []b
 	if err != nil {
 		// El error de red puede citar la URL; no se registra el detalle.
 		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
+		return nil, 0, dominio.ErrLLMNoDisponible
 	}
 	defer resp.Body.Close()
 	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, int64(max)+1))
 
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, dominio.ErrLLMClaveRechazada
+		return nil, resp.StatusCode, dominio.ErrLLMClaveRechazada
 	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
-		return nil, dominio.ErrLLMClaveRechazada
+		return nil, resp.StatusCode, dominio.ErrLLMClaveRechazada
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
-		return nil, dominio.ErrLLMNoDisponible
+		return nil, resp.StatusCode, dominio.ErrLLMNoDisponible
 	}
 	if errLeer != nil {
 		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
+		return nil, resp.StatusCode, dominio.ErrLLMNoDisponible
 	}
 	if len(crudo) > max {
-		return nil, dominio.ErrLLMRespuestaInvalida
+		return nil, resp.StatusCode, dominio.ErrLLMRespuestaInvalida
 	}
-	return crudo, nil
+	return crudo, resp.StatusCode, nil
 }

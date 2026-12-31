@@ -44,6 +44,7 @@
       deshabilitado={enviando}
       estirar
       sinFoco
+      flechas
       class="[&>button]:h-8"
     />
   </div>

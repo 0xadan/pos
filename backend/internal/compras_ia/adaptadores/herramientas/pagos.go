@@ -49,7 +49,7 @@ func cobrosRecibidos(d Dependencias) dominio.Herramienta {
 			cs, rec := recortar(cs, limite)
 			out := []dtoCobro{}
 			for _, c := range cs {
-				out = append(out, dtoCobro{Cuenta: c.CuentaNombre, MontoCentavos: int64(c.Monto), Monto: texto(c.Monto),
+				out = append(out, dtoCobro{Cuenta: sinNumerosLargos(c.CuentaNombre), MontoCentavos: int64(c.Monto), Monto: texto(c.Monto),
 					Fecha: fechaHora(c.FechaPago), Tipo: string(c.Tipo), Estado: string(c.Estado)})
 			}
 			return dominio.Resultado{Datos: map[string]any{"cobros": out}, Filas: len(out), Recortado: rec}, nil

@@ -157,7 +157,7 @@
           onProbar={() => (probando = { fijo: f })}
           onEliminar={f.se_puede_eliminar ? () => (eliminar = { fijo: f }) : undefined}
         >
-          <span class="flex h-full w-full items-center justify-center [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:border [&>svg]:border-black" aria-hidden="true">
+          <span class="flex h-full w-full items-center justify-center [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full" aria-hidden="true">
             <VistaMolde partes={partesDeMuestra(f.clave)} medio={lugaresDe(f.clave)[0]} modelo={f.clave} />
           </span>
         </TarjetaModeloGrande>

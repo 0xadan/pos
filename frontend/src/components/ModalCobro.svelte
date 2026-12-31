@@ -608,10 +608,38 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
   const cubre = (t: TramoEd): number =>
     t.medio === 'EFECTIVO' ? Math.min(recibidoDe(t) ?? 0, faltaSinPago(t.id, tramos, aCobrarCentavos)) : montoOCero(t)
 
+  // Lo cargado en un medio que salió del cobro: vuelve al elegirlo otra vez. No es un pago y muere con el cobro.
+  const recordado: Partial<Record<MedioPago, TramoEd>> = {}
+
+  function descartar(t: TramoEd): void {
+    recordado[t.medio] = { ...t }
+    tramos = tramos.filter((x) => x.id !== t.id)
+  }
+
+  /** Vuelca en un tramo nuevo lo recordado de su medio; el monto se calcula de nuevo. */
+  function recuperar(nuevo: TramoEd): void {
+    const antes = recordado[nuevo.medio]
+    if (!antes) return
+    delete recordado[nuevo.medio]
+    const { marca, cuotas, recargoPct, lote, cupon, recibido, forzarManual } = antes
+    Object.assign(nuevo, { marca, cuotas, recargoPct, lote, cupon, recibido, forzarManual })
+    // Las cuotas y el recargo que ya no están en la tabla los corrige el efecto de `recargos`.
+    if (antes.cuentaId === null || !(antes.cuentaManual || lote !== '' || cupon !== '')) return
+    const sigue = cuentasDe(nuevo.medio).some((c) => c.id === antes.cuentaId)
+    if (sigue && !tramos.some((x) => x.medio === nuevo.medio && x.cuentaId === antes.cuentaId)) {
+      nuevo.cuentaId = antes.cuentaId
+      nuevo.cuentaManual = true
+    } else {
+      // El cupón era de esa terminal.
+      nuevo.lote = ''
+      nuevo.cupon = ''
+    }
+  }
+
   /** Deja fijo el monto de un pago al pasar a otro; el que no cubre nada no queda anotado. */
   function anotar(t: TramoEd): void {
     const monto = cubre(t)
-    if (monto <= 0) tramos = tramos.filter((x) => x.id !== t.id)
+    if (monto <= 0) descartar(t)
     else {
       t.monto = centavosAEntrada(monto)
       // Anotado con su cuenta a la vista: al volver a calcular la propuesta, ese pago no cambia de cuenta (RN-16).
@@ -698,9 +726,11 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
     }
     if (actual !== null) {
       if (enParte) anotar(actual)
-      else tramos = tramos.filter((t) => t.id !== actual.id)
+      else descartar(actual)
     }
     const nuevo = nuevoTramo(m, digital ? cuentaInicial(m) : null)
+    // Un segundo pago del mismo medio arranca vacío.
+    if (!mismo) recuperar(nuevo)
     tramos = [...tramos, nuevo]
     idVisible = nuevo.id
     textoPin = ''
@@ -709,6 +739,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
     limpiarError()
     cambiarPaso(pasoDeMedio(m))
     enfocarMedio(nuevo)
+    // Lo recuperado queda seleccionado: escribir otro importe lo reemplaza, no se le pega atrás.
+    if (nuevo.recibido !== '') void tick().then(() => dialogoEl?.querySelector<HTMLInputElement>(`[data-tramo="${nuevo.id}"] [data-campo="recibido"]`)?.select())
   }
 
   export const elegirEfectivo = (): void => elegir('EFECTIVO')
@@ -1487,7 +1519,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
     sugerida={elegida !== null && esSugerida(elegida.id)}
     {enviando}
     onCambiar={() => abrirCuentas(t)}
-    onElegir={(id) => elegirCuentaDe(t, id)}
   />
 {/snippet}
 

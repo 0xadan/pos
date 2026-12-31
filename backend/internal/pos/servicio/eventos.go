@@ -53,4 +53,6 @@ type payloadTicket struct {
 	FacturacionEventoID int64      `json:"facturacion_evento_id,omitempty"`
 	EsperaCAEHasta      *time.Time `json:"espera_cae_hasta,omitempty"`
 	ComprobanteID       int64      `json:"comprobante_id,omitempty"`
+	// APedido: el primer pedido hecho a mano (Alt+P, Alt+T, celular), no el ticket automático del cobro.
+	APedido bool `json:"a_pedido,omitempty"`
 }
