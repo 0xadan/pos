@@ -90,7 +90,7 @@ Lo nuevo que sale hacia el proveedor de IA:
 - `fiado_totales`: solo sumas (cuánto se debe, cuántos clientes, cuánto vencido y por antigüedad). No dice quién debe.
 - `ventas_por_hora_y_dia`: cantidades e importes por hora del día y por día de la semana.
 - `pagos_pendientes`: proveedor, monto y vencimiento de cada pago a proveedor pendiente. Sale el nombre del proveedor, a quien
-  se le debe (no quien debe). Si eso entra en la prohibición de RN-24 y de `CLAUDE.md`, lo confirma el Dueño (propuesta 0190).
+  se le debe (no quien debe). Decidido por el Dueño el 2026-12-31 (propuesta 0190): el nombre del proveedor sale a la IA.
 - `que_falta`, `vencimientos` y `mermas`: nombres de productos, stock, proveedor y costos de mermas (los costos salen,
   como en la decisión 5).
 - `facturado_vs_tope`: facturado y tope por cuenta de cobro, con el nombre de la cuenta.

@@ -1,6 +1,6 @@
 # Propuesta 0190 — El asistente ve más datos de solo lectura y el Dueño elige el modelo de IA
 
-- Estado: propuesta. Pendiente de aprobación del Dueño; el código del backend ya está (T-NUE-156), la pantalla de Configuración no.
+- Estado: aprobada (2026-12-31, Dueño, v3.64); aplicada al maestro en v3.64.
 - Detectada en: T-NUE-156 (pedido del Dueño del 2026-12-31: «que se pueda elegir el modelo… que vea más cosas»)
 - Sección del documento maestro: RF-82 (línea 292) y RN-24 (línea 467)
 
@@ -9,7 +9,7 @@ El asistente, que solo leía 12 funciones, sumó 7 de lectura: qué falta y qué
 
 Regla explícita de la propuesta: **el fiado sale solo en totales** (cuánto se debe, cuántos clientes, vencido y por antigüedad). Nunca nombres de quien debe, ni documentos, ni teléfonos, ni efectivo esperado en caja.
 
-Punto para confirmar: `pagos_pendientes` manda el **nombre del proveedor**, a quien el local le debe (no quien debe). RN-24 y `CLAUDE.md` dicen que no va a la IA «el nombre de quien pagó o debe». Se propone dejarlo así, con esta lectura, y que el Dueño lo confirme; si no, hay que sacar el nombre (el monto y el vencimiento se quedan).
+Decidido por el Dueño el 2026-12-31: el nombre del proveedor sale a la IA en `pagos_pendientes`. El proveedor es a quien el local le debe, no quien debe, así que la prohibición de «quien pagó o debe» no lo alcanza.
 
 ## Texto actual
 RF-82 (línea 292), el texto que sigue a la descripción:

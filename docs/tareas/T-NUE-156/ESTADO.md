@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cierre |
-| Próximo paso | Aprobación del Dueño a la propuesta 0190; prueba con la clave real de Gemini |
+| Fase actual | HECHA |
+| Próximo paso | Ninguno. Propuestas aplicadas (maestro v3.64); el Dueño prueba con la clave real de Gemini |
 | Commit base | 4595402e |
 
 Pedido del Dueño (2026-12-31): «la parte de ia que pueda elegir el modelo tambien por si se cambio etc, tambien que se pueda mejor que vea mas cosas».

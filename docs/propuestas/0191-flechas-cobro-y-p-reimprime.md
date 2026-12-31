@@ -1,6 +1,6 @@
 # Propuesta 0191 — Flechas ← y → en el cobro y las filas de botones; `P` reimprime el último ticket en Escaneo; «REIMPRESIÓN» solo desde la segunda salida
 
-- Estado: propuesta. El cambio de comportamiento lo aprobó el Dueño el 2026-12-31 («Perfecto, apruebo los cambios»), pero no vio este texto: falta aprobarlo para aplicarlo al maestro.
+- Estado: aprobada (2026-12-31, Dueño, v3.64); aplicada al maestro en v3.64.
 - Detectada en: FIX-20261231-prueba-real (prueba con la impresora real y el teclado)
 - Sección del documento maestro: RF-47 (línea 180) y sección 5 (líneas 520 y 545; la fila de los botones rápidos de rubro no está en la tabla y se propone agregarla debajo de `↑` / `↓`, línea 550). Revierte en parte el punto 2 de la propuesta 0059.
 
@@ -43,7 +43,7 @@ Sección 5, fila nueva debajo de `↑` / `↓`:
 
 ## Segundo cambio: «REIMPRESIÓN» solo desde la segunda salida del ticket
 
-- Estado: el mismo que la propuesta (aprobado por el Dueño el 2026-12-31; el texto no lo vio).
+- Estado: aprobada (2026-12-31, Dueño, v3.64), junto con la propuesta 0191; aplicada al maestro en v3.64.
 - Motivo: el ticket salía con «REIMPRESIÓN» aunque fuera el primer papel de la venta (el del cobro, o el primero que se pedía después, por ejemplo con `P` cuando el cobro no imprimió). Ahora el primer pedido sale limpio, sin auditoría y esperando el CAE; desde el segundo, con la marca.
 - Regla: el primer pedido es el que no encuentra otro `TicketImpresionPedida` de la venta en el outbox (`reimprimir`, `pos/servicio/reimpresion.go`). Vale igual en la PC (`P`, `Alt+P`, `Alt+T` de la venta) y en el celular (`POST /api/celular/ventas/{id}/imprimir`). «Imprimir factura» (`Alt+T` del comprobante) no cuenta como primer pedido del ticket: audita siempre.
 

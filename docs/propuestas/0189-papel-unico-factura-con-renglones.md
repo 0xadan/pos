@@ -1,6 +1,6 @@
 # Propuesta 0189 — Papel único: la Factura C con los renglones cuando un solo medio digital paga toda la venta
 
-- Estado: propuesta. El Dueño aprobó el cambio de comportamiento el 2026-12-31 («Perfecto, apruebo los cambios»), pero no vio este texto: falta aprobarlo para aplicarlo al maestro.
+- Estado: aprobada (2026-12-31, Dueño, v3.64); aplicada al maestro en v3.64.
 - Detectada en: FIX-20261231-prueba-real (prueba con la impresora real)
 - Sección del documento maestro: RF-04 (línea 168), RF-55 (línea 210), 11.1 ticket (línea 3386) y 11.1 factura C (línea 3388)
 

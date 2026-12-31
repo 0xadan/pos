@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cierre |
-| Próximo paso | Aprobación del Dueño a las propuestas 0189 y 0191; prueba en la Epson real |
+| Fase actual | HECHA |
+| Próximo paso | Ninguno. Propuestas aplicadas (maestro v3.64); el Dueño prueba en la Epson real |
 | Commit base | 4595402e |
 
 Plan aprobado por el Dueño el 2026-12-31 («Perfecto, apruebo los cambios»):
