@@ -34,6 +34,9 @@ export function puedeVer(rol: Rol, partes: readonly string[]): boolean {
   if (a === 'imprimir' && b === 'carteles') return arma(rol)
   // El permiso «Hace las compras» lo mira quien arma la lista (RF-94).
   if (a === 'compra') return conMas(rol)
+  // El tablero del Dueño y lo que vence (RF-79).
+  if (b === 'hoy' && (a === 'inicio' || a === 'mas')) return rol === 'DUENO'
+  if (a === 'productos' && b === 'vencen') return conMas(rol)
   if (a === 'asistente' || a === 'publicar') return rol === 'DUENO'
   if (a === 'mas' && b === 'avisos') return rol === 'DUENO'
   if (a === 'mas' && b === 'datos') return true

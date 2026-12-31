@@ -197,6 +197,8 @@ func TestCelular_CajeroSinPlata_CP105(t *testing.T) {
 		{"POST /api/ofertas/publicacion", "POST", "/api/ofertas/publicacion"},
 		{"POST /api/ofertas/publicacion/texto-ia", "POST", "/api/ofertas/publicacion/texto-ia"},
 		{"POST /api/ofertas/{id}/publicada", "POST", "/api/ofertas/1/publicada"},
+		{"GET /api/celular/tablero", "GET", "/api/celular/tablero"},
+		{"GET /api/informes/rentabilidad", "GET", "/api/informes/rentabilidad?desde=2026-12-30&hasta=2026-12-30"},
 		{"GET /api/asistente/estado", "GET", "/api/asistente/estado"},
 		{"POST /api/asistente/mensajes", "POST", "/api/asistente/mensajes"},
 		{"POST /api/asistente/cancelar", "POST", "/api/asistente/cancelar"},

@@ -251,6 +251,8 @@ type Repositorio interface {
 	ListarMovimientosTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) ([]dominio.DetalleMovimiento, error)
 	// ResumenTurno arma el resumen del turno hasta "hasta"; inexistente: ErrSinTurno.
 	ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) (dominio.ResumenTurno, error)
+	// VentasEntre suma lo vendido en [desde, hasta) por medio, y cuántas ventas fueron, de cualquier turno.
+	VentasEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.VentasMedio, int, error)
 	// Control de los lotes de tarjeta después del cierre (ADR 0130).
 	HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error)
 	CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos bool) ([]dominio.CierreLote, error)

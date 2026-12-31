@@ -112,6 +112,25 @@ export async function pintarArmada(
   throw new Error('inalcanzable')
 }
 
+const ESPERA_PNG_MS = 1_500
+
+/** El PNG en el momento: frena la pantalla un instante, pero siempre contesta. */
+function pngYa(canvas: HTMLCanvasElement): Blob | null {
+  try {
+    const crudo = atob(canvas.toDataURL('image/png').split(',')[1])
+    return new Blob([Uint8Array.from(crudo, (c) => c.charCodeAt(0))], { type: 'image/png' })
+  } catch {
+    return null
+  }
+}
+
+/** `toBlob` trabaja en los ratos libres del navegador y puede tardar varios segundos: si no llega, se saca en el momento. */
 export function aPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
-  return new Promise((resolver) => canvas.toBlob((b) => resolver(b), 'image/png'))
+  return new Promise((resolver) => {
+    const reloj = setTimeout(() => resolver(pngYa(canvas)), ESPERA_PNG_MS)
+    canvas.toBlob((b) => {
+      clearTimeout(reloj)
+      resolver(b)
+    }, 'image/png')
+  })
 }

@@ -257,6 +257,7 @@ var Permitidas = map[string]bool{
 	"GET /api/celular/productos/{id}/costos":   true,
 	"POST /api/celular/costos-vistos":          true, // T-AND2-02
 	"POST /api/celular/anotaciones":            true, // T-AND2-05
+	"GET /api/celular/tablero":                 true, // T-AND3-03
 	"POST /api/celular/productos/{id}/foto":    true, // T-AND3-01
 	"GET /api/celular/copia/compras":           true, // T-AND2-03: el permiso (RF-94) lo mira el servicio
 	"POST /api/celular/compras/{id}/fotos":     true,

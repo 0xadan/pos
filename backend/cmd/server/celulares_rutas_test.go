@@ -191,6 +191,10 @@ func TestCelular_ListaDeAbiertas(t *testing.T) {
 		"POST /api/ofertas/publicacion/texto-ia": permisos.SoloDueno,
 		"POST /api/ofertas/{id}/publicada":       permisos.SoloDueno,
 
+		// T-AND3-03: el tablero del Dueño.
+		"GET /api/celular/tablero":       permisos.SoloDueno,
+		"GET /api/informes/rentabilidad": permisos.SoloDueno,
+
 		// T-AND1-03: el asistente.
 		"GET /api/asistente/estado":              permisos.SoloDueno,
 		"POST /api/asistente/mensajes":           permisos.SoloDueno,

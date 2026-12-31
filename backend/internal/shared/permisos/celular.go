@@ -84,6 +84,10 @@ var Celular = map[string]Acceso{
 	"POST /api/ofertas/publicacion/texto-ia": SoloDueno,
 	"POST /api/ofertas/{id}/publicada":       SoloDueno,
 
+	// T-AND3-03: el tablero del Dueño (RF-79) y la ganancia estimada del día.
+	"GET /api/celular/tablero":       SoloDueno,
+	"GET /api/informes/rentabilidad": SoloDueno,
+
 	// T-AND1-04: borradores de ofertas y pedidos y comparación de costos.
 	"GET /api/celular/ofertas":                 DuenoOEncargado,
 	"GET /api/celular/ofertas/{id}":            DuenoOEncargado,

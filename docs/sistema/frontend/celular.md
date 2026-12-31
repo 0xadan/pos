@@ -17,6 +17,8 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 | No vinculado | Se dio de baja o la cookie no sirve | `celular/vistas/NoVinculado.svelte` |
 | Instalar | Invitación a instalar la app | `celular/vistas/Instalar.svelte` |
 | Inicio | Sección Inicio: lo que hay para mirar | `celular/vistas/PantallaInicio.svelte`, `Inicio.svelte` |
+| El día | `#/inicio/hoy` (`#/mas/hoy` en la vista simple), solo el Dueño: lo vendido hoy por medio, contra ayer a la misma hora | `celular/vistas/ElDia.svelte`, `celular/componentes/InicioDueno.svelte` |
+| Por vencer | `#/productos/vencen` (`#/mas/vencen`), Dueño y Cajero: lo vencido y lo que vence en 7 días | `celular/vistas/PorVencer.svelte` |
 | Productos | Buscador, ficha, cambiar precio y alta | `celular/vistas/Productos.svelte`, `Ficha.svelte`, `Alta.svelte` |
 | Escáner | Cámara (`Escaner.svelte`) o «Escribir el código» | `celular/vistas/Escaner.svelte`, `celular/lib/camara.ts`, `celular/lib/lecturas.ts` |
 | Etiquetas | Sección Imprimir: etiqueta de un producto | `celular/vistas/Etiquetas.svelte` |
@@ -36,8 +38,8 @@ y operar, en [vincular un celular](../flujos/vincular-celular.md); lo que se cob
 
 Las cinco secciones (`celular/secciones.ts` tiene el orden) se arman en
 `celular/AppCelular.svelte`. La barra de abajo (`celular/componentes/Barra.svelte`) y la franja de arriba
-(`celular/componentes/Franja.svelte`) dicen si hay algo para mirar; la franja dice también de cuándo son los datos guardados. Lo que el celular no muestra (costos, ventas del día
-en plata, documento y teléfono de los clientes) no llega a la app: el backend lo quita antes (ADR 0144).
+(`celular/componentes/Franja.svelte`) dicen si hay algo para mirar; la franja dice también de cuándo son los datos guardados. Lo que una persona no puede ver (costos y ventas del
+día si no es el Dueño; documento y teléfono de los clientes, nadie) no llega a la app: el backend lo quita antes (ADR 0144).
 
 ## Cómo se conecta
 
@@ -88,9 +90,10 @@ Se acabó, etiqueta, costo visto y nota del turno (RN-29). Nada de eso mueve pla
 - **«Deshacer»** vale hasta que sale el envío. Después no se sabe si llegó.
 - Ni la baja ni el cambio de persona borran la cola.
 
-## Compras del celular
+## Compras y tablero del celular
 
-La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras.md](celular-compras.md).
+La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras.md](celular-compras.md). Lo vendido hoy,
+«Para resolver» y lo que vence: [celular-tablero.md](celular-tablero.md).
 
 ## Vender sin sistema (T-AND2-04, ADR 0149)
 
@@ -163,7 +166,7 @@ La compra encargada, armar y mandar un pedido y «Queda poco»: [celular-compras
   sistema, el 2026-12-30. El asistente está en `04b-pantallas.html` y `04j-pantallas.html`, y lo anotado
   sin conexión en `04l-pantallas.html` (2026-12-30). La compra encargada, en `04-pantallas.html` y `04m-pantallas.html`, y mandarla,
   en `04b-pantallas.html` y `04n-pantallas.html` (2026-12-30). La foto rápida, en `04o-pantallas.html`, y publicar
-  ofertas, en `04p-pantallas.html` (2026-12-30).
+  ofertas, en `04p-pantallas.html` (2026-12-30). El tablero del Dueño, en `04q-pantallas.html` (2026-12-30).
 - Desvíos conocidos entre lámina y código: en `docs/diseno/CONTEXTO-ANDROID.md` §9, y en `docs/tareas/T-AND1-02/03-implementacion.md`.
 
 ## Desarrollo

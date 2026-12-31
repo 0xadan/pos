@@ -155,3 +155,9 @@ func (m *manejador) altaCelular(w http.ResponseWriter, r *http.Request) {
 	}
 	servidor.ResponderJSON(w, estado, altaCelularSalida{salidaProducto(res.Producto), res.EtiquetaID})
 }
+
+func esCajeroDeCelular(r *http.Request) bool {
+	d, hay := sesion.DispositivoDe(r.Context())
+	op, conOperador := operador.De(r.Context())
+	return hay && d.Tipo == sesion.TipoPWA && conOperador && op.Rol == operador.RolCajero
+}

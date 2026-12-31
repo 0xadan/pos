@@ -56,6 +56,18 @@ En pantalla, las deudas cobradas sin efectivo van en su bloque, sin sumar al tot
 
 El aviso de retiro se prende al llegar a un monto que elige el Dueño (`efectivo_aviso_retiro_centavos`). Con 0 no avisa.
 
+## El tablero del celular
+
+`Tablero` (`contabilidad/servicio/tablero.go`) arma lo que ve el Dueño en `GET /api/celular/tablero` (RF-79). Solo lee.
+
+- **Hoy** suma los pagos aprobados de ventas por su hora (`VentasEntre`, `contabilidad/adaptadores/sqlite/tablero.go`), con la
+  regla del Cierre X: no resta devoluciones ni cuenta deudas cobradas. Ayer se corta a la misma hora.
+- **Coincide con el Cierre X** cuando el turno es el del día. Si viene de ayer o hoy hubo más de uno, la app muestra
+  además «Este turno», que sale de `resumenEntero`, igual que el X.
+- **«Hoy» de la PC puede dar distinto:** ese informe va por la fecha de la venta y resta devoluciones.
+- **Nunca trae el efectivo esperado ni el fondo**, por el arqueo ciego. Del último cierre, solo la diferencia.
+- Si fallan los topes de facturación, lo demás se ve igual.
+
 ## El Cierre Z
 
 `CerrarZViendo` (`contabilidad/servicio/cierres.go`). El orden exacto, qué lo frena y qué pasa en cada corte está en
@@ -111,6 +123,8 @@ diferencia se puede dar por cerrada solo con una nota.
 - `backend/internal/contabilidad/servicio/cierre_esperado_visto_test.go` y `efectivo_en_cajon_test.go`: que ver el
   esperado deje rastro. `auditoria_caja_test.go`: el rastro de las demás acciones. `aviso_retiro_test.go`: el aviso.
 - `backend/internal/contabilidad/servicio/control_lote_test.go` y `backend/cmd/server/lotes_tarjeta_test.go`.
+- `backend/internal/contabilidad/servicio/tablero_test.go`, `backend/cmd/server/celulares_tablero_test.go` y
+  `frontend/e2e/celular-tablero.spec.ts`: el tablero contra el Cierre X.
 - `backend/internal/contabilidad/adaptadores/http/mermas_test.go` y `notas_turno_test.go`.
 - `frontend/e2e/caja-apertura.spec.ts`, `caja-cierre.spec.ts`, `aviso-retiro.spec.ts`, `lotes-tarjeta.spec.ts`,
   `mermas.spec.ts` y `notas-turno.spec.ts`.

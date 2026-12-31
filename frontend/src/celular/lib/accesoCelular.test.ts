@@ -31,6 +31,11 @@ describe('rutas', () => {
     expect(puedeVer('ENCARGADO', partes(h))).toBe(true)
     expect(puedeVer('DUENO', partes(h))).toBe(true)
   })
+  it('el tablero, solo el Dueño; lo que vence, también el Cajero (RF-79, CP-105)', () => {
+    const quienes = (h: string) => (['DUENO', 'CAJERO', 'ENCARGADO'] as const).map((r) => puedeVer(r, partes(h)))
+    for (const h of ['#/inicio/hoy', '#/mas/hoy']) expect(quienes(h)).toEqual([true, false, false])
+    for (const h of ['#/productos/vencen', '#/mas/vencen']) expect(quienes(h)).toEqual([true, true, false])
+  })
   it('avisos, solo el Dueño; lo demás, todos', () => {
     expect(puedeVer('CAJERO', partes('#/mas/avisos'))).toBe(false)
     expect(puedeVer('DUENO', partes('#/mas/avisos'))).toBe(true)

@@ -411,7 +411,7 @@ Orden cambiado por el Dueño (2026-12-29): la copia de datos (T-AND2-01) y «Ven
   *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
 - [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57. *(cerrada salvo [Persona]: compartir por WhatsApp desde un celular real)*
   *Acepta:* CP-27.
-- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79, con el Inicio del cajero (propuesta 0152).
+- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79, con el Inicio del cajero (propuesta 0152). *(cerrada salvo [Persona]: mirarlo en un celular real y compararlo con el Cierre X)*
   *Acepta:* los totales del día coinciden con el Cierre X de la PC.
 - [ ] **T-AND3-04 Control de góndola.** RF-96 (propuesta 0155).
   *Acepta:* una lectura marcada «No, imprimir» manda la etiqueta y queda anotado cuándo se controló el producto.

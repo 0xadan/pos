@@ -46,6 +46,9 @@
   {#if conMas(operador.rol)}
     {#if guardadas && puedePasar}<AvisoPasar cantidad={guardadas.cantidad} totalCentavos={guardadas.totalCentavos} {porError} />{/if}
     <div class="panel">
+      {#if simple && operador.rol === 'DUENO'}
+        <a class="renglon" href="#/mas/hoy"><Icono nombre="lista" /><span class="t"><b>Vendido hoy</b></span><Icono nombre="ir" clase="ir" /></a>
+      {/if}
       <a class="renglon" href="#/mas/vender"><Icono nombre="cobro" /><span class="t"><b>Vender</b></span><Icono nombre="ir" clase="ir" /></a>
       {#if guardadas}
         <a class="renglon" href="#/sin-sistema/guardadas">
@@ -67,6 +70,7 @@
         <a class="renglon" href="#/asistente"><Icono nombre="asistente" /><span class="t"><b>Asistente</b></span><Icono nombre="ir" clase="ir" /></a>
       {/if}
       {#if simple}
+        <a class="renglon" href="#/mas/vencen"><Icono nombre="calendario" /><span class="t"><b>Por vencer</b></span><Icono nombre="ir" clase="ir" /></a>
         <a class="renglon" href="#/mas/faltantes"><Icono nombre="falta" /><span class="t"><b>Faltantes</b></span><Icono nombre="ir" clase="ir" /></a>
         <a class="renglon" href="#/mas/notas"><Icono nombre="lapiz" /><span class="t"><b>Notas del turno</b></span><Icono nombre="ir" clase="ir" /></a>
         <a class="renglon" href="#/mas/datos">

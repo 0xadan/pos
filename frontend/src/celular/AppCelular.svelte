@@ -18,6 +18,9 @@
   import { catalogoConCopia } from './lib/catalogoConCopia'
   import { crearCatalogo } from './lib/fichaCelular'
   import Datos from './vistas/Datos.svelte'
+  import ElDia from './vistas/ElDia.svelte'
+  import PorVencer from './vistas/PorVencer.svelte'
+  import { crearTablero } from './stores/tablero.svelte'
   import { crearCobrosApp } from './stores/cobrosApp'
   import Vender from './vistas/Vender.svelte'
   import { SECCIONES, seccionDe } from './secciones'
@@ -83,6 +86,8 @@
   const publicar = crearPublicarCelular({ pedir: app.api.pedir, fetch: app.fetch })
   const porPublicar = crearBorradores()
   // svelte-ignore state_referenced_locally
+  const tablero = crearTablero(app.api)
+  // svelte-ignore state_referenced_locally
   const guardarCostoVisto = crearCostosVistos({ api: app.api, nuevaClave: () => crypto.randomUUID(), sinRed: () => sinRed, anotar: anotaciones.anotar })
   // svelte-ignore state_referenced_locally
   const mayorista: Mayorista = { sugerido: app.copia.sugerido, proveedores: proveedoresDeCosto, guardar: guardarCostoVisto }
@@ -100,11 +105,14 @@
   $effect(() => {
     const id = app.vista.pantalla === 'secciones' ? (app.vista.operador?.usuarioId ?? null) : null
     if (id === quien) return
+    const salio = quien !== null
     quien = id
     untrack(() => {
       // Lo que se empezó a cargar es de quien lo empezó.
       previo = {}
       porPublicar.olvidar()
+      // Al salir, no al entrar: el Inicio de quien entra ya empezó a cargar.
+      if (salio) tablero.olvidar()
       if (id === null) {
         venta.reiniciar()
         deuda.reiniciar()
@@ -195,6 +203,8 @@
   const dePedidos = $derived(partes[0] === 'pedidos' || partes[1] === 'pedidos')
   // Lo que en la vista simple entra por «Más» o por Pedidos, con las pantallas de la vista común.
   const verFaltantes = $derived((partes[0] === 'pedidos' || partes[0] === 'mas') && partes[1] === 'faltantes')
+  const verDia = $derived(partes[1] === 'hoy' && (partes[0] === 'inicio' || partes[0] === 'mas'))
+  const verVencen = $derived((partes[0] === 'productos' || partes[0] === 'mas') && partes[1] === 'vencen')
   const verNotas = $derived(partes[0] === 'mas' && partes[1] === 'notas')
   // Adentro de una oferta o un pedido no está la barra de abajo.
   const enBorrador = $derived((partes[0] === 'ofertas' || partes[0] === 'pedidos') && !!partes[1] && !verFaltantes)
@@ -322,6 +332,10 @@
         {#key partes[1]}
           <Publicar ids={enPublicar} api={app.api} {publicar} borradores={porPublicar} franja={vista.franja} {avisar} alVencer={app.revisarConexion} />
         {/key}
+      {:else if verDia}
+        <ElDia {tablero} franja={vista.franja} volver={simple ? '#/mas' : '#/inicio'} />
+      {:else if verVencen}
+        <PorVencer api={app.api} franja={vista.franja} volver={simple ? '#/mas' : '#/inicio'} />
       {:else if verFaltantes}
         <PantallaFaltantes api={app.api} franja={vista.franja} />
       {:else if verNotas}
@@ -455,12 +469,12 @@
       {:else if seccion.id === 'compras'}
         <PantallaFaltantes api={app.api} franja={vista.franja} conPestanas={rol !== 'CAJERO'} />
       {:else}
-        <PantallaInicio compras={compras.lista} {anotaciones} api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
+        <PantallaInicio compras={compras.lista} {anotaciones} api={app.api} franja={vista.franja} {avisar} encargado={rol === 'ENCARGADO'} asistente={rol === 'DUENO'} tablero={rol === 'DUENO' ? tablero : undefined} sinPasar={rol === 'ENCARGADO' ? undefined : sinPasar} {volverAlTicket} />
       {/if}
-      {#if simple && (verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
+      {#if simple && (verDia || verVencen || verFaltantes || (seccion.id === 'mas' && conMas(rol) && !vendiendo && partes[1] !== 'pasar'))}<PieSimple />{/if}
     {/if}
   </div>
-  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && enPublicar === null && !verSinSistema && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
+  {#if vista.pantalla === 'secciones' && !simple && !app.verInstalar && !escaner && !enCompra && !vendiendo && !enAsistente && enPublicar === null && !verSinSistema && !verDia && !deMas && !enBorrador && partes[1] !== 'nuevo'}<Secciones actual={seccion.id} />{/if}
   {#if aviso && (vista.operador || consultando || enCompra)}
     <div class="aviso" class:arriba={avisoArriba} role="status">
       <Icono nombre="ok" /><span class="t">{aviso.texto}</span>

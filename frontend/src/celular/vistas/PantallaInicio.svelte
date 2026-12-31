@@ -5,7 +5,9 @@
   import type { ApiCelular } from '../lib/apiCelular'
   import { textoFallo, type Avisar } from '../lib/avisos'
   import type { Compra } from '../lib/compra'
-  import { cargarInicio, cargarInicioEncargado } from '../lib/inicioCelular'
+  import { alVolver } from '../lib/alVolver'
+  import { cargarInicio, cargarInicioEncargado, cargarNotas } from '../lib/inicioCelular'
+  import type { TableroCelular } from '../stores/tablero.svelte'
   import type { Anotaciones } from '../stores/anotaciones.svelte'
   import Inicio from './Inicio.svelte'
 
@@ -20,13 +22,15 @@
     asistente = false,
     sinPasar = undefined,
     volverAlTicket = undefined,
-  }: { compras?: readonly Compra[]; anotaciones: Pick<Anotaciones, 'anotar' | 'subir' | 'buscar' | 'descartar' | 'porSubir'>; sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }; volverAlTicket?: () => void; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; asistente?: boolean; soloNotas?: boolean } = $props()
+    tablero = undefined,
+  }: { /** Solo el Dueño (RF-79). */ tablero?: TableroCelular; compras?: readonly Compra[]; anotaciones: Pick<Anotaciones, 'anotar' | 'subir' | 'buscar' | 'descartar' | 'porSubir'>; sinPasar?: { cantidad: number; totalCentavos: number; porError?: number }; volverAlTicket?: () => void; api: Pick<ApiCelular, 'pedir'>; franja: 'conectado' | 'sin_red'; avisar: Avisar; encargado?: boolean; asistente?: boolean; soloNotas?: boolean } = $props()
 
   let esperan = $state.raw<{ ofertas: number; pedidos: number } | undefined>(undefined)
 
   const notasApi = $derived(crearClienteNotasTurno(api as Api))
   let notas = $state.raw<NotaTurno[]>([])
   let etiquetas = $state(0)
+  let vencen = $state.raw({ cantidad: 0, vencidos: 0 })
 
   async function cargar(): Promise<void> {
     try {
@@ -36,15 +40,27 @@
         esperan = r
         return
       }
+      if (tablero || soloNotas) {
+        void tablero?.cargarInicio()
+        notas = await cargarNotas(api)
+        return
+      }
       const r = await cargarInicio(api)
       notas = r.notas
       etiquetas = r.etiquetas
+      if (r.vencen) vencen = r.vencen
     } catch (e) {
       // Sin conexión ya lo dice la franja.
       if (!(e instanceof ErrorApi && e.codigo === 'sin_conexion')) avisar(textoFallo(e))
     }
   }
-  onMount(() => void cargar())
+  onMount(() => alVolver(document, () => void cargar()))
+  // Al abrir y al volver la conexión.
+  const enLinea = $derived(franja === 'conectado')
+  $effect(() => {
+    void enLinea
+    untrack(() => void cargar())
+  })
 
   // Una nota que subió sola aparece sin salir y volver.
   const notasPorSubir = $derived(anotaciones.porSubir.filter((a) => a.tipo === 'NOTA').length)
@@ -85,4 +101,4 @@
   }
 </script>
 
-<Inicio {compras} {notas} {etiquetas} {franja} {encargado} {soloNotas} {asistente} {sinPasar} {volverAlTicket} {esperan} hecha={(id) => void hecha(id)} {guardarNota} />
+<Inicio {compras} {notas} {etiquetas} {franja} {encargado} {soloNotas} {asistente} {sinPasar} {volverAlTicket} {esperan} {vencen} {tablero} reintentar={() => void cargar()} hecha={(id) => void hecha(id)} {guardarNota} />

@@ -178,3 +178,8 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-AND3-02 Publicar con Compartir (2026-12-30)
 - **[Persona] Celular real:** entrá como Dueño, abrí Imprimir › Carteles de oferta, tildá una oferta, tocá «Publicar» y «Compartir», y mandátela a vos mismo por WhatsApp. Tienen que llegar la imagen y el texto. Tomá el tiempo desde que abrís la app: la meta es menos de 2 minutos.
 - **[Persona] Estado y canal:** probá el diseño «para Estados» en tu Estado y otro en el canal. Fijate si WhatsApp pone también el texto: en algunos lugares puede mandar solo la imagen.
+
+## T-AND3-03 Tablero en el celular (2026-12-30)
+- **[Persona] Celular real:** entrá como Dueño y mirá «Vendido hoy». En la PC pedí un Cierre X: el total y cada medio tienen que coincidir. Si el turno empezó ayer, o hoy hubo más de uno, compará con «Este turno».
+- **[Persona] Con un Cajero:** en su Inicio tiene que aparecer lo que está por vencer, y nada de plata.
+- **Para saber:** «Hoy» de la PC puede dar otro número, porque resta las devoluciones; el celular suma igual que el Cierre X.

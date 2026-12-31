@@ -295,8 +295,9 @@ func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroPro
 		}
 		f.PrecioDesde = t
 	}
-	// «Para revisar» (ADR 0086): solo el Dueño (sin_costo muestra qué productos no tienen costo).
-	if f.Revisar = q.Get("revisar"); f.Revisar != "" {
+	// «Para revisar» (ADR 0086): solo el Dueño (sin_costo muestra qué productos no tienen costo). En el celular, el
+	// Inicio del Cajero dice qué vence (RF-79).
+	if f.Revisar = q.Get("revisar"); f.Revisar != "" && !(f.Revisar == servicio.RevisarPorVencer && esCajeroDeCelular(r)) {
 		if op, ok := operador.De(r.Context()); ok && op.Rol != operador.RolDueno {
 			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", "Esto lo puede hacer solo el Dueño.")
 			return f, false

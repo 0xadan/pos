@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-484 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+485 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -165,6 +165,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/celular/productos/{id}/precio-subido | POST | Cajero y Dueño | con operador | catalogo | backend/internal/catalogo/adaptadores/http/celular.go precioSubido |
 | /api/celular/proveedores | GET | Cajero y Dueño | Dueño o Encargado | catalogo | backend/internal/catalogo/adaptadores/http/borradores_celular.go proveedoresCelular |
 | /api/celular/sesion | GET | Cajero y Dueño | vinculado | shared | backend/internal/shared/sesion/celular_http.go sesion |
+| /api/celular/tablero | GET | Cajero y Dueño | solo Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/tablero.go tablero |
 | /api/celular/ventas-sin-sistema/pasar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/contingencia.go pasarSinSistema |
 | /api/celular/ventas-sin-sistema/pendientes | PUT | Cajero y Dueño | vinculado | pos | backend/internal/pos/adaptadores/http/contingencia.go pendientesSinSistema |
 | /api/celular/ventas-sin-sistema/revisar | POST | Cajero y Dueño | con operador | pos | backend/internal/pos/adaptadores/http/contingencia.go revisarSinSistema |
@@ -336,7 +337,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/informes/control.csv | GET | solo Dueño | - | pos | backend/internal/pos/adaptadores/http/informe_control.go informeControlCSV |
 | /api/informes/control/imprimir | POST | solo Dueño | - | pos | backend/internal/pos/adaptadores/http/planillas.go imprimirPeriodo |
 | /api/informes/mapa-productos | GET | solo Dueño | - | pos | backend/internal/pos/adaptadores/http/rentabilidad.go mapaProductos |
-| /api/informes/rentabilidad | GET | solo Dueño | - | pos | backend/internal/pos/adaptadores/http/rentabilidad.go rentabilidad |
+| /api/informes/rentabilidad | GET | solo Dueño | solo Dueño | pos | backend/internal/pos/adaptadores/http/rentabilidad.go rentabilidad |
 | /api/informes/rentabilidad.csv | GET | solo Dueño | - | pos | backend/internal/pos/adaptadores/http/planillas.go rentabilidadCSV |
 | /api/informes/rentabilidad/imprimir | POST | solo Dueño | - | pos | backend/internal/pos/adaptadores/http/planillas.go imprimirPeriodo |
 | /api/informes/ventas | GET | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/informe.go informeVentas |

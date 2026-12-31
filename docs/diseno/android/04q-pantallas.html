@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 17 · el tablero del Dueño · aprobada por delegación 2026-12-30)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Ninguna regla nueva: las tres últimas son de la tanda 8 (04h). */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.renglon.largo .t small { white-space: normal; }
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }
+.opciones .btn.solo { grid-column: span 2; }
+.lamina .adjunto { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; background: var(--sup-2); border-top: 1px solid var(--linea); }
+.lamina .adjunto > svg { margin-bottom: 14px; color: var(--primario); }
+.lamina .adjunto .campo { flex: 1; min-width: 0; }
+.lamina .adjunto select { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font: inherit; color: inherit; }
+
+/* Piezas nuevas de esta tanda: ninguna. */
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 17 · el tablero del Dueño</h1>
+  <p>Dibujadas el 2026-12-30. Aprobadas ese día por delegación del Dueño (T-AND3-03, RF-79). Completan «Inicio del Dueño» de <code>04-pantallas.html</code> y «El día, por medio de pago» e «Inicio del cajero» de <code>04b-pantallas.html</code>.</p>
+  <p>Cambia de <code>04b</code>: no está el efectivo de la caja, porque verlo se anota y el arqueo es a ciegas; va la diferencia del último cierre. Tampoco se elige otro día: eso está en Informes de la PC.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#dueno">Inicio del Dueño</a></li><li><a href="#dia">El día</a></li><li><a href="#cajero">El Cajero</a></li></ul>
+  </div>
+  <h2 id="dueno">1 · Inicio del Dueño</h2>
+  <div class="fila" id="f-dueno"></div>
+  <h2 id="dia">2 · El día</h2>
+  <div class="fila" id="f-dia"></div>
+  <h2 id="cajero">3 · El Cajero: lo que vence</h2>
+  <div class="fila" id="f-cajero"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const conectado = `<div class="franja" role="status">${ico('aldia')}<span class="t">Conectado con el local</span></div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+const r = (i, t, s, n) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const notaR = (t, s) => `<div class="renglon de-nota">${ico('lapiz')}<span class="t"><b>${t}</b><small>${s}</small></span><button type="button" class="btn borde" style="padding:0 14px">${ico('tilde')}Hecha</button></div>`;
+const anotar = `<h2 class="rotulo">Anotar</h2><div class="panel">${r('falta', 'Se acabó un producto', '')}${r('lapiz', 'Dejar una nota del turno', '')}</div>`;
+const sinRed = `<div class="franja aten" role="status">${ico('sinred')}<span class="t">Sin conexión con el local</span></div>`;
+const vendido = (rot, monto, pie) => `<button type="button" class="panel renglon vendido"><i style="display:contents">${ico('cobro')}</i><span class="t"><small>${rot}</small><b style="font-size:var(--l-22);font-weight:800;letter-spacing:-0.02em">${monto}</b><small>${pie}</small></span>${ico('ir', 'ir')}</button>`;
+const asistente = `<button type="button" class="btn tonal ancho">${ico('asistente')}Preguntale al asistente</button>`;
+const resolver = `<h2 class="rotulo">Para resolver</h2><div class="panel">${r('cobro', '3 cobros a revisar', '', '$41.200,00')}${r('campana', '2 avisos', 'ARCA rechazó 1 factura.')}${r('etiqueta', '5 etiquetas para imprimir', '')}${r('persona', '4 clientes deben', '', '$96.450,00')}</div>`;
+const inicioD = (arriba, medio, f = conectado) => sis() + barra('El Molino', false) + f + `<main class="cuerpo con-fab">${arriba}${medio}</main>${fab}${nav('Inicio')}`;
+const HOY = vendido('Vendido hoy · 112 ventas', '$486.320,50', 'Abrió Marta, 08:02');
+const nada = `<div class="caja-aviso listo" role="status"><b>${ico('ok')}Nada pendiente. Todo al día.</b></div>`;
+const fallo = (x) => `<p class="fallo" role="alert">${ico('error')}${x}</p><button type="button" class="btn borde ancho">Probar de nuevo</button>`;
+const notas = `<h2 class="rotulo">Notas del turno · 1</h2><div class="panel">${notaR('Llamar al sodero: faltaron 2 cajones.', 'Marta · ayer 20:40')}</div>`;
+pon('f-dueno',
+  lamina('Inicio del Dueño', inicioD(HOY, resolver + asistente + notas + anotar), [['«Vendido hoy»', 'Abre el día'], ['Para resolver', 'Solo lo que tiene algo. Cada renglón abre su pantalla'], ['Notas y Anotar', 'Las de siempre, más abajo']])
+  + lamina('Nada pendiente', inicioD(HOY, nada + asistente + anotar), [['Cuándo', 'Todo contestó y no hay nada']])
+  + lamina('Con la caja cerrada', inicioD(vendido('Vendido hoy · 58 ventas', '$231.400,00', 'La caja está cerrada'), resolver + asistente + anotar), [['Sin ventas', '«Vendido hoy · sin ventas» y $0,00']])
+  + lamina('Algo no contestó', inicioD(HOY, resolver.replace(/<button type="button" class="renglon">(?:(?!<\/button>).)*2 avisos.*?<\/button>/, '') + fallo('No se pudo revisar todo.') + asistente + anotar), [['Lo que sí contestó', 'Se ve igual']])
+  + lamina('Sin conexión', inicioD(vendido('Vendido hoy · visto a las 08:10', '$186.320,50', 'Abrió Marta, 08:02'), resolver + asistente + anotar, sinRed), [['Muestra', 'Lo último que se vio, con su hora'], ['No se guarda', 'Al cerrar la app se borra: sin conexión, entonces, no aparece']]));
+const medio = (n, hoy, ayer) => `<div class="dato"><span>${n}<small style="display:block;font-size:var(--l-12)">${ayer}</small></span><b>${hoy}</b></div>`;
+const panel = (x) => `<div class="panel" style="padding:6px 14px">${x}</div>`;
+const dia = (placa, resto, f = conectado) => sis() + barra('Hoy', true, accion('subir', 'Actualizar')) + f + `<main class="cuerpo"><div class="placa grande">${placa}</div>${resto}</main>`;
+const MEDIOS = panel(medio('Efectivo', '$212.400,00', 'Ayer $198.300,00') + medio('Transferencia', '$148.900,50', 'Ayer $121.000,00') + medio('QR', '$65.720,00', 'Ayer $70.600,00') + medio('Tarjeta', '$41.000,00', 'Ayer $42.000,00') + medio('Fiado', '$18.300,00', 'Ayer nada'));
+const TOPES = `<h2 class="rotulo">Tope de monotributo</h2>` + panel(`<div class="dato"><span>Adán Rodríguez</span><b style="color:var(--aten)">82 %</b></div><div class="dato"><span>Ana Pérez</span><b>41 %</b></div>`);
+const PLACA = '<small>Vendido hoy · 112 ventas</small><strong>$486.320,50</strong><em>Ayer a esta hora, $431.900,00</em>';
+pon('f-dia',
+  lamina('El día, por medio de pago', dia(PLACA, MEDIOS + panel(dato('Ganancia estimada', '$131.200,00') + medio('Último cierre', 'Faltaron $1.500,00', '29/12 21:14')) + TOPES), [['Se llega', 'Tocando «Vendido hoy»; en la vista simple, desde «Más»'], ['Compara', 'Con ayer hasta esta misma hora, también por medio'], ['Coincide', 'Con el Cierre X de la PC'], ['Tope', 'En ámbar desde el 80 %, en rojo si se pasó'], ['Actualizar', 'Arriba a la derecha']])
+  + lamina('El turno no es el día', dia(PLACA, MEDIOS + panel(medio('Este turno', '$702.120,00', 'Desde 29/12 18:00') + dato('Ganancia estimada', '$131.200,00') + medio('Último cierre', 'Sin diferencia', '29/12 14:02')) + TOPES), [['Cuándo', 'El turno viene de ayer, o hoy hubo más de uno'], ['«Este turno»', 'Es el total del Cierre X']])
+  + lamina('Sin ventas todavía', dia('<small>Vendido hoy · sin ventas</small><strong>$0,00</strong><em>Ayer a esta hora, nada</em>', panel(medio('Último cierre', 'Sobraron $200,00', '29/12 21:14')) + TOPES), [['No aparece', 'La ganancia ni los medios sin plata']])
+  + lamina('No carga', sis() + barra('Hoy', true, accion('subir', 'Actualizar')) + sinRed + `<main class="cuerpo">${fallo('Sin conexión con el local.')}</main>`, [['Si ya se había visto', 'Queda lo último, con «Visto a las 08:10»']]));
+const vence = (n, t, mal) => `<button type="button" class="renglon">${ico('calendario')}<span class="t"><b>${n}</b><small${mal ? ' style="color:var(--error);font-weight:700"' : ''}>${t}</small></span>${ico('ir', 'ir')}</button>`;
+const cab = (t) => sis() + barra(t, true) + conectado;
+pon('f-cajero',
+  lamina('Inicio del Cajero', sis() + barra('El Molino', false) + conectado + `<main class="cuerpo con-fab"><h2 class="rotulo" style="padding-top:0">Notas del turno · 1</h2><div class="panel">${notaR('Dejé separado el pedido de la señora Rosa abajo del mostrador.', 'Marta · hoy 08:05')}</div><div class="panel">${r('etiqueta', '7 etiquetas para imprimir', '')}${r('calendario', '3 productos por vencer', '1 ya venció')}</div>${anotar}</main>${fab}${nav('Inicio')}`, [['Nuevo', 'El renglón de lo que vence'], ['No muestra', 'Ventas, costos ni ganancias'], ['Vista simple', '«Por vencer» está en «Más»']])
+  + lamina('Por vencer', cab('Por vencer') + `<main class="cuerpo"><div class="panel">${vence('Leche La Serenísima 1 L', 'Venció el 28/12', true)}${vence('Yogur Tregar 900 ml', 'Vence mañana')}${vence('Queso cremoso La Paulina', 'Vence el 04/01')}</div></main>${nav('Productos')}`, [['Orden', 'Primero lo que vence antes'], ['Cada renglón', 'Abre la ficha'], ['Cuáles', 'Lo vencido y lo que vence en 7 días, como en la PC']])
+  + lamina('Nada por vencer', cab('Por vencer') + `<main class="cuerpo"><div class="vacio">${ico('calendario')}<b>Nada vence esta semana</b></div></main>${nav('Productos')}`, []));
+
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

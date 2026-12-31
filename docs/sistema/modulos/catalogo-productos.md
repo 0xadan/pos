@@ -98,7 +98,8 @@ llave y la ventana de días están en `busqueda`, en `config/features.json`.
 ## Listas para revisar
 
 - «Para revisar» (`para_revisar.go`) cuenta lo que vence pronto, lo que no tiene costo, el precio que nadie tocó en
-  mucho tiempo y lo que no tiene foto.
+  mucho tiempo y lo que no tiene foto. Es solo del Dueño, salvo `revisar=por_vencer`: un Cajero lo lee desde el celular, sin
+  costos (`esCajeroDeCelular`, `catalogo/adaptadores/http/productos.go`).
 - «Precios sin cambiar» (`desactualizados.go`, en Informes) mira `precio_actualizado_en`. El plazo por defecto son 30
   días (`precio_desactualizado_dias`). Confirmar el mismo precio no lo renueva.
 

@@ -4,6 +4,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Lo vendido hoy, en tu celular.** Entrás como Dueño y el Inicio te muestra cuánto se vendió y lo que hay para resolver: cobros, avisos, etiquetas y clientes que deben. Tocás «Vendido hoy» y ves cada medio de pago contra ayer a la misma hora, la ganancia estimada, la diferencia del último cierre y el tope de monotributo. Los totales son los del Cierre X; si el turno no empezó hoy, aparece aparte «Este turno». Sin conexión queda lo último que viste, con su hora, hasta que cerrás la app (T-AND3-03).
+- **El Cajero ve en su celular lo que está por vencer**, sin costos ni ventas (T-AND3-03).
+- **Al publicar una oferta, «Compartir» ya no queda apagado** si el navegador se demora en armar la imagen, en el celular y en la PC (T-AND3-03).
 - **Publicar ofertas desde el celular.** Entrás como Dueño, vas a Imprimir › Carteles de oferta, tildás de 1 a 6 y tocás «Publicar». La imagen y el texto ya vienen armados: elegís entre cuatro diseños (dos con la foto del producto, la lista de la PC y uno para Estados), cambiás el texto o pedís otro a la IA, y «Compartir» abre el menú del teléfono para mandarla por WhatsApp. Si a un producto le falta la foto, la sacás ahí mismo. Al volver te pregunta si la publicaste, y con «Sí» queda anotada. Si el teléfono no puede compartir, guardás la imagen y copiás el texto (T-AND3-02).
 - **Foto rápida de productos con el celular.** Entrás como Dueño, abrís Escanear, elegís «Foto», leés el código y sacás la foto: queda en el producto y se ve en la PC. Si ya tenía una, te avisa que la nueva la reemplaza. «Quitar fondo» manda la foto a Google, te muestra el antes y el después, y podés volver a la original. Sin conexión la foto queda en el celular y sube sola; el fondo se quita después, desde la ficha (T-AND3-01).
 - **La ficha del producto en el celular muestra su foto** a todos los que la usan (T-AND3-01).

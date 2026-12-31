@@ -18,6 +18,7 @@ func RutasCelular(svc *servicio.Servicio, logger *slog.Logger) servidor.Registra
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/celular/pagos-cuenta/{clave_solicitud}", m.pagoCuentaPorClave)
 		mux.HandleFunc("GET /api/celular/copia/clientes", m.copiaClientes)
+		mux.HandleFunc("GET /api/celular/tablero", m.tablero)
 	}
 }
 

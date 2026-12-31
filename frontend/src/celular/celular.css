@@ -353,6 +353,12 @@ progress.avance::-moz-progress-bar { background: var(--primario); }
 .app .btn.texto.peligro-texto { color: var(--error); }
 .app .btn.peligro { background: var(--error); color: var(--sup-1); }
 .hoja .pie .btn.peligro-texto { flex: none; }
+.el-dia .dato small { display: block; font-size: var(--l-12); }
+.dato b.aten { color: var(--aten); }
+.dato b.error { color: var(--error); }
+.renglon.vendido { min-height: 72px; }
+.renglon.vendido .t b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.app .renglon small.vencido { color: var(--error); font-weight: 700; }
 .dato.grande { align-items: baseline; }
 .dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
 .app .opciones.acciones-ficha .btn { gap: 6px; padding: 0 4px; }

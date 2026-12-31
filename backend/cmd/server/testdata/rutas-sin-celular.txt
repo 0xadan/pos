@@ -79,7 +79,6 @@ GET /api/impresora/estado
 GET /api/informes/control
 GET /api/informes/control.csv
 GET /api/informes/mapa-productos
-GET /api/informes/rentabilidad
 GET /api/informes/rentabilidad.csv
 GET /api/informes/ventas
 GET /api/informes/ventas.csv
