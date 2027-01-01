@@ -249,13 +249,24 @@ func TestCP150_OfertaBajoCosto_DePuntaAPunta(t *testing.T) {
 		t.Errorf("avisos tras prender = %+v", as)
 	}
 
-	// Forzada con PIN: no se apaga, ni con otro aumento.
-	c.comprar("cp150-sube-3", prov, costoDe{yerba, 175_000})
+	// Forzada con PIN: con el costo aprobado o uno más bajo sigue; si sube, se apaga como las demás (0193).
+	c.comprar("cp150-aprobado", prov, costoDe{yerba, 168_000})
 	if o := c.oferta(id); o.Apagada != nil || !o.Vigente {
 		t.Fatalf("forzada: %+v; quiero vigente", o)
 	}
 	if v := c.escanear("7795200000011", 1); v.TotalFinalCentavos != 165_000 {
 		t.Fatalf("forzada en caja = %d; quiero 165000", v.TotalFinalCentavos)
+	}
+	c.comprar("cp150-sube-3", prov, costoDe{yerba, 175_000})
+	if o := c.oferta(id); o.Apagada == nil || o.Vigente || o.Apagada.Motivo != "SUBIO_COSTO" || o.Apagada.CostoCentavos != 175_000 {
+		t.Fatalf("forzada con un costo nuevo: %+v; quiero apagada", o)
+	}
+	if as := c.colgados(); len(as) != 1 || as[0].OfertaID != id {
+		t.Errorf("avisos con el costo nuevo = %+v; quiero uno", as)
+	}
+	// La unidad que ya estaba en el ticket conserva la oferta; la que se suma va a precio normal.
+	if v := c.escanear("7795200000011", 1); v.TotalFinalCentavos != 165_000+200_000 {
+		t.Fatalf("ticket tras apagarse = %d; quiero 365000", v.TotalFinalCentavos)
 	}
 
 	apagar(t, c.e)

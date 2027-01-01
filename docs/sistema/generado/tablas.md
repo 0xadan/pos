@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-130 tablas y 8 vistas, tal como quedan con todas las migraciones aplicadas.
+131 tablas y 8 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -108,6 +108,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | oferta_apagada | ofertas | no se borra | con límites | nunca | 0147 | 0147 | 5 |
 | oferta_aviso | ofertas | no se borra | con límites | nunca | 0039 | 0039 | 3 |
 | oferta_cartel | ofertas | no se borra | sí | nunca | 0114 | 0114 | 1 |
+| oferta_costo_autorizado | ofertas | - | sí | sí | 0153 | 0153 | 0 |
 | oferta_escalon | ofertas | - | sí | sí | 0148 | 0148 | 1 |
 | oferta_item | ofertas | - | sí | sí | 0039 | 0039 | 0 |
 | oferta_participante | ofertas | solo agregado | nunca | nunca | 0149 | 0149 | 4 |

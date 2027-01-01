@@ -55,8 +55,9 @@ Ocho tablas, en `backend/migrations/0151_sorteo.sql`: `sorteo` (con `estado`: `B
   producto que pasó el precio, su costo y el precio. `resuelta_en` NULL quiere decir que sigue apagada, y solo puede haber
   una abierta por oferta. Es de solo agregado: un trigger impide borrarla y reescribir lo que ya cerró. `sacado_en` y
   `sacado_por` son «Ya lo saqué». Va aparte de `oferta` porque una oferta finalizada no se puede tocar.
-- **`oferta.bajo_piso_autorizada`** vale 1 si el Dueño guardó o activó la oferta con PIN por debajo del piso. Una oferta así
-  no se apaga por costo.
+- **`oferta.bajo_piso_autorizada`** vale 1 si el Dueño guardó o activó la oferta con PIN por debajo del piso. Los
+  costos que aprobó están en **`oferta_costo_autorizado`** (migración 0153), por producto y por unidad o kilo: la oferta se
+  apaga solo si el costo sube por encima de esos. Cada PIN reemplaza a los anteriores; la auditoría conserva todos.
 
 **`ACTIVA` no quiere decir que hoy rige.** Nada la finaliza sola al vencer. Para saber si rige hay que mirar
 también `vigencia_desde`, `vigencia_hasta` y `dias_semana`. Este último guarda siete días en un número, un bit

@@ -52,7 +52,7 @@ var duenoDeTabla = map[string][]string{
 		"entorno_arca", "facturado_externo", "nota_credito_cc", "nota_credito_venta", "tope_monotributo",
 		"venta_refacturable"},
 	"ofertas": {"cola_cartel", "diseno_publicacion", "modelo_cartel_fijo",
-		"modelo_cartel_predeterminado", "oferta", "oferta_apagada", "oferta_aviso", "oferta_cartel", "oferta_escalon", "oferta_item",
+		"modelo_cartel_predeterminado", "oferta", "oferta_apagada", "oferta_aviso", "oferta_cartel", "oferta_costo_autorizado", "oferta_escalon", "oferta_item",
 		"oferta_participante", "oferta_participante_vigente",
 		"sorteo", "sorteo_anulacion", "sorteo_cupon", "sorteo_impresion", "sorteo_numero", "sorteo_premio", "sorteo_resultado",
 		"sorteo_retiro"},

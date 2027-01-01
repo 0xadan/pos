@@ -412,6 +412,10 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 	if err != nil {
 		return Oferta{}, err
 	}
+	aprobados, err := costosAprobados(aut, o)
+	if err != nil {
+		return Oferta{}, err
+	}
 	var id int64
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if enTx != nil {
@@ -424,7 +428,7 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 		if err != nil {
 			return err
 		}
-		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
+		if err := s.prender(ctx, tx, id, aprobados); err != nil {
 			return err
 		}
 		if dominio.EnPorcentaje(o.Tipo) && estado == EstadoActiva {
@@ -501,6 +505,10 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 	if err != nil {
 		return Oferta{}, err
 	}
+	aprobados, err := costosAprobados(aut, o)
+	if err != nil {
+		return Oferta{}, err
+	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, ok, err := s.repo.Leer(ctx, tx, id)
 		if err != nil {
@@ -538,7 +546,7 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 		if err := s.repo.Actualizar(ctx, tx, Guardada{ID: id, Oferta: o}, s.ahora()); err != nil {
 			return err
 		}
-		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
+		if err := s.prender(ctx, tx, id, aprobados); err != nil {
 			return err
 		}
 		if refijar {
@@ -562,8 +570,9 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 }
 
 // modificarConVentas aplica AD-5: solo título y acortar el fin (no antes de ahora). Guardar, aun sin cambios, prende
-// una oferta apagada; si sigue bajo el costo hay que forzarla con el PIN del Dueño (RN-25). La que ya estaba forzada
-// conserva su autorización, porque el precio no cambia.
+// una oferta apagada; si sigue bajo el costo hay que forzarla con el PIN del Dueño (RN-25), que aprueba el costo de hoy.
+// La que ya estaba forzada y sigue prendida conserva su autorización, porque el precio no cambia; una vez apagada, la
+// pierde.
 func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio.Oferta, f Forzado) (Oferta, error) {
 	errVentas := dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
@@ -583,11 +592,15 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	if err != nil {
 		return Oferta{}, err
 	}
+	_, sinAutorizar, err := dominio.BajoCostoSinAutorizar(o, g.CostosAutorizados)
+	if err != nil {
+		return Oferta{}, err
+	}
 	var (
 		aut *autorizacion
 		ev  dominio.Evaluacion
 	)
-	if bajo && !g.BajoPisoAutorizada {
+	if bajo && (g.Apagada != nil || sinAutorizar) {
 		if !f.Forzar {
 			return Oferta{}, errBajoCosto(costo)
 		}
@@ -597,6 +610,10 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 		if ev, err = dominio.Evaluar(o); err != nil {
 			return Oferta{}, err
 		}
+	}
+	aprobados, err := costosAprobados(aut, o)
+	if err != nil {
+		return Oferta{}, err
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, ok, err := s.repo.Leer(ctx, tx, g.ID)
@@ -612,7 +629,10 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 		if err := s.repo.ActualizarTituloYHasta(ctx, tx, g.ID, o.Titulo, o.VigenciaHasta, ahora); err != nil {
 			return err
 		}
-		if err := s.prender(ctx, tx, g.ID, aut != nil || actual.BajoPisoAutorizada); err != nil {
+		if aut == nil && actual.Apagada == nil {
+			aprobados = actual.CostosAutorizados
+		}
+		if err := s.prender(ctx, tx, g.ID, aprobados); err != nil {
 			return err
 		}
 		guardada, _, err := s.repo.Leer(ctx, tx, g.ID)
@@ -679,6 +699,10 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 	if err != nil {
 		return Oferta{}, err
 	}
+	aprobados, err := costosAprobados(aut, o)
+	if err != nil {
+		return Oferta{}, err
+	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, ok, err := s.repo.Leer(ctx, tx, id)
 		if err != nil {
@@ -693,7 +717,7 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		if err := s.repo.CambiarEstado(ctx, tx, id, EstadoBorrador, EstadoActiva, s.ahora()); err != nil {
 			return err
 		}
-		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
+		if err := s.prender(ctx, tx, id, aprobados); err != nil {
 			return err
 		}
 		// Con lo guardado ahora: el borrador se pudo editar después de la lectura de arriba.

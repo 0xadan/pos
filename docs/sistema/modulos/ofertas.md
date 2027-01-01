@@ -52,7 +52,7 @@ Si el costo de un producto pasa el precio de la oferta, **se apaga sola** (RN-25
 - Queda una fila abierta en `oferta_apagada`. La oferta sigue `ACTIVA`: `VigentesParaCaja` no la trae, y Ofertas la muestra como «Apagada sola: bajo el costo».
 - Lo que ya estaba en un ticket no cambia; una unidad nueva no toma la oferta.
 - Se prende al guardar la corrección o al activarla. Sin ventas, cuenta el piso de siempre; con ventas, bajo el costo pide PIN. Si el costo baja solo, sigue apagada.
-- Una oferta guardada con PIN por debajo del piso no se apaga (pregunta abierta en la [propuesta 0193](../../propuestas/0193-oferta-apagada-seguimiento-y-rn-25.md)).
+- El PIN con que se guarda una oferta por debajo del piso aprueba **el costo de ese día**, real o estimado (`oferta_costo_autorizado`). `BajoCostoSinAutorizar` (`ofertas/dominio/apagado_autorizado.go`) no cuenta un costo igual o más bajo que ese; con uno más alto que pasa el precio, se apaga como las demás. Combo y cruzada se comparan por el conjunto. Una vez apagada pierde la autorización: prenderla bajo el costo pide PIN, aunque el costo haya vuelto al aprobado.
 - Al arrancar, `RevisarTodas` guarda el apagado de las que ya estaban bajo el costo. Si falla, se registra y el servidor arranca igual.
 
 **La escalera** (T-NUE-158, [ADR 0154](../../decisiones/0154-oferta-por-escalera-en-ajuste-y-unidad-a-unidad.md)) mira cada escalón por unidad (`EscalonEvaluado`). El piso se controla en cada uno: uno por debajo pide PIN, igual que la oferta sola, y queda en `OFERTA_BAJO_PISO` con los escalones. En un grupo de precio usa el **mayor costo** y el **menor precio normal** de sus productos (RN-31). La evaluación general es la del escalón más barato, y cumple el piso solo si cumplen todos. Un escalón bajo el costo apaga la escalera entera (`BajoCosto` mira el más barato), y el cartel lo anuncia una sola vez.
@@ -113,7 +113,7 @@ nuevo que «no anda» puede ser un adaptador que no lo implementa.
 
 Los escalones de una escalera van en `oferta_escalon` (hasta 3, desde 2 unidades, por unidad; migración 0148). Al editar una sin ventas se borran y se vuelven a insertar.
 
-El apagado bajo el costo vive en `oferta_apagada` (una fila por cada vez que se apagó, migración 0147) y en `oferta.bajo_piso_autorizada`, que marca la oferta guardada con PIN por debajo del piso.
+El apagado bajo el costo vive en `oferta_apagada` (una fila por cada vez que se apagó, migración 0147) y en `oferta.bajo_piso_autorizada`, que marca la oferta guardada con PIN por debajo del piso. Los costos que aprobó ese PIN, por producto, van en `oferta_costo_autorizado` (migración 0153).
 
 Los participantes de una oferta por categoría van en `oferta_participante`, de solo agregado, con la vista `oferta_participante_vigente` (migración 0149; `oferta.categoria_id` y `oferta.salidas_vistas_id`). Detalle en [Oferta por categoría](ofertas-categoria.md#tablas).
 

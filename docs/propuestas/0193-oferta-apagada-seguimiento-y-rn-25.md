@@ -1,6 +1,6 @@
 # Propuesta 0193 — Oferta apagada bajo el costo: seguimiento de 7.2 y aclaraciones de RN-25
 
-- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; queda pendiente el punto (c)
+- Estado: aprobada (2027-01-01) y aplicada: (a) y (b) en v3.67, por delegación del Dueño; (c) en v3.68, decidido por el Dueño
 - Detectada en: T-NUE-157
 - Sección del documento maestro: 7.2 (modelo de datos), RN-25, CP-150
 
@@ -9,7 +9,7 @@ Cada punto se comprobó contra el código. Donde el texto propuesto no coincidí
 
 
 - Aplicados (a) y (b). Corregido: la oferta apagada **aparece** en «Sacá el cartel» (el texto decía «sale de»), y la regla vale también para la escalera (0194).
-- **Queda para el Dueño, (c):** si una oferta guardada con PIN queda después por debajo del costo porque el costo subió, ¿se apaga sola o sigue como hoy, prendida? Cambiarlo pide código.
+- **(c), decidido por el Dueño:** el PIN aprobó el costo de ese día, no uno nuevo. Si después el costo sube y la oferta queda bajo el costo, se apaga sola igual que las demás. Si el costo no cambió, o bajó, sigue prendida. Volver a prenderla pide PIN. Programado en FIX-20270101-oferta-con-pin; la 7.2 suma `OFERTA_COSTO_AUTORIZADO` (migración 0153).
 
 ## Motivo
 - (a) La 7.2 no tiene `OFERTA.bajo_piso_autorizada` ni la tabla donde queda el apagado (`OFERTA_APAGADA`). Lo que se implementó sí las usa.

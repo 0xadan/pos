@@ -7,7 +7,7 @@ Sistema de punto de venta para un almacén, verdulería y fiambrería en Argenti
 - **`docs/sistema/README.md`: cómo está hecho hoy. Leerlo antes de tocar código**, y desde ahí solo el módulo, el flujo o la receta que haga falta.
 - **`docs/sistema/` se actualiza en el mismo commit que el cambio**, también al eliminar algo.
 - `.claude/rules/<tema>.md`: el detalle de las reglas. Cada una se carga sola al leer o editar un archivo de su tema (tabla al final).
-- `docs/analisis-funcional.md`: documento maestro (v3.67). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
+- `docs/analisis-funcional.md`: documento maestro (v3.68). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
 - `docs/PLAN_IMPLEMENTACION.md`: lista de tareas en orden. **Trabajar una tarea por sesión.**
 - `docs/decisiones/`: decisiones técnicas (ADR). Si una cambia algo de este archivo o de `.claude/rules/`, se actualiza ahí.
 - `CHANGELOG.md`: anotar cada cambio visible.

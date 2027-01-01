@@ -268,6 +268,9 @@ func (r *Repositorio) Leer(ctx context.Context, q db.Ejecutor, id int64) (servic
 	if err := r.cargarEscalones(ctx, q, una); err != nil {
 		return servicio.Guardada{}, false, err
 	}
+	if err := r.cargarCostosAutorizados(ctx, q, una); err != nil {
+		return servicio.Guardada{}, false, err
+	}
 	g = una[0]
 	if g.Apagada, g.ApagadaSacada, err = r.apagadaAbierta(ctx, q, id); err != nil {
 		return servicio.Guardada{}, false, err
@@ -316,6 +319,9 @@ func (r *Repositorio) listar(ctx context.Context, q db.Ejecutor, consulta string
 		return out, nil
 	}
 	if err := r.cargarEscalones(ctx, q, out); err != nil {
+		return nil, err
+	}
+	if err := r.cargarCostosAutorizados(ctx, q, out); err != nil {
 		return nil, err
 	}
 	apagadas, err := r.apagadasAbiertas(ctx, q)

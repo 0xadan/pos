@@ -19,13 +19,10 @@ const (
 	motivoBajoCosto  = "BAJO_COSTO"
 )
 
-// bajoCosto dice si una oferta no forzada quedó bajo el costo; g trae los ítems con los datos del catálogo. Una cuenta
-// que no entra queda en el registro y no frena una compra ni la caja.
+// bajoCosto dice si la oferta quedó bajo el costo, sin contar el que el Dueño aprobó con su PIN; g trae los ítems con los
+// datos del catálogo. Una cuenta que no entra queda en el registro y no frena una compra ni la caja.
 func bajoCosto(g Guardada) (dominio.Apagada, bool) {
-	if g.BajoPisoAutorizada {
-		return dominio.Apagada{}, false
-	}
-	a, bajo, err := dominio.BajoCosto(g.Oferta)
+	a, bajo, err := dominio.BajoCostoSinAutorizar(g.Oferta, g.CostosAutorizados)
 	if err != nil {
 		slog.Error("ofertas: no se pudo comparar con el costo", "oferta_id", g.ID, "error", err)
 		return dominio.Apagada{}, false
@@ -99,7 +96,7 @@ func (s *Servicio) rige(ctx context.Context, q db.Ejecutor, g Guardada) (bool, e
 // qué productos subió el costo, para el motivo.
 func (s *Servicio) revisar(ctx context.Context, tx db.Ejecutor, g Guardada, subio map[int64]bool) error {
 	ahora := s.ahora()
-	if g.Estado != EstadoActiva || g.Apagada != nil || g.BajoPisoAutorizada || g.VigenciaHasta.Before(ahora) {
+	if g.Estado != EstadoActiva || g.Apagada != nil || g.VigenciaHasta.Before(ahora) {
 		return nil
 	}
 	items, err := s.resolverItems(ctx, tx, g.Items, false)
@@ -163,10 +160,19 @@ func (s *Servicio) RevisarTodas(ctx context.Context) error {
 	})
 }
 
-// prender va en la transacción de un guardado o activación: anota si se usó la autorización del Dueño, cierra el
-// apagado y vuelve a mirar el costo, que pudo cambiar en el medio.
-func (s *Servicio) prender(ctx context.Context, tx db.Ejecutor, id int64, autorizada bool) error {
-	if err := s.repo.FijarBajoPiso(ctx, tx, id, autorizada); err != nil {
+// costosAprobados son los costos que el Dueño aprobó con su PIN al guardar o (nil = no hizo falta). Salen de la misma
+// lectura que se evaluó: si el costo subió en el medio, prender la vuelve a apagar.
+func costosAprobados(aut *autorizacion, o dominio.Oferta) (map[int64]dinero.Centavos, error) {
+	if aut == nil {
+		return nil, nil
+	}
+	return dominio.CostosVigentes(o)
+}
+
+// prender va en la transacción de un guardado o activación: anota los costos que aprobó el Dueño (ninguno = sin
+// autorización), cierra el apagado y vuelve a mirar el costo, que pudo cambiar en el medio.
+func (s *Servicio) prender(ctx context.Context, tx db.Ejecutor, id int64, aprobados map[int64]dinero.Centavos) error {
+	if err := s.repo.FijarBajoPiso(ctx, tx, id, aprobados); err != nil {
 		return err
 	}
 	if err := s.repo.ResolverApagado(ctx, tx, id, s.ahora()); err != nil {

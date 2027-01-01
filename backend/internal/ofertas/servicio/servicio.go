@@ -76,8 +76,10 @@ type Guardada struct {
 	ArmadaPor   string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-	// BajoPisoAutorizada: se guardó o activó con la autorización del Dueño; no se apaga sola (RN-25).
+	// BajoPisoAutorizada: se guardó o activó con la autorización del Dueño. CostosAutorizados son los costos que aprobó, por
+	// producto: solo uno más alto la apaga (RN-25).
 	BajoPisoAutorizada bool
+	CostosAutorizados  map[int64]dinero.Centavos
 	// Apagada es el apagado sin resolver (nil = ninguno), con los datos como se guardaron; ApagadaSacada: «Ya lo saqué».
 	Apagada       *dominio.Apagada
 	ApagadaSacada bool
@@ -134,8 +136,8 @@ type Repositorio interface {
 	// Apagar anota el apagado si la oferta no tiene uno abierto; ResolverApagado lo cierra (RN-25).
 	Apagar(ctx context.Context, q db.Ejecutor, ofertaID int64, a dominio.Apagada) error
 	ResolverApagado(ctx context.Context, q db.Ejecutor, ofertaID int64, ahora time.Time) error
-	// FijarBajoPiso guarda si la oferta se guardó con la autorización del Dueño.
-	FijarBajoPiso(ctx context.Context, q db.Ejecutor, ofertaID int64, autorizada bool) error
+	// FijarBajoPiso reemplaza los costos que el Dueño aprobó con su PIN (ninguno = sin autorización).
+	FijarBajoPiso(ctx context.Context, q db.Ejecutor, ofertaID int64, aprobados map[int64]dinero.Centavos) error
 	LeerAviso(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error)
 	InsertarAviso(ctx context.Context, q db.Ejecutor, a Aviso, ahora time.Time) (int64, error)
 	AceptarAviso(ctx context.Context, q db.Ejecutor, id int64) error

@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
@@ -91,12 +93,56 @@ func (*Repositorio) ResolverApagado(ctx context.Context, q db.Ejecutor, ofertaID
 	return nil
 }
 
-// FijarBajoPiso guarda si la oferta se guardó con la autorización del Dueño.
-func (*Repositorio) FijarBajoPiso(ctx context.Context, q db.Ejecutor, ofertaID int64, autorizada bool) error {
-	if _, err := q.ExecContext(ctx, `UPDATE oferta SET bajo_piso_autorizada = ? WHERE id = ?`, autorizada, ofertaID); err != nil {
+// FijarBajoPiso reemplaza los costos por producto que el Dueño aprobó con su PIN; sin costos, la oferta queda sin
+// autorización.
+func (*Repositorio) FijarBajoPiso(ctx context.Context, q db.Ejecutor, ofertaID int64, aprobados map[int64]dinero.Centavos) error {
+	if _, err := q.ExecContext(ctx, `UPDATE oferta SET bajo_piso_autorizada = ? WHERE id = ?`, len(aprobados) > 0, ofertaID); err != nil {
 		return fmt.Errorf("guardar la autorización de la oferta %d: %w", ofertaID, err)
 	}
+	if _, err := q.ExecContext(ctx, `DELETE FROM oferta_costo_autorizado WHERE oferta_id = ?`, ofertaID); err != nil {
+		return fmt.Errorf("reemplazar los costos autorizados de la oferta %d: %w", ofertaID, err)
+	}
+	for producto, costo := range aprobados {
+		if _, err := q.ExecContext(ctx, `INSERT INTO oferta_costo_autorizado (oferta_id, producto_id, costo_centavos) VALUES (?, ?, ?)`,
+			ofertaID, producto, int64(costo)); err != nil {
+			return fmt.Errorf("guardar los costos autorizados de la oferta %d: %w", ofertaID, err)
+		}
+	}
 	return nil
+}
+
+// cargarCostosAutorizados completa, con una sola consulta, los costos aprobados de las ofertas de gs guardadas con PIN.
+func (*Repositorio) cargarCostosAutorizados(ctx context.Context, q db.Ejecutor, gs []servicio.Guardada) error {
+	pos := map[int64]int{}
+	var args []any
+	for i, g := range gs {
+		if g.BajoPisoAutorizada {
+			pos[g.ID] = i
+			args = append(args, g.ID)
+		}
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	marcas := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+	filas, err := q.QueryContext(ctx, `SELECT oferta_id, producto_id, costo_centavos FROM oferta_costo_autorizado
+		WHERE oferta_id IN (`+marcas+`)`, args...)
+	if err != nil {
+		return fmt.Errorf("leer los costos autorizados: %w", err)
+	}
+	defer func() { _ = filas.Close() }()
+	for filas.Next() {
+		var id, producto, costo int64
+		if err := filas.Scan(&id, &producto, &costo); err != nil {
+			return fmt.Errorf("leer los costos autorizados: %w", err)
+		}
+		g := &gs[pos[id]]
+		if g.CostosAutorizados == nil {
+			g.CostosAutorizados = map[int64]dinero.Centavos{}
+		}
+		g.CostosAutorizados[producto] = dinero.Centavos(costo)
+	}
+	return filas.Err()
 }
 
 // ApagadasSinSacar son las ofertas con un apagado abierto sin «Ya lo saqué», tengan o no cartel impreso.

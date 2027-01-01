@@ -442,7 +442,8 @@ func TestEscalera_EditarYActivar(t *testing.T) {
 	}
 }
 
-// RN-25: el costo pasa el escalón más barato y se apaga toda la escalera; igual al costo no, y la forzada tampoco.
+// RN-25: el costo pasa el escalón más barato y se apaga toda la escalera; igual al costo no. La forzada, igual: el PIN
+// aprobó el costo de ese día.
 func TestEscalera_SeApagaBajoCosto_RN25(t *testing.T) {
 	c := arrancarOfertas(t)
 	leche := c.leche()
@@ -456,7 +457,7 @@ func TestEscalera_SeApagaBajoCosto_RN25(t *testing.T) {
 	forzada := idDe(t, b, "oferta")
 	prov := c.proveedor()
 
-	c.comprar("igual", prov, costoDe{leche, 149_000}, costoDe{yogur, 120_000})
+	c.comprar("igual", prov, costoDe{leche, 149_000}, costoDe{yogur, 110_000})
 	if o := c.leerEscalera(id); o.Apagada != nil {
 		t.Fatalf("costo igual al escalón apagó: %+v", o.Apagada)
 	}
@@ -478,6 +479,10 @@ func TestEscalera_SeApagaBajoCosto_RN25(t *testing.T) {
 	// Ni el escalón de 2, que sigue sobre el costo.
 	exigirTotal(t, "2 apagada", c.leer(escCodigo, 2), 370_000)
 	exigirTotal(t, "forzada", c.leer("7795200000028", 2), 370_000+220_000)
+	c.comprar("pasa-la-forzada", prov, costoDe{yogur, 110_001})
+	if o := c.leerEscalera(forzada); o.Apagada == nil || o.Apagada.CostoCentavos != 110_001 {
+		t.Errorf("forzada con un costo nuevo sobre el escalón: %+v; quiero apagada", o.Apagada)
+	}
 }
 
 // RF-14 RN-31: la escalera de un grupo suma las unidades de sus productos, con el mayor costo y el menor precio.

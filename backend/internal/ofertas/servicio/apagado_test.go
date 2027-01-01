@@ -159,17 +159,105 @@ func TestRevisarTodas(t *testing.T) {
 	}
 }
 
-// RN-25 RN-21: forzada con PIN por debajo del piso no se apaga sola.
-func TestBajoCosto_ForzadaNoSeApaga(t *testing.T) {
+// RN-25 RN-21: el PIN aprobó el costo de ese día ($1.100). Igual o más bajo sigue prendida; un centavo más, ya no rige
+// (ni antes de guardar el apagado) y se apaga como las demás, con su aviso.
+func TestBajoCosto_ForzadaSeApagaSiElCostoSube(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.conCarteles()
+	p := e.yogurA1500()
+	p.PrecioCentavos, p.ForzarBajoPiso, p.PIN = 100_000, true, pinDueno
+	o := e.crear(p)
+	for _, costo := range []int64{110_000, 105_000, 110_000} {
+		e.costo(e.yogur, costo)
+		e.revisar()
+		if a := e.leer(o.ID).Apagada; a != nil || !e.enCaja()[o.ID] || !e.enCopia()[o.ID] {
+			t.Fatalf("costo %d: apagada = %+v; quiero que siga rigiendo", costo, a)
+		}
+	}
+	e.costo(e.yogur, 110_001)
+	if e.enCaja()[o.ID] || e.enCopia()[o.ID] {
+		t.Error("con un costo nuevo la caja o la copia la siguen aplicando")
+	}
+	e.revisar()
+	a := e.leer(o.ID).Apagada
+	if a == nil || a.CostoCentavos != 110_001 || a.PrecioCentavos != 100_000 || a.ProductoID != e.yogur {
+		t.Fatalf("apagada = %+v", a)
+	}
+	as, err := e.svc.CartelesColgados(e.ctx)
+	if err != nil || len(as) != 1 || as[0].OfertaID != o.ID || as[0].Apagada == nil {
+		t.Errorf("avisos = %+v, %v; quiero «Sacá el cartel»", as, err)
+	}
+	// Si el costo vuelve al aprobado, sigue apagada hasta que el Dueño la prenda.
+	e.costo(e.yogur, 110_000)
+	e.revisar()
+	if e.leer(o.ID).Apagada == nil || e.enCaja()[o.ID] {
+		t.Error("con el costo de vuelta se prendió sola")
+	}
+}
+
+// RN-25 RN-21, AD-5: la forzada con ventas que se apagó vuelve solo con PIN, aunque el costo haya vuelto al aprobado; el
+// PIN nuevo aprueba el costo de ese momento. Prenderla sin PIN, sobre el costo, no conserva la autorización vieja.
+func TestPrender_ForzadaQueSeApago(t *testing.T) {
 	e := nuevoEntorno(t)
 	p := e.yogurA1500()
 	p.PrecioCentavos, p.ForzarBajoPiso, p.PIN = 100_000, true, pinDueno
 	o := e.crear(p)
-	e.revisar()
+	e.venderConOferta(o.ID)
+	sin := p
+	sin.ForzarBajoPiso, sin.PIN = false, ""
 	e.costo(e.yogur, 160_000)
 	e.revisar()
-	if a := e.leer(o.ID).Apagada; a != nil || !e.enCaja()[o.ID] || !e.enCopia()[o.ID] {
-		t.Errorf("forzada: apagada = %+v; quiero que siga rigiendo", a)
+	for _, costo := range []int64{160_000, 110_000} {
+		e.costo(e.yogur, costo)
+		_, err := e.svc.Modificar(e.sinPIN(), o.ID, sin)
+		quiere(t, err, dominio.CodigoBajoPiso, "")
+	}
+	e.costo(e.yogur, 160_000)
+	if g, err := e.svc.Modificar(e.sinPIN(), o.ID, p); err != nil || g.Apagada != nil || !e.enCaja()[o.ID] {
+		t.Fatalf("con PIN = %+v, %v; quiero prendida", g.Apagada, err)
+	}
+	e.revisar()
+	if e.leer(o.ID).Apagada != nil {
+		t.Fatal("se apagó con el costo recién aprobado")
+	}
+	e.costo(e.yogur, 160_001)
+	// Sin la fila guardada todavía, guardar también pide el PIN.
+	_, err := e.svc.Modificar(e.sinPIN(), o.ID, sin)
+	quiere(t, err, dominio.CodigoBajoPiso, "")
+	e.revisar()
+	if e.leer(o.ID).Apagada == nil {
+		t.Fatal("no se apagó con un costo más alto que el aprobado")
+	}
+	e.costo(e.yogur, 90_000)
+	if g, err := e.svc.Modificar(e.sinPIN(), o.ID, sin); err != nil || g.Apagada != nil {
+		t.Fatalf("sobre el costo, sin PIN = %+v, %v; quiero prendida", g.Apagada, err)
+	}
+	e.costo(e.yogur, 110_000)
+	e.revisar()
+	if e.leer(o.ID).Apagada == nil {
+		t.Error("prendida sin PIN, conservó la autorización vieja")
+	}
+}
+
+// RN-17 RN-25: el PIN con costo estimado aprobó ese estimado: cargar un costo real que no lo pasa no la apaga.
+func TestBajoCosto_ForzadaConCostoEstimado(t *testing.T) {
+	e := nuevoEntorno(t)
+	p := e.precioUno("Queso a $1.000", e.queso, 100_000, inicio.Add(-time.Hour), inicio.Add(48*time.Hour))
+	p.ForzarBajoPiso, p.PIN = true, pinDueno
+	o := e.crear(p)
+	aprobado := int64(e.contar("SELECT costo_centavos FROM oferta_costo_autorizado WHERE oferta_id = ?", o.ID))
+	if aprobado <= 100_000 {
+		t.Fatalf("costo aprobado = %d; quiero el estimado, sobre $1.000", aprobado)
+	}
+	e.costo(e.queso, aprobado)
+	e.revisar()
+	if a := e.leer(o.ID).Apagada; a != nil {
+		t.Errorf("costo real igual al estimado aprobado: %+v", a)
+	}
+	e.costo(e.queso, aprobado+1)
+	e.revisar()
+	if e.leer(o.ID).Apagada == nil {
+		t.Error("costo real más alto que el estimado aprobado: sigue prendida")
 	}
 }
 
@@ -346,7 +434,7 @@ func TestPrender_ActivarBorradorBajoCosto(t *testing.T) {
 		if n := e.contar("SELECT count(*) FROM oferta_apagada WHERE oferta_id = ? AND resuelta_en IS NULL", o.ID); n != 0 {
 			t.Errorf("%s: %d apagados abiertos", vez, n)
 		}
-		e.costo(e.yogur, 170_000)
+		e.costo(e.yogur, 155_000) // más bajo que el aprobado
 		e.revisar()
 	}
 	autorizados, detalles := e.bajoPiso()
