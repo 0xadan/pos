@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | Cerrada salvo [Persona] — commit `T-NUE-161: sorteo con cupones` (sin push). Falta la prueba del cupón en la TM-T20 (`06-cierre.md`) |
-| Próximo paso | 1) arreglar el registro del cupón en `hardware.go` para que `generar.py` corra; 2) correr `generar.py` y `--check`; 3) F5: `make test`, `make test-frontend`, `make lint`, e2e; 4) el Dueño mira las láminas y la propuesta 0197; 5) commit `T-NUE-161: sorteo con cupones` |
+| Próximo paso | El Dueño prueba el cupón en la TM-T20 (`06-cierre.md`), mira las láminas y decide la propuesta 0197. Después se tilda la tarea en el plan |
 | Plan aprobado | sí, por delegación del Dueño (`docs/tareas/DELEGADO-20261231.md` filas 65 a 67; la fila 66 cambia la D8 del plan: elegir el ganador pide siempre PIN) |
 | Commit base | `1f0b989d` (T-NUE-160 commiteada) |
 | Etapa | POST (adelantada por orden del Dueño, 2026-12-31) |

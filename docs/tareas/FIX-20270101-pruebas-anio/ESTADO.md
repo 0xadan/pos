@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | HECHA |
+| Fase actual | cerrada |
 | Próximo paso | Ninguno |
 | Commit base | 5d11671a |
 

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | HECHA — cerrada con commit `T-NUE-160: descuento por monto` (sin push) |
-| Próximo paso | verificador: `make test`, `make test-frontend`, `make lint` y e2e de la caja, sobre el árbol con los arreglos de pantalla (hallazgos 2 y 8 de `04-revision.md`); después el Dueño aprueba láminas y propuesta 0196 |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno. Commit `T-NUE-160: descuento por monto` (sin push). Pendiente del Dueño: mirar las láminas nuevas y decidir la propuesta 0196 |
 | Plan aprobado | sí, por delegación del Dueño (`docs/tareas/DELEGADO-20261231.md` fila 63) |
 | Commit base | c123461e (T-NUE-159) |
 | Etapa | POST (adelantada por orden del Dueño, 2026-12-31) |
