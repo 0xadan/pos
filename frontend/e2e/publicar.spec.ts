@@ -169,7 +169,7 @@ test('publicar: HU-11 copia imagen y texto, abre WhatsApp Web y marca la oferta 
     const [wa] = await Promise.all([context.waitForEvent('page'), page.getByTestId('publicar-whatsapp').click()])
     await expect(wa).toHaveURL(/^https:\/\/web\.whatsapp\.com\//)
     expect(await pedido).not.toBeNull()
-    await expect(page.getByTestId('publicar-publicada')).toContainText(/Publicada el \d{2}\/\d{2} \d{2}:\d{2}/)
+    await expect(page.getByTestId('publicar-publicada')).toContainText(/Publicada el \d{1,2}\/\d{1,2} \d{2}:\d{2}/)
     expect(await page.evaluate(() => (window as unknown as { __clip: string[] }).__clip)).toEqual(['image/png', 'text/plain'])
     await captura('PublicarCopiado', page)
 

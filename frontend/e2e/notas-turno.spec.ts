@@ -42,10 +42,11 @@ import {
   tonosError,
   turnoAbiertoId,
 } from './ayudas'
-import { bajarCajeros } from './ayudas'
+import { bajarCajeros, sinRecordatorioTope } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
+test.beforeEach(({ page }) => sinRecordatorioTope(page))
 
 const TEXTO_A = 'Controlar vencimiento de lácteos'
 const TEXTO_B = 'Viene el sodero a las 10. La plata está en el sobre del cajón'

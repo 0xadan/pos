@@ -1,5 +1,5 @@
 // T-PC6-06 tanda 1: vista pura de la auditoría (RF-46, HU-15): rótulos, opciones, detalle, fecha y paginación.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { EntradaAuditoria } from './auditoriaApi'
 import {
   ROTULOS_ACCION,
@@ -222,7 +222,12 @@ function entrada(id: number, extra: Partial<EntradaAuditoria> = {}): EntradaAudi
 
 describe('filaDe y paginación', () => {
   it('fila: rótulo, «—» sin autorizante y detalle vacío', () => {
-    expect(filaDe(entrada(1))).toEqual({ id: 1, fecha: '16/12 10:05', accion: 'Retiro', usuario: 'Ana', autorizo: '—', dispositivo: 'Caja PC', detalle: [] })
+    // Reloj fijo: la fecha lleva el año cuando no es la del año en curso.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
+    const fila = filaDe(entrada(1))
+    vi.useRealTimers()
+    expect(fila).toEqual({ id: 1, fecha: '16/12 10:05', accion: 'Retiro', usuario: 'Ana', autorizo: '—', dispositivo: 'Caja PC', detalle: [] })
   })
   it('autorizante con nombre', () => {
     expect(filaDe(entrada(1, { autorizante: { id: 1, nombre: 'Dueño' } })).autorizo).toBe('Dueño')

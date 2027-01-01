@@ -1,5 +1,5 @@
 // HU-12 @PC-5, RF-89, CP-68: textos y destinos de la pantalla de conciliación.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Inconsistencia } from './conciliacionApi'
 import {
   anchoBarra,
@@ -140,7 +140,12 @@ describe('devoluciones y cuentas', () => {
   })
   it('los 4 estados de la última consulta', () => {
     const ult = '2026-12-16T13:41:00Z'
-    expect(estadoConsulta({ ultimaConsultaEn: ult, estadoConsulta: 'OK' })).toEqual({ texto: '✓ Al día', tono: 'exito', fecha: '16/12 10:41' })
+    // Reloj fijo: la fecha lleva el año cuando no es la del año en curso.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
+    const ok = estadoConsulta({ ultimaConsultaEn: ult, estadoConsulta: 'OK' })
+    vi.useRealTimers()
+    expect(ok).toEqual({ texto: '✓ Al día', tono: 'exito', fecha: '16/12 10:41' })
     expect(estadoConsulta({ ultimaConsultaEn: ult, estadoConsulta: 'SIN_CONEXION' }).texto).toBe('! Sin internet')
     expect(estadoConsulta({ ultimaConsultaEn: ult, estadoConsulta: 'TOKEN_RECHAZADO' })).toMatchObject({ texto: '✕ Hay que reconectarla', tono: 'error' })
     expect(estadoConsulta({ ultimaConsultaEn: '', estadoConsulta: '' })).toEqual({ texto: 'Todavía no consultó', tono: 'neutra', fecha: '—' })

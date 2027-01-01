@@ -218,6 +218,8 @@ test('ConciliacionTope y ConciliacionSinTope: 96 %, 84 % y sin tope', async ({ p
 })
 
 test('ConciliacionOtroMes, ConciliacionNC, ConciliacionDevoluciones y ConciliacionCuentas', async ({ page }) => {
+  // La pantalla omite el año solo si es el de hoy: el reloj queda en el año de los datos.
+  await page.clock.setFixedTime(new Date('2026-12-18T15:00:00Z'))
   await preparar(page, () => TODOS)
   await irA(page, '/2026-11')
   await page.getByTestId('pestana-otro-mes').click()

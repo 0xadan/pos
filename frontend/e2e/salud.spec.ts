@@ -29,6 +29,7 @@ import {
   limpiarTicketSiExiste,
   terminarZ,
   esperadoDelTurno,
+  sinRecordatorioTope,
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
@@ -161,6 +162,7 @@ const banda = (page: Page) => page.getByTestId('aviso-salud')
 
 test.beforeEach(async ({ page }) => {
   await descartarAvisoQRAjeno(page)
+  await sinRecordatorioTope(page)
 })
 
 async function abrirTurnoConF(page: Page): Promise<void> {

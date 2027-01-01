@@ -283,6 +283,8 @@ test('conciliación: el cobro anulado cuya plata entró va aparte, solo si hubo'
   })
   const anulado = { pago_id: 31, cliente_id: 7, cliente_nombre: 'Juan Pérez', cuit: CUIT_FACTURABLE, cuenta_nombre: 'Mercado Pago', medio: 'TRANSFERENCIA', monto_centavos: 800_000, cobro_fecha_hora: '2026-12-24T15:00:00.000Z', anulado_fecha_hora: '2026-12-25T15:00:00.000Z' }
   await page.route('**/api/fiscal/conciliacion?*', (r) => r.fulfill({ json: cuerpo(r.request().url().includes('2026-12') ? [anulado] : []) }))
+  // La pantalla omite el año solo si es el de hoy: el reloj queda en el año de los datos.
+  await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'))
   await page.goto('/#/conciliacion/2026-11')
   await expect(page.getByTestId('pestana-cuentas')).toBeVisible()
   await expect(page.getByTestId('pestana-anulados')).toHaveCount(0)

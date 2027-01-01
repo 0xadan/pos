@@ -84,6 +84,25 @@ export async function irAGestion(page: Page, nombre: string): Promise<void> {
   if (nombre === 'Conciliación') await page.getByTestId('pestana-conciliacion').click()
 }
 
+/**
+ * El recordatorio de recategorización (RF-70) lo decide el backend con la fecha real (enero, julio y los primeros días
+ * de febrero y agosto) y, con el Dueño, ocupa la banda de la caja delante de los avisos que esperan otras specs. Acá se
+ * le quita solo ese campo a `GET /api/fiscal/tope`; el resto de la respuesta pasa como viene. Lo prueba fiscal-tope.spec.ts.
+ */
+export async function sinRecordatorioTope(page: Page): Promise<void> {
+  await page.route('**/api/fiscal/tope', async (ruta) => {
+    try {
+      const respuesta = await ruta.fetch()
+      if (!respuesta.ok()) return await ruta.fulfill({ response: respuesta })
+      const cuerpo = (await respuesta.json()) as Record<string, unknown>
+      await ruta.fulfill({ response: respuesta, json: { ...cuerpo, recordatorio: null } })
+    } catch {
+      // Sin backend o con la página cerrándose: igual que un pedido que no llega.
+      await ruta.abort().catch(() => {})
+    }
+  })
+}
+
 /** Título de la vista de caja (con o sin turno abierto). T-PC1-09. */
 export function tituloCaja(page: Page): Locator {
   return page.getByRole('heading', { name: 'Caja', exact: true })

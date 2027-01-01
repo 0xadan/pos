@@ -46,7 +46,10 @@ import {
   LABEL_FONDO_FIJO,
   TESTID_CERRAR_VENTANA,
   TITULO_ABRIR_TURNO,
+  sinRecordatorioTope,
 } from './ayudas'
+
+test.beforeEach(({ page }) => sinRecordatorioTope(page))
 
 const EAN_INEXISTENTE = '7799999999990'
 const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir.'

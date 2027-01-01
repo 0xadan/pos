@@ -45,6 +45,9 @@ async function preparar(page: Page, cuerpo: object | 500): Promise<Locator> {
 }
 
 test('estados: Control y ControlPorUsuario', async ({ page }) => {
+  // La pantalla omite el año solo si es el de hoy: el reloj queda en el año de los datos,
+  // unos días después para que ningún evento se lea como «Hoy» o «Ayer».
+  await page.clock.setFixedTime(new Date('2026-12-18T15:00:00Z'))
   const m = await preparar(page, INFORME)
   await expect(m.getByTestId('control-evento')).toHaveCount(6)
   await expect(m.getByTestId('control-evento').first()).toContainText('12/12 13:41')

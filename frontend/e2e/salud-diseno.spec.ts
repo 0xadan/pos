@@ -13,6 +13,7 @@ import {
   cerrarTurnoPorAPI,
   terminarZ,
   esperadoDelTurno,
+  sinRecordatorioTope,
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
@@ -133,6 +134,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbord
 // T-PC4-04 (tanda 3): la banda de la caja. CajaAvisoAdvertencia(1920), CajaAvisoGrave, CajaAvisosVarios(1920), AvisosLista.
 test.beforeEach(async ({ page }) => {
   await descartarAvisoQRAjeno(page)
+  await sinRecordatorioTope(page)
 })
 
 const GRAVE = { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'El último backup no se pudo crear.', datos: {} }

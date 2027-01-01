@@ -70,7 +70,12 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
 
   it('eventos del más nuevo al más viejo, con «—» en vacíos y en el importe del cajón', () => {
     // RF-76
-    const filas = textos(cuerpo(listo(SEMANA)), 'control-evento')
+    // Reloj fijo: la fecha lleva el año cuando no es la del año en curso.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
+    const h = cuerpo(listo(SEMANA))
+    vi.useRealTimers()
+    const filas = textos(h, 'control-evento')
     expect(filas).toEqual([
       '12/12 13:41 Cajón abierto sin venta — — Marta Dueño',
       '11/12 10:30 Devolución Se cobró dos veces $4.800 Dueño —',

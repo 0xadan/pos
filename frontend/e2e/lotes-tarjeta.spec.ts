@@ -149,6 +149,8 @@ test('cuando llega la liquidación: un renglón con la suma, coincide y sale; co
 })
 
 test('los importes de más de un millón con centavos se leen enteros; mientras carga lo dice', async ({ page }) => {
+  // Los cierres simulados son de diciembre de 2026: con otro año real la fecha lo lleva escrito y no entra.
+  await page.clock.setFixedTime(new Date('2026-12-23T15:00:00Z'))
   await abrirEmparejada(page)
   const cierre = (id: number, fecha: string, esperado: number, declarado: number | null) => ({
     conciliacion_id: id, turno_id: id, cierre: fecha, cantidad_pagos: 128, esperado_centavos: esperado, declarado_centavos: declarado, diferencia_centavos: declarado === null ? null : declarado - esperado,

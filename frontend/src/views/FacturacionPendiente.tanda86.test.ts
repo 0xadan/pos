@@ -1,5 +1,5 @@
 // Propuesta 0151 (A) y 0161 punto 28: el panel de arriba de Facturas cuenta lo que espera y no repite la pestaña.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 
 const estado = vi.hoisted(() => ({ datos: null as unknown }))
@@ -58,6 +58,14 @@ describe('Facturas sin comprobantes trabados', () => {
 })
 
 describe('Facturas pendientes', () => {
+  // Reloj fijo: la fecha lleva el año cuando no es la del año en curso.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T15:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   it('«Corregir y reenviar» está solo en el detalle y el cartel dice solo la fecha', async () => {
     const h = await html({ ...vacio, comprobantes: [comprobante(1), comprobante(2)] })
     expect(h).toContain('El más viejo es del 12/12.')

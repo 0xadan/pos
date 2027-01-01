@@ -16,10 +16,12 @@ import {
   contarTonosOk,
   escanearConLector,
   limpiarTicketSiExiste,
+  sinRecordatorioTope,
   tonosOk,
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
+test.beforeEach(({ page }) => sinRecordatorioTope(page))
 
 const AZUL = 'rgb(19, 49, 92)'
 const AZUL_CLARO = 'rgb(227, 236, 248)'

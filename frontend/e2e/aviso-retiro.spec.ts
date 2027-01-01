@@ -4,11 +4,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   LABEL_IMPORTE, ORIGEN, PIN_E2E, TESTID_CONFIRMAR_COBRO, TITULO_COBRO, TITULO_MOVIMIENTO, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, bajarCajeros,
-  cerrarTurnoPorAPI, escanearConLector, esperadoDelTurno, esperarConectada, irAConfiguracion, limpiarTicketSiExiste, volverALaCaja,
+  cerrarTurnoPorAPI, escanearConLector, esperadoDelTurno, esperarConectada, irAConfiguracion, limpiarTicketSiExiste, sinRecordatorioTope, volverALaCaja,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
+test.beforeEach(({ page }) => sinRecordatorioTope(page))
 
 const EAN = '7790135000131'
 const PIN_CAJERO = '4321'

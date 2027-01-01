@@ -147,7 +147,8 @@ describe('pesable con stock negativo', () => {
 describe('informe de control: la hora', () => {
   // El backend la manda ya en Buenos Aires (pos/adaptadores/http/informe_control.go).
   it('se muestra la que llega', () => {
-    expect(fechaHoraCorta('2026-12-27T00:05:00-03:00')).toBe('27/12 00:05')
+    // `ahora` fijo: la fecha lleva el año cuando no es la del año en curso.
+    expect(fechaHoraCorta('2026-12-27T00:05:00-03:00', new Date('2026-12-28T15:00:00Z'))).toBe('27/12 00:05')
   })
 })
 

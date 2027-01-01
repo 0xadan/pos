@@ -2,7 +2,7 @@
 // genera Svelte en el servidor; la carga, el error único y los períodos, con lib/mermasVista.ts y lib/periodo.ts. Los
 // clics, el foco y el 201 real van en Playwright (e2e/mermas.spec.ts, tanda 3).
 import { render } from 'svelte/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResumenMermas } from '../../lib/mermasApi'
 import type { EstadoMermas } from '../../lib/mermasVista'
 import CuerpoMermas from './CuerpoMermas.svelte'
@@ -47,6 +47,15 @@ function limpio(h: string): string {
 }
 
 describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
+  // Reloj fijo: la fecha lleva el año cuando no es la del año en curso.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T15:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('las dos tarjetas de la lámina con su formato de pesos', () => {
     const h = cuerpo(listo(MES))
     expect(h).toMatch(/data-testid="mermas-total"[^>]*>\$13\.490</)

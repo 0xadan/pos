@@ -87,7 +87,12 @@ describe('mermasVista: tarjetas (RF-51, CP-15)', () => {
 
 describe('mermasVista: filas (RF-51, CP-15)', () => {
   it('filasBajas: fecha en Buenos Aires, cantidad por unidad o en kg, «Estimado» solo con costo_real=false', async () => {
-    const f = filasBajas(await resumen())
+    const r = await resumen()
+    // Reloj fijo: la fecha lleva el año cuando no es la del año en curso.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
+    const f = filasBajas(r)
+    vi.useRealTimers()
     expect(f.map((x) => [x.fecha, x.producto, x.tipo, x.cantidad, x.costo, x.estimado, x.motivo, x.usuario])).toEqual([
       ['15/12 18:05', 'Jamón cocido', 'Merma', '0,35 kg', '$2.940', true, 'En mal estado', 'Dueño'],
       ['16/12 09:40', 'Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3 u.', '$2.550', false, 'Vencido', 'Dueño'],
