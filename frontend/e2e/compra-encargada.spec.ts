@@ -96,6 +96,8 @@ test('CP-108: se da el permiso, se manda la compra, se la sigue y se lee la bole
   await page.getByRole('switch', { name: 'Hacer las compras' }).click()
   await captura(page, 'permiso')
   await page.getByTestId('usuario-permisos-guardar').click()
+  // Hasta que la pantalla lo confirma hay cambios sin guardar, y salir de Usuarios se frena a preguntar.
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   await expect
     .poll(async () => ((await (await page.request.get('/api/pedidos/encargo/opciones')).text()).includes(cajero)))
     .toBe(true)
