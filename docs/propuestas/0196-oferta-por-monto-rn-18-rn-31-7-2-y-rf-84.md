@@ -1,6 +1,6 @@
 # Propuesta 0196 — Oferta por monto: RN-18, RN-31, RF-84, 7.2 y 10.5
 
-- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; quedan pendientes las láminas y el aviso en el celular
+- Estado: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; láminas aprobadas por el Dueño el mismo día
 - Detectada en: T-NUE-160 (análisis `docs/tareas/T-NUE-160/01-analisis.md`, huecos 1 a 16; plan `02-plan.md`, D1 a D6;
   láminas `laminas.md`, «Para que mire el Dueño»).
 - Sección del documento maestro: RN-18 (descuento por monto), RN-31 (piso por producto), RF-84 (aviso), RF-14, 7.2
@@ -15,7 +15,7 @@ Cada punto se comprobó contra el código. Donde el texto propuesto no coincidí
 - Corregido el 2: el ahorro también descuenta el otro descuento por monto que el ticket ya tenga.
 - Corregido el 5: lo que el cliente conserva vale su precio **sin** el descuento por monto.
 - Las preguntas 1, 2, 3 y 5 de las láminas quedan como funciona hoy.
-- **Queda para el Dueño:** ¿aprobás las láminas de `docs/tareas/T-NUE-160/laminas.md`? ¿Querés el aviso «Le faltan…» también en el celular (pide código)?
+- **Cerrado (2027-01-01):** el Dueño aprobó las láminas de `docs/tareas/T-NUE-160/laminas.md`. El aviso «Le faltan…» no va en el celular (por delegación).
 
 ## Motivo
 El maestro ya dice que el descuento por monto se calcula al final, sobre los renglones que no tienen otra oferta, y
@@ -144,7 +144,7 @@ no las nombra.
 
 ## 9. Preguntas de las láminas para el Dueño
 
-Las láminas (`docs/tareas/T-NUE-160/laminas.md`) no están aprobadas. El diseñador deja estas preguntas:
+Las láminas están aprobadas (2027-01-01) y las respuestas, en `docs/tareas/T-NUE-160/laminas.md`. El diseñador había dejado estas preguntas:
 
 1. «¿Conviene?» sin ticket de ejemplo queda con una sola frase. ¿Alcanza, o se quiere ver cuántos productos participan y
    cuál deja menos?

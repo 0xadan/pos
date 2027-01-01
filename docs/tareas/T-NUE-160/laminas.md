@@ -35,8 +35,8 @@ Ver: `make lienzo LIENZO=docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofe
 - Los que se pueden sumar: arriba en la oferta por monto. Programado en FIX-20270101-sumar-arriba; se ajustaron `sumarlo` y `lista-larga`. Por categoría siguen al final.
 - El descuento a mano en pausa: queda así.
 
-## Sin preguntar todavía
-- En el celular no hay aviso «Le faltan…». ¿Lo querés?
+## Decidido por delegación del Dueño (2027-01-01)
+- En el celular no va el aviso «Le faltan…»: sirve al cobrar, y eso pasa en la caja, donde ya está.
 
 ## Notas
 - La lámina aprobada muestra «Descontaste en 38 tickets» con los campos libres; con ventas va el candado (`con-ventas`).

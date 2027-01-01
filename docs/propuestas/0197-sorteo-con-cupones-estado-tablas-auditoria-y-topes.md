@@ -1,6 +1,6 @@
 # Propuesta 0197 — Sorteo con cupones: columna de estado, tablas fuera de 7.2, auditoría, PIN de reimpresión y topes
 
-- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; el texto para un canal y el sorteo suspendido que ya terminó, decididos por el Dueño, en v3.69; quedan pendientes las láminas
+- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; el texto para un canal y el sorteo suspendido que ya terminó, decididos por el Dueño, en v3.69; láminas aprobadas por el Dueño el mismo día
 - Detectada en: T-NUE-161 (sorteo con cupones), al implementar RF-100 y RN-32
 - Sección del documento maestro: RF-100, RN-21, RN-32, 7.2 (`erDiagram`), 7.4, 10.5, 12 (CP-138 a CP-142, CP-148, CP-149)
 - Decisiones del registro delegado que la piden: `docs/tareas/DELEGADO-20261231.md` filas 46 a 50, 65 a 67, 69 a 70 y 77 a 81
@@ -14,8 +14,7 @@ Cada punto se comprobó contra el código. Donde el texto propuesto no coincidí
 - Corregido C: mientras está suspendido tampoco se elige el ganador.
 - Corregido E: después del ganador, toda reimpresión pide PIN, también la de un cupón sin imprimir.
 - Agregadas a 10.5 las llaves `sorteos` y `sorteo_gratis_por_dia`, que ya están en el archivo.
-- **Queda para el Dueño:**
-  - ¿Aprobás las láminas de `docs/tareas/T-NUE-161/laminas.md`?
+- **Láminas** (`docs/tareas/T-NUE-161/laminas.md`): aprobadas por el Dueño (2027-01-01).
 - **Decidido por el Dueño y programado en FIX-20270101-sorteo-detalles (v3.69); reemplaza lo que dicen B y J:**
   - Con un enlace de canal, el cupón dice «canal».
   - Un sorteo suspendido cuyo último día de compras ya pasó se puede reanudar si entregó números, para elegir el ganador. No entrega números nuevos; por eso se permite aunque haya otro sorteo programado o en marcha. Sin números entregados, no se reanuda.

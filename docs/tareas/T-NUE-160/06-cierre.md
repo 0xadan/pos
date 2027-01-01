@@ -59,8 +59,8 @@ T-NUE-160: descuento por monto
 ```
 
 ## Pedidos al Dueño
-1. **Láminas.** Hecho: el Dueño aprobó las 22 el 2027-01-01. Sus respuestas están en `laminas.md`; queda sin preguntar el
-   aviso «Le faltan…» en el celular.
+1. **Láminas.** Hecho: el Dueño aprobó las 22 el 2027-01-01. Sus respuestas están en `laminas.md`; el aviso
+   «Le faltan…» no va en el celular (por delegación, mismo día).
 2. **Propuesta 0196.** Aprobar o corregir cada punto. Puntos que más importan: el texto del renglón con el importe mínimo; el
    aviso con ahorro neto desde el 90 %; que el pesable por importe tecleado no reciba el descuento (D1, difiere del análisis);
    que el producto nuevo espere «Sumarlo» (D5, agrega «antes de Sumarlo»); devolución con efectivo primero; y el tope de PIN

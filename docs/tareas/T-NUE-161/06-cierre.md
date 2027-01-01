@@ -82,7 +82,7 @@ T-NUE-161: sorteo con cupones
 
 ## Pedidos al Dueño
 1. **Láminas.** `docs/tareas/T-NUE-161/laminas.md`: el Dueño aprobó las 21 el 2027-01-01; sus respuestas están en
-   ese archivo. Queda sin preguntar la banda negra de «REIMPRESIÓN».
+   ese archivo. «REIMPRESIÓN» queda en banda negra (por delegación, mismo día).
 2. **Propuesta 0197.** Nueve preguntas al final del archivo: estado del sorteo y sus transiciones, tablas fuera de la 7.2 y
    columnas que no coinciden, auditoría (incluido el fallo del sorteo en una venta), suspensión hasta tener ganador, edición
    con números entregados, confirmación al retirar, reimpresión con PIN, topes (100 números, 365 días) y textos nuevos.

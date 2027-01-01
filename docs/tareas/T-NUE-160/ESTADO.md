@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | cerrada |
-| Próximo paso | Ninguno. Commit `T-NUE-160: descuento por monto` (sin push). Láminas aprobadas por el Dueño (2027-01-01). Sin preguntar: el aviso «Le faltan…» en el celular (propuesta 0196) |
+| Próximo paso | Ninguno. Commit `T-NUE-160: descuento por monto` (sin push). Láminas aprobadas por el Dueño (2027-01-01). El aviso «Le faltan…» no va en el celular (por delegación, propuesta 0196) |
 | Plan aprobado | sí, por delegación del Dueño (`docs/tareas/DELEGADO-20261231.md` fila 63) |
 | Commit base | c123461e (T-NUE-159) |
 | Etapa | POST (adelantada por orden del Dueño, 2026-12-31) |

@@ -50,6 +50,6 @@ Ver: `make lienzo LIENZO=docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofe
 - Preguntar antes de marcar el premio como retirado: queda así.
 - Con un canal de WhatsApp, el cupón dice «canal»: hecho en `efb67479` (FIX-20270101-sorteo-detalles).
 
-## Sin preguntar todavía
-- En el papel, «REIMPRESIÓN» en banda negra: ¿se programa el texto invertido o alcanza con negrita?
-- Los cuatro textos de error propuestos y «Se paga con · Todavía no se puede calcular.».
+## Decidido por delegación del Dueño (2027-01-01)
+- «REIMPRESIÓN» queda en banda negra, como ya está programada. Si en la TM-T20 no se lee bien, pasa a negrita.
+- Los cuatro textos de error y «Se paga con · Todavía no se puede calcular.» quedan como en las láminas.

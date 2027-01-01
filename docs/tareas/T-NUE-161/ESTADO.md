@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | Cerrada salvo [Persona] — commit `T-NUE-161: sorteo con cupones` (sin push). Falta la prueba del cupón en la TM-T20 (`06-cierre.md`) |
-| Próximo paso | El Dueño prueba el cupón en la TM-T20 (`06-cierre.md`). Láminas aprobadas (2027-01-01); sin preguntar, la banda negra de «REIMPRESIÓN». Después se tilda la tarea en el plan |
+| Próximo paso | El Dueño prueba el cupón en la TM-T20 (`06-cierre.md`). Láminas aprobadas (2027-01-01); «REIMPRESIÓN» queda en banda negra (por delegación). Después se tilda la tarea en el plan |
 | Plan aprobado | sí, por delegación del Dueño (`docs/tareas/DELEGADO-20261231.md` filas 65 a 67; la fila 66 cambia la D8 del plan: elegir el ganador pide siempre PIN) |
 | Commit base | `1f0b989d` (T-NUE-160 commiteada) |
 | Etapa | POST (adelantada por orden del Dueño, 2026-12-31) |
