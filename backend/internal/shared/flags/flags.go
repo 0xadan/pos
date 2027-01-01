@@ -104,6 +104,7 @@ type Features struct {
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
 	EfectivoAvisoRetiroCentavos     int64                `json:"efectivo_aviso_retiro_centavos"` // RF-20: 0 = sin aviso; si falta vale 0. Solo se le manda al Dueño verificado
 	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"`        // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
+	OfertaMontoAvisoPB              int                  `json:"oferta_monto_aviso_pb"`          // desde qué parte del monto sale «Le faltan…», 0 a 10000 (RF-84); si falta vale 9000
 	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`                // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
 }
 
@@ -125,6 +126,9 @@ const (
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
 	ofertaMargenMinimoPBPorDefecto = 1500
+
+	claveOfertaMontoAvisoPB      = "oferta_monto_aviso_pb"
+	ofertaMontoAvisoPBPorDefecto = 9000
 )
 
 // Cargar lee y valida el archivo de flags en ruta (ver Decodificar). Si
@@ -188,6 +192,12 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if f.OfertaMargenMinimoPB > 10_000 {
 		return Features{}, fmt.Errorf("%s tiene que estar entre 0 y 10000 (es %d)", claveOfertaMargenMinimoPB, f.OfertaMargenMinimoPB)
+	}
+	if _, hay := crudo[claveOfertaMontoAvisoPB]; !hay {
+		f.OfertaMontoAvisoPB = ofertaMontoAvisoPBPorDefecto
+	}
+	if f.OfertaMontoAvisoPB > 10_000 {
+		return Features{}, fmt.Errorf("%s tiene que estar entre 0 y 10000 (es %d)", claveOfertaMontoAvisoPB, f.OfertaMontoAvisoPB)
 	}
 	if f.PrecioDesactualizadoDias < 1 || f.PrecioDesactualizadoDias > 365 {
 		return Features{}, fmt.Errorf("precio_desactualizado_dias tiene que estar entre 1 y 365 (es %d)", f.PrecioDesactualizadoDias)
@@ -262,7 +272,7 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == claveControlarLotes || clave == ClaveEfectivoAvisoRetiro) {
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveOfertaMontoAvisoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == claveControlarLotes || clave == ClaveEfectivoAvisoRetiro) {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false, 0 y las dos fuentes prendidas
 		}
 		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {

@@ -165,3 +165,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 - (T-NUE-159) `formatearHoraEspera` nunca muestra el año, a diferencia de las otras pantallas de fecha: una entrada de otro año se lee como si fuera de este.
 - (T-NUE-159) En el cartel A4 apaisado de a 2, un nombre de categoría largo se angosta para entrar en un renglón en vez de partirse en dos.
 - (FIX-20270101) Con el recordatorio de recategorización activo (enero, julio y los primeros días de febrero y agosto), la banda de la caja lo muestra antes que los avisos de salud, incluido el grave de backup, hasta tocar «Entendido». Revisar la prioridad.
+
+## Pendientes de T-NUE-160, descuento por monto (2027-01-01)
+- (T-NUE-160) `/resultado` tarda unos 5 s con 50.000 ventas que tienen descuento, por `RentabilidadOferta`. Es común a todos los tipos de oferta y anterior a esta tarea: revisar la consulta de rentabilidad antes de sumar más tipos.
+- (T-NUE-160) El «aceptado» del aviso «Le faltan…» no se recuerda si se recarga la pantalla antes de aplicar el descuento: el aviso puede volver a salir en ese ticket.

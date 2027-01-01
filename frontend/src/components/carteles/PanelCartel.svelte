@@ -329,8 +329,8 @@
         if (fija === null) orientacion = o as Orientacion
       }}
     />
-    <!-- Por categoría no hay precio ni ahorro para destacar. -->
-    {#if vista.tipo !== 'CATEGORIA'}
+    <!-- Por categoría o por monto no hay precio ni ahorro para destacar. -->
+    {#if vista.tipo !== 'CATEGORIA' && vista.tipo !== 'MONTO'}
       <FilaBotones etiqueta="Destacar" testid="cartel-destacar" variante="pildoras" deshabilitado={ocupado} opciones={opcionesDestacar(vista)} elegido={destacar} onElegir={(d) => (destacar = d)} />
     {/if}
   </div>

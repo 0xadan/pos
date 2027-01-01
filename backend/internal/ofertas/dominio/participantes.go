@@ -21,7 +21,17 @@ const (
 	MotivoNoAdmitido      Motivo = "NO_ADMITIDO" // precio libre o sin precio
 	MotivoOtraCategoria   Motivo = "OTRA_CATEGORIA"
 	MotivoDadoDeBaja      Motivo = "DADO_DE_BAJA"
+	MotivoPrecioLibre     Motivo = "PRECIO_LIBRE" // solo en la oferta por monto, que mira todo el catálogo
 )
+
+// EvaluarParaOferta es EvaluarProducto con los datos de o: en la de monto el de precio libre tiene su propio motivo.
+func EvaluarParaOferta(it ItemOferta, o Oferta, c ComisionAlta) ProductoEvaluado {
+	p := EvaluarProducto(it, o.DescuentoPB, o.MargenMinimoPB, c)
+	if o.Tipo == TipoMonto && it.TipoProducto == TipoProductoPrecioLibre {
+		p.Motivo = MotivoPrecioLibre
+	}
+	return p
+}
 
 // ComisionAlta es la comisión más alta cargada (ver pagos).
 type ComisionAlta struct {
@@ -85,8 +95,8 @@ func EvaluarProducto(it ItemOferta, descuentoPB, margenPB dinero.PuntosBasicos, 
 	return p
 }
 
-// evaluarCategoria es la del participante que menos deja, por porcentaje. Sin participantes no cumple el piso.
-func evaluarCategoria(o Oferta) (Evaluacion, error) {
+// evaluarParticipantes es la del participante que menos deja, por porcentaje. Sin participantes no cumple el piso.
+func evaluarParticipantes(o Oferta) (Evaluacion, error) {
 	var peor *ProductoEvaluado
 	var deCual ItemOferta
 	for _, it := range o.Participantes {
@@ -167,13 +177,15 @@ type Resumen struct {
 	MenosDejan     []ProductoEvaluado // hasta 5
 	MasDeja        *ProductoEvaluado
 	Afuera         []Afuera // salidos del último al primero, después por motivo y al final los que se pueden sumar
+	ParaSumar      int      // los que esperan «Sumarlo»
+	PorMotivo      map[Motivo]int
 }
 
 const maxMenosDejan = 5
 
 // Resumir cruza la evaluación de hoy con lo guardado (por producto). Nadie vuelve solo: pide «Sumarlo» (CP-135).
 func Resumir(evaluados []ProductoEvaluado, vigentes map[int64]FilaParticipante) Resumen {
-	r := Resumen{Total: len(evaluados)}
+	r := Resumen{Total: len(evaluados), PorMotivo: map[Motivo]int{}}
 	for _, f := range vigentes {
 		if !f.Participa && f.Participo {
 			r.UltimaSalidaID = max(r.UltimaSalidaID, f.ID)
@@ -200,6 +212,11 @@ func Resumir(evaluados []ProductoEvaluado, vigentes map[int64]FilaParticipante) 
 			a.SalioEn, a.SubioCosto = &f.CreadoEn, f.SubioCosto
 		}
 		r.Afuera = append(r.Afuera, a)
+		if a.Situacion == SituacionNoCumple {
+			r.PorMotivo[a.Motivo]++
+		} else {
+			r.ParaSumar++
+		}
 	}
 	r.Participan = len(participan)
 	slices.SortStableFunc(participan, compararMargen)
@@ -218,7 +235,7 @@ func Resumir(evaluados []ProductoEvaluado, vigentes map[int64]FilaParticipante) 
 		return 1
 	}
 	// Orden de la lista, como en las láminas; no es la prioridad con que se elige el motivo.
-	motivos := []Motivo{MotivoNoCubreComision, MotivoNoLlegaAlMargen, MotivoSinCosto, MotivoNoAdmitido}
+	motivos := []Motivo{MotivoNoCubreComision, MotivoNoLlegaAlMargen, MotivoSinCosto, MotivoPrecioLibre, MotivoNoAdmitido}
 	slices.SortStableFunc(r.Afuera, func(a, b Afuera) int {
 		g := grupo(a)
 		if c := cmp.Compare(g, grupo(b)); c != 0 {

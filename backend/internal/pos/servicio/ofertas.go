@@ -32,6 +32,108 @@ type Ofertas interface {
 	MarcarAviso(ctx context.Context, ventaID, ofertaID int64, aceptado bool) (AvisoOferta, error)
 	// AvisoDe lee con q: quien llama ya tiene una conexión de lectura y no puede pedir otra.
 	AvisoDe(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (AvisoOferta, bool, error)
+	// ParticipaEnMonto son las ofertas por monto vigentes en las que hoy participa ese producto: es la marca que se
+	// guarda en el renglón al cargarlo (RN-31). Mira solo ese producto, no el catálogo.
+	ParticipaEnMonto(ctx context.Context, q db.Ejecutor, productoID int64) ([]int64, error)
+}
+
+// avisoMontoPBPorDefecto es desde qué parte del monto sale «Le faltan…» si no se configuró (RF-84).
+const avisoMontoPBPorDefecto dinero.PuntosBasicos = 9000
+
+// ConAvisoMonto hace que la parte del monto desde la que se avisa se lea en cada uso (oferta_monto_aviso_pb).
+func (s *Servicio) ConAvisoMonto(desde func() dinero.PuntosBasicos) *Servicio {
+	s.avisoMontoPB = desde
+	return s
+}
+
+// marcarMonto le pone al producto que se va a cargar las ofertas por monto en las que participa. Sin ninguna vigente no
+// consulta nada.
+func (s *Servicio) marcarMonto(ctx context.Context, q db.Ejecutor, ofertas []dominio.OfertaTicket, p *dominio.ProductoTicket) error {
+	if s.ofertas == nil || !slices.ContainsFunc(ofertas, func(o dominio.OfertaTicket) bool { return o.Tipo == dominio.OfertaMonto && o.Vigente }) {
+		return nil
+	}
+	ids, err := s.ofertas.ParticipaEnMonto(ctx, q, p.ProductoID)
+	if err != nil {
+		return err
+	}
+	p.MontoOfertas = dominio.MarcarMonto(ids...)
+	return nil
+}
+
+// conAnulados suma a v los descuentos por monto que tuvo y hoy están en 0: con ellos se sabe qué renglones lo conservan
+// si la oferta terminó (decisión 36). quitar los vuelve a sacar.
+func (s *Servicio) conAnulados(ctx context.Context, q db.Ejecutor, v *dominio.Venta) (quitar func(), err error) {
+	if s.ofertas == nil || v.ID == 0 {
+		return func() {}, nil
+	}
+	anulados, err := s.repo.AjustesMontoAnulados(ctx, q, v.ID)
+	if err != nil {
+		return nil, err
+	}
+	sumados := map[int64]bool{}
+	for _, a := range anulados {
+		if !slices.ContainsFunc(v.Items, func(it dominio.ItemVenta) bool { return it.ID == a.ID }) {
+			v.Items = append(v.Items, a)
+			sumados[a.ID] = true
+		}
+	}
+	return func() {
+		v.Items = slices.DeleteFunc(v.Items, func(it dominio.ItemVenta) bool { return sumados[it.ID] })
+	}, nil
+}
+
+// fotoItems es cómo estaban las líneas antes de un cálculo, para guardar solo lo que cambió.
+func fotoItems(v *dominio.Venta) map[int64]dominio.ItemVenta {
+	foto := make(map[int64]dominio.ItemVenta, len(v.Items))
+	for _, it := range v.Items {
+		foto[it.ID] = it
+	}
+	return foto
+}
+
+// guardarCambios guarda las líneas de v que cambiaron respecto de antes (cantidad, importe o pausa) y agrega las nuevas,
+// a las que les pone su id. Devuelve los ids de las nuevas, en orden; si algo cambió, actualiza los totales.
+func (s *Servicio) guardarCambios(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, antes map[int64]dominio.ItemVenta) ([]int64, error) {
+	cambio := false
+	var nuevas []int
+	for i, it := range v.Items {
+		previo, estaba := antes[it.ID]
+		if !estaba {
+			nuevas = append(nuevas, i)
+			continue
+		}
+		if it.CantidadMilesimas == previo.CantidadMilesimas && it.ImporteCentavos == previo.ImporteCentavos && it.EnPausa == previo.EnPausa {
+			continue
+		}
+		cambio = true
+		it.VentaID = v.ID
+		if err := s.repo.ActualizarCantidadItem(ctx, tx, it); err != nil {
+			return nil, err
+		}
+	}
+	var ultimo int64
+	if v.UltimoItemID != nil {
+		ultimo = *v.UltimoItemID
+	}
+	ids := make([]int64, 0, len(nuevas))
+	for _, i := range nuevas {
+		item := v.Items[i]
+		item.VentaID = v.ID
+		id, err := s.repo.InsertarItem(ctx, tx, item)
+		if err != nil {
+			return nil, err
+		}
+		if item.ID == ultimo {
+			v.UltimoItemID = &id
+		}
+		v.Items[i].ID, v.Items[i].VentaID = id, v.ID
+		ids = append(ids, id)
+		cambio = true
+	}
+	if !cambio {
+		return ids, nil
+	}
+	return ids, s.repo.ActualizarTotalesVenta(ctx, tx, *v)
 }
 
 // ConOfertas configura el puerto Ofertas (nil = sin ofertas).
@@ -59,13 +161,26 @@ func (s *Servicio) ofertasDelTicket(ctx context.Context, q db.Ejecutor, v *domin
 			bajadas = append(bajadas, id)
 		}
 	}
+	// Un descuento por monto que hoy está en 0 puede volver: su oferta se lee aunque haya terminado (decisión 36).
+	if v.ID != 0 {
+		anulados, err := s.repo.AjustesMontoAnulados(ctx, q, v.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range anulados {
+			if a.OfertaID != nil && !slices.Contains(presentes, *a.OfertaID) {
+				presentes = append(presentes, *a.OfertaID)
+			}
+		}
+	}
 	ofertas, err := s.ofertas.Aplicables(ctx, q, slices.Concat(presentes, bajadas))
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(ofertas, func(o dominio.OfertaTicket) bool {
 		// Una categoría terminada se sigue leyendo: con ella se rehace lo que quedó puesto (CP-135).
-		return !o.Vigente && !o.Apagada && o.Tipo != dominio.OfertaCategoria && slices.Contains(bajadas, o.ID)
+		return !o.Vigente && !o.Apagada && o.Tipo != dominio.OfertaCategoria && o.Tipo != dominio.OfertaMonto &&
+			slices.Contains(bajadas, o.ID)
 	}), nil
 }
 
@@ -141,6 +256,12 @@ func (s *Servicio) aplicarOfertas(ctx context.Context, tx db.Ejecutor, v *domini
 	if s.ofertas == nil || len(ofertas) == 0 {
 		return nil
 	}
+	quitar, err := s.conAnulados(ctx, tx, v)
+	if err != nil {
+		return err
+	}
+	defer quitar()
+	antes := fotoItems(v)
 	cambios, err := v.AplicarOfertas(ofertas, s.ahora())
 	if err != nil {
 		return err
@@ -148,28 +269,8 @@ func (s *Servicio) aplicarOfertas(ctx context.Context, tx db.Ejecutor, v *domini
 	if len(cambios) == 0 {
 		return nil
 	}
-	var nuevos int
-	for _, c := range cambios {
-		if c.CantidadMilesimas == 0 {
-			if err := s.repo.ActualizarCantidadItem(ctx, tx, c); err != nil {
-				return err
-			}
-			continue
-		}
-		nuevos++
-	}
-	// Los nuevos van al final de v.Items, en el mismo orden que en cambios.
-	base := len(v.Items) - nuevos
-	for i := range nuevos {
-		item := v.Items[base+i]
-		item.VentaID = v.ID
-		id, err := s.repo.InsertarItem(ctx, tx, item)
-		if err != nil {
-			return err
-		}
-		v.Items[base+i].ID, v.Items[base+i].VentaID = id, v.ID
-	}
-	return s.repo.ActualizarTotalesVenta(ctx, tx, *v)
+	_, err = s.guardarCambios(ctx, tx, v, antes)
+	return err
 }
 
 // ofertasBajoMargen nombra, para la previa de un descuento a mano, los renglones con oferta que quedarían bajo el
@@ -212,8 +313,8 @@ func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecut
 		if err != nil {
 			return err
 		}
-		if !ok || o.Tipo == dominio.OfertaCategoria {
-			continue // va línea por línea: cada una se devuelve por lo que se pagó
+		if !ok || o.Tipo == dominio.OfertaCategoria || o.Tipo == dominio.OfertaMonto {
+			continue // va línea por línea; el descuento por monto lo recalcula el dominio (RN-18)
 		}
 		var lineas []dominio.ItemVenta
 		for _, it := range v.Items {
@@ -292,7 +393,18 @@ type AvisoCaja struct {
 	// FaltaUna: es una oferta por cantidad y el complemento es una más de lo que ya lleva (propuesta 0145).
 	FaltaUna    bool
 	Complemento ComplementoAviso
+	// Tipo es TipoAvisoCruzada, TipoAvisoFaltaUna o TipoAvisoMonto. El de monto no tiene complemento: FaltaCentavos
+	// es lo que falta para llegar.
+	Tipo          string
+	FaltaCentavos dinero.Centavos
 }
+
+// Los tipos de aviso de la caja.
+const (
+	TipoAvisoCruzada  = "CRUZADA"
+	TipoAvisoFaltaUna = "FALTA_UNA"
+	TipoAvisoMonto    = "MONTO"
+)
 
 // candidatoAviso calcula la oferta que corresponde avisar en el ticket EnCurso del dispositivo: una venta cruzada o una
 // por cantidad a la que le falta una; entre las dos, la que más ahorra. Mira solo las que pasan el filtro. nil si no hay
@@ -313,10 +425,18 @@ func (s *Servicio) candidatoAviso(ctx context.Context, q db.Ejecutor, dispositiv
 	// Los dos se calculan con todas, para que el ahorro cuente las que se pisan, y se filtran después.
 	cruzada := v.AvisoCruzada(vigentes, pasa)
 	falta := v.AvisoFaltaUna(vigentes, pasa)
+	mejor := cruzada
 	if falta != nil && (cruzada == nil || falta.DescuentoCentavos > cruzada.DescuentoCentavos) {
-		return v, falta, nil
+		mejor = falta
 	}
-	return v, cruzada, nil
+	desde := avisoMontoPBPorDefecto
+	if s.avisoMontoPB != nil {
+		desde = s.avisoMontoPB()
+	}
+	if monto := v.AvisoMonto(ofertas, desde, pasa); monto != nil && (mejor == nil || monto.DescuentoCentavos > mejor.DescuentoCentavos) {
+		mejor = monto
+	}
+	return v, mejor, nil
 }
 
 // AvisoCruzada devuelve la oferta a proponer en el ticket en curso o nil (RF-84). omitir son las que el cajero ya cerró.
@@ -334,6 +454,20 @@ func (s *Servicio) AvisoCruzada(ctx context.Context, omitir ...int64) (*AvisoCaj
 		if err != nil || cand == nil {
 			return err
 		}
+		if cand.FaltaCentavos > 0 {
+			_, mostrado, err := s.ofertas.AvisoDe(ctx, q, v.ID, cand.OfertaID)
+			if err != nil {
+				return err
+			}
+			out = &AvisoCaja{
+				Tipo: TipoAvisoMonto, OfertaID: cand.OfertaID, Titulo: cand.Titulo, DescuentoCentavos: cand.DescuentoCentavos,
+				YaMostrado: mostrado, FaltaCentavos: cand.FaltaCentavos,
+				// 1 punto básico = 0,01 %: en milésimas es ×10.
+				Texto: "Le faltan " + dinero.FormatearPantalla(cand.FaltaCentavos) + " para el " +
+					dinero.FormatearCantidadCSV(dinero.Milesimas(cand.DescuentoPB*10)) + " % de descuento.",
+			}
+			return nil
+		}
 		prod, ok, err := s.cat.BuscarActivoPorID(ctx, q, cand.ComplementoProductoID)
 		if err != nil || !ok {
 			return err
@@ -346,7 +480,12 @@ func (s *Servicio) AvisoCruzada(ctx context.Context, omitir ...int64) (*AvisoCaj
 		if err != nil {
 			return err
 		}
+		tipo := TipoAvisoCruzada
+		if cand.FaltaUna != nil {
+			tipo = TipoAvisoFaltaUna
+		}
 		out = &AvisoCaja{
+			Tipo:     tipo,
 			Motivo:   motivo,
 			OfertaID: cand.OfertaID, Titulo: cand.Titulo, DescuentoCentavos: cand.DescuentoCentavos, YaMostrado: mostrado,
 			Texto: textoAviso(prod, cand), FaltaUna: cand.FaltaUna != nil,

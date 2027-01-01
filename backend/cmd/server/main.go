@@ -653,6 +653,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	fiadoVigente := func() bool { return vigentes.Actual().FiadoEnabled }
 	svcContabilidad.ConFlagsVigentes(func() flags.MasUsados { return vigentes.Actual().MasUsados }, fiadoVigente)
 	svcPOS.ConFlagsVigentes(func() bool { return vigentes.Actual().AgruparEscaneos }, fiadoVigente)
+	svcPOS.ConAvisoMonto(func() dinero.PuntosBasicos { return dinero.PuntosBasicos(vigentes.Actual().OfertaMontoAvisoPB) })
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcContabilidad.ConMasUsadosActivo(func() bool { return vigentes.Actual().MasUsadosActivo })

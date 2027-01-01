@@ -5,7 +5,7 @@ import { fallarRespuesta as invalida, validadores } from './respuesta'
 
 const { objeto, texto, textoONulo, booleano, entero, enteroONulo } = validadores({ ausenteEsNulo: true })
 
-export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA' | 'MONTO'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 
 export interface ItemPublicacion {
@@ -29,6 +29,8 @@ export interface Publicacion {
   descuentoPb: number | null
   /** Solo en una oferta por categoría; en las demás no viene. */
   categoria?: { id: number; nombre: string }
+  /** Solo en una oferta por monto: desde qué importe vale. */
+  montoMinimoCentavos?: number
   precioNormalCentavos: number
   precioOfertaCentavos: number
   /** Solo en una oferta por escalera; en las demás no viene. */
@@ -98,7 +100,8 @@ export function mapearPublicacion(v: unknown): Publicacion {
   return {
     ofertaId: entero(o.oferta_id),
     titulo: texto(o.titulo),
-    tipo: uno(o.tipo, ['PRECIO', 'CANTIDAD', 'ESCALERA', 'COMBO', 'CRUZADA', 'CATEGORIA'] as const),
+    tipo: uno(o.tipo, ['PRECIO', 'CANTIDAD', 'ESCALERA', 'COMBO', 'CRUZADA', 'CATEGORIA', 'MONTO'] as const),
+    ...(o.tipo === 'MONTO' ? { montoMinimoCentavos: entero(o.monto_minimo_centavos) } : {}),
     ...escalones(o.escalones),
     ...categoria(o.categoria),
     estado: uno(o.estado, ['BORRADOR', 'ACTIVA', 'FINALIZADA'] as const),

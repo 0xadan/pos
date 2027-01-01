@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -119,7 +120,17 @@ func (s *Servicio) copiarEnEsperaTx(ctx context.Context, tx db.Ejecutor, vieja d
 		return nil, err
 	}
 	nuevos := make(map[int64]int64, len(vieja.Items)) // ítem viejo → nuevo, para los ajustes
-	for _, it := range vieja.Items {
+	// La venta descartada se lee sin los descuentos en pausa ni los de monto anulados: se copian igual (decisiones 35 y
+	// 36).
+	pausados, err := s.repo.DescuentosEnPausa(ctx, tx, vieja.ID)
+	if err != nil {
+		return nil, err
+	}
+	anulados, err := s.repo.AjustesMontoAnulados(ctx, tx, vieja.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range slices.Concat(vieja.Items, pausados, anulados) {
 		viejoID := it.ID
 		it.ID, it.VentaID = 0, id
 		if it.ItemAjustadoID != nil {

@@ -72,7 +72,7 @@
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
   import { avisoConSalida, avisosDelSistema } from '../lib/avisosCaja'
-  import { pasoDeRenglon } from '../lib/lineaTicket'
+  import { ordenarTicket, pasoDeRenglon } from '../lib/lineaTicket'
   import { crearLecturaPendiente } from '../lib/lecturaPendiente'
   import { sinCuitListo } from '../lib/cuitListo'
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
@@ -139,6 +139,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import {
     claveAviso,
     cerradasDe,
+    conAgregar,
+    montoPorAceptar,
     guardarCerradas,
     leerCerradas,
     crearClienteCruzada,
@@ -825,10 +827,24 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   function alVerseLaOferta(): void {
     const v = ticket.estado.venta
     const aviso = avisoCruzada
-    if (v === null || aviso === null || !debeMarcarMostrado(aviso, v.id, mostradasCruzada)) return
+    if (v === null || aviso === null) return
+    const marcar = debeMarcarMostrado(aviso, v.id, mostradasCruzada)
+    // El de monto se recuerda aunque ya se hubiera mostrado: al aplicarse cuenta como aceptado.
+    if (!marcar && aviso.tipo !== 'MONTO') return
     mostradasCruzada = new Set([...mostradasCruzada, claveAviso(v.id, aviso.ofertaId)])
-    void cruzadaApi.mostrado(aviso.ofertaId).catch(() => {})
+    if (marcar) void cruzadaApi.mostrado(aviso.ofertaId).catch(() => {})
   }
+  // T-NUE-160: el descuento por monto no tiene «Agregar»: se acepta solo cuando llega al ticket, una vez.
+  const aceptadasMonto: string[] = []
+  $effect(() => {
+    const v = ticket.estado.venta
+    const ofertaId = untrack(() => montoPorAceptar(v, mostradasCruzada))
+    if (v === null || ofertaId === null) return
+    const clave = claveAviso(v.id, ofertaId)
+    if (aceptadasMonto.includes(clave)) return
+    aceptadasMonto.push(clave)
+    void cruzadaApi.aceptado(ofertaId).catch(() => {})
+  })
   function cerrarCruzada(): void {
     const v = ticket.estado.venta
     if (v === null || avisoCruzada === null) return
@@ -842,7 +858,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   async function agregarCruzada(): Promise<void> {
     const v = ticket.estado.venta
     const a = avisoCruzada
-    if (v === null || a === null || cruzadaBloqueada || ticket.estado.enviando) return
+    if (v === null || a === null || a.complemento === null || cruzadaBloqueada || ticket.estado.enviando) return
+    const c = a.complemento
     cruzadaBloqueada = true
     cerrarCruzada()
     try {
@@ -852,7 +869,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         errorCruzada(e)
         return
       }
-      const c = a.complemento
       if (c.tipo === 'NORMAL') {
         let mult: number
         try {
@@ -941,7 +957,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
     const quitada = await quitarFilaCompleta({
-      sigueFila: () => !!ticket.estado.venta?.items.some((i) => i.id === id),
+      sigueFila: () => ordenarTicket(ticket.estado.venta?.items ?? [], ticket.estado.venta).some((i) => i.id === id),
       seleccionada: () => ticket.estado.itemSeleccionadoId === id,
       modalAbierto: () => modales.abierto,
       cambio: () => String(ticket.estado.venta?.items.find((i) => i.id === id)?.cantidadMilesimas ?? ''),
@@ -1400,7 +1416,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       errorTicket={ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso ? avisoConSalida(ticket.estado.error) : null}
       devoluciones={devolucionesSinResolver.length > 0 && !cobro.abierto ? textoDevoluciones : null}
       onVerDevoluciones={modales.abrirDevolucionesPartes}
-      oferta={turno.estado.carga === 'abierto' && tarjetaCruzada !== null ? { texto: tarjetaCruzada.texto, faltaUna: tarjetaCruzada.faltaUna, bloqueada: cruzadaBloqueada } : null}
+      oferta={turno.estado.carga === 'abierto' && tarjetaCruzada !== null ? { texto: tarjetaCruzada.texto, faltaUna: tarjetaCruzada.faltaUna, agregable: conAgregar(tarjetaCruzada), bloqueada: cruzadaBloqueada } : null}
       onOfertaALaVista={alVerseLaOferta}
       onAgregarOferta={() => void agregarCruzada()}
       onCerrarOferta={cerrarCruzada}

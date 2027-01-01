@@ -53,6 +53,8 @@ export interface Renglon {
 /** El renglón de una oferta: con un producto, su nombre; con varios, el título de la oferta. */
 export function renglonDe(p: Publicacion): Renglon {
   if (p.cruzada) return { nombre: p.cruzada.en, antes: '', precio: p.cruzada.menos, kilo: '', condicion: `Llevando ${p.cruzada.lleva}` }
+  // Por monto: desde qué importe y el porcentaje, sin precios (lámina P-WhatsApp-monto).
+  if (p.montoMinimoCentavos !== undefined) return { nombre: `Llevando ${formatearPantalla(p.montoMinimoCentavos)} o más`, antes: '', precio: `${porcentajeSinCeros(p.descuentoPb ?? 0)} % menos`, kilo: '', condicion: 'en productos participantes' }
   // Por categoría: sin precios (lámina P-WhatsApp-categoria).
   if (p.categoria) return { nombre: p.categoria.nombre, antes: '', precio: `${porcentajeSinCeros(p.descuentoPb ?? 0)} % menos`, kilo: '', condicion: 'en productos participantes' }
   const uno = p.items.length === 1 ? p.items[0] : undefined
@@ -103,22 +105,33 @@ function deEscalera(r: Renglon, arriba: number, factor: number, amarillo: boolea
   return ops
 }
 
-/** «10 % menos» a la derecha; el nombre y la condición, partida antes de la última palabra, dentro de su columna. */
-function deCategoria(r: Renglon, y: number, paso: number, tamNombre: number, primera: boolean, medir: Medir): Operacion[] {
+/**
+ * «10 % menos» a la derecha; el nombre y la condición, partida antes de la última palabra, dentro de su columna.
+ * `dosRenglones` (por monto): el nombre baja a un segundo renglón en vez de achicar el precio o cortarse.
+ */
+function deCategoria(r: Renglon, y: number, paso: number, tamNombre: number, primera: boolean, medir: Medir, dosRenglones: boolean): Operacion[] {
   const aire = 48
   const util = ANCHO - 2 * MARGEN
   let tamPrecio = Math.min(primera ? 96 : 70, Math.floor(paso * (primera ? 0.55 : 0.42)))
-  while (tamPrecio > 56 && medir(r.nombre, tamNombre, 800) > util - medir(r.precio, tamPrecio, 900) - aire) tamPrecio -= 4
+  while (!dosRenglones && tamPrecio > 56 && medir(r.nombre, tamNombre, 800) > util - medir(r.precio, tamPrecio, 900) - aire) tamPrecio -= 4
   const libre = util - medir(r.precio, tamPrecio, 900) - aire
   const cortado = (texto: string, tam: number, peso: number) => (medir(texto, tam, peso) <= libre ? texto : cortarConPuntos(texto, libre, tam, (t, n) => medir(t, n, peso)))
   const base = y + Math.round(paso * 0.45)
   const tam = Math.round(tamNombre * 0.8)
   const palabras = r.condicion!.split(' ')
   const lineas = [palabras.slice(0, -1).join(' '), palabras[palabras.length - 1]]
+  const nombres = [r.nombre]
+  if (dosRenglones && medir(r.nombre, tamNombre, 800) > libre) {
+    const todas = r.nombre.split(' ')
+    let n = todas.length - 1
+    while (n > 1 && medir(todas.slice(0, n).join(' '), tamNombre, 800) > libre) n--
+    nombres.splice(0, 1, todas.slice(0, n).join(' '), todas.slice(n).join(' '))
+  }
+  const baja = (nombres.length - 1) * Math.round(tamNombre * 1.1)
   return [
     { tipo: 'texto', texto: r.precio, x: ANCHO - MARGEN, y: y + Math.round(paso * 0.55), tam: tamPrecio, color: primera ? AMARILLO : BLANCO, peso: 900, alinear: 'end' },
-    { tipo: 'texto', texto: cortado(r.nombre, tamNombre, 800), x: MARGEN, y: base, tam: tamNombre, color: BLANCO, peso: 800, alinear: 'start' },
-    ...lineas.map((l, k): Operacion => ({ tipo: 'texto', texto: cortado(l, tam, 600), x: MARGEN, y: base + tam + 14 + k * Math.round(tam * 1.25), tam, color: SUAVE, peso: 600, alinear: 'start' })),
+    ...nombres.map((l, k): Operacion => ({ tipo: 'texto', texto: cortado(l, tamNombre, 800), x: MARGEN, y: base + k * Math.round(tamNombre * 1.1), tam: tamNombre, color: BLANCO, peso: 800, alinear: 'start' })),
+    ...lineas.map((l, k): Operacion => ({ tipo: 'texto', texto: cortado(l, tam, 600), x: MARGEN, y: base + baja + tam + 14 + k * Math.round(tam * 1.25), tam, color: SUAVE, peso: 600, alinear: 'start' })),
   ]
 }
 
@@ -130,10 +143,12 @@ export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: stri
   const renglones = ofertas.map(renglonDe)
   const tamNombre = Math.min(50, Math.floor(paso * 0.3))
   // Por categoría, la condición va partida en dos renglones (lámina P-WhatsApp-categoria): su renglón es más alto.
-  const partido = ofertas.map((o) => o.categoria !== undefined)
+  // La de monto va igual y además su nombre baja a un segundo renglón (lámina P-WhatsApp-monto).
+  const porMonto = ofertas.map((o) => o.montoMinimoCentavos !== undefined)
+  const partido = ofertas.map((o, i) => o.categoria !== undefined || porMonto[i])
   const interlinea = Math.round(tamNombre * 0.8 * 1.25)
   // Una escalera ocupa lo que piden sus escalones; si no entra todo, cada renglón se achica en la misma proporción.
-  const naturales = renglones.map((r, i) => (r.escalones ? ALTO_NOMBRE + r.escalones.length * ALTO_ESCALON + 16 : partido[i] ? paso + interlinea : paso))
+  const naturales = renglones.map((r, i) => (r.escalones ? ALTO_NOMBRE + r.escalones.length * ALTO_ESCALON + 16 : partido[i] ? paso + interlinea + (porMonto[i] ? Math.round(tamNombre * 1.1) : 0) : paso))
   const total = naturales.reduce((a, b) => a + b, 0)
   const tope = renglones.some((r) => r.escalones) || partido.includes(true) ? alto - 300 : 690
   const factor = total > tope ? tope / total : 1
@@ -153,7 +168,7 @@ export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: stri
       return
     }
     if (partido[i]) {
-      ops.push(...deCategoria(r, y, paso * factor, Math.round(tamNombre * factor), i === 0, medir))
+      ops.push(...deCategoria(r, y, paso * factor, Math.round(tamNombre * factor), i === 0, medir, porMonto[i]))
       y += altos[i]
       return
     }

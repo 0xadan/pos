@@ -95,6 +95,12 @@ func (a *Adaptador) Planificar(ctx context.Context, q db.Ejecutor, p servicio.Pe
 	return traducir(a.svc.PlanNCEnLectura(ctx, q, pedidoFiscal(p)))
 }
 
+// Emitiria dice si la devolución saldría con Nota de Crédito, sin escribir.
+func (a *Adaptador) Emitiria(ctx context.Context, q db.Ejecutor, p servicio.PedidoNotaCredito) (bool, error) {
+	hay, err := a.svc.HayNCEnLectura(ctx, q, pedidoFiscal(p))
+	return hay, traducir(err)
+}
+
 // Reservar crea las NC PendienteCAE de la devolución y publica su emisión, dentro de la transacción de pos.
 func (a *Adaptador) Reservar(ctx context.Context, tx db.Ejecutor, devolucionID int64, p servicio.PedidoNotaCredito) (servicio.ReservaNotaCredito, error) {
 	r, err := a.svc.ReservarNCEnTx(ctx, tx, devolucionID, pedidoFiscal(p))

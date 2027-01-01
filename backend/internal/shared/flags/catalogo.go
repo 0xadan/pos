@@ -56,6 +56,7 @@ var catalogo = []Flag{
 	{Clave: "cert_arca_alerta_dias", Etapa: "PC-3"},
 	{ClaveEfectivoAvisoRetiro, "PC-4", true, AplicaInstante},
 	{Clave: "oferta_margen_minimo_pb", Etapa: "PC-5"},
+	{Clave: "oferta_monto_aviso_pb", Etapa: "PC-5"},
 	{"fuentes_codigos", "PC-1", true, AplicaInstante},
 }
 

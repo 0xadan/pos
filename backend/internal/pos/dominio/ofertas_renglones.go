@@ -43,6 +43,7 @@ func RenglonesConOfertas(items []ItemVenta) (renglones []RenglonTicket, ajustes 
 	for _, it := range items {
 		switch {
 		case it.Tipo != ItemAjuste || it.CantidadMilesimas == 0:
+		case it.esDeMonto(): // va en un solo renglón, al final
 		case it.esAjusteOferta() && it.ItemAjustadoID != nil && activa[*it.ItemAjustadoID]:
 			deOferta = append(deOferta, it)
 		default:
@@ -97,6 +98,11 @@ func RenglonesConOfertas(items []ItemVenta) (renglones []RenglonTicket, ajustes 
 			}
 			ultima.Ofertas = append(ultima.Ofertas, o)
 		}
+	}
+	if d := descuentoMontoDe(items); d != nil && len(renglones) > 0 {
+		ultima := &renglones[len(renglones)-1]
+		ultima.Ofertas = append(ultima.Ofertas, OfertaRenglon{textoDescuentoMonto(d.DescuentoPB, d.MontoMinimoCentavos) +
+			", sobre " + dinero.FormatearPantalla(d.BaseCentavos), d.ImporteCentavos})
 	}
 	return renglones, ajustes
 }

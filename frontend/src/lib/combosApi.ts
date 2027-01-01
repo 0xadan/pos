@@ -71,7 +71,9 @@ export interface AvisoComisionResultado {
 export interface ResultadoOferta {
   ofertaId: number
   titulo: string
-  tipo: 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
+  tipo: 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA' | 'MONTO'
+  /** Solo por monto: tickets que llegaron al importe, los de antes y lo descontado. */
+  monto?: { tickets: number; dias: number; antesTickets: number; antesDias: number; conDescuento: number; descontadoCentavos: number } | null
   /** Solo por categoría: lo vendido de los productos por peso, que va aparte de las unidades. */
   vendidasGramos?: number
   antesGramos?: number
@@ -168,11 +170,23 @@ function mapearTotales(v: unknown): TotalesResultado {
   }
 }
 
+function mapearResultadoMonto(v: unknown): NonNullable<ResultadoOferta['monto']> {
+  const o = obj(v)
+  return {
+    tickets: entero(o.tickets),
+    dias: entero(o.dias),
+    antesTickets: entero(o.antes_tickets),
+    antesDias: entero(o.antes_dias),
+    conDescuento: entero(o.con_descuento),
+    descontadoCentavos: entero(o.descontado_centavos),
+  }
+}
+
 export function mapearResultado(v: unknown): ResultadoOferta {
   const o = obj(v)
   const tipo = texto(o.tipo)
   const estado = texto(o.estado)
-  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA' && tipo !== 'CATEGORIA') throw invalido()
+  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA' && tipo !== 'CATEGORIA' && tipo !== 'MONTO') throw invalido()
   if (estado !== 'BORRADOR' && estado !== 'ACTIVA' && estado !== 'FINALIZADA') throw invalido()
   const c = obj(o.conjunto)
   return {
@@ -183,6 +197,7 @@ export function mapearResultado(v: unknown): ResultadoOferta {
     vigenciaDesde: texto(o.vigencia_desde),
     vigenciaHasta: texto(o.vigencia_hasta),
     final: booleano(o.final),
+    ...(o.monto === undefined || o.monto === null ? {} : { monto: mapearResultadoMonto(o.monto) }),
     ...(Array.isArray(o.tickets_por_escalon) && o.tickets_por_escalon.length > 0
       ? {
           ticketsPorEscalon: o.tickets_por_escalon.map((t) => {

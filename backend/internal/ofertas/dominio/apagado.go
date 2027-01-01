@@ -24,7 +24,7 @@ type Apagada struct {
 // apaga). Solo suma costos reales: uno estimado cuenta $0. Precio, por cantidad y escalera (con su escalón más barato) se miran producto por producto (en un
 // grupo alcanza con uno; se informa el de mayor costo); combo y cruzada, por el conjunto. Motivo y Desde quedan vacíos.
 func BajoCosto(o Oferta) (Apagada, bool, error) {
-	if o.Tipo == TipoCategoria { // nunca se apaga entera: el producto que no cumple sale solo (RN-31)
+	if EnPorcentaje(o.Tipo) { // nunca se apaga entera: el producto que no cumple sale solo (RN-31)
 		return Apagada{}, false, nil
 	}
 	costoDe := func(it ItemOferta, cant dinero.Milesimas) (dinero.Centavos, error) {

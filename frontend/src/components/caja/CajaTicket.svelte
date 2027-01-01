@@ -62,11 +62,11 @@
   // El último agregado nunca es el ajuste de una oferta (AD-7).
   const ultimoId = $derived.by(() => {
     if (!venta || venta.items.length === 0) return null
-    const propios = ordenarTicket(venta.items).filter((i) => !esAjusteOferta(i))
+    const propios = ordenarTicket(venta.items, venta).filter((i) => !esAjusteOferta(i) && !i.enPausa)
     if (propios.length === 0) return null
     return (propios.find((i) => i.id === venta.ultimoItemId) ?? propios[propios.length - 1]).id
   })
-  const filas = $derived(ordenarTicket(items))
+  const filas = $derived(ordenarTicket(items, venta))
   const destacadoId = $derived(seleccionadoId ?? ultimoId)
 
   const sinFoco = (ev: Event): void => ev.preventDefault()
@@ -203,7 +203,8 @@
           </li>
         {:else}
           {#each filas as it (it.id)}
-            {#if esAjusteOferta(it)}
+            <!-- El descuento por monto no es el renglón verde de oferta: va como lo dibuja su lámina (T-NUE-160). -->
+            {#if esAjusteOferta(it) && it.ofertaTipo !== 'MONTO'}
               <li
                 data-testid="ticket-item"
                 data-tipo={it.tipo}
@@ -235,6 +236,7 @@
               {@const rubro = rubroDe(it)}
               {@const vencido = textoVencido(it.venceEl, hoyLocal())}
               {@const detalle = it.tipo === 'PRODUCTO' && it.unidadesPorPack > 1 ? detalleLinea(it).split(' · ')[0] : ''}
+              {@const porMonto = it.enPausa === true || it.ofertaTipo === 'MONTO'}
               <li
                 data-testid="ticket-item"
                 data-tipo={it.tipo}
@@ -250,10 +252,11 @@
                 onclick={() => onSeleccionarItem(it.id)}
                 onkeydown={() => {}}
               >
-                <span class="w-5 shrink-0">{#if rubro}<EtiquetaRubro {rubro} />{/if}</span>
+                <span class="w-5 shrink-0">{#if rubro}<EtiquetaRubro {rubro} />{:else if porMonto}<span class="flex justify-center text-tinta-suave"><Icono nombre="porcentaje" tamano={16} /></span>{/if}</span>
                 <span data-testid="item-cantidad" aria-live="polite" class="min-w-17 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{cantidad(it)}</span>
                 <span class="flex min-w-0 flex-1 items-center gap-1.5 {destacado ? 'font-bold' : 'font-medium'}">
                   <span data-testid="item-nombre" class={destacado ? 'line-clamp-2 leading-tight wrap-anywhere' : 'truncate'} title={nombreDeLinea(it, items)}>{nombreDeLinea(it, items)}</span>
+                  {#if it.enPausa}<span data-testid="item-pausa" class="flex shrink-0 items-center gap-1 text-detalle font-semibold text-tinta-suave"><Icono nombre="reloj" tamano={13} />En pausa</span>{/if}
                   {#if detalle}<span data-testid="item-detalle" class="shrink-0 text-detalle font-normal text-tinta-suave">{detalle}</span>{/if}
                   {#if vencido !== null}<span data-testid="item-vencido" class="shrink-0 rounded-etiqueta border border-error-contorno bg-superficie px-1.5 text-minimo font-bold text-error">{vencido}</span>{/if}
                   {#if llevaOferta(it, items)}<span data-testid="item-oferta" class="shrink-0 rounded-etiqueta border border-azul bg-superficie px-1.5 text-minimo font-bold text-azul">Oferta</span>{/if}
@@ -266,10 +269,10 @@
                   </span>
                 {/if}
                 <!-- Mínimos y no anchos fijos: con millones se ensancha el renglón y se corta el nombre, no la plata. -->
-                <span data-testid="item-precio" class="min-w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-[90rem]:min-w-22">{precio(it)}</span>
-                <span data-testid="item-importe" class="min-w-23 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{formatearPantalla(it.importeCentavos)}</span>
+                <span data-testid="item-precio" class="min-w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-[90rem]:min-w-22">{porMonto ? detalleLinea(it) : precio(it)}</span>
+                <span data-testid="item-importe" class="min-w-23 shrink-0 text-right font-bold whitespace-nowrap tabular-nums {it.enPausa ? 'text-tinta-suave' : ''}">{porMonto ? formatearConMenos(it.importeCentavos) : formatearPantalla(it.importeCentavos)}</span>
                 <span class="ml-0.5 w-6.5 shrink-0">
-                  {#if destacado}
+                  {#if destacado && controlesLinea(it) !== 'ninguno'}
                     <button
                       type="button"
                       data-testid="quitar-item"

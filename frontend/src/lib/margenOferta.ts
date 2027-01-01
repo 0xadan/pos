@@ -44,7 +44,7 @@ function milesimasItem(f: FormOferta, i: number): number | null {
 export function estadoMargen(f: FormOferta, datos: Record<number, DatosCosto | undefined>): EstadoMargen {
   if (f.items.length === 0) return { ok: false, motivo: 'sin-productos' }
   // La escalera no tiene un precio que calcular desde el margen: lo dice cada escalón.
-  if (f.tipo === 'ESCALERA' || f.tipo === 'CATEGORIA') return { ok: false, motivo: 'incompleto' }
+  if (f.tipo === 'ESCALERA' || f.tipo === 'CATEGORIA' || f.tipo === 'MONTO') return { ok: false, motivo: 'incompleto' }
   const r: ResumenMargen = { costos: [], costoTotal: 0, normalTotal: 0, normalComplemento: 0, normalDisparadores: 0 }
   let incompleto = false
   for (let i = 0; i < f.items.length; i++) {

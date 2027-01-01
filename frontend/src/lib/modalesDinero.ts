@@ -34,6 +34,8 @@ export interface PreviaAjuste {
   totalNuevoCentavos: number
   /** RN-31: productos en oferta que este descuento deja bajo el margen mínimo; vacío si no hay. */
   ofertaBajoMargen: string[]
+  /** Cuál vale contra el descuento por monto; null (o ausente) si no hay. */
+  vale?: 'MANO' | 'MONTO' | null
 }
 
 /** Con qué se abre la ventana de seña y envases. */

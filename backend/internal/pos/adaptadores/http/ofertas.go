@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -18,14 +19,16 @@ type complementoAvisoSalida struct {
 }
 
 type avisoSalida struct {
-	OfertaID          int64                  `json:"oferta_id"`
-	Titulo            string                 `json:"titulo"`
-	Texto             string                 `json:"texto"`
-	Motivo            string                 `json:"motivo,omitempty"`
-	DescuentoCentavos int64                  `json:"descuento_centavos"`
-	YaMostrado        bool                   `json:"ya_mostrado"`
-	FaltaUna          bool                   `json:"falta_una"` // por cantidad: sumar una más del complemento la completa
-	Complemento       complementoAvisoSalida `json:"complemento"`
+	OfertaID          int64                   `json:"oferta_id"`
+	Titulo            string                  `json:"titulo"`
+	Texto             string                  `json:"texto"`
+	Motivo            string                  `json:"motivo,omitempty"`
+	DescuentoCentavos int64                   `json:"descuento_centavos"`
+	YaMostrado        bool                    `json:"ya_mostrado"`
+	FaltaUna          bool                    `json:"falta_una"` // por cantidad: sumar una más del complemento la completa
+	Tipo              string                  `json:"tipo"`      // CRUZADA, FALTA_UNA o MONTO
+	FaltaCentavos     int64                   `json:"falta_centavos,omitempty"`
+	Complemento       *complementoAvisoSalida `json:"complemento"` // null en el de monto
 }
 
 // avisoOferta responde la oferta que corresponde proponer en el ticket en curso, o null (RF-84). ?omitir=1,2 saltea las
@@ -53,8 +56,11 @@ func (m *manejador) avisoOferta(w http.ResponseWriter, r *http.Request) {
 	var salida *avisoSalida
 	if a != nil {
 		salida = &avisoSalida{OfertaID: a.OfertaID, Titulo: a.Titulo, Texto: a.Texto, Motivo: a.Motivo, DescuentoCentavos: int64(a.DescuentoCentavos),
-			YaMostrado: a.YaMostrado, FaltaUna: a.FaltaUna, Complemento: complementoAvisoSalida{ProductoID: a.Complemento.ProductoID, Nombre: a.Complemento.Nombre,
-				Tipo: a.Complemento.Tipo, PLU: a.Complemento.PLU, CantidadMilesimas: int64(a.Complemento.CantidadMilesimas)}}
+			YaMostrado: a.YaMostrado, FaltaUna: a.FaltaUna, Tipo: a.Tipo, FaltaCentavos: int64(a.FaltaCentavos)}
+		if a.Tipo != servicio.TipoAvisoMonto {
+			salida.Complemento = &complementoAvisoSalida{ProductoID: a.Complemento.ProductoID, Nombre: a.Complemento.Nombre,
+				Tipo: a.Complemento.Tipo, PLU: a.Complemento.PLU, CantidadMilesimas: int64(a.Complemento.CantidadMilesimas)}
+		}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, struct {
 		Aviso *avisoSalida `json:"aviso"`

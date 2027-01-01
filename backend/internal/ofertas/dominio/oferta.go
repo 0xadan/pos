@@ -20,7 +20,13 @@ const (
 	TipoEscalera TipoOferta = "ESCALERA"
 	// TipoCategoria es un porcentaje sobre los productos de una categoría (ver participantes.go).
 	TipoCategoria TipoOferta = "CATEGORIA"
+	// TipoMonto es un porcentaje cuando la compra llega a un importe, sobre los productos que conservan su margen.
+	TipoMonto TipoOferta = "MONTO"
 )
+
+// EnPorcentaje dice si la oferta es un porcentaje que pasa el piso producto por producto (RN-31): no tiene precios
+// propios, no se fuerza con PIN y no se apaga entera.
+func EnPorcentaje(t TipoOferta) bool { return t == TipoCategoria || t == TipoMonto }
 
 // Rol de un producto dentro de la oferta.
 type Rol string
@@ -93,14 +99,35 @@ type Oferta struct {
 	Escalones []Escalon
 	// CategoriaID es de la oferta por categoría (0 = sin): ahí el porcentaje es DescuentoPB e Items va vacío.
 	CategoriaID int64
-	// Participantes son los productos de la categoría que hoy entran; solo los mira Evaluar.
+	// MontoMinimoCentavos es de la oferta por monto: desde qué importe vale (el porcentaje es DescuentoPB).
+	MontoMinimoCentavos dinero.Centavos
+	// Participantes son los productos que hoy entran en una oferta en porcentaje; solo los mira Evaluar.
 	Participantes []ItemOferta
 }
 
 const (
 	msgDescuento = "Indicá el descuento en pesos o en porcentaje, no los dos."
 	msgPrecio    = "El precio de la oferta tiene que ser mayor a $0."
+	msgRango     = "El descuento va de 0,01 % a 99,99 %."
 )
+
+// validarMonto: un importe y un porcentaje; sin productos, precios, grupo ni categoría (RF-14).
+func (o Oferta) validarMonto() error {
+	switch {
+	case o.MontoMinimoCentavos <= 0:
+		return &Error{Codigo: CodigoDatosInvalidos, Mensaje: "Escribí desde qué importe vale.", Campo: "monto_minimo_centavos"}
+	case o.DescuentoPB <= 0 || o.DescuentoPB > 9999:
+		return &Error{Codigo: CodigoDatosInvalidos, Mensaje: msgRango, Campo: "descuento_pb"}
+	case o.CategoriaID != 0 || o.llevaOtrosDatos():
+		return datosInvalidos("Una oferta por monto lleva solo el importe y el porcentaje.")
+	}
+	return nil
+}
+
+// llevaOtrosDatos dice si tiene algo de los tipos con precio: las de porcentaje no lo llevan.
+func (o Oferta) llevaOtrosDatos() bool {
+	return len(o.Items) != 0 || o.DeGrupo() || len(o.Escalones) != 0 || o.PrecioCentavos != 0 || o.CantidadMinima != 0 || o.DescuentoCentavos != 0
+}
 
 // validarCategoria: una categoría y un porcentaje; sin productos, precios ni grupo.
 func (o Oferta) validarCategoria() error {
@@ -108,8 +135,8 @@ func (o Oferta) validarCategoria() error {
 	case o.CategoriaID <= 0:
 		return &Error{Codigo: CodigoDatosInvalidos, Mensaje: "Elegí una categoría.", Campo: "categoria_id"}
 	case o.DescuentoPB <= 0 || o.DescuentoPB > 9999:
-		return &Error{Codigo: CodigoDatosInvalidos, Mensaje: "El descuento va de 0,01 % a 99,99 %.", Campo: "descuento_pb"}
-	case len(o.Items) != 0 || o.DeGrupo() || len(o.Escalones) != 0 || o.PrecioCentavos != 0 || o.CantidadMinima != 0 || o.DescuentoCentavos != 0:
+		return &Error{Codigo: CodigoDatosInvalidos, Mensaje: msgRango, Campo: "descuento_pb"}
+	case o.llevaOtrosDatos():
 		return datosInvalidos("Una oferta por categoría lleva solo la categoría y el porcentaje.")
 	}
 	return nil
@@ -121,7 +148,7 @@ func (o Oferta) Validar() error {
 		return datosInvalidos("Poné un título.")
 	}
 	switch o.Tipo {
-	case TipoPrecio, TipoCantidad, TipoCombo, TipoCruzada, TipoEscalera, TipoCategoria:
+	case TipoPrecio, TipoCantidad, TipoCombo, TipoCruzada, TipoEscalera, TipoCategoria, TipoMonto:
 	default:
 		return datosInvalidos("Elegí un tipo de oferta válido.")
 	}
@@ -130,6 +157,12 @@ func (o Oferta) Validar() error {
 	}
 	if o.MargenMinimoPB < 0 || o.MargenMinimoPB > 10_000 {
 		return datosInvalidos("El margen mínimo va de 0 a 10000.")
+	}
+	if o.Tipo == TipoMonto {
+		return o.validarMonto()
+	}
+	if o.MontoMinimoCentavos != 0 {
+		return datosInvalidos("El importe mínimo solo va en una oferta por monto.")
 	}
 	if o.Tipo == TipoCategoria {
 		return o.validarCategoria()

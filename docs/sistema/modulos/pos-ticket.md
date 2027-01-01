@@ -86,7 +86,7 @@ de avisos](../frontend/caja.md#sumar-un-aviso-a-la-banda).
 
 ## Ofertas
 
-Son seis tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o más a $1.750 c/u»), combo, venta cruzada (llevando A, descuento en B) y por categoría (un porcentaje para sus productos).
+Son siete tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o más a $1.750 c/u»), combo, venta cruzada (llevando A, descuento en B), por categoría (un porcentaje para sus productos) y por monto (un porcentaje cuando la compra llega a un importe).
 
 1. La oferta **por precio** se pone al agregar el producto (`ConOferta` y `ConOfertaPorKilo`, en
    `pos/dominio/ofertas.go`): cambia el precio del renglón. En cantidad y combo, el mismo paso solo **marca** el
@@ -109,7 +109,7 @@ Son seis tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o má
    otro producto del grupo. Una escalera terminada o apagada conserva lo descontado, topeado con `topes`, y no toma
    unidades nuevas. No hay aviso «llevando uno más» y el renglón no dice «(N veces)».
 
-5. La **por categoría** va a precio normal y su descuento es un `AJUSTE` por unidad, truncado al centavo (`descuentoCategoria`, `pos/dominio/ofertas_categoria.go`); no une grupos en disputa ni encarece el ticket ([detalle](ofertas-categoria.md)).
+5. La **por categoría** va a precio normal y su descuento es un `AJUSTE` por unidad, truncado al centavo (`descuentoCategoria`, `pos/dominio/ofertas_categoria.go`); no une grupos en disputa ni encarece el ticket ([detalle](ofertas-categoria.md)). La **por monto** no pasa por los pasos 2 y 3: `AplicarMonto` (`pos/dominio/ofertas_monto.go`) corre al final de `AplicarOfertas`, con un `AJUSTE` por renglón marcado al cargarlo y un solo renglón en el ticket impreso ([detalle](ofertas-monto.md)).
 
 Los pasos 2 y 3 se rehacen cada vez que entra o sale un producto. Una oferta que terminó con el ticket abierto
 **se mantiene** para lo que ya estaba cargado: el cliente paga lo que vio.

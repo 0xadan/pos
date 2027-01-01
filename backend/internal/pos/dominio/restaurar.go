@@ -14,11 +14,15 @@ var ErrSinDeshacer = &Error{"sin_deshacer", "Ya no se puede deshacer. Cargalo de
 func (v *Venta) Huella() string {
 	var partes []string
 	for _, it := range v.Items {
-		if it.CantidadMilesimas <= 0 || it.OfertaID != nil && it.Tipo == ItemAjuste {
+		if it.CantidadMilesimas <= 0 && !it.EnPausa || it.OfertaID != nil && it.Tipo == ItemAjuste {
 			continue
 		}
-		partes = append(partes, strconv.FormatInt(it.ID, 10)+":"+strconv.FormatInt(int64(it.CantidadMilesimas), 10)+
-			":"+strconv.FormatInt(int64(it.ImporteCentavos), 10))
+		parte := strconv.FormatInt(it.ID, 10) + ":" + strconv.FormatInt(int64(it.CantidadMilesimas), 10) +
+			":" + strconv.FormatInt(int64(it.ImporteCentavos), 10)
+		if it.EnPausa {
+			parte += ":pausa"
+		}
+		partes = append(partes, parte)
 	}
 	slices.Sort(partes)
 	return strconv.FormatInt(v.ID, 10) + "|" + strings.Join(partes, ";")

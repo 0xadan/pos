@@ -58,6 +58,10 @@ por día con el lunes primero, y 0 es todos los días. `VigentesParaCaja`
 mantienen triggers sobre `producto` cuando alguien entra o sale del grupo ([detalle](productos-y-precios.md)).
 Finalizada, queda con los productos que tenía.
 
+La oferta por monto (`TipoMonto`, T-NUE-160) guarda su importe mínimo en `oferta.monto_minimo_centavos`: vale solo en
+ese tipo (`CHECK`), y su porcentaje va en `descuento_pb`, como en las demás. Sus participantes van en `oferta_participante`,
+igual que categoría. Detalle: [oferta por monto](../modulos/ofertas-monto.md).
+
 ### Cómo se corrige
 
 Lo que decide es si ya tuvo ventas. **Sin ventas**, en borrador o activa, se edita todo, y sus productos se

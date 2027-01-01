@@ -7,6 +7,7 @@
   let {
     texto,
     faltaUna = false,
+    agregable = true,
     bloqueada = false,
     onAgregar,
     onCerrar,
@@ -14,6 +15,8 @@
     texto: string
     /** Oferta por cantidad a la que le falta una (propuesta 0145). */
     faltaUna?: boolean
+    /** false en «Le faltan…» del descuento por monto: no hay nada que agregar (RF-84). */
+    agregable?: boolean
     /** Mientras se agrega, no admite otro toque (AD-2). */
     bloqueada?: boolean
     onAgregar: () => void
@@ -26,6 +29,8 @@
   <span class="min-w-0 flex-1">
     <b class="tabular-nums" data-testid="cruzada-texto">{texto}</b>
   </span>
-  <Boton tamano="chico" sinFoco data-testid="cruzada-agregar" disabled={bloqueada} onclick={onAgregar}>{faltaUna ? 'Agregar 1 más' : 'Agregar'}</Boton>
+  {#if agregable}
+    <Boton tamano="chico" sinFoco data-testid="cruzada-agregar" disabled={bloqueada} onclick={onAgregar}>{faltaUna ? 'Agregar 1 más' : 'Agregar'}</Boton>
+  {/if}
   <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="No, gracias" data-testid="cruzada-cerrar" onclick={onCerrar} />
 </div>

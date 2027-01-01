@@ -26,6 +26,9 @@ type dtoOferta struct {
 	VigenciaDesde     string       `json:"vigencia_desde,omitempty"`
 	VigenciaHasta     string       `json:"vigencia_hasta,omitempty"`
 	Escalones         []dtoEscalon `json:"escalones,omitempty"`
+	// MontoMinimo es de una oferta por monto: desde qué importe de la compra vale.
+	MontoMinimoCentavos int64  `json:"monto_minimo_centavos,omitempty"`
+	MontoMinimo         string `json:"monto_minimo,omitempty"`
 }
 
 // dtoEscalon es un precio por unidad de una oferta por escalera.
@@ -55,6 +58,9 @@ func ofertasVigentes(d Dependencias) dominio.Herramienta {
 				}
 				if o.DescuentoCentavos != 0 {
 					x.DescuentoCentavos, x.Descuento = int64(o.DescuentoCentavos), texto(o.DescuentoCentavos)
+				}
+				if o.MontoMinimoCentavos != 0 {
+					x.MontoMinimoCentavos, x.MontoMinimo = int64(o.MontoMinimoCentavos), texto(o.MontoMinimoCentavos)
 				}
 				for _, e := range o.Escalones {
 					x.Escalones = append(x.Escalones, dtoEscalon{UnidadesDesde: e.CantidadDesde,

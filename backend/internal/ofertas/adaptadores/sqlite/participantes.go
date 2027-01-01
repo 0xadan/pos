@@ -35,6 +35,17 @@ func (r *Repositorio) Participantes(ctx context.Context, q db.Ejecutor, ofertaID
 	return out, rows.Err()
 }
 
+// ParticipaSegunLoGuardado mira una sola fila: la última del producto en la oferta.
+func (r *Repositorio) ParticipaSegunLoGuardado(ctx context.Context, q db.Ejecutor, ofertaID, productoID int64) (bool, error) {
+	var participa bool
+	err := q.QueryRowContext(ctx, `SELECT COALESCE((SELECT participa FROM oferta_participante
+		WHERE oferta_id = ? AND producto_id = ? ORDER BY id DESC LIMIT 1), 0)`, ofertaID, productoID).Scan(&participa)
+	if err != nil {
+		return false, fmt.Errorf("leer si el producto participa en la oferta %d: %w", ofertaID, err)
+	}
+	return participa, nil
+}
+
 // AgregarParticipante anota una fila (solo agregado).
 func (r *Repositorio) AgregarParticipante(ctx context.Context, q db.Ejecutor, p servicio.Participacion) error {
 	var motivo any

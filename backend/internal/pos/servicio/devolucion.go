@@ -125,6 +125,12 @@ func excedePermiso(v *dominio.Venta, nuevo dominio.EstadoVenta, devuelto dinero.
 	return nuevo == dominio.VentaAnulada || devuelto > v.TotalFinalCentavos-devuelto
 }
 
+// medidaPermiso es lo que esta devolución cuenta contra esa mitad: lo pagado por lo que se trae, aunque al perderse el
+// descuento por monto salga menos plata (RN-18, RN-21).
+func medidaPermiso(r dominio.ResumenDevolucion) dinero.Centavos {
+	return max(r.MontoCentavos, r.PagadoCentavos)
+}
+
 // devolucionRepetida busca la devolución que ya se registró con esa clave: nil si no hay y ErrClaveDevolucionRepetida si
 // la hay con otros datos (ADR 0084). Dentro de la transacción de escritura, dos envíos a la vez quedan en fila.
 func (s *Servicio) devolucionRepetida(ctx context.Context, q db.Ejecutor, clave *string, repite func(DevolucionGuardada) bool) (*Devolucion, error) {
@@ -251,7 +257,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		preEstado = v.Estado
 		preYaDevuelto = yaDevuelto
-		exigePIN = excedePermiso(v, resPre.NuevoEstado, yaDevuelto+resPre.MontoCentavos)
+		exigePIN = excedePermiso(v, resPre.NuevoEstado, yaDevuelto+medidaPermiso(resPre))
 		return nil
 	})
 	if err != nil {
@@ -311,7 +317,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		if err != nil {
 			return err
 		}
-		if aut.porPermiso && excedePermiso(v, res.NuevoEstado, yaDevuelto+res.MontoCentavos) {
+		if aut.porPermiso && excedePermiso(v, res.NuevoEstado, yaDevuelto+medidaPermiso(res)) {
 			return faltaPIN
 		}
 

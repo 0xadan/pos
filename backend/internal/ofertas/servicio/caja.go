@@ -26,7 +26,9 @@ func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Ofert
 				continue
 			}
 			var items []dominio.ItemOferta
-			if g.Tipo == dominio.TipoCategoria {
+			switch g.Tipo {
+			case dominio.TipoMonto: // va sin productos: la caja pregunta de a uno (ParticipaEnMonto)
+			case dominio.TipoCategoria:
 				if !conComision {
 					if comision, err = s.comisionMasAlta(ctx, q); err != nil {
 						return err
@@ -34,7 +36,7 @@ func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Ofert
 					conComision = true
 				}
 				items, err = s.itemsDeCaja(ctx, q, g, comision)
-			} else {
+			default:
 				items, err = s.resolverItems(ctx, q, g.Items, false)
 			}
 			if err != nil {
@@ -81,7 +83,7 @@ func (s *Servicio) ParaCopia(ctx context.Context) ([]Guardada, error) {
 
 // MarcarAviso registra que se mostró (o aceptó) la venta cruzada en la venta (RF-84).
 // Es idempotente: una fila por venta y oferta; «aceptado» crea el «mostrado» si faltaba
-// y nunca baja. La oferta tiene que ser una cruzada vigente.
+// y nunca baja. La oferta tiene que ser una cruzada, una por cantidad o una por monto vigente.
 func (s *Servicio) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, aceptado bool) (Aviso, error) {
 	usuario := operador.ID(ctx, 0)
 	if usuario == 0 {
@@ -94,7 +96,8 @@ func (s *Servicio) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, ace
 			return err
 		}
 		ahora := s.ahora()
-		if !ok || g.Estado != EstadoActiva || (g.Tipo != dominio.TipoCruzada && g.Tipo != dominio.TipoCantidad) ||
+		if !ok || g.Estado != EstadoActiva ||
+			(g.Tipo != dominio.TipoCruzada && g.Tipo != dominio.TipoCantidad && g.Tipo != dominio.TipoMonto) ||
 			ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) || !g.RigeEn(ahora, zonaLocal) {
 			return dominio.NuevoError(dominio.CodigoAvisoNoCorresponde, "Ese aviso ya no corresponde.")
 		}
@@ -154,12 +157,14 @@ func (s *Servicio) ParaCaja(ctx context.Context, q db.Ejecutor, id int64) (Ofert
 			return err
 		}
 		var items []dominio.ItemOferta
-		if g.Tipo == dominio.TipoCategoria {
+		switch g.Tipo {
+		case dominio.TipoMonto: // sin productos, como en VigentesParaCaja
+		case dominio.TipoCategoria:
 			var comision dominio.ComisionAlta
 			if comision, err = s.comisionMasAlta(ctx, q); err == nil {
 				items, err = s.itemsDeCaja(ctx, q, g, comision)
 			}
-		} else {
+		default:
 			items, err = s.resolverItems(ctx, q, g.Items, false)
 		}
 		if err != nil {

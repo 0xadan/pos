@@ -495,6 +495,11 @@ func (*Repositorio) ActivosDeCategoria(ctx context.Context, q db.Ejecutor, categ
 	return activosDonde(ctx, q, "p.categoria_id = ?", categoriaID)
 }
 
+// Activos lee de una vez todos los productos activos, por nombre.
+func (*Repositorio) Activos(ctx context.Context, q db.Ejecutor) ([]servicio.ProductoParaVenta, error) {
+	return activosDonde(ctx, q, "1 = ?", 1)
+}
+
 // ActivosPorID lee de una vez los productos activos de esos ids, por nombre.
 func (*Repositorio) ActivosPorID(ctx context.Context, q db.Ejecutor, ids []int64) ([]servicio.ProductoParaVenta, error) {
 	lista, err := json.Marshal(ids)

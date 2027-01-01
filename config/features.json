@@ -34,5 +34,6 @@
   "cert_arca_alerta_dias": 30,
   "efectivo_aviso_retiro_centavos": 0,
   "oferta_margen_minimo_pb": 1500,
+  "oferta_monto_aviso_pb": 9000,
   "fuentes_codigos": { "openfoodfacts": true, "preciosclaros": true, "supermercados": true }
 }

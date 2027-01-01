@@ -73,6 +73,8 @@ type OfertaTicket struct {
 	Escalones []Escalon
 	// MargenMinimoPB es el margen mínimo de la oferta, para avisar al descontar a mano (RN-31).
 	MargenMinimoPB dinero.PuntosBasicos
+	// MontoMinimoCentavos es de una por monto: desde cuánto descuenta DescuentoPB. No lleva Items (ver ofertas_monto.go).
+	MontoMinimoCentavos dinero.Centavos
 }
 
 // delJuego son los renglones que hacen un juego: todos o, en una por cantidad o escalera de un grupo, uno que vale por cualquiera.
@@ -106,6 +108,10 @@ type AvisoCruzada struct {
 	// FaltaUna: no es una venta cruzada, sino una por cantidad a la que le falta una unidad (propuesta 0145). El
 	// complemento es una más de lo que ya lleva y el descuento, lo que se ahorra de verdad.
 	FaltaUna *OfertaTicket
+	// FaltaCentavos es de un descuento por monto: cuánto falta para llegar. No lleva complemento.
+	FaltaCentavos dinero.Centavos
+	// DescuentoPB es el porcentaje de ese descuento por monto, para el texto del aviso.
+	DescuentoPB dinero.PuntosBasicos
 }
 
 // masReciente dice si a le gana a b como «la más reciente» (desde, después ID).
@@ -337,7 +343,8 @@ func (v *Venta) otrosAjustes(lineaID, ofertaID int64) (dinero.Centavos, error) {
 		if a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.ItemAjustadoID == nil || *a.ItemAjustadoID != lineaID {
 			continue
 		}
-		if a.OfertaID != nil && *a.OfertaID == ofertaID {
+		// El del monto no cuenta: se calcula después de todas y se acomoda a ellas.
+		if a.esDeMonto() || (a.OfertaID != nil && *a.OfertaID == ofertaID) {
 			continue
 		}
 		var err error
@@ -603,13 +610,17 @@ func (v *Venta) topeadoEnLoPuesto(ofertaID int64, d []ajusteDeLinea) []ajusteDeL
 // otras ofertas no se tocan) y devuelve los cambios: primero los anulados
 // (cantidad 0) y después los nuevos. Es idempotente. Si una línea quedara con
 // neto <= 0 devuelve un error de datos inválidos y la venta no cambia.
+//
+// Las ofertas por monto van al final, con AplicarMonto, que además puede pausar o
+// devolver un descuento a mano al total (sin OfertaID): esos van entre los anulados.
 func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemVenta, error) {
 	if v.Estado != VentaEnCurso {
 		return nil, ErrTransicionInvalida
 	}
 	deseados := make(map[int64][]ajusteDeLinea, len(ofertas))
 	disputadas := map[int64]bool{}
-	cats, otras := separarCategorias(ofertas)
+	_, sinMontos := separarMontos(ofertas)
+	cats, otras := separarCategorias(sinMontos)
 	grupos := v.gruposEnDisputa(otras)
 	if len(cats) > 0 {
 		grupos = v.solasContraCategoria(grupos, otras, cats)
@@ -668,7 +679,7 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 
 	var anulados, nuevos []ItemVenta
 	proximoID := v.siguienteItemID()
-	for _, o := range ofertas {
+	for _, o := range sinMontos {
 		d := deseados[o.ID]
 		usado := make([]bool, len(d))
 		for i := range v.Items {
@@ -705,12 +716,23 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 		}
 	}
 	v.Items = append(v.Items, nuevos...)
-	if err := v.RecalcularTotales(); err != nil {
+	restaurar := func() {
 		v.Items = prevItems
 		v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos = prevBruto, prevAjustes, prevFinal
+	}
+	if err := v.RecalcularTotales(); err != nil {
+		restaurar()
 		return nil, err
 	}
-	return append(anulados, nuevos...), nil
+	antesDelMonto := len(v.Items)
+	delMonto, err := v.AplicarMonto(ofertas, ahora)
+	if err != nil {
+		restaurar()
+		return nil, err
+	}
+	// Las nuevas quedan al final, en el mismo orden que en v.Items.
+	cambiadas := len(delMonto) - (len(v.Items) - antesDelMonto)
+	return slices.Concat(anulados, delMonto[:cambiadas], nuevos, delMonto[cambiadas:]), nil
 }
 
 // AvisoCruzada devuelve como mucho un candidato: la CRUZADA más reciente con los

@@ -40,12 +40,13 @@ export function yaTermino(o: Oferta, ahora: Date): boolean {
  * tiene que tener los mismos productos y las mismas fechas, o el reintento pisaba otra.
  */
 export function altaYaGuardada(lista: readonly Oferta[], enviado: CuerpoOferta, ahora: Date): Oferta | undefined {
-  const c = enviado as unknown as { titulo: string; tipo: TipoOferta; vigencia_desde: string; vigencia_hasta: string; grupo_precio_id?: number; categoria_id?: number; items?: { producto_id: number }[] }
+  const c = enviado as unknown as { titulo: string; tipo: TipoOferta; vigencia_desde: string; vigencia_hasta: string; grupo_precio_id?: number; categoria_id?: number; monto_minimo_centavos?: number; descuento_pb?: number; items?: { producto_id: number }[] }
   const pedidos = (c.items ?? []).map((i) => i.producto_id)
   return lista.find((o) => {
     if (o.titulo !== c.titulo || o.tipo !== c.tipo || yaTermino(o, ahora)) return false
     if (diaBA(o.vigenciaDesde) !== diaBA(c.vigencia_desde) || diaBA(o.vigenciaHasta) !== diaBA(c.vigencia_hasta)) return false
     if (c.tipo === 'CATEGORIA') return o.categoria?.id === c.categoria_id
+    if (c.tipo === 'MONTO') return o.montoMinimoCentavos === c.monto_minimo_centavos && o.descuentoPb === c.descuento_pb
     const suyos = new Set(o.items.map((i) => i.productoId))
     // La de un grupo vuelve con todos sus productos; el alta manda uno.
     if (c.grupo_precio_id !== undefined) return o.grupo?.id === c.grupo_precio_id
@@ -78,9 +79,12 @@ export function conParticipantes(o: Oferta, p: Participantes): Oferta {
   return { ...o, participantes: p, participan: p.participan, salidos: p.afuera.filter((a) => a.salioEn !== null).length }
 }
 
-/** RN-31: activa por categoría en la que hoy no participa ningún producto: la caja cobra el precio normal. */
+/** Por categoría o por monto: no tiene productos propios, participan los que conservan el margen (RN-31). */
+export const porParticipantes = (tipo: TipoOferta): boolean => tipo === 'CATEGORIA' || tipo === 'MONTO'
+
+/** RN-31: activa por categoría o por monto en la que hoy no participa ningún producto: la caja cobra el precio normal. */
 export function sinProductos(o: Pick<Oferta, 'tipo' | 'estado' | 'participan' | 'participantes'>): boolean {
-  return o.tipo === 'CATEGORIA' && o.estado === 'ACTIVA' && (o.participan ?? o.participantes?.participan) === 0
+  return porParticipantes(o.tipo) && o.estado === 'ACTIVA' && (o.participan ?? o.participantes?.participan) === 0
 }
 
 export function estadoVisible(o: Oferta, ahora: Date): string {
@@ -102,6 +106,18 @@ export const TEXTO_TIPO: Record<TipoOferta, string> = {
   COMBO: 'Combo',
   CRUZADA: 'Venta cruzada',
   CATEGORIA: 'Por categoría',
+  MONTO: 'Por monto',
+}
+
+/** Columna «Vendido» de la lista: la de monto cuenta tickets (`vendido_milesimas` / 1000). */
+export function textoVendidoLista(o: Oferta): string {
+  if (o.estado === 'BORRADOR' || o.vendidoMilesimas === undefined) return '—'
+  if (o.tipo === 'MONTO') {
+    const n = Math.floor(o.vendidoMilesimas / 1000)
+    return `${textoCantidadCorta(o.vendidoMilesimas)} ${n === 1 ? 'ticket' : 'tickets'}`
+  }
+  const pesable = o.items[0]?.tipoProducto === 'PESABLE'
+  return `${textoCantidadCorta(o.vendidoMilesimas, pesable)}${pesable ? '' : ' u.'}`
 }
 
 /** Oferta de precio de un producto por peso: el precio es por kilo (propuesta 0130). */
@@ -139,7 +155,7 @@ export function textoMargenPb(pb: number | null): string {
 
 export function marca(o: Oferta, idsAlerta: readonly number[]): MarcaOferta | null {
   if (!o.apagada && idsAlerta.includes(o.id)) return 'bajo-piso'
-  if (o.tipo === 'CATEGORIA') return null
+  if (porParticipantes(o.tipo)) return null
   return o.evaluacion.costoEstimado ? 'costo-estimado' : null
 }
 
@@ -228,6 +244,8 @@ export interface FormOferta {
   items: ItemForm[]
   /** Solo en una oferta por categoría (RF-14); el porcentaje va en `descuentoPct`. */
   categoriaId: number | null
+  /** Solo en una oferta por monto: desde qué importe vale; el porcentaje va en `descuentoPct`. */
+  montoMinimo: string
   /** La oferta es para todo el grupo de precio del producto (propuesta 0144); solo en PRECIO y CANTIDAD. */
   grupo?: GrupoOferta
   /** Instantes del backend: si la persona no toca la fecha, se mandan tal cual. */
@@ -248,6 +266,7 @@ export function formNuevo(margenPb: number | null, hoy: string): FormOferta {
     hasta: '',
     items: [],
     categoriaId: null,
+    montoMinimo: '',
     original: null,
   }
 }
@@ -275,6 +294,7 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     hasta,
     ...(o.grupo ? { grupo: o.grupo } : {}),
     categoriaId: o.categoria?.id ?? null,
+    montoMinimo: o.montoMinimoCentavos === undefined || o.montoMinimoCentavos === null ? '' : centavosAEntrada(o.montoMinimoCentavos),
     items: items.map((i) => ({
       productoId: i.productoId,
       tipoProducto: i.tipoProducto,
@@ -397,7 +417,7 @@ export function textoGanasEscalon(margenCentavos: number, margenPb: number | nul
 /** «Ganás» de la lista: en una escalera, el del escalón que menos deja. */
 export function textoGanaLista(o: Oferta): string {
   // Por categoría, el del producto que menos deja; sin ninguno, raya.
-  if (o.tipo === 'CATEGORIA') return (o.participan ?? o.participantes?.participan) === 0 || o.evaluacion.margenPb === null ? '—' : pbTruncado(o.evaluacion.margenPb)
+  if (porParticipantes(o.tipo)) return (o.participan ?? o.participantes?.participan) === 0 || o.evaluacion.margenPb === null ? '—' : pbTruncado(o.evaluacion.margenPb)
   if (o.tipo !== 'ESCALERA') return textoMargenPb(o.evaluacion.margenPb)
   const todos = (o.evaluacion.escalones ?? []).flatMap((e) => (e.margenPb === null ? [] : [e.margenPb]))
   const pb = todos.length > 0 ? Math.min(...todos) : o.evaluacion.margenPb
@@ -419,8 +439,8 @@ export function camposInvalidos(f: FormOferta): CampoInvalido[] {
   if (f.tipo === 'CANTIDAD' && lleno(f.cantidadMinima) && !cantidadMinimaValida(f.cantidadMinima)) {
     r.push({ campo: 'cantidadMinima', mensaje: 'Revisá la cantidad: solo números enteros.' })
   }
-  if (f.tipo === 'ESCALERA' || f.tipo === 'CATEGORIA') {
-    // Los escalones se miran aparte (`erroresEscalones`) y el descuento de la categoría, en `erroresOferta`.
+  if (f.tipo === 'ESCALERA' || porParticipantes(f.tipo)) {
+    // Los escalones se miran aparte (`erroresEscalones`) y el descuento de categoría o monto, en `erroresOferta`.
   } else if (f.tipo !== 'CRUZADA') {
     if (lleno(f.precio) && parsearCentavos(f.precio) === null) r.push({ campo: 'precio', mensaje: 'Revisá el precio: hasta 2 decimales.' })
   } else {
@@ -439,7 +459,7 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
     vigencia_desde: o !== null && o.desde === f.desde ? o.vigenciaDesde : inicioDiaBA(f.desde),
     vigencia_hasta: o !== null && o.hasta === f.hasta ? o.vigenciaHasta : finDiaBA(f.hasta),
   }
-  if (f.tipo === 'CATEGORIA') return cuerpoCategoria(f, fechas)
+  if (porParticipantes(f.tipo)) return cuerpoSinProductos(f, fechas)
   const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD' || f.tipo === 'ESCALERA'
   const items = f.items.map((i) => ({
     producto_id: i.productoId,
@@ -472,11 +492,12 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
   return cuerpo
 }
 
-/** Sin productos, precios ni grupo: la categoría y el porcentaje (contrato de T-NUE-159). */
-function cuerpoCategoria(f: FormOferta, fechas: { vigencia_desde: string; vigencia_hasta: string }): Record<string, unknown> {
+/** Sin productos, precios ni grupo: la categoría o el importe, y el porcentaje (T-NUE-159 y 160). */
+function cuerpoSinProductos(f: FormOferta, fechas: { vigencia_desde: string; vigencia_hasta: string }): Record<string, unknown> {
   const cuerpo: Record<string, unknown> = { titulo: f.titulo.trim(), tipo: f.tipo, ...fechas }
-  if (f.categoriaId !== null) cuerpo.categoria_id = f.categoriaId
+  if (f.tipo === 'CATEGORIA' && f.categoriaId !== null) cuerpo.categoria_id = f.categoriaId
   // Lo que no se entiende va en 0: no se envía (lo frena `erroresOferta`), pero cuenta como cambio.
+  if (f.tipo === 'MONTO' && f.montoMinimo.trim() !== '') cuerpo.monto_minimo_centavos = parsearCentavos(f.montoMinimo) ?? 0
   if (f.descuentoPct.trim() !== '') cuerpo.descuento_pb = parsearPb(f.descuentoPct) ?? 0
   const margen = parsearPb(f.margenMinimo)
   if (margen !== null) cuerpo.margen_minimo_pb = margen
@@ -493,9 +514,25 @@ export function descuentoCategoria(texto: string): number | null {
   return pb !== null && pb >= 1 && pb <= 9999 ? pb : null
 }
 
+export const MENSAJE_FALTA_MONTO = 'Escribí desde qué importe vale.'
+
+/** El importe de una oferta por monto en centavos, solo si es mayor a cero. */
+export function montoMinimoDe(texto: string): number | null {
+  const c = parsearCentavos(texto)
+  return c !== null && c > 0 ? c : null
+}
+
+/** RF-14: «5 % llevando $30.000 o más»; vacío hasta tener importe y descuento. */
+export function tituloMonto(f: Pick<FormOferta, 'montoMinimo' | 'descuentoPct'>): string {
+  const monto = montoMinimoDe(f.montoMinimo)
+  const pb = descuentoCategoria(f.descuentoPct)
+  return monto === null || pb === null ? '' : `${porcentajeSinCeros(pb)} % llevando ${formatearPantalla(monto)} o más`
+}
+
 export function listoParaSimular(f: FormOferta): boolean {
   if (f.titulo.trim() === '' || f.desde === '' || f.hasta === '') return false
   if (f.tipo === 'CATEGORIA') return f.categoriaId !== null && descuentoCategoria(f.descuentoPct) !== null && camposInvalidos(f).length === 0
+  if (f.tipo === 'MONTO') return montoMinimoDe(f.montoMinimo) !== null && descuentoCategoria(f.descuentoPct) !== null && camposInvalidos(f).length === 0
   if (f.items.some((i) => milesimasDe(i) === null)) return false
   if (camposInvalidos(f).length > 0) return false
   const por = (rol: string) => f.items.filter((i) => i.rol === rol).length
@@ -515,7 +552,7 @@ export function listoParaSimular(f: FormOferta): boolean {
   }
 }
 
-export type CampoError = CampoForm | 'categoria' | 'escalones' | 'titulo' | 'productos' | 'complemento' | 'desde' | 'hasta'
+export type CampoError = CampoForm | 'montoMinimo' | 'categoria' |'escalones' | 'titulo' | 'productos' | 'complemento' | 'desde' | 'hasta'
 export interface ErrorCampo {
   campo: CampoError
   mensaje: string
@@ -529,8 +566,12 @@ export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct', nor
   const mal = (campo: CampoForm) => r.push(...malos.filter((x) => x.campo === campo))
   const por = (rol: string) => f.items.filter((i) => i.rol === rol).length
 
-  if (f.titulo.trim() === '') falta('titulo', 'Poné un título.')
-  if (f.tipo === 'CATEGORIA') {
+  // Por monto el título se completa solo: sin importe y descuento no se pide.
+  if (f.titulo.trim() === '' && (f.tipo !== 'MONTO' || tituloMonto(f) !== '')) falta('titulo', 'Poné un título.')
+  if (f.tipo === 'MONTO') {
+    if (montoMinimoDe(f.montoMinimo) === null) falta('montoMinimo', MENSAJE_FALTA_MONTO)
+    if (descuentoCategoria(f.descuentoPct) === null) falta('descuentoPct', MENSAJE_DESCUENTO_CATEGORIA)
+  } else if (f.tipo === 'CATEGORIA') {
     if (f.categoriaId === null) falta('categoria', MENSAJE_SIN_CATEGORIA)
     if (descuentoCategoria(f.descuentoPct) === null) falta('descuentoPct', MENSAJE_DESCUENTO_CATEGORIA)
   } else if (f.tipo === 'CRUZADA') {
@@ -547,7 +588,7 @@ export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct', nor
     const t = f.cantidadMinima.trim()
     if (t === '' || (cantidadMinimaValida(t) && Number(t) < 2)) falta('cantidadMinima', 'Poné cuántas unidades: 2 o más.')
   }
-  if (f.tipo === 'CATEGORIA') {
+  if (porParticipantes(f.tipo)) {
     // Sin precio: ya se miró arriba.
   } else if (f.tipo === 'ESCALERA') {
     for (const e of erroresEscalones(f.escalones, normalEscalera)) falta('escalones', e.mensaje)
@@ -571,6 +612,7 @@ export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct', nor
 
 const NOMBRE_FALTANTE: Record<CampoError, string> = {
   titulo: 'el título',
+  montoMinimo: 'el importe',
   categoria: 'la categoría',
   productos: 'el producto',
   complemento: 'el producto que se ofrece',

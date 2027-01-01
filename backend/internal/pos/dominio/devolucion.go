@@ -66,6 +66,10 @@ type ResumenDevolucion struct {
 	FiadoCentavos    dinero.Centavos
 	IncluyeEfectivo  bool
 	IncluyeFiado     bool
+	// PagadoCentavos es lo pagado por lo que devuelve; DescuentoPerdidoCentavos, lo que se le descuenta porque lo que
+	// se queda ya no llega al descuento por monto (PagadoCentavos − MontoCentavos).
+	PagadoCentavos           dinero.Centavos
+	DescuentoPerdidoCentavos dinero.Centavos
 }
 
 // ProrratearItemsVenta calcula el valor neto de cada ítem activo no-ajuste de
@@ -274,16 +278,30 @@ func ValidarDevolucion(
 			})
 		}
 
-		if montoDevolver > remanenteVenta {
-			return ResumenDevolucion{}, DatosInvalidos("El monto calculado supera el remanente de la venta.")
-		}
-
 		completaTodo = true
 		for _, it := range prorrateados {
 			if it.DisponibleMilesimas-devueltoEnPedido[it.ItemID] > 0 {
 				completaTodo = false
 				break
 			}
+		}
+	}
+
+	pagado := montoDevolver
+	if minimo, hay := montoMinimoVendido(v.Items); hay {
+		var porLineas dinero.Centavos // en una total no es el remanente si ya se había perdido el descuento
+		for _, it := range itemsADevolver {
+			porLineas += it.MontoCentavos
+		}
+		montoDevolver, err = devolucionConMonto(v, minimo, remanenteVenta, porLineas, completaTodo, prorrateados, itemsADevolver)
+		if err != nil {
+			return ResumenDevolucion{}, err
+		}
+		pagado = max(porLineas, montoDevolver) // las líneas que ya lo habían perdido vuelven a su valor sin descuento
+	}
+	if !req.Total {
+		if montoDevolver > remanenteVenta {
+			return ResumenDevolucion{}, DatosInvalidos("El monto calculado supera el remanente de la venta.")
 		}
 		if montoDevolver == remanenteVenta && !completaTodo {
 			return ResumenDevolucion{}, DatosInvalidos("Esta devolución cubre todo el remanente de la venta; hacé una devolución total.")
@@ -332,6 +350,9 @@ func ValidarDevolucion(
 		FiadoCentavos:    fiadoCentavos,
 		IncluyeEfectivo:  incluyeEfectivo,
 		IncluyeFiado:     incluyeFiado,
+
+		PagadoCentavos:           pagado,
+		DescuentoPerdidoCentavos: pagado - montoDevolver,
 	}, nil
 }
 

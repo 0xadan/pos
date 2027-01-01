@@ -69,6 +69,23 @@ type ventaSalida struct {
 	UltimoItemID       *int64              `json:"ultimo_item_id"`
 	CreatedAt          string              `json:"created_at"`
 	Items              []itemVentaSalida   `json:"items"`
+	// El descuento por monto puesto (null si no hay) y los descuentos a mano que no suman (T-NUE-160, RN-18).
+	DescuentoMonto    *descuentoMontoSalida `json:"descuento_monto"`
+	DescuentosEnPausa []enPausaSalida       `json:"descuentos_en_pausa"`
+}
+
+type descuentoMontoSalida struct {
+	OfertaID            int64 `json:"oferta_id"`
+	DescuentoPB         int64 `json:"descuento_pb"`
+	MontoMinimoCentavos int64 `json:"monto_minimo_centavos"`
+	BaseCentavos        int64 `json:"base_centavos"`
+	ImporteCentavos     int64 `json:"importe_centavos"` // negativo
+}
+
+type enPausaSalida struct {
+	ItemID          int64  `json:"item_id"`
+	Descripcion     string `json:"descripcion"`
+	ImporteCentavos int64  `json:"importe_centavos"` // negativo
 }
 
 type respuestaVenta struct {
@@ -97,7 +114,13 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 		return nil
 	}
 	items := make([]itemVentaSalida, 0, len(v.Items))
+	pausados := []enPausaSalida{}
 	for _, it := range v.Items {
+		if it.EnPausa { // no es una línea del ticket: va aparte
+			pausados = append(pausados, enPausaSalida{ItemID: it.ID, Descripcion: it.Descripcion,
+				ImporteCentavos: int64(it.PrecioUnitarioCentavos)})
+			continue
+		}
 		var veces int64
 		if it.Tipo == dominio.ItemAjuste && it.OfertaID != nil && it.CantidadMilesimas > 0 {
 			veces = dominio.VecesDeOferta(v.Items, *it.OfertaID)
@@ -137,7 +160,15 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			EstadoDeuda:    v.Cliente.EstadoDeuda,
 		}
 	}
+	var monto *descuentoMontoSalida
+	if d := v.DescuentoMonto(); d != nil {
+		monto = &descuentoMontoSalida{OfertaID: d.OfertaID, DescuentoPB: int64(d.DescuentoPB),
+			MontoMinimoCentavos: int64(d.MontoMinimoCentavos), BaseCentavos: int64(d.BaseCentavos),
+			ImporteCentavos: int64(d.ImporteCentavos)}
+	}
 	return &ventaSalida{
+		DescuentoMonto:     monto,
+		DescuentosEnPausa:  pausados,
 		ID:                 v.ID,
 		NumeroTicket:       v.NumeroTicket,
 		TurnoID:            v.TurnoID,

@@ -11,9 +11,29 @@ export type { MedioPago } from './cobro'
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
 
-export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
+export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA' | 'MONTO'
+
+/** Descuento por monto puesto en el ticket (RF-14, RN-18). El importe es negativo; la base es el «sobre». */
+export interface DescuentoMonto {
+  ofertaId: number
+  descuentoPb: number
+  montoMinimoCentavos: number
+  baseCentavos: number
+  importeCentavos: number
+}
+
+/** Descuento a mano al total que hoy no suma porque vale más el de monto. */
+export interface DescuentoEnPausa {
+  itemId: number
+  descripcion: string
+  importeCentavos: number
+}
 
 export interface ItemTicket {
+  /** Segunda línea propia del renglón («sobre $22.950», «−$500 sin aplicar»). */
+  detalle?: string
+  /** Descuento a mano en pausa: no suma. */
+  enPausa?: boolean
   id: number
   productoId: number | null
   itemAjustadoId?: number | null
@@ -58,6 +78,8 @@ export interface VentaTicket {
   clienteId?: number | null
   cliente?: ClienteVentaEnTicket | null
   items: ItemTicket[]
+  descuentoMonto?: DescuentoMonto | null
+  descuentosEnPausa?: DescuentoEnPausa[]
   pagosParciales?: PagoParcialCobro[]
   restanteCentavos?: number
   cobroAbierto?: boolean
@@ -317,6 +339,14 @@ export interface VentaJSON {
   facturar_manual?: boolean
   nota?: string | null
   sena?: string | null
+  descuento_monto?: {
+    oferta_id: number
+    descuento_pb: number
+    monto_minimo_centavos: number
+    base_centavos: number
+    importe_centavos: number
+  } | null
+  descuentos_en_pausa?: { item_id: number; descripcion: string; importe_centavos: number }[] | null
 }
 
 interface RespuestaVentaJSON {
@@ -432,6 +462,22 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
   if (v.facturar_manual !== undefined) venta.facturarManual = v.facturar_manual
   if (v.nota) venta.nota = v.nota
   if (v.sena) venta.sena = v.sena
+  if (v.descuento_monto !== undefined) {
+    const d = v.descuento_monto
+    venta.descuentoMonto =
+      d === null
+        ? null
+        : {
+            ofertaId: d.oferta_id,
+            descuentoPb: d.descuento_pb,
+            montoMinimoCentavos: d.monto_minimo_centavos,
+            baseCentavos: d.base_centavos,
+            importeCentavos: d.importe_centavos,
+          }
+  }
+  if (v.descuentos_en_pausa !== undefined) {
+    venta.descuentosEnPausa = (v.descuentos_en_pausa ?? []).map((p) => ({ itemId: p.item_id, descripcion: p.descripcion, importeCentavos: p.importe_centavos }))
+  }
   return venta
 }
 

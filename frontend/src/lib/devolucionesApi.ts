@@ -4,6 +4,7 @@
 // Plan T-PC1-19, tanda 3.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { MAX_IMPORTE_CENTAVOS } from './dinero'
+import { exigirId, validadores } from './respuesta'
 import { mapearVenta, type TipoItem, type VentaJSON, type VentaTicket } from './ticket'
 
 export type EstadoVentaListado = 'Confirmada' | 'DevueltaParcial' | 'Anulada' | string
@@ -117,7 +118,22 @@ export interface ResultadoDevolucion {
   repetida: boolean
 }
 
+/** Lo que saldría de una devolución de una venta con descuento por monto (RN-18): lo calcula el backend y no guarda. */
+export interface PreviaDevolucion {
+  montoCentavos: number
+  pagadoCentavos: number
+  descuentoPerdidoCentavos: number
+  medios: Array<{ medio: string; montoCentavos: number }>
+  notaCredito: boolean
+}
+
+export interface PedidoPreviaDevolucion {
+  total: boolean
+  items: Array<{ itemId: number; cantidadMilesimas: number }>
+}
+
 export interface ClienteDevolucionesApi {
+  previaDevolucion(ventaId: number, p: PedidoPreviaDevolucion): Promise<PreviaDevolucion>
   abrirCajon(pin: string): Promise<{ abierto: boolean }>
   listarVentas(op?: {
     desde?: string
@@ -285,7 +301,28 @@ function mapearDevolucion(d: DevolucionSalidaJSON): DevolucionRegistrada {
 }
 
 export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
+  const { entero, objeto, lista } = validadores({ estado: 200 })
   return {
+    async previaDevolucion(ventaId, p) {
+      exigirId(ventaId, 'Esa venta no es válida.')
+      const r = objeto(
+        await api.pedir<unknown>('POST', `/api/ventas/${ventaId}/devoluciones/previa`, {
+          total: p.total,
+          items: p.items.map((it) => ({ item_id: it.itemId, cantidad_milesimas: it.cantidadMilesimas })),
+        }),
+      )
+      return {
+        montoCentavos: entero(r.monto_centavos),
+        pagadoCentavos: entero(r.pagado_centavos),
+        descuentoPerdidoCentavos: entero(r.descuento_perdido_centavos),
+        medios: lista(r.medios ?? []).map((m) => {
+          const o = objeto(m)
+          return { medio: String(o.medio), montoCentavos: entero(o.monto_centavos) }
+        }),
+        notaCredito: r.nota_credito === true,
+      }
+    },
+
     async abrirCajon(pin) {
       const limpio = pin.trim()
       // T-PC4-02: vacío = Dueño verificado; si el backend lo exige contesta 409 pin_requerido.

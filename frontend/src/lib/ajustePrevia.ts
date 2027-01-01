@@ -2,6 +2,7 @@
 // /ajustes (docs/tareas/T-DIS-04/03-api.md). El prorrateo y el redondeo son del backend (RN-08, shared/dinero):
 // el frontend solo muestra las cifras. No guarda, no pide PIN y no audita.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { formatearPantalla } from './dinero'
 import type { PreviaAjuste } from './modalesDinero'
 import type { PedidoAgregarAjuste } from './ticket'
 import { validadores } from './respuesta'
@@ -18,6 +19,7 @@ export function crearClientePreviaAjuste(api: Api) {
       const r = await api.pedir<Record<string, unknown> | null>('POST', '/api/caja/ticket/ajustes/previa', cuerpo)
       if (typeof r !== 'object' || r === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       return {
+        ...(r.vale === undefined ? {} : { vale: r.vale === 'MANO' || r.vale === 'MONTO' ? r.vale : null }),
         totalActualCentavos: entero(r.total_actual_centavos),
         ajusteCentavos: entero(r.ajuste_centavos),
         totalNuevoCentavos: entero(r.total_nuevo_centavos),
@@ -25,6 +27,18 @@ export function crearClientePreviaAjuste(api: Api) {
       }
     },
   }
+}
+
+/** T-NUE-160: el descuento a mano al total no se suma al de monto; vale el mayor. */
+export function textoValeMonto(p: Pick<PreviaAjuste, 'vale' | 'ajusteCentavos'>): { aviso: string; enPausa: string | null } | null {
+  if (p.vale === 'MONTO') return { aviso: 'No se suma: vale el descuento por monto.', enPausa: `Descuento de ${formatearPantalla(Math.abs(p.ajusteCentavos))}, en pausa` }
+  if (p.vale === 'MANO') return { aviso: 'Reemplaza al descuento por monto.', enPausa: null }
+  return null
+}
+
+/** El rechazo de la previa que va debajo de «Cuánto»: el descuento haría pagar más. Otro error no se muestra ahí. */
+export function rechazoDePrevia(e: unknown): string | null {
+  return e instanceof ErrorApi && e.codigo === 'datos_invalidos' && e.message.includes('pierde el descuento por monto') ? e.message : null
 }
 
 /** RN-31: el aviso del descuento a mano. Solo nombres: el cajero no ve costos ni márgenes (RN-21). */

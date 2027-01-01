@@ -76,6 +76,7 @@ var (
 	ErrTicketModificado        = &Error{CodigoTicketModificado, "El ticket cambió. Revisá el total y cobrá de nuevo."}
 	ErrSinTicketReimprimir     = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
 	ErrSinTicketCobro          = &Error{CodigoSinTicket, "No hay un ticket abierto."}
+	ErrSinPlataParaDevolver    = &Error{"sin_plata_para_devolver", "Con esto no queda plata para devolver: devolvé más o hacé la devolución total."}
 	ErrClaveDevolucionRepetida = &Error{"clave_repetida", "Esa devolución ya se registró con otros datos. Revisá la venta antes de devolver de nuevo."}
 	ErrVentaNoReimprimible     = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
 	ErrCuponRepetido           = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}

@@ -51,14 +51,16 @@ type Publicacion struct {
 	// Escalones es de una escalera, de menor a mayor cantidad; PrecioOfertaCentavos es el del primero.
 	Escalones []dominio.Escalon
 	// Categoria es de una oferta por categoría, que va sin precios ni productos; nil en las demás.
-	Categoria      *dominio.CategoriaCartel
-	VigenciaDesde  time.Time
-	VigenciaHasta  time.Time
-	DiasSemana     uint8 // 0 = todos los días
-	VigenciaTexto  string
-	PublicadaEn    *time.Time
-	Items          []ItemPublicacion
-	TextoPropuesto string
+	Categoria *dominio.CategoriaCartel
+	// MontoMinimoCentavos es de una oferta por monto, que también va sin precios ni productos.
+	MontoMinimoCentavos dinero.Centavos
+	VigenciaDesde       time.Time
+	VigenciaHasta       time.Time
+	DiasSemana          uint8 // 0 = todos los días
+	VigenciaTexto       string
+	PublicadaEn         *time.Time
+	Items               []ItemPublicacion
+	TextoPropuesto      string
 }
 
 // ConDatosLocal da el nombre y la dirección del comercio del mensaje (comercio.json; se lee en cada pedido).
@@ -85,6 +87,9 @@ func (s *Servicio) mensaje(ps ...Publicacion) string {
 		}
 		if p.Categoria != nil {
 			r.Frase = dominio.FraseCategoria(p.DescuentoPB, p.Categoria.Nombre)
+		}
+		if p.Tipo == dominio.TipoMonto {
+			r.Frase = dominio.FraseMonto(p.DescuentoPB, p.MontoMinimoCentavos)
 		}
 		if p.Tipo == dominio.TipoCantidad {
 			r.Lote = p.CantidadMinima
@@ -163,6 +168,9 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 		if o.Categoria != nil { // la evaluación es la del participante que menos deja: su precio no se publica
 			out.Categoria = &dominio.CategoriaCartel{ID: o.Categoria.ID, Nombre: o.Categoria.Nombre}
 			out.PrecioNormalCentavos, out.PrecioOfertaCentavos = 0, 0
+		}
+		if o.Tipo == dominio.TipoMonto { // ídem
+			out.MontoMinimoCentavos, out.PrecioNormalCentavos, out.PrecioOfertaCentavos = o.MontoMinimoCentavos, 0, 0
 		}
 		if o.Tipo == dominio.TipoCruzada {
 			t := dominio.TextosDeCruzada(o.Oferta)

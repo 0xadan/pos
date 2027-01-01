@@ -13,6 +13,7 @@ se controla o se termina una oferta. Cómo entra el descuento en el ticket **no 
 | Los carteles: qué dicen, la cola, los modelos, el aviso de sacarlos | [Carteles](ofertas-carteles.md) |
 | Cuánto se descuenta en un ticket | [pos: el ticket](pos-ticket.md) |
 | La oferta por categoría: quién participa, cuándo sale, «Sumarlo» | [Oferta por categoría](ofertas-categoria.md) |
+| La oferta por monto: qué renglón recibe, el aviso «Le faltan…», la devolución | [Oferta por monto](ofertas-monto.md) |
 
 Tres palabras que se repiten:
 

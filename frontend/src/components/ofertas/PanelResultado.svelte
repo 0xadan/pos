@@ -4,6 +4,7 @@
   import type { Snippet } from 'svelte'
   import { estadoErrorResultado, textoVendidas, vistaResultado } from '../../lib/resultadoOferta'
   import type { ResultadoOferta } from '../../lib/combosApi'
+  import { comoLeFueMonto } from '../../lib/ofertaMonto'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
   import { textoCantidadCorta } from '../../lib/ofertasVista'
   import { importeConSigno } from '../../lib/rentabilidad'
@@ -22,8 +23,10 @@
     /** Ventas por día para ganar lo mismo que sin la oferta (milésimas). */
     necesitaPorDia?: number | null
     pesable?: boolean
+    /** Solo en una oferta por monto: desde qué importe vale (cuenta tickets, no unidades). */
+    montoCentavos?: number | null
   }
-  let { estado, onReintentar, acciones, necesitaPorDia = null, pesable = false }: Props = $props()
+  let { estado, onReintentar, acciones, necesitaPorDia = null, pesable = false, montoCentavos = null }: Props = $props()
 
   const corta = (m: number): string => textoCantidadCorta(m, pesable)
 
@@ -66,6 +69,15 @@
     <Cargando class="text-control" data-testid="res-cargando" />
   {:else if err}
     <Aviso tipo="error" titulo={err.texto} rol="alert" testid="res-error" accion={err.reintentar ? { texto: 'Reintentar', onclick: () => onReintentar?.(), testid: 'res-reintentar' } : undefined} />
+  {:else if montoCentavos !== null && estado.tipo === 'listo'}
+    {@const filas = comoLeFueMonto(estado.resultado.monto, montoCentavos)}
+    {#if filas === null}
+      <p class="m-0 text-control text-tinta-suave" data-testid="res-vacio">Todavía no tuvo ventas.</p>
+    {:else}
+      <div class="shrink-0 overflow-hidden rounded-control border border-linea" data-testid="res-resumen">
+        {#each filas as f (f.rotulo)}{@render fila(f.rotulo, f.valor, 'res-fila-monto')}{/each}
+      </div>
+    {/if}
   {:else if vista && 'sinVentas' in vista && vista.sinVentas}
     <p class="m-0 text-control text-tinta-suave" data-testid="res-vacio">Todavía no se vendió con esta oferta.</p>
   {:else if vista && !('sinVentas' in vista) && datos}

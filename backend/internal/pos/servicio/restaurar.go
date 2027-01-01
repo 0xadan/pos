@@ -140,7 +140,7 @@ func (s *Servicio) RestaurarItem(ctx context.Context, ventaID, itemID int64) (do
 		}
 		activos := make([]dominio.ItemVenta, 0, len(v.Items))
 		for _, it := range v.Items {
-			if it.CantidadMilesimas > 0 {
+			if it.CantidadMilesimas > 0 || it.EnPausa {
 				activos = append(activos, it)
 			}
 		}

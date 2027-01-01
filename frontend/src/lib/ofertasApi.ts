@@ -6,7 +6,7 @@ import { validadores } from './respuesta'
 
 const { invalido, objeto: obj, entero, enteroONulo, texto, booleano, lista } = validadores({ ausenteEsNulo: true })
 
-export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA' | 'MONTO'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 export type RolItemOferta = 'ITEM' | 'DISPARADOR' | 'COMPLEMENTO'
 
@@ -95,6 +95,33 @@ export interface Participantes {
   menosDejan: ProductoParticipante[]
   masDeja: ProductoParticipante | null
   afuera: ProductoAfuera[]
+  /** Por monto: cuántos hay afuera por cada motivo (sin ceros) y cuántos se pueden sumar. */
+  porMotivo?: Record<string, number>
+  paraSumar?: number
+}
+
+/** Un renglón del ticket de ejemplo (por monto): el descuento llega positivo y `motivo` null es el que lo recibe. */
+export interface LineaEjemplo {
+  descripcion: string
+  cantidadMilesimas: number
+  pesable: boolean
+  importeCentavos: number
+  descuentoCentavos: number
+  motivo: string | null
+  ganaCentavos: number
+}
+
+/** RF-14: el último ticket que llegó al importe, con lo que dejaría. Los totales del descuento llegan positivos. */
+export interface EjemploMonto {
+  lineas: LineaEjemplo[]
+  totalCentavos: number
+  baseCentavos: number
+  descuentoCentavos: number
+  pagaCentavos: number
+  ganaCentavos: number
+  ganaPb: number | null
+  sinDescuentoGanaCentavos: number
+  conComisionGanaCentavos: number | null
 }
 
 /** Los productos que salieron solos de una oferta por categoría y todavía no se vieron. */
@@ -145,9 +172,13 @@ export interface Oferta {
   items: ItemOferta[]
   /** Solo en una oferta por categoría (RF-14); null en las demás. */
   categoria?: CategoriaOferta | null
-  /** Solo en el detalle de una oferta por categoría. */
+  /** Solo en una oferta por monto: desde qué importe vale; null en las demás. */
+  montoMinimoCentavos?: number | null
+  /** Solo en el detalle de una oferta por monto; null si ningún ticket llegó. */
+  ejemplo?: EjemploMonto | null
+  /** Solo en el detalle de una oferta por categoría o por monto. */
   participantes?: Participantes | null
-  /** Solo en la lista de una oferta por categoría: cuántos participan y cuántos salieron sin sumar. */
+  /** Solo en la lista de esas dos: cuántos participan y cuántos salieron sin sumar. */
   participan?: number
   salidos?: number
   /** Vale para todo el grupo: `items` son sus productos. */
@@ -184,8 +215,10 @@ export interface Simulacion {
   evaluacion: EvaluacionOferta
   ritmo: Ritmo | null
   sePisaCon: SePisa[]
-  /** Solo al simular una oferta por categoría. */
+  /** Solo al simular una oferta por categoría o por monto. */
   participantes?: Participantes | null
+  /** Solo al simular una oferta por monto. */
+  ejemplo?: EjemploMonto | null
 }
 
 export interface ListaConGanancia {
@@ -354,6 +387,39 @@ export function mapearParticipantes(v: unknown): Participantes {
     menosDejan: lista(o.menos_dejan ?? []).map(mapearParticipante),
     masDeja: o.mas_deja === null || o.mas_deja === undefined ? null : mapearParticipante(o.mas_deja),
     afuera: lista(o.afuera ?? []).map(mapearAfuera),
+    ...(o.por_motivo === undefined || o.por_motivo === null
+      ? {}
+      : { porMotivo: Object.fromEntries(Object.entries(obj(o.por_motivo)).map(([k, n]) => [k, entero(n)])) }),
+    ...(o.para_sumar === undefined || o.para_sumar === null ? {} : { paraSumar: entero(o.para_sumar) }),
+  }
+}
+
+function mapearLineaEjemplo(v: unknown): LineaEjemplo {
+  const o = obj(v)
+  return {
+    descripcion: texto(o.descripcion),
+    cantidadMilesimas: entero(o.cantidad_milesimas),
+    pesable: booleano(o.pesable),
+    importeCentavos: entero(o.importe_centavos),
+    descuentoCentavos: entero(o.descuento_centavos),
+    motivo: o.motivo === null || o.motivo === undefined || o.motivo === '' ? null : texto(o.motivo),
+    ganaCentavos: entero(o.gana_centavos),
+  }
+}
+
+export function mapearEjemplo(v: unknown): EjemploMonto | null {
+  if (v === null || v === undefined) return null
+  const o = obj(v)
+  return {
+    lineas: lista(o.lineas ?? []).map(mapearLineaEjemplo),
+    totalCentavos: entero(o.total_centavos),
+    baseCentavos: entero(o.base_centavos),
+    descuentoCentavos: entero(o.descuento_centavos),
+    pagaCentavos: entero(o.paga_centavos),
+    ganaCentavos: entero(o.gana_centavos),
+    ganaPb: enteroONulo(o.gana_pb),
+    sinDescuentoGanaCentavos: entero(o.sin_descuento_gana_centavos),
+    conComisionGanaCentavos: enteroONulo(o.con_comision_gana_centavos),
   }
 }
 
@@ -361,7 +427,7 @@ export function mapearOferta(v: unknown): Oferta {
   const o = obj(v)
   const tipo = texto(o.tipo)
   const estado = texto(o.estado)
-  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA' && tipo !== 'CATEGORIA') throw invalido()
+  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA' && tipo !== 'CATEGORIA' && tipo !== 'MONTO') throw invalido()
   if (estado !== 'BORRADOR' && estado !== 'ACTIVA' && estado !== 'FINALIZADA') throw invalido()
   return {
     id: entero(o.id),
@@ -383,6 +449,8 @@ export function mapearOferta(v: unknown): Oferta {
     apagada: o.apagada === undefined || o.apagada === null ? null : mapearApagada(o.apagada),
     items: lista(o.items ?? []).map(mapearItem),
     categoria: o.categoria === undefined || o.categoria === null ? null : mapearCategoriaOferta(o.categoria),
+    montoMinimoCentavos: enteroONulo(o.monto_minimo_centavos ?? null),
+    ...(o.ejemplo === undefined ? {} : { ejemplo: mapearEjemplo(o.ejemplo) }),
     participantes: o.participantes === undefined || o.participantes === null ? null : mapearParticipantes(o.participantes),
     ...(o.participan === undefined || o.participan === null ? {} : { participan: entero(o.participan) }),
     ...(o.salidos === undefined || o.salidos === null ? {} : { salidos: entero(o.salidos) }),
@@ -406,6 +474,7 @@ export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
       ritmo: mapearRitmo(r.ritmo),
       sePisaCon: lista(r.se_pisa_con ?? []).map(mapearSePisa),
       ...(r.participantes === undefined || r.participantes === null ? {} : { participantes: mapearParticipantes(r.participantes) }),
+      ...(r.ejemplo === undefined ? {} : { ejemplo: mapearEjemplo(r.ejemplo) }),
     }
   }
   return {

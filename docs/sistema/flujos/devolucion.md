@@ -89,6 +89,20 @@ pide la nota de crédito a ARCA. La factura cambia de estado recién cuando ARCA
 | **ARCA rechaza la nota de crédito** | La devolución no se deshace | Queda en la pantalla Facturas, para reenviarla |
 | **La factura de la venta no se pudo armar** | Mientras se reintenta, `facturacion_con_error`: no deja devolver. Si el evento quedó en `ERROR`, se devuelve sin nota de crédito | Un error, o la devolución hecha con un aviso |
 
+## Con descuento por monto
+
+Si la venta tuvo una oferta por monto, el importe lo calcula el servidor, no la pantalla ([detalle](../modulos/ofertas-monto.md)).
+
+1. Al elegir renglones, la pantalla pide la **previa** (`POST /api/ventas/{id}/devoluciones/previa`): cuánto vuelve, lo
+   pagado, el descuento que se pierde, el reparto por medio y si sale nota de crédito. No escribe ni audita.
+2. Si lo que se queda ya no llega al importe de la oferta, sale el renglón «Menos el descuento que ya no corresponde» y el
+   total baja. Lo que se queda ya no tiene el descuento, y el que se pierde se descuenta una sola vez.
+3. Si lo que queda no vale nada, o menos: **`409 sin_plata_para_devolver`**, con el texto «Con esto no queda plata para
+   devolver: devolvé más o hacé la devolución total». Nada se escribe.
+4. Con dos medios de pago, la previa propone devolver primero en efectivo y después por el otro. El Cajero lo cambia antes
+   de confirmar. El total no cambia con el reparto.
+5. El tope de PIN (más de la mitad de la venta) se mide con lo mayor entre lo que sale y lo pagado por lo que se trae.
+
 ## Dónde tocar
 
 | Cambio | Dónde |

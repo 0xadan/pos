@@ -180,9 +180,9 @@ describe('RF-14 RN-31: la ficha', () => {
     ...p,
   })
 
-  // T-NUE-159 sumó «Por categoría» al final.
-  it('el selector tiene la escalera entre «Por cantidad» y «Combo», sin monto ni sorteos', () => {
-    expect(Object.values(TEXTO_TIPO)).toEqual(['Precio', 'Por cantidad', 'Escalera', 'Combo', 'Venta cruzada', 'Por categoría'])
+  // T-NUE-159 sumó «Por categoría» al final y T-NUE-160, «Por monto».
+  it('el selector tiene la escalera entre «Por cantidad» y «Combo», sin sorteos', () => {
+    expect(Object.values(TEXTO_TIPO)).toEqual(['Precio', 'Por cantidad', 'Escalera', 'Combo', 'Venta cruzada', 'Por categoría', 'Por monto'])
   })
 
   it('una oferta nueva arranca sin escalones', () => {

@@ -1,0 +1,66 @@
+# Implementación — T-NUE-160
+
+## Tanda 1 — dominio
+- Pruebas (qa-pruebas), en rojo por símbolos que faltan: `backend/internal/pos/dominio/{ofertas_monto_test.go,devolucion_monto_test.go}`, `backend/internal/ofertas/dominio/oferta_monto_test.go`, caso en `ofertas_todas_las_combinaciones_test.go` (`controlarMontoAlFinal`). 32 pruebas (18 de 1a, 8 de 1b, 6 de 1c) y una propiedad de 3.000 ventas. Los contratos van al principio de cada archivo de prueba.
+- Símbolos de `pos/dominio`: `OfertaMonto`; `OfertaTicket.MontoMinimoCentavos`; `type MarcasMonto string` y `MarcarMonto(ids ...int64)`; `MontoOfertas` en `ProductoTicket` e `ItemVenta`; `ItemVenta.{MontoMinimoCentavos,MontoDescuentoPB,EnPausa}`; `(*Venta).AplicarMonto(montos, ahora) ([]ItemVenta, error)`; `AgregarAjuste(req, ahora, montos ...OfertaTicket)`; `DescuentoMonto{OfertaID,DescuentoPB,MontoMinimoCentavos,BaseCentavos,ImporteCentavos}` y `(*Venta).DescuentoMonto()`; `(*Venta).AvisoMonto(montos, desdePB, pasa) *AvisoCruzada`; `AvisoCruzada.FaltaCentavos`; `ResumenDevolucion.{PagadoCentavos,DescuentoPerdidoCentavos}`; `ErrSinPlataParaDevolver` (`sin_plata_para_devolver`).
+- Símbolos de `ofertas/dominio`: `TipoMonto`; `Oferta.MontoMinimoCentavos`; `LineaEjemplo`, `LineaConDescuento`, `EjemploMonto`, `ArmarEjemplo(lineas, descuentoPB, comisionPB)`.
+- Fijado por qa: pack, sin costo, genérico e importe tecleado no copian la marca (lo hace el dominio); el renglón único es el último `OfertaRenglon` del último renglón: «Descuento 5 % por llevar $30.000 o más, sobre $22.950». `BaseCentavos` es el «sobre» (suma de los renglones que reciben), distinta de la base que se compara con el monto.
+- Decidido por el orquestador: el ahorro que muestra el aviso «Le faltan…» es neto (lo que el cliente pagaría de menos contra lo que paga hoy, con su descuento a mano si lo tiene); si no ahorra nada, no avisa. `PRECIO_LIBRE` y `para_sumar` van en la tanda 2a.
+
+### Tanda 1c — dominio de ofertas (dev-backend), verde
+- `ofertas/dominio/{oferta,piso,participantes,apagado,partes,cartel}.go`, nuevos `ejemplo_monto.go` y `oferta_monto_cartel_test.go`. Las 6 pruebas de qa y 3 nuevas en verde; pruebas existentes sin tocar.
+- Firmas: `TipoMonto`, `Oferta.MontoMinimoCentavos`, `EnPorcentaje(tipo)`, `LineaEjemplo`/`LineaConDescuento`/`EjemploMonto`/`ArmarEjemplo`, `FraseMonto(pb, monto)`, `PartesCartel.MontoMinimoCentavos`; `evaluarCategoria` pasó a `evaluarParticipantes`; `CartelPropio` incluye `MONTO` (modelo `monto`, vertical y A4).
+- Desvíos: `monto_minimo_centavos` del cartel con `omitempty`; `partes` de `MONTO` trae `condicion: "en productos participantes"`.
+- Para la 2a: motivo `PRECIO_LIBRE` y cuenta `para_sumar`; constantes de los motivos del ejemplo; en `ofertas/servicio`, `== TipoCategoria` pasa a `dominio.EnPorcentaje` donde sea por porcentaje; WhatsApp usa `FraseMonto`; `ArmarEjemplo` espera `PrecioCentavos` por unidad, `CostoCentavos` del renglón entero y `Motivo ""` solo en los que reciben.
+
+## Tanda 2 — integración
+- Pruebas (qa-pruebas), en rojo: `backend/cmd/server/monto{,_caja,_devolucion,_cartel}_test.go` (10/16/9/4), `backend/migrations/oferta_monto_test.go`, `backend/internal/compras_ia/adaptadores/ofertas/monto_test.go`; editados `esquema_test.go`, `cruces_tablas_test.go`, `testdata/rutas-sin-celular.txt`, `oferta_categoria_test.go` (migra hasta antes de la 0150). Todas contienen `Monto`.
+- Contrato que esperan. Ofertas: `MONTO` con `monto_minimo_centavos`, `descuento_pb`, `margen_minimo_pb`; `400 datos_invalidos` con `error.campo` («Escribí desde qué importe vale.», «El descuento va de 0,01 % a 99,99 %.»); `409 sin_participantes` «Ningún producto llega a tu margen con ese descuento.»; `409 oferta_con_ventas`; `participantes{total,participan,para_sumar,por_motivo{MOTIVO:n sin ceros},afuera}`, `ejemplo`, `resultado.monto`.
+- Caja: `descuento_monto{oferta_id,descuento_pb,monto_minimo_centavos,base_centavos,importe_centavos<0}` o null; `descuentos_en_pausa[{item_id,descripcion,importe_centavos<0}]`; previa de ajuste `vale` "MANO"/"MONTO"/null; `400` «Con ese descuento el cliente pagaría más: pierde el descuento por monto.»; aviso `{tipo:"MONTO",falta_centavos,complemento:null,texto}`.
+- Devolución: `POST /api/ventas/{id}/devoluciones/previa` → `{monto_centavos,pagado_centavos,descuento_perdido_centavos}`; `409 sin_plata_para_devolver`; `404 no_existe`.
+- Base: `oferta.monto_minimo_centavos`; `item_venta.{monto_minimo_centavos,monto_descuento_pb,en_pausa}`; `item_venta_monto(item_venta_id,oferta_id,created_at)` STRICT de solo agregado.
+- Cartel: `monto_minimo_centavos`, precios null, `modelos{vertical:["monto"],a4:["monto"],horizontal:[],tira:[]}`; WhatsApp «• 5 % menos llevando $30.000 o más, en productos participantes»; en el celular va a `no_aplican`.
+- Decidido por el orquestador: la previa de devolución suma `medios:[{medio,monto_centavos}]` (el mismo reparto que hoy hace la devolución real) y `nota_credito` (bool); el producto de alta rápida no queda marcado (decisión 34: un producto nuevo no entra solo).
+
+### Tandas 1a y 1b — dominio de pos (dev-backend), verde
+- Nuevos `pos/dominio/ofertas_monto.go` y `devolucion_monto.go`; modificados `ofertas.go`, `ofertas_competencia.go`, `ofertas_renglones.go`, `ajustes.go`, `devolucion.go`, `errores.go`, `restaurar.go`, `ticket.go`. Firmas del contrato sin cambios, más `MarcasMonto.IDs()`.
+- `AplicarMonto`, `AvisoMonto` y el variádico de `AgregarAjuste` reciben la lista entera de ofertas (las cruzadas hacen falta para dejar afuera al disparador, D4). Sin ninguna `MONTO` no se toca nada. `PagadoCentavos` va siempre; `DescuentoPerdidoCentavos` nunca es negativo.
+- Prueba corregida por el orquestador: en `TestMonto_OtraOfertaOUnDescuentoDeRenglonBajanLaBase_RN18/otra_oferta` al renglón 2 le faltaba la oferta puesta (`&of`); los valores esperados no cambiaron.
+- Para la 2a: (1) `servicio/ofertas.go aplicarOfertas`: `cambios` puede traer descuentos a mano ya existentes modificados (en pausa con cantidad 0, o de vuelta con 1000): distinguir por ID y guardar cantidad, importe y `en_pausa`, sin duplicar; (2) pasar la lista entera a `AgregarAjuste` (`servicio/ajustes.go`, revisar `cobro.go:433`); `ofertasDelTicket` incluye las `MONTO` con `AJUSTE` anulado y el repositorio carga `OfertaTipo='MONTO'`, marcas, regla y pausa; (3) persistir las marcas (`MontoOfertas.IDs()`), copiarlas al recuperar un ticket, revisar «Deshacer» con líneas en pausa, saltear `MONTO` en `controlarDevolucionConOferta` y 409 para `ErrSinPlataParaDevolver`.
+
+## Tanda 3 — pantalla
+- Pruebas (qa-pruebas), en rojo: Vitest, 85 en `frontend/src` (`lib/ofertaMonto` 44, `lib/ticketMonto` 16, `lib/devolucionMonto` 9, `components/carteles/cartelMonto` 7, `lib/publicacionMonto` 5, `celular/lib/monto` 4) y `lib/fixtures/ofertaMonto.ts`; Playwright `frontend/e2e/oferta-monto.spec.ts` (3, sin correr). Las firmas que esperan están al principio de cada archivo de prueba; los `data-testid` nuevos, arriba de la spec.
+- Módulos nuevos: `lib/ofertaMonto.ts`, `lib/devolucionMonto.ts`. Se amplían `ofertasVista`, `ordenarTicket`, `VentaTicket`, `cruzadaCaja`, `ajustePrevia`, `devolucionesApi.previaDevolucion`, `ticketCelular.renglonesCelular`, y los contratos de `ofertasApi`, `combosApi`, `publicacionApi` y moldes (modelo `monto`).
+- Opciones tomadas por qa (valen para el backend): la lista manda tickets×1000 en `vendido_milesimas`; en la previa con `vale: "MONTO"`, `ajuste_centavos` trae el descuento a mano aunque no sume; la ficha vacía no pide título; A4 de a 2 como en categoría; `PRECIO_LIBRE` llega con precios en 0.
+
+### Tanda 2a y 2b — módulo ofertas (dev-backend)
+- `ofertas/{servicio,adaptadores,http,dominio}`, `compras_ia/adaptadores/{ofertas,herramientas}`, `catalogo` (`Activos`); nuevos `ofertas/servicio/monto.go`, `ofertas/adaptadores/{ventas,http}/monto.go`, `ofertas/dominio/participantes_monto_test.go`. `monto_cartel_test` 4/4, `compras_ia` 1/1, `monto_test` 9/10 (la décima era un dato de la prueba).
+- Prueba corregida por el orquestador: el margen del ejemplo es 2733 puntos básicos (648.340 / 2.371.910 truncado), no 2730; corregido en `monto_test.go`, el fixture y la Vitest.
+- `ParticipaEnMonto` vive en `ofertas/servicio/monto.go`.
+- Lista: `monto_minimo_centavos`, `vendido_milesimas` = tickets ×1000, `participan`, `salidos`. Detalle y `simular`: `participantes{total,participan,para_sumar,por_motivo,afuera,comision,menos_dejan,mas_deja,ultima_salida_id}`; `ejemplo|null{lineas[{descripcion,cantidad_milesimas,pesable,importe_centavos,descuento_centavos,motivo,gana_centavos}],total_,base_,descuento_,paga_,gana_centavos,gana_pb,sin_descuento_gana_centavos,con_comision_gana_centavos}`. Motivos del ejemplo: YA_TIENE_OFERTA, YA_TIENE_DESCUENTO, NUEVO, SIN_COSTO, NO_LLEGA_AL_MARGEN, NO_CUBRE_COMISION, PRECIO_LIBRE, NO_ADMITIDO, DADO_DE_BAJA. `resultado.monto|null{tickets,dias,antes_tickets,antes_dias,con_descuento,descontado_centavos}`.
+- Pendiente para la revisión: el ejemplo y «Cómo le fue» leen el historial de `pos` con tope (últimos 200 tickets; 200 por día): con más volumen cuentan de menos. El ejemplo no marca al disparador de una cruzada.
+
+### Tanda 3a y 4 — Ofertas, cartel y WhatsApp (dev-frontend), verde
+- Nuevos `lib/ofertaMonto.ts`, `components/ofertas/ConvieneMonto.svelte`; modificados `lib/{ofertasApi,combosApi,ofertasVista,margenOferta,cartelesApi,cartelesModelos,publicacionApi,publicar/piezaVarias}`, `components/ofertas/{FichaOferta,ParticipantesOferta,PanelResultado,ListaOfertas}`, `components/carteles/PanelCartel` y moldes (`Molde80Vertical`, `MoldeA4`, `MoldeLista`, `dibujoA4`, `dibujoCategoria`).
+- Desvíos: el botón sigue diciendo «Publicar», como en los otros tipos (la lámina dice «Publicar en WhatsApp»; misma pregunta que quedó en la propuesta 0195); `aria-label` «Cartel de descuento por monto»; con comisión de cuotas, «¿Conviene?» suma el renglón de categoría.
+
+### Tanda 3b y 4 — caja, devolución y celular (dev-frontend), verde
+- `lib/{ticket,lineaTicket,cruzadaCaja,ajustePrevia,modalesDinero,devolucionesApi}.ts`, nuevo `lib/devolucionMonto.ts`, `stores/ticket.svelte.ts`, `views/CajaPC.svelte`, `components/{ModalAjuste,ModalDevolucion}.svelte`, `components/caja/{CajaTicket,CajaAvisos,TarjetaCruzada}.svelte`, `celular/lib/ticketCelular.ts`, `celular/vistas/Vender.svelte`.
+- Desvío: en una devolución parcial con dos medios quedan los campos por medio (el servidor exige los tramos); arrancan con `previa.medios` y se pueden cambiar.
+- Contrato que necesita del servidor: la previa responde también en la parcial mixta, con `medios`; `GET /api/ventas/{id}` trae `descuento_monto`. Límite menor: «aceptado» del aviso «Le faltan…» no se recuerda si se recarga la pantalla antes de que se aplique.
+
+### Pruebas corregidas por el orquestador
+- `ofertaMonto.test.ts`: la base de «Cómo le fue» es `resultados.parcial` (tomaba el texto `_fuente`). `ofertasEscalera.test.ts` y `participantesOferta.test.ts`: el selector ahora tiene siete tipos, con «Por monto» al final.
+- `make test-frontend`: OK, 560 archivos, 8.805 pruebas (`/tmp/pos-suites-1000/20270101-025253-make-test-frontend-kruw0ad2.log`).
+
+### Tanda 2a — módulo pos (dev-backend)
+- Migración `0150_oferta_monto.sql`; `backend/internal/pos/` (marcas, cobro, espera, previa de ajuste y de devolución), `fiscal/servicio/nota_credito_previa.go`, ruta y permiso, llave `oferta_monto_aviso_pb` (9000). En `ofertas`: `MarcarAviso` acepta `MONTO`; en dominio, `AvisoCruzada.DescuentoPB`. Prueba nueva `cmd/server/monto_previa_mixta_test.go`.
+- Ticket y `GET /api/ventas/{id}`: `descuento_monto{…}|null`, `descuentos_en_pausa[…]`. Previa de ajuste: `vale`, `descuento_monto_centavos` (faltan solo si no hay oferta por monto vigente y nunca se marcó un renglón). Previa de devolución: `{monto_centavos,pagado_centavos,descuento_perdido_centavos,medios,nota_credito}`.
+- En una parcial de una venta con dos medios, `medios` es una propuesta (primero efectivo, después el resto), editable en pantalla; `nota_credito` se calcula con ese reparto.
+- Quedaban pruebas por ajustar (PIN en dos de caja; dos viejas que cuentan columnas y llaves): las lleva qa.
+
+### Ajustes de pruebas y e2e
+- qa: `monto_caja_test.go` manda el PIN solo al aplicar el descuento a mano (ya se pedía antes para todo `DESCUENTO`); `migrations/ventas_test.go` (20 columnas de `item_venta`); `flags_test.go` (37 llaves y `TestFlags_OfertaMontoAviso_RF84`). `go vet ./... && go test ./... -count=1`: 99 paquetes, 0 fallas.
+- e2e `oferta-monto.spec.ts`: 3/3 (datos corregidos: PLU en rango, pesables y envase cargados por la caja, PIN cuando lo pide). `oferta-categoria` + `oferta-escalera`: 5/5 (ahora esperan que «Por monto» exista). `make test-frontend`: 8.805.
+- Pantalla: `ConvieneMonto.svelte` mostraba el descuento del ejemplo sin el signo menos. El servidor manda `ejemplo.lineas[].descuento_centavos` en positivo y el fixture lo traía en negativo: la pantalla acepta los dos (emparejar el fixture en la ronda de arreglos).
+- Diferencias con las láminas que quedan por ser piezas comunes: pestaña «Lista», «Sin guardar» y asteriscos, «Publicar», título «Oferta»; a confirmar por el revisor de caja: renglón del descuento a mano que gana y ventana de devolución.

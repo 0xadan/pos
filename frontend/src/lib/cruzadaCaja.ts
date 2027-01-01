@@ -20,7 +20,21 @@ export interface AvisoCruzada {
   yaMostrado: boolean
   /** Es una oferta por cantidad: sumar una más de lo mismo la completa. */
   faltaUna: boolean
-  complemento: ComplementoAviso
+  /** 'MONTO': «Le faltan…», sin nada que agregar. */
+  tipo?: 'CRUZADA' | 'FALTA_UNA' | 'MONTO'
+  faltaCentavos?: number
+  complemento: ComplementoAviso | null
+}
+
+export function conAgregar(aviso: Pick<AvisoCruzada, 'complemento'>): boolean {
+  return aviso.complemento !== null
+}
+
+/** El descuento por monto que se había avisado y ya está en el ticket: cuenta como aceptado (RF-84). */
+export function montoPorAceptar(venta: { id: number; descuentoMonto?: { ofertaId: number } | null } | null, mostradas: ReadonlySet<string>): number | null {
+  const d = venta?.descuentoMonto
+  if (!venta || !d) return null
+  return mostradas.has(claveAviso(venta.id, d.ofertaId)) ? d.ofertaId : null
 }
 
 interface AvisoJSON {
@@ -31,7 +45,9 @@ interface AvisoJSON {
   descuento_centavos: number
   ya_mostrado: boolean
   falta_una?: boolean
-  complemento: { producto_id: number; nombre: string; tipo: 'NORMAL' | 'PESABLE'; plu: number | null; cantidad_milesimas: number }
+  tipo?: 'CRUZADA' | 'FALTA_UNA' | 'MONTO'
+  falta_centavos?: number
+  complemento: { producto_id: number; nombre: string; tipo: 'NORMAL' | 'PESABLE'; plu: number | null; cantidad_milesimas: number } | null
 }
 
 function mapear(a: AvisoJSON): AvisoCruzada {
@@ -43,13 +59,17 @@ function mapear(a: AvisoJSON): AvisoCruzada {
     descuentoCentavos: a.descuento_centavos,
     yaMostrado: a.ya_mostrado,
     faltaUna: a.falta_una === true,
-    complemento: {
-      productoId: a.complemento.producto_id,
-      nombre: a.complemento.nombre,
-      tipo: a.complemento.tipo,
-      plu: a.complemento.plu,
-      cantidadMilesimas: a.complemento.cantidad_milesimas,
-    },
+    ...(a.tipo ? { tipo: a.tipo } : {}),
+    ...(typeof a.falta_centavos === 'number' ? { faltaCentavos: a.falta_centavos } : {}),
+    complemento: a.complemento
+      ? {
+          productoId: a.complemento.producto_id,
+          nombre: a.complemento.nombre,
+          tipo: a.complemento.tipo,
+          plu: a.complemento.plu,
+          cantidadMilesimas: a.complemento.cantidad_milesimas,
+        }
+      : null,
   }
 }
 

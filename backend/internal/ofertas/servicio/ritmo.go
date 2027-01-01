@@ -118,7 +118,7 @@ func (s *Servicio) ResumenDeLista(ctx context.Context) (*ResumenLista, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d, ok := s.ventas.(VentasPorUnidad); ok { // en una categoría la lista cuenta unidades, sin sumar gramos
+	if d, ok := s.ventas.(VentasPorUnidad); ok { // en porcentaje la lista no cuenta líneas de ajuste
 		var gs []Guardada
 		if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 			gs, err = s.repo.Listar(ctx, q, "")
@@ -127,6 +127,14 @@ func (s *Servicio) ResumenDeLista(ctx context.Context) (*ResumenLista, error) {
 			return nil, err
 		}
 		for _, g := range gs {
+			if g.Tipo == dominio.TipoMonto { // cuenta tickets con descuento, ×1000
+				r, err := s.ventas.ResultadoVentas(ctx, g.ID, nil, g.MargenMinimoPB)
+				if err != nil {
+					return nil, err
+				}
+				vendido[g.ID] = dinero.Milesimas(r.VentasAsociadas) * 1000
+				continue
+			}
 			if g.Tipo != dominio.TipoCategoria {
 				continue
 			}

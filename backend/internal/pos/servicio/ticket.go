@@ -162,6 +162,9 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 		} else {
 			prod = prod.ConOferta(paraLineaNueva(ofertas))
 		}
+		if err := s.marcarMonto(ctx, tx, ofertas, &prod); err != nil {
+			return err
+		}
 		var (
 			item     dominio.ItemVenta
 			agrupado bool
@@ -450,6 +453,9 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 			return err
 		}
 		prod = prod.ConOfertaPorKilo(paraLineaNueva(ofertas), p.ImporteCentavos != nil)
+		if err := s.marcarMonto(ctx, tx, ofertas, &prod); err != nil {
+			return err
+		}
 		var item dominio.ItemVenta
 		if p.GramosMilesimas != nil {
 			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
@@ -515,6 +521,9 @@ func (s *Servicio) AgregarProductoPorID(ctx context.Context, p AgregarProductoPe
 			return err
 		}
 		prod = prod.ConOferta(paraLineaNueva(ofertas))
+		if err := s.marcarMonto(ctx, tx, ofertas, &prod); err != nil {
+			return err
+		}
 		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err
@@ -743,13 +752,14 @@ func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*domi
 
 		previos := slices.Clone(v.Items)
 		type estadoItem struct {
-			cant dinero.Milesimas
-			imp  dinero.Centavos
+			cant  dinero.Milesimas
+			imp   dinero.Centavos
+			pausa bool
 		}
 		antes := make(map[int64]estadoItem, len(v.Items))
 		var cantAnterior dinero.Milesimas
 		for _, it := range v.Items {
-			antes[it.ID] = estadoItem{cant: it.CantidadMilesimas, imp: it.ImporteCentavos}
+			antes[it.ID] = estadoItem{cant: it.CantidadMilesimas, imp: it.ImporteCentavos, pausa: it.EnPausa}
 			if it.ID == itemID {
 				cantAnterior = it.CantidadMilesimas
 			}
@@ -762,7 +772,7 @@ func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*domi
 		var cambiados []dominio.ItemVenta
 		for _, it := range v.Items {
 			prev := antes[it.ID]
-			if it.CantidadMilesimas != prev.cant || it.ImporteCentavos != prev.imp {
+			if it.CantidadMilesimas != prev.cant || it.ImporteCentavos != prev.imp || it.EnPausa != prev.pausa {
 				i := slices.IndexFunc(previos, func(p dominio.ItemVenta) bool { return p.ID == it.ID })
 				cambiados = append(cambiados, previos[i])
 				if err := s.repo.ActualizarCantidadItem(ctx, tx, it); err != nil {
@@ -807,7 +817,7 @@ func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*domi
 
 		activos := make([]dominio.ItemVenta, 0, len(v.Items))
 		for _, it := range v.Items {
-			if it.CantidadMilesimas > 0 {
+			if it.CantidadMilesimas > 0 || it.EnPausa {
 				activos = append(activos, it)
 			}
 		}
@@ -895,6 +905,9 @@ func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, 
 			return err
 		}
 		prod = prod.ConOferta(paraLineaNueva(ofertas))
+		if err := s.marcarMonto(ctx, tx, ofertas, &prod); err != nil {
+			return err
+		}
 		item, agrupado, err := v.AgregarProducto(prod, 1, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err

@@ -317,6 +317,7 @@ POST /api/ventas/{id}/comprobantes/{cid}/imprimir
 POST /api/ventas/{id}/comprobantes/{cid}/nota-credito
 POST /api/ventas/{id}/descartar
 POST /api/ventas/{id}/devoluciones
+POST /api/ventas/{id}/devoluciones/previa
 POST /api/ventas/{id}/factura-de-nuevo
 POST /api/ventas/{id}/items/{item_id}/restaurar
 POST /api/ventas/{id}/recuperar

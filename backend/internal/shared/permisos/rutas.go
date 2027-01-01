@@ -517,6 +517,7 @@ var Permitidas = map[string]bool{
 	"POST /api/ventas/{id}/descartar":                       true,
 	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte
 	"POST /api/ventas/{id}/devoluciones":                    true,
+	"POST /api/ventas/{id}/devoluciones/previa":             true,
 	"POST /api/ventas/{id}/reimprimir":                      true,
 	"PUT /api/ventas/{id}/nota":                             true,
 	"PUT /api/ventas/{id}/sena":                             true,

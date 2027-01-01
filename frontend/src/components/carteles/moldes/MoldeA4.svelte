@@ -4,6 +4,7 @@
   // calcula plata: solo da forma a lo que trae el backend.
   import Dibujo from './Dibujo.svelte'
   import { hojaA4, type Destacar } from './dibujoA4'
+  import { etiquetaCartel } from './dibujoCategoria'
   import type { Partes } from '../../../lib/cartelesApi'
 
   interface Props {
@@ -19,4 +20,4 @@
   const hoja = $derived(hojaA4(partes, modelo, orientacion, porHoja, destacar))
 </script>
 
-<Dibujo w={hoja.w} h={hoja.h} els={hoja.els} hoja etiqueta={`Cartel ${partes.titulo}`} testid="molde-a4" />
+<Dibujo w={hoja.w} h={hoja.h} els={hoja.els} hoja etiqueta={etiquetaCartel(partes)} testid="molde-a4" />

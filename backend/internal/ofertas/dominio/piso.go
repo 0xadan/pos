@@ -37,14 +37,14 @@ type Evaluacion struct {
 
 // Evaluar calcula el piso y el simulador sobre el conjunto mínimo de la oferta:
 // 1 unidad (PRECIO), N (CANTIDAD), los ítems (COMBO) o disparadores y
-// complemento (CRUZADA); una ESCALERA, 1 unidad por escalón (ver escalera.go); una CATEGORIA, el participante que
-// menos deja (ver participantes.go). Un grupo de precio se evalúa como un producto. No valida la forma: eso es Validar.
+// complemento (CRUZADA); una ESCALERA, 1 unidad por escalón (ver escalera.go); una CATEGORIA o un MONTO, el
+// participante que menos deja (ver participantes.go). Un grupo de precio se evalúa como un producto. No valida la forma: eso es Validar.
 func Evaluar(o Oferta) (Evaluacion, error) {
 	switch o.Tipo {
 	case TipoEscalera:
 		return evaluarEscalera(o)
-	case TipoCategoria:
-		return evaluarCategoria(o)
+	case TipoCategoria, TipoMonto:
+		return evaluarParticipantes(o)
 	}
 	o = o.ComoUno()
 	var ev Evaluacion

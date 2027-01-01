@@ -39,6 +39,7 @@ func aOfertaTicket(o ofservicio.Oferta) dominio.OfertaTicket {
 		Items:             make([]dominio.ItemOfertaTicket, 0, len(o.Items)),
 	}
 	t.MargenMinimoPB = o.MargenMinimoPB
+	t.MontoMinimoCentavos = o.MontoMinimoCentavos
 	for _, e := range o.Escalones {
 		t.Escalones = append(t.Escalones, dominio.Escalon{CantidadDesde: e.CantidadDesde, PrecioCentavos: e.PrecioCentavos})
 	}
@@ -85,6 +86,11 @@ func (a *Adaptador) Aplicables(ctx context.Context, q db.Ejecutor, presentes []i
 		}
 	}
 	return out, nil
+}
+
+// ParticipaEnMonto son las ofertas por monto vigentes en las que hoy participa el producto.
+func (a *Adaptador) ParticipaEnMonto(ctx context.Context, q db.Ejecutor, productoID int64) ([]int64, error) {
+	return a.svc.ParticipaEnMonto(ctx, q, productoID)
 }
 
 // Oferta devuelve una oferta en cualquier estado.

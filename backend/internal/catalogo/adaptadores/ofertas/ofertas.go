@@ -47,7 +47,7 @@ func (a Adaptador) OfertaDeProducto(ctx context.Context, q db.Ejecutor, producto
 			c.Escalones = append(c.Escalones, servicio.EscalonDeProducto{CantidadDesde: e.CantidadDesde, PrecioCentavos: e.PrecioCentavos})
 		}
 		switch o.Tipo {
-		case ofertasdominio.TipoCruzada, ofertasdominio.TipoEscalera:
+		case ofertasdominio.TipoCruzada, ofertasdominio.TipoEscalera, ofertasdominio.TipoMonto:
 		case ofertasdominio.TipoCategoria: // un porcentaje sobre el precio de hoy
 			precio := item.PrecioNormalCentavos - dinero.DescuentoTruncado(item.PrecioNormalCentavos, o.DescuentoPB)
 			c.PrecioCentavos = &precio

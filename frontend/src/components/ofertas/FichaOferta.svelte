@@ -3,7 +3,8 @@
   // P-Oferta-con-ventas; T-PC5-01, T-CERO-05). HU-11, RF-14, RF-85, RN-25 (piso de margen), RN-15 (lector), CP-58, CP-60.
   // La escalera (láminas P-Oferta-escalera-*, T-NUE-158) cambia el bloque del precio por la tabla de escalones.
   // Por categoría (láminas P-Oferta-categoria-*, T-NUE-159) cambia productos y precio por categoría y descuento, y suma
-  // «Quedan afuera solos» (RN-31).
+  // «Quedan afuera solos» (RN-31). Por monto (láminas P-Oferta-monto-*, T-NUE-160): importe y descuento, el título que
+  // se completa solo, los mismos participantes y «¿Conviene?» con un ticket de ejemplo.
   // El backend manda: acá solo se arma el cuerpo del contrato (lib/ofertasVista.cuerpoOferta) y se muestra lo que contesta.
   // Candado «en vuelo» (AD-1): mientras hay un pedido, ningún botón de guardar o terminar responde. Bajo el margen mínimo
   // se pide el PIN del Dueño en la misma ficha; cualquier edición borra el mensaje del 409 (AD-4). «Guardar y activar» de
@@ -19,6 +20,9 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { CategoriaOferta, EvaluacionOferta, Oferta, Participantes, Ritmo, SePisa, TipoOferta, CuerpoOferta } from '../../lib/ofertasApi'
   import { campoDeErrorCategoria } from '../../lib/participantesOferta'
+  import { campoDeErrorMonto, MENSAJE_FALTA_IMPORTE, MENSAJE_NINGUNO_LLEGA } from '../../lib/ofertaMonto'
+  import type { EjemploMonto } from '../../lib/ofertasApi'
+  import { MENSAJE_FALTA_MONTO, montoMinimoDe, porParticipantes, tituloMonto } from '../../lib/ofertasVista'
   import { parsearPb } from '../../lib/ofertasVista'
   import {
     textoArmadaPor,
@@ -93,6 +97,7 @@
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
   import Simulador from './Simulador.svelte'
   import ConvieneParticipantes from './ConvieneParticipantes.svelte'
+  import ConvieneMonto from './ConvieneMonto.svelte'
   import ParticipantesOferta from './ParticipantesOferta.svelte'
   import Guardado from '../productos/Guardado.svelte'
 
@@ -266,8 +271,11 @@
     ritmo = null
     sePisa = []
     simulados = null
+    ejemploSimulado = null
+    tituloAuto = ''
     errorCategoria = null
     descuentoDejado = false
+    montoDejado = false
     info = {}
     modoDescuentoElegido = null
     errorServidor = null
@@ -411,6 +419,7 @@
     if (cuerpo === null) {
       evaluacion = null
       simulados = null
+      ejemploSimulado = null
       return
     }
     const t = setTimeout(() => {
@@ -422,11 +431,13 @@
           ritmo = s.ritmo
           sePisa = s.sePisaCon
           simulados = s.participantes ?? null
+          ejemploSimulado = s.ejemplo ?? null
         },
         (e) => {
           if (mia !== simSeq) return
           evaluacion = null
           simulados = null
+          ejemploSimulado = null
           errorSimular = mensajeError(e)
           // El índice es el de lo que se mandó: vuelve al renglón de la ficha.
           anotarErrorEscalon(e, (k) => buenos?.[k]?.indice)
@@ -532,14 +543,16 @@
   /** Los participantes de lo que se está armando (del simulador). */
   let simulados = $state.raw<Participantes | null>(null)
   /** Lo que contestó el servidor: bajo un campo o (`campo` null) bajo los tres. */
-  let errorCategoria = $state.raw<{ campo: 'categoria' | 'descuentoPct' | null; mensaje: string } | null>(null)
+  let errorCategoria = $state.raw<{ campo: 'categoria' | 'montoMinimo' | 'descuentoPct' | null; mensaje: string } | null>(null)
   let descuentoDejado = $state(false)
   const descuentoPb = $derived(descuentoCategoria(form.descuentoPct))
   /** Los de la oferta guardada (con salidas y fechas), mientras no se cambie la cuenta. */
-  const guardados = $derived(
-    esCategoria && form.categoriaId === oferta?.categoria?.id && descuentoPb === oferta?.descuentoPb && parsearPb(form.margenMinimo) === oferta?.margenMinimoPb ? (oferta?.participantes ?? null) : null,
+  const mismoUniverso = $derived(
+    (esCategoria && form.categoriaId === oferta?.categoria?.id) || (form.tipo === 'MONTO' && oferta?.tipo === 'MONTO' && montoMinimoDe(form.montoMinimo) === oferta.montoMinimoCentavos),
   )
-  const participantes = $derived(esCategoria && form.categoriaId !== null && descuentoPb !== null ? (guardados ?? simulados) : null)
+  const guardados = $derived(mismoUniverso && descuentoPb === oferta?.descuentoPb && parsearPb(form.margenMinimo) === oferta?.margenMinimoPb ? (oferta?.participantes ?? null) : null)
+  const completo = $derived((esCategoria && form.categoriaId !== null) || (form.tipo === 'MONTO' && montoMinimoDe(form.montoMinimo) !== null))
+  const participantes = $derived(completo && descuentoPb !== null ? (guardados ?? simulados) : null)
   const opcionesCategoria = $derived.by(() => {
     const propia = oferta?.categoria
     const todas = propia && !categorias.some((c) => c.id === propia.id) ? [...categorias, propia] : categorias
@@ -565,8 +578,37 @@
     return (errorDe('descuentoPct') ?? suyo)?.replaceAll(' %', '\u00a0%') ?? null
   }
   $effect(() => {
-    void [form.tipo, form.categoriaId, form.descuentoPct, form.margenMinimo]
+    void [form.tipo, form.categoriaId, form.montoMinimo, form.descuentoPct, form.margenMinimo]
     untrack(() => (errorCategoria = null))
+  })
+
+  // --- Por monto (RF-14, T-NUE-160). Comparte con la categoría los participantes, «Sumarlo» y sus errores. ---
+  const esMonto = $derived(form.tipo === 'MONTO')
+  const montoCentavos = $derived(montoMinimoDe(form.montoMinimo))
+  let ejemploSimulado = $state.raw<EjemploMonto | null>(null)
+  const ejemplo = $derived(guardados !== null && oferta?.ejemplo !== undefined ? oferta.ejemplo : ejemploSimulado)
+  let montoDejado = $state(false)
+  const errorMonto = $derived(errorCategoria?.campo === 'montoMinimo' ? errorCategoria.mensaje : montoDejado && form.montoMinimo.trim() !== '' && montoCentavos === null ? MENSAJE_FALTA_MONTO : null)
+  const motivoMonto = $derived.by(() => {
+    if (!esMonto) return null
+    if (montoCentavos === null || descuentoPb === null) return MENSAJE_FALTA_IMPORTE
+    if (participantes === null) {
+      const falta = congelado ? [] : faltaParaSimular(form)
+      if (falta.length > 0) return `Para ver cuánto ganás, completá ${falta.join(' y ')}.`
+      return errorSimular ?? 'Calculando…'
+    }
+    if (participantes.participan > 0) return null
+    return oferta?.estado === 'ACTIVA' && guardados !== null ? 'Hoy no participa ningún producto.' : MENSAJE_NINGUNO_LLEGA
+  })
+  /** El título se completa solo mientras no se haya escrito otro. */
+  let tituloAuto = ''
+  $effect(() => {
+    if (form.tipo !== 'MONTO') return
+    const t = tituloMonto(form)
+    untrack(() => {
+      if (form.titulo.trim() === '' || form.titulo === tituloAuto) form.titulo = t
+      tituloAuto = t
+    })
   })
 
   /** Abrir la ficha apaga la franja de los que salieron solos. Si falla, la franja queda: no hay nada que avisar. */
@@ -597,10 +639,12 @@
   function cambiarTipo(t: TipoOferta): void {
     if (t === form.tipo) return
     let items: ItemForm[] = form.items
-    if (t === 'CATEGORIA' || (form.tipo === 'CRUZADA') !== (t === 'CRUZADA')) items = []
+    if (porParticipantes(t) || (form.tipo === 'CRUZADA') !== (t === 'CRUZADA')) items = []
     else if (t !== 'COMBO' && t !== 'CRUZADA') items = items.slice(0, 1)
     form.items = items
-    if (t === 'COMBO' || t === 'CRUZADA' || t === 'CATEGORIA') form.grupo = undefined
+    if (t === 'COMBO' || t === 'CRUZADA' || porParticipantes(t)) form.grupo = undefined
+    // El título que puso «Por monto» no le sirve a otro tipo.
+    if (form.tipo === 'MONTO' && form.titulo === tituloAuto) form.titulo = ''
     form.tipo = t
   }
 
@@ -759,8 +803,9 @@
   }
 
   function manejar(e: unknown): void {
-    if (e instanceof ErrorApi && form.tipo === 'CATEGORIA') {
-      const campo = campoDeErrorCategoria(e)
+    if (e instanceof ErrorApi && porParticipantes(form.tipo)) {
+      const suyo = form.tipo === 'MONTO' ? campoDeErrorMonto(e) : campoDeErrorCategoria(e)
+      const campo = suyo === 'participantes' ? null : suyo
       if (campo !== null || e.codigo === 'sin_participantes') {
         errorCategoria = { campo, mensaje: e.message }
         return
@@ -809,6 +854,7 @@
     productos: 'buscar-producto-oferta',
     complemento: 'buscar-producto-complemento',
     cantidadItem: 'oferta-producto-cantidad',
+    montoMinimo: 'oferta-monto-minimo',
     cantidadMinima: 'oferta-cantidad-minima',
     escalones: 'escalon-agregar',
     precio: 'oferta-precio',
@@ -823,7 +869,7 @@
   const bajoMargen = $derived(
     prenderConVentas
       ? forzado.mensaje !== null || (esEscalera && (evaluacion?.escalones?.some((e) => e.margenCentavos < 0) ?? false))
-      : !esCategoria && !congelado && (forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && erroresEsc.length === 0 && (sucio || modo === 'nueva' || modo === 'borrador' || apagada !== null))),
+      : !porParticipantes(form.tipo) && !congelado &&(forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && erroresEsc.length === 0 && (sucio || modo === 'nueva' || modo === 'borrador' || apagada !== null))),
   )
   /** El pedido de PIN de la escalera es un solo renglón, con su frase. */
   const textoPinEscalera = $derived(
@@ -861,7 +907,7 @@
       const parada = paradaPorPerdida(destino, oferta?.estado === 'ACTIVA')
       // Con ventas y apagada no se pregunta antes: el backend contesta bajo el costo y la ficha pide el PIN.
       // Por categoría ninguno que pierda participa: no hay nada que preguntar.
-      if (parada !== null && !prenderConVentas && !esCategoria && (await preguntarSiPierde(parada))) return
+      if (parada !== null && !prenderConVentas && !porParticipantes(form.tipo) &&(await preguntarSiPierde(parada))) return
       if (mia !== cargaSeq) return
       await correr(destino, mia, conPin ? pin : undefined)
       pin = ''
@@ -1069,6 +1115,15 @@
   {#if errorCategoria !== null && errorCategoria.campo === null}<ErrorCampo class="shrink-0">{errorCategoria.mensaje}</ErrorCampo>{/if}
 {/snippet}
 
+{#snippet porMonto()}
+  <div class="grid shrink-0 grid-cols-3 items-start gap-2.5">
+    <CampoOferta rotulo="Llevando desde" unidad="$" importe inputmode="decimal" testid="oferta-monto-minimo" bind:valor={form.montoMinimo} error={errorDe('montoMinimo') ?? errorMonto} disabled={congelado} alDejar={() => (montoDejado = true)} />
+    <CampoOferta rotulo="Descuento" unidad="%" inputmode="decimal" testid="oferta-descuento-pct" bind:valor={form.descuentoPct} error={errorDescuento()} disabled={congelado} alDejar={() => (descuentoDejado = true)} />
+    <CampoOferta rotulo="Margen mínimo" unidad="%" inputmode="decimal" testid="oferta-margen-minimo" bind:valor={form.margenMinimo} error={errorDe('margenMinimo')} disabled={congelado} />
+  </div>
+  {#if errorCategoria !== null && errorCategoria.campo === null}<ErrorCampo class="shrink-0">{errorCategoria.mensaje}</ErrorCampo>{/if}
+{/snippet}
+
 {#snippet tipoYProductos()}
   <div class="flex shrink-0 flex-col gap-0.75">
     <span class="text-minimo font-semibold text-tinta-suave">Tipo de oferta</span>
@@ -1076,6 +1131,8 @@
   </div>
   {#if esCategoria}
     {@render porCategoria()}
+  {:else if esMonto}
+    {@render porMonto()}
   {:else}
     <h3 class="{SECCION} gap-1">Productos{#if !soloLectura}<span class="text-error" title="Obligatorio" aria-hidden="true">*</span>{/if}</h3>
     <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} soloLectura={terminada} errorProductos={noAdmitido ?? errorDe('productos') ?? errorDe('cantidadItem')} errorComplemento={errorDe('complemento')} />
@@ -1110,7 +1167,7 @@
         {:else if oferta !== null && yaTermino(oferta, ahora)}
           <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="oferta-repetir" onclick={repetir}>Repetir la oferta</Boton>
         {:else if activa}
-          <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo || sinVerificar || ((modo === 'con-ventas' || esCategoria) && !sucio && apagada === null)} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</Boton>
+          <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo || sinVerificar || ((modo === 'con-ventas' || porParticipantes(form.tipo)) && !sucio && apagada === null)} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</Boton>
         {/if}
       </div>
 
@@ -1134,7 +1191,7 @@
       {#if modo === 'con-ventas'}
         <!-- Como en el lienzo: los controles se ven como siempre; el recuadro dice que no se pueden cambiar. -->
         <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5 [&_[role=radio]:disabled]:opacity-100 [&_input:disabled]:bg-superficie! [&_input:disabled]:text-tinta [&_span:not([role=cell]):has(>input:disabled)]:bg-superficie [&_select:disabled]:bg-superficie! [&_select:disabled]:text-tinta!">
-          {#if prenderConVentas || esCategoria}
+          {#if prenderConVentas || porParticipantes(form.tipo)}
             <span class="flex items-center gap-1.5 text-detalle font-bold text-tinta-suave"><Icono nombre="candado" tamano={14} />Solo lectura: ya tuvo ventas</span>
           {/if}
           {@render tipoYProductos()}
@@ -1177,7 +1234,7 @@
       {/if}
 
       {#if participantes !== null && participantes.total > 0}
-        <ParticipantesOferta {participantes} descuentoPb={descuentoPb ?? 0} sumable={activa && !terminada && guardados !== null} conFechas={guardados !== null && oferta?.estado !== 'BORRADOR'} alSumar={sumar} />
+        <ParticipantesOferta {participantes} monto={esMonto} descuentoPb={descuentoPb ?? 0} sumable={activa && !terminada && guardados !== null} conFechas={guardados !== null && oferta?.estado !== 'BORRADOR'} alSumar={sumar} />
       {/if}
 
       {#if activa}
@@ -1191,12 +1248,14 @@
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
       {#if esCategoria}
         <ConvieneParticipantes {participantes} descuentoPb={descuentoPb ?? 0} motivo={motivoCategoria} />
+      {:else if esMonto}
+        <ConvieneMonto {participantes} {ejemplo} descuentoPb={descuentoPb ?? 0} montoCentavos={montoCentavos ?? 0} motivo={motivoMonto} />
       {:else}
         <Simulador {evaluacion} {terminada} motivo={motivoSinCalcular} vendido={vendidoEscalera} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {/if}
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
-        <PanelResultado estado={resultado} necesitaPorDia={esEscalera || esCategoria ? null : (ritmo?.necesitaPorDia ?? null)} pesable={!esCategoria && form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno && apagada === null && !vacia ? cartelYWhatsApp : undefined} />
-      {:else if esCategoria}
+        <PanelResultado estado={resultado} necesitaPorDia={esEscalera || porParticipantes(form.tipo) ? null : (ritmo?.necesitaPorDia ?? null)} montoCentavos={oferta.tipo === 'MONTO' ? (oferta.montoMinimoCentavos ?? 0) : null} pesable={!porParticipantes(form.tipo) &&form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno && apagada === null && !vacia ? cartelYWhatsApp : undefined} />
+      {:else if porParticipantes(form.tipo)}
         <Panel titulo="Cómo le fue" class="min-h-48 flex-1">
           <p class="m-0 text-control text-tinta-suave">Todavía no tuvo ventas.</p>
         </Panel>

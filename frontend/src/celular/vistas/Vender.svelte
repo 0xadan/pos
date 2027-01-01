@@ -15,7 +15,7 @@
   import { cierraConAtras } from '../lib/atras'
   import { plata, type Catalogo } from '../lib/fichaCelular'
   import type { ProductosCelular } from '../lib/productosCelular'
-  import { cuantosProductos, detalleDe } from '../lib/ticketCelular'
+  import { cuantosProductos, detalleDe, renglonesCelular } from '../lib/ticketCelular'
   import { CANCELADA_PC, COBRADA_TARDE, type VentaCelular } from '../stores/venta.svelte'
   import BuscarVender from './BuscarVender.svelte'
   import Cobrar from './Cobrar.svelte'
@@ -50,7 +50,7 @@
     nuevo: (p: { codigo?: string; nombre?: string; fijo?: boolean }) => void
   } = $props()
 
-  const items = $derived(venta.ticket?.items ?? [])
+  const items = $derived(venta.ticket ? renglonesCelular(venta.ticket) : [])
   const cuantos = $derived(items.filter((i) => i.tipo !== 'AJUSTE').length)
   const total = $derived(venta.ticket?.totalFinalCentavos ?? 0)
   /** «Atrás» desde «Se cortó la conexión»: se ve el ticket, sin «Cobrar». */
@@ -135,7 +135,9 @@
     {:else if items.length > 0}
       <div class="panel">
         {#each items as i (i.id)}
-          {#if i.tipo === 'AJUSTE'}
+          {#if i.ofertaTipo === 'MONTO' && i.detalle !== undefined}
+            <div class="renglon"><Icono nombre="oferta" /><span class="t"><b>{i.descripcion}</b><small>{detalleDe(i)}</small></span><span class="n">{plata(i.importeCentavos)}</span></div>
+          {:else if i.tipo === 'AJUSTE'}
             <div class="renglon"><span class="t"><b>{i.descripcion}</b></span><span class="n">{plata(i.importeCentavos)}</span></div>
           {:else}
             <button type="button" class="renglon" disabled={mirando} onclick={() => (abierto = i.id)}>

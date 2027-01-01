@@ -136,6 +136,9 @@ type ProductoTicket struct {
 	ImporteEtiquetaCentavos *dinero.Centavos
 	GramosEtiquetaMilesimas *dinero.Milesimas
 
+	// MontoOfertas son las ofertas por monto vigentes en las que participa al cargarlo (RN-31).
+	MontoOfertas MarcasMonto
+
 	// T-PC6-04 (RF-19): stock opcional. StockMilesimas vale solo si ControlaStockEfectivo.
 	ControlaStockEfectivo bool
 	StockMilesimas        dinero.Milesimas
@@ -168,6 +171,14 @@ type ItemVenta struct {
 	DevueltoMilesimas      dinero.Milesimas
 	TieneAjuste            bool
 	CreatedAt              time.Time
+	// MontoOfertas es la marca de la línea: en qué ofertas por monto participaba al cargarla.
+	MontoOfertas MarcasMonto
+	// La regla del descuento por monto, solo en su AJUSTE: la devolución usa esta (RN-18).
+	MontoMinimoCentavos dinero.Centavos
+	MontoDescuentoPB    dinero.PuntosBasicos
+	// EnPausa: descuento a mano al total que hoy no suma porque el de monto es mayor. Cantidad e importe en 0; su valor
+	// queda en PrecioUnitarioCentavos (negativo).
+	EnPausa bool
 }
 
 // ClienteVenta es el resumen del cliente asignado al ticket de caja (RF-21, RF-71).
@@ -385,6 +396,11 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		precioUnitario = *p.PrecioVentaCentavos
 		costoUnitario = p.CostoCentavos
 	}
+	// Un pack o un producto sin costo no reciben descuento por monto (RN-31).
+	var marca MarcasMonto
+	if p.PrecioPackCentavos == nil && p.CostoReal {
+		marca = p.MontoOfertas
+	}
 
 	if agrupar {
 		for i := range v.Items {
@@ -398,7 +414,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 			if it.PrecioUnitarioCentavos != precioUnitario || it.UnidadesPorPack != unidadesPorPackLinea {
 				continue
 			}
-			if !mismaOferta(it.OfertaID, p.OfertaID) || it.TieneAjuste {
+			if !mismaOferta(it.OfertaID, p.OfertaID) || it.TieneAjuste || it.MontoOfertas != marca {
 				continue
 			}
 			if slices.ContainsFunc(p.apagadas, func(id int64) bool { return v.ajustaLinea(id, it.ID) }) {
@@ -451,6 +467,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		CostoUnitarioCentavos:  costoUnitario,
 		CostoEstimado:          !p.CostoReal,
 		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
+		MontoOfertas:           marca,
 	}
 	it, err := v.agregarItem(nuevo)
 	return it, false, err
@@ -554,6 +571,9 @@ func (v *Venta) AgregarPesablePorGramos(p ProductoTicket, gramos dinero.Milesima
 		CostoEstimado:          !p.CostoReal,
 		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
 	}
+	if p.CostoReal {
+		nuevo.MontoOfertas = p.MontoOfertas
+	}
 	return v.agregarItem(nuevo)
 }
 
@@ -656,7 +676,7 @@ func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 		if v.Items[i].ID != itemID {
 			continue
 		}
-		if v.Items[i].CantidadMilesimas <= 0 {
+		if v.Items[i].CantidadMilesimas <= 0 && !v.Items[i].EnPausa {
 			return ItemVenta{}, ErrNoExiste
 		}
 		if v.Items[i].Tipo == ItemAjuste && v.Items[i].OfertaID != nil {
@@ -683,6 +703,7 @@ func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 			ajustadoID := v.Items[i].ItemAjustadoID
 			v.Items[i].CantidadMilesimas = 0
 			v.Items[i].ImporteCentavos = 0
+			v.Items[i].EnPausa = false
 			if ajustadoID != nil {
 				v.actualizarTieneAjuste(*ajustadoID)
 			}
@@ -729,10 +750,11 @@ func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 			// Si no quedan ítems no-ajuste activos, anular también los AJUSTE globales.
 			if !v.tieneItemsNoAjusteActivos() {
 				for j := range v.Items {
-					if v.Items[j].Tipo == ItemAjuste && v.Items[j].CantidadMilesimas > 0 &&
+					if v.Items[j].Tipo == ItemAjuste && (v.Items[j].CantidadMilesimas > 0 || v.Items[j].EnPausa) &&
 						v.Items[j].ItemAjustadoID == nil {
 						v.Items[j].CantidadMilesimas = 0
 						v.Items[j].ImporteCentavos = 0
+						v.Items[j].EnPausa = false
 					}
 				}
 				v.UltimoItemID = nil

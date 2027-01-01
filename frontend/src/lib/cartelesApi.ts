@@ -45,7 +45,7 @@ export interface ModelosCartel {
   a4: string[]
 }
 
-export type TipoOfertaCartel = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
+export type TipoOfertaCartel = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA' | 'MONTO'
 
 export interface EscalonCartel {
   cantidad_desde: number
@@ -66,6 +66,8 @@ export interface Partes {
   escalones?: EscalonCartel[]
   /** Solo por categoría (RF-14): el cartel nombra la categoría y el porcentaje, sin precios. */
   categoria?: { id: number; nombre: string } | null
+  /** Solo por monto: desde qué importe vale; el cartel no lleva otro precio. */
+  monto_minimo_centavos?: number | null
   precio_centavos: number | null
   antes_centavos: number | null
   ahorro_centavos: number | null

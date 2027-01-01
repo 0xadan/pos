@@ -53,6 +53,8 @@ type participantesSalida struct {
 	MenosDejan     []productoSalida `json:"menos_dejan"`
 	MasDeja        *productoSalida  `json:"mas_deja"`
 	Afuera         []afueraSalida   `json:"afuera"`
+	ParaSumar      int              `json:"para_sumar"`
+	PorMotivo      map[string]int   `json:"por_motivo"`
 }
 
 func centavos(v *dinero.Centavos) *int64 {
@@ -80,7 +82,11 @@ func aParticipantes(p *servicio.Participantes) *participantesSalida {
 	}
 	s := &participantesSalida{Total: p.Total, Participan: p.Participan, UltimaSalidaID: p.UltimaSalidaID,
 		Comision:   comisionSalida{PB: int64(p.Comision.PB), Medio: texto(p.Comision.Medio), CuotasPB: int64(p.Comision.CuotasPB)},
-		MenosDejan: make([]productoSalida, 0, len(p.MenosDejan)), Afuera: make([]afueraSalida, 0, len(p.Afuera))}
+		MenosDejan: make([]productoSalida, 0, len(p.MenosDejan)), Afuera: make([]afueraSalida, 0, len(p.Afuera)),
+		ParaSumar: p.ParaSumar, PorMotivo: make(map[string]int, len(p.PorMotivo))}
+	for m, n := range p.PorMotivo {
+		s.PorMotivo[string(m)] = n
+	}
 	for _, e := range p.MenosDejan {
 		s.MenosDejan = append(s.MenosDejan, aProducto(e))
 	}

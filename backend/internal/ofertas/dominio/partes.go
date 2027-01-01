@@ -104,6 +104,8 @@ type PartesCartel struct {
 	Escalones []EscalonCartel `json:"escalones,omitempty"`
 	// Categoria es solo de la oferta por categoría, que no lleva productos ni precios; en los demás tipos no va.
 	Categoria *CategoriaCartel `json:"categoria,omitempty"`
+	// MontoMinimoCentavos es solo de la oferta por monto, que tampoco lleva productos ni precios.
+	MontoMinimoCentavos *int64 `json:"monto_minimo_centavos,omitempty"`
 	// ModeloPredeterminado es el que se usa siempre (clave fija o "subido:<id>"); null = el último usado (ADR 0082).
 	ModeloPredeterminado *string `json:"modelo_predeterminado"`
 
@@ -192,6 +194,10 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 		}
 		pb := int64(o.DescuentoPB)
 		p.Banda, p.Categoria, p.DescuentoPB = "OFERTA", e.Categoria, &pb
+	case TipoMonto:
+		pb, donde := int64(o.DescuentoPB), EnProductosParticipantes
+		p.Banda, p.DescuentoPB, p.Condicion = "OFERTA", &pb, &donde
+		p.MontoMinimoCentavos = entero(o.MontoMinimoCentavos)
 	default:
 		return PartesCartel{}, fmt.Errorf("cartel: tipo de oferta desconocido %q", o.Tipo)
 	}
@@ -207,8 +213,11 @@ const modeloEscalera = "escalera"
 // modeloCategoria es el cartel propio de la oferta por categoría (80 mm y A4), con las mismas reglas que el de la escalera.
 const modeloCategoria = "categoria"
 
+// modeloMonto es el cartel propio de la oferta por monto (80 mm y A4).
+const modeloMonto = "monto"
+
 // CartelPropio dice si el tipo tiene solo su cartel: no admite modelos subidos ni predeterminado.
-func CartelPropio(t TipoOferta) bool { return t == TipoEscalera || t == TipoCategoria }
+func CartelPropio(t TipoOferta) bool { return t == TipoEscalera || EnPorcentaje(t) }
 
 // Topes que acotan las multiplicaciones del cartel (los mismos de Validar y de la migración 0055).
 const (
@@ -354,6 +363,10 @@ func modelosPartes(p PartesCartel, o Oferta) Modelos {
 		m.Vertical, m.A4 = append(m.Vertical, modeloCategoria), append(m.A4, modeloCategoria)
 		return m
 	}
+	if o.Tipo == TipoMonto {
+		m.Vertical, m.A4 = append(m.Vertical, modeloMonto), append(m.A4, modeloMonto)
+		return m
+	}
 	if o.Tipo == TipoCruzada {
 		if p.DescuentoPB != nil {
 			m.A4 = append(m.A4, "porcentaje")
@@ -429,6 +442,9 @@ func Version(p PartesCartel) string {
 	}
 	if c := p.Categoria; c != nil { // solo por categoría: la versión de los demás no cambia
 		fmt.Fprintf(&b, "categoria:%d|%q\n", c.ID, c.Nombre)
+	}
+	if m := p.MontoMinimoCentavos; m != nil { // solo por monto: la versión de los demás no cambia
+		fmt.Fprintf(&b, "monto:%d\n", *m)
 	}
 	for _, esc := range p.Escalones { // solo la escalera: la versión de los demás no cambia
 		fmt.Fprintf(&b, "escalon:%d|%d\n", esc.CantidadDesde, esc.PrecioCentavos)

@@ -129,6 +129,9 @@ type ofertaSalida struct {
 	Participantes *participantesSalida `json:"participantes"`
 	Participan    *int                 `json:"participan"`
 	Salidos       *int                 `json:"salidos"`
+	// Solo en una oferta por monto; null en las demás. Ejemplo va solo en el detalle.
+	MontoMinimo *int64         `json:"monto_minimo_centavos"`
+	Ejemplo     *ejemploSalida `json:"ejemplo"`
 }
 
 type pisadaSalida struct {
@@ -214,7 +217,7 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
 		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Escalones: aEscalones(o.Escalones), Grupo: aGrupo(o.Oferta), Evaluacion: aEvaluacion(o.Evaluacion),
 		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt), ArmadaPor: texto(o.ArmadaPor),
-		Apagada: aApagada(o.Apagada, o.DeGrupo(), o.CartelSacado),
+		Apagada: aApagada(o.Apagada, o.DeGrupo(), o.CartelSacado), MontoMinimo: nulable(int64(o.MontoMinimoCentavos)),
 	}
 	if o.Categoria != nil {
 		x.Categoria = &categoriaSalida{ID: o.Categoria.ID, Nombre: o.Categoria.Nombre}

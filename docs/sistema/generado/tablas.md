@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-121 tablas y 8 vistas, tal como quedan con todas las migraciones aplicadas.
+122 tablas y 8 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -81,7 +81,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | imputacion_facturable | contabilidad | vista | - | - | 0103 | 0119 | 0 |
 | intento_cobro | pagos | no se borra | con límites | nunca | 0015 | 0015 | 5 |
 | intento_cobro_cc | contabilidad | no se borra | con límites | nunca | 0123 | 0123 | 6 |
-| item_venta | pos | no se borra | con límites | nunca | 0006 | 0120 | 5 |
+| item_venta | pos | no se borra | con límites | nunca | 0006 | 0150 | 7 |
+| item_venta_monto | pos | solo agregado | nunca | nunca | 0150 | 0150 | 4 |
 | lectura_boleta | compras_ia | solo agregado | nunca | nunca | 0044 | 0053 | 3 |
 | lectura_boleta_resultado | compras_ia | solo agregado | nunca | nunca | 0044 | 0044 | 3 |
 | lectura_boleta_revision | compras_ia | solo agregado | nunca | nunca | 0053 | 0053 | 3 |
@@ -103,7 +104,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | nota_credito_cc | fiscal | solo agregado | nunca | nunca | 0103 | 0103 | 3 |
 | nota_credito_venta | fiscal | solo agregado | nunca | nunca | 0082 | 0082 | 3 |
 | nota_turno | contabilidad | no se borra | con límites | nunca | 0037 | 0040 | 3 |
-| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0149 | 5 |
+| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0150 | 5 |
 | oferta_apagada | ofertas | no se borra | con límites | nunca | 0147 | 0147 | 5 |
 | oferta_aviso | ofertas | no se borra | con límites | nunca | 0039 | 0039 | 3 |
 | oferta_cartel | ofertas | no se borra | sí | nunca | 0114 | 0114 | 1 |
@@ -343,10 +344,16 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | intento_cobro_cc | intento_cc_sin_reemplazo | BEFORE INSERT | impide a veces: intento_cobro_cc es de solo agregado |
 | intento_cobro_cc | intento_cc_transicion | BEFORE UPDATE OF estado | impide a veces: intento_cobro_cc: transición no permitida |
 | item_venta | item_venta_oferta_existe | BEFORE INSERT | impide a veces: item_venta: la oferta no existe |
+| item_venta | item_venta_pausa_solo_curso | BEFORE UPDATE | impide a veces: item_venta: la pausa solo cambia con la venta en curso |
 | item_venta | item_venta_por_importe_fijo | BEFORE UPDATE OF por_importe | impide a veces: item_venta: por_importe no cambia |
+| item_venta | item_venta_regla_monto_fija | BEFORE UPDATE | impide a veces: item_venta: la regla del descuento por monto no cambia |
 | item_venta | item_venta_sin_delete | BEFORE DELETE | impide siempre: item_venta es de solo agregado |
 | item_venta | item_venta_sin_reemplazo | BEFORE INSERT | impide a veces: item_venta es de solo agregado |
 | item_venta | item_venta_solo_curso | BEFORE UPDATE | impide a veces: item_venta: solo se modifica cantidad en una venta EnCurso |
+| item_venta_monto | item_venta_monto_sin_delete | BEFORE DELETE | impide siempre: item_venta_monto es de solo agregado |
+| item_venta_monto | item_venta_monto_sin_reemplazo | BEFORE INSERT | impide a veces: item_venta_monto es de solo agregado |
+| item_venta_monto | item_venta_monto_sin_update | BEFORE UPDATE | impide siempre: item_venta_monto es de solo agregado |
+| item_venta_monto | item_venta_monto_tipo | BEFORE INSERT | impide a veces: item_venta_monto: solo de una oferta por monto |
 | lectura_boleta | lectura_boleta_sin_delete | BEFORE DELETE | impide siempre: lectura_boleta es de solo agregado |
 | lectura_boleta | lectura_boleta_sin_reemplazo | BEFORE INSERT | impide a veces: lectura_boleta es de solo agregado |
 | lectura_boleta | lectura_boleta_sin_update | BEFORE UPDATE | impide siempre: lectura_boleta es de solo agregado |

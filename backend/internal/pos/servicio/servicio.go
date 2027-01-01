@@ -380,6 +380,12 @@ type Repositorio interface {
 	VentaRecuperada(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, bool, error)
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
+	// AjustesMontoAnulados son los descuentos por monto que la venta tuvo y hoy están en 0.
+	AjustesMontoAnulados(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ItemVenta, error)
+	// DescuentosEnPausa son los descuentos a mano en pausa, también los de una venta que ya no está abierta.
+	DescuentosEnPausa(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ItemVenta, error)
+	// HuboDescuentoPorMonto dice si algún renglón quedó marcado para una oferta por monto.
+	HuboDescuentoPorMonto(ctx context.Context, q db.Ejecutor) (bool, error)
 	// UltimaConfirmada devuelve la última venta Confirmada del dispositivo (de
 	// cualquier turno), sin ítems, o nil si no hay (RF-47).
 	UltimaConfirmada(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
@@ -410,6 +416,9 @@ type Repositorio interface {
 	VendidoPorOferta(ctx context.Context, q db.Ejecutor) (map[int64]dinero.Milesimas, error)
 	VentasConOfertas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (map[int64][]int64, error)
 	VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error)
+	// ResumenPorMonto y UltimaVentaDeMonto alimentan «Cómo le fue» y el ejemplo de la oferta por monto (RF-14).
+	ResumenPorMonto(ctx context.Context, q db.Ejecutor, ofertaID int64, minimo dinero.Centavos, periodos []Periodo) (ResumenPorMonto, error)
+	UltimaVentaDeMonto(ctx context.Context, q db.Ejecutor, minimo dinero.Centavos) (int64, bool, error)
 	// VendidoEnOferta y VendidoDeProductos separan unidades de gramos para la oferta por categoría (RN-31).
 	VendidoEnOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) (unidades, gramos dinero.Milesimas, err error)
 	VendidoDeProductos(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time) (map[int64]dinero.Milesimas, error)
@@ -476,6 +485,8 @@ type Servicio struct {
 	comprobantes ComprobantesVenta
 	// T-PC5-01: ofertas en la línea de venta (nil = sin ofertas).
 	ofertas Ofertas
+	// avisoMontoPB es desde qué parte del monto se avisa «Le faltan…» (nil = 90 %).
+	avisoMontoPB func() dinero.PuntosBasicos
 	// T-PC5-06: comisiones de cobro y umbrales del mapa (RF-22, RN-26).
 	comisiones Comisiones
 	cfgMapa    dominio.ConfigRentabilidad
@@ -587,6 +598,8 @@ type ReservaNotaCredito struct {
 // transacción de la devolución y crea las NC PendienteCAE con su evento de emisión. Los errores son *dominio.Error.
 type NotasCredito interface {
 	Planificar(ctx context.Context, q db.Ejecutor, p PedidoNotaCredito) error
+	// Emitiria dice, con las mismas comprobaciones, si esa devolución saldría con Nota de Crédito.
+	Emitiria(ctx context.Context, q db.Ejecutor, p PedidoNotaCredito) (bool, error)
 	Reservar(ctx context.Context, tx db.Ejecutor, devolucionID int64, p PedidoNotaCredito) (ReservaNotaCredito, error)
 }
 

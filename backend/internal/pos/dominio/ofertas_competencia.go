@@ -131,7 +131,7 @@ func (v *Venta) lineasEnDisputa(delGrupo map[int64]bool, cuenta func(ItemVenta) 
 		}
 		neto := l.ImporteCentavos
 		for _, a := range v.Items {
-			if a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.ItemAjustadoID != nil && *a.ItemAjustadoID == l.ID &&
+			if a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && !a.esDeMonto() && a.ItemAjustadoID != nil && *a.ItemAjustadoID == l.ID &&
 				(a.OfertaID == nil || !delGrupo[*a.OfertaID]) {
 				var err error
 				if neto, err = sumarCentavos(neto, a.ImporteCentavos); err != nil {

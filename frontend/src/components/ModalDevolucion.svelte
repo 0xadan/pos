@@ -6,7 +6,7 @@
   // fiada (casillas y lo que pasa a deber) y anular toda la venta (devolución total). Nunca afirma un reintegro
   // automático. El PIN del Dueño se escribe en la misma ventana (con el Dueño verificado no hace falta) y viaja en
   // el POST /api/ventas/{id}/devoluciones de siempre.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import type { ComprobanteVenta } from '../lib/comprobantesApi'
@@ -27,6 +27,7 @@
     type Cantidades,
   } from '../lib/devolucionCantidades'
   import type { ClienteDevolucionesApi, DetalleVenta, PedidoDevolucionVenta, ResultadoDevolucion } from '../lib/devolucionesApi'
+  import { usaPreviaDevolucion, vistaDevolucionMonto, type EstadoPreviaDevolucion } from '../lib/devolucionMonto'
   import { alternarFactura, alternarSinNC, eleccionesPorMedio, mediosConSaldo, nombreMedio, validarDevolucion } from '../lib/devolucionForm'
   import { renglonesResumen, seDevuelveRepite } from '../lib/devolucionResumen'
   import { avisoFacturas, bloqueoDeVenta, debeRecargarFacturas, type EstadoFacturas } from '../lib/notaCredito'
@@ -69,7 +70,7 @@
     detalle: DetalleVenta
     comprobantes: ComprobanteVenta[]
     estadoFacturas: EstadoFacturas
-    devolucionesApi: Pick<ClienteDevolucionesApi, 'registrarDevolucion'>
+    devolucionesApi: Pick<ClienteDevolucionesApi, 'registrarDevolucion'> & Partial<Pick<ClienteDevolucionesApi, 'previaDevolucion'>>
     /** «Anular toda la venta»: todo al máximo (devolución total). */
     anular?: boolean
     onReintentarFacturas: () => void
@@ -123,10 +124,40 @@
   const textoAviso = $derived(avisoFacturas(estadoFacturas))
 
   const total = $derived(esDevolucionTotal(items, cantidades))
-  const monto = $derived(total ? detalle.remanenteCentavos : montoDevolucion(items, cantidades))
+  // T-NUE-160: con descuento por monto, lo que se devuelve en una parcial lo dice la previa del backend (RN-18).
+  const elegidos = $derived(items.flatMap((it) => ((cantidades[it.itemId] ?? 0) > 0 ? [{ itemId: it.itemId, cantidadMilesimas: cantidades[it.itemId] }] : [])))
+  const conPrevia = $derived(usaPreviaDevolucion(detalle.venta.items) && !total && elegidos.length > 0)
+  let reintento = $state(0)
+  const clavePrevia = $derived(conPrevia ? `${reintento}|${elegidos.map((e) => `${e.itemId}:${e.cantidadMilesimas}`).join(',')}` : null)
+  let respuestaPrevia = $state<{ clave: string; estado: EstadoPreviaDevolucion } | null>(null)
+  let pedidoPrevia = 0
+  $effect(() => {
+    const clave = clavePrevia
+    if (clave === null) return
+    const n = ++pedidoPrevia
+    const llego = (estado: EstadoPreviaDevolucion): void => {
+      if (n === pedidoPrevia) respuestaPrevia = { clave, estado }
+    }
+    const pedido = untrack(() => devolucionesApi.previaDevolucion?.(detalle.venta.id, { total: false, items: elegidos }))
+    pedido?.then(
+      (previa) => llego({ fase: 'lista', previa }),
+      (error: unknown) => llego({ fase: 'error', error }),
+    )
+  })
+  const estadoPrevia = $derived<EstadoPreviaDevolucion>(respuestaPrevia !== null && respuestaPrevia.clave === clavePrevia ? respuestaPrevia.estado : { fase: 'calculando' })
+  const previa = $derived(conPrevia && estadoPrevia.fase === 'lista' ? estadoPrevia.previa : null)
+  const vistaMonto = $derived(conPrevia ? vistaDevolucionMonto(estadoPrevia, detalle.venta.descuentoMonto?.montoMinimoCentavos ?? null) : null)
+  /** Sin importe todavía (o sin plata): no hay reparto que mostrar ni nada que registrar. */
+  const sinImporte = $derived(vistaMonto !== null && !vistaMonto.habilitado)
 
-  // Con un solo medio, el tramo es todo lo que vuelve (no hay nada que repartir a mano).
+  const monto = $derived(total ? detalle.remanenteCentavos : conPrevia ? (previa?.montoCentavos ?? 0) : montoDevolucion(items, cantidades))
+
+  // Con un solo medio, el tramo es todo lo que vuelve (no hay nada que repartir a mano). Con la previa, los medios
+  // arrancan con su reparto hasta que el cajero escribe otro.
   const tramosEfectivos = $derived.by<Record<string, string>>(() => {
+    if (esMixto && previa !== null && Object.keys(tramosTexto).length === 0) {
+      return Object.fromEntries(previa.medios.filter((p) => p.montoCentavos > 0).map((p) => [p.medio, centavosAEntrada(p.montoCentavos)]))
+    }
     if (esMixto) return tramosTexto
     const m = mediosActivos[0]
     return m ? { [m.medio]: centavosAEntrada(monto) } : {}
@@ -135,7 +166,7 @@
   const porMedio = $derived.by(() => {
     if (!esMixto) return mediosActivos.slice(0, 1).map((m) => ({ medio: m.medio, montoCentavos: monto }))
     if (total) return mediosActivos.map((m) => ({ medio: m.medio, montoCentavos: m.disponible }))
-    return mediosActivos.map((m) => ({ medio: m.medio, montoCentavos: parsearCentavos(tramosTexto[m.medio] ?? '') ?? 0 }))
+    return mediosActivos.map((m) => ({ medio: m.medio, montoCentavos: parsearCentavos(tramosEfectivos[m.medio] ?? '') ?? 0 }))
   })
   const renglones = $derived(renglonesResumen({ montoCentavos: monto, porMedio, elecciones, eleccionNC, comprobantes, total }))
   const textoMotivo = $derived(
@@ -157,7 +188,7 @@
     m === 'EFECTIVO' ? 'Devolvele en efectivo' : m === 'FIADO' ? 'Se descuenta de la cuenta del cliente' : (ROTULO_ANULAR[m] && m !== 'TARJETA' ? ROTULO_ANULAR[m] : `Devolvele por ${nombreMedio(m)}`)
 
   const guardaRafaga = crearGuardaRafaga<{ pin: string; motivoOtro: string; tramosTexto: Record<string, string>; kilosTexto: Record<number, string> }>({
-    capturar: () => ({ pin, motivoOtro, tramosTexto: { ...tramosTexto }, kilosTexto: { ...kilosTexto } }),
+    capturar: () => ({ pin, motivoOtro, tramosTexto: { ...tramosEfectivos }, kilosTexto: { ...kilosTexto } }),
     aplicar: (s) => {
       pin = s.pin
       motivoOtro = s.motivoOtro
@@ -220,6 +251,10 @@
   /** Enter o el botón del pie: valida y registra. */
   export function confirmar(): void {
     if (enviando) return
+    if (sinImporte) {
+      audio.error()
+      return
+    }
     const conError = items.find((it) => errorKilos[it.itemId])
     if (conError) {
       audio.error()
@@ -372,6 +407,35 @@
   {/if}
 {/snippet}
 
+<!-- T-NUE-160: «Se devuelve» según la previa (láminas C-Devolucion-*). -->
+{#snippet seDevuelveMonto()}
+  {#if vistaMonto}
+    <div class="flex flex-col gap-2.5" data-testid="devolucion-monto">
+      <div class="rounded-control border border-linea px-3 py-2">
+        <div class="text-minimo font-bold text-tinta-suave">Se devuelve</div>
+        <div class="text-precio leading-tight font-black tracking-[-0.03em] {vistaMonto.habilitado ? '' : 'text-tinta-suave'}">{vistaMonto.seDevuelve}</div>
+      </div>
+      {#if vistaMonto.renglones.length > 0}
+        <div class="rounded-control border border-linea text-control">
+          {#each vistaMonto.renglones as r (r.rotulo)}
+            <div class="flex min-h-9 items-center gap-2 border-b border-linea-renglon px-3 py-1 last:border-b-0">
+              <span class="min-w-0 flex-1">{r.rotulo}{#if r.nota}<span class="block text-detalle text-tinta-suave">{r.nota}</span>{/if}</span>
+              <b class="whitespace-nowrap">{r.valor}</b>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if vistaMonto.aviso}
+        <Aviso tipo="error" rol="alert" titulo={vistaMonto.aviso}>
+          {#snippet acciones()}
+            {#if vistaMonto.reintentar}<Boton tamano="chico" sinFoco data-testid="devolucion-reintentar" onclick={() => (reintento += 1)}>Probar de nuevo</Boton>{/if}
+          {/snippet}
+        </Aviso>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet campoMotivo()}
   <Campo
     bind:elemento={campoOtro}
@@ -495,6 +559,8 @@
       {/each}
     </div>
     <Aviso tipo="info" titulo={cliente ? `La venta fue fiada a ${cliente.nombre}.` : 'La venta fue fiada.'} texto="No sale plata de la caja: se le descuenta de lo que debe." />
+    {@render seDevuelveMonto()}
+    {#if !sinImporte}
     <div class="rounded-control border border-linea text-control" data-testid="devolucion-resumen">
       {#if cliente}
         <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
@@ -514,6 +580,7 @@
     {#each notasCredito as r, i (i)}
       <Aviso tipo="info" titulo="Sale la Nota de Crédito C" texto={r.despues.trim()} />
     {/each}
+    {/if}
     {@render campoMotivo()}
     {@render lineaError()}
     {@render candado('La devolución pide el PIN del Dueño.')}
@@ -565,12 +632,15 @@
         {/if}
       </div>
       <div class="flex min-w-0 flex-1 flex-col gap-2.5">
-        {#if !seDevuelveRepite(porMedio, monto)}
+        {#if vistaMonto}
+          {@render seDevuelveMonto()}
+        {:else if !seDevuelveRepite(porMedio, monto)}
           <div class="rounded-control border border-linea px-3 py-2">
             <div class="text-minimo font-bold text-tinta-suave">Se devuelve</div>
             <div class="text-precio leading-tight font-black tracking-[-0.03em]">{formatearPantalla(monto)}</div>
           </div>
         {/if}
+        {#if !sinImporte}
         <div class="rounded-control border border-linea text-control" data-testid="devolucion-resumen">
           {#each porMedio as p (p.medio)}
             <div class="flex min-h-9 items-center gap-2 border-b border-linea-renglon px-3 last:border-b-0">
@@ -582,7 +652,7 @@
             <p class="m-0 border-t border-linea-renglon px-3 py-2">{r.antes}<b>{r.negrita}</b>{r.despues}</p>
           {/each}
         </div>
-        {#if monto > 0 && notasCredito.length === 0 && !bloqueo && estadoFacturas === 'listo' && !hayQueElegir}
+        {#if monto > 0 && notasCredito.length === 0 && !bloqueo && estadoFacturas === 'listo' && !hayQueElegir && !previa?.notaCredito}
           <Aviso tipo="info" titulo="No sale nota de crédito." texto="Lo devuelto no tiene una factura para anular." />
         {/if}
         {#if mostrarReparto && !total}
@@ -594,17 +664,18 @@
                 inputmode="decimal"
                 derecha
                 placeholder="0"
-                value={tramosTexto[m.medio] ?? ''}
+                value={tramosEfectivos[m.medio] ?? ''}
                 oninput={(ev) => {
                   const v = (ev.currentTarget as HTMLInputElement).value
                   if (guardaRafaga.restaurarSi(ev, (s) => v === (s.tramosTexto[m.medio] ?? ''))) return
-                  tramosTexto = { ...tramosTexto, [m.medio]: v }
+                  tramosTexto = { ...tramosEfectivos, [m.medio]: v }
                   error = null
                 }}
               />
             {/if}
             {@render eleccionFactura(m.medio)}
           {/each}
+        {/if}
         {/if}
       </div>
     </div>
@@ -616,9 +687,9 @@
       variante="peligro-lleno"
       sinFoco
       data-testid="btn-confirmar-devolucion"
-      disabled={enviando || bloqueo !== null}
-      aria-label={enviando || sinPin ? undefined : anular ? 'Anular la venta · PIN' : `Devolver ${formatearPantalla(monto)} · PIN`}
-      onclick={() => confirmar()}>{enviando ? 'Registrando…' : anular ? 'Anular la venta' : `Devolver ${formatearPantalla(monto)}`}</Boton
+      disabled={enviando || bloqueo !== null || sinImporte}
+      aria-label={enviando || sinPin || sinImporte ? undefined : anular ? 'Anular la venta · PIN' : `Devolver ${formatearPantalla(monto)} · PIN`}
+      onclick={() => confirmar()}>{enviando ? 'Registrando…' : anular ? 'Anular la venta' : (vistaMonto?.boton ?? `Devolver ${formatearPantalla(monto)}`)}</Boton
     >
   {/snippet}
 </Ventana>

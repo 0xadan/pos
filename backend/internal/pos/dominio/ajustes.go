@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +44,10 @@ type PedidoSenaEnvase struct {
 
 // AgregarAjuste agrega una línea AJUSTE (recargo E o descuento D) al ticket EnCurso,
 // usando aritmética entera en shared/dinero y sin mutar la venta si falla (RN-08, RNF-12).
-func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time) (ItemVenta, error) {
+//
+// montos es la lista de ofertas del ticket (solo importa si hay alguna MONTO): un descuento se
+// calcula sin el de monto, un recargo al total sobre lo ya descontado y después corre AplicarMonto.
+func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time, montos ...OfertaTicket) (ItemVenta, error) {
 	if v == nil {
 		return ItemVenta{}, ErrTicketVacioCobro
 	}
@@ -74,9 +78,14 @@ func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time) (ItemVenta, err
 		}
 	}
 
+	soloMontos, _ := separarMontos(montos)
+	hayMonto := len(soloMontos) > 0
+	// Con una oferta por monto, un descuento se mide como si esa no estuviera.
+	sinMonto := hayMonto && req.Tipo == AjusteDescuento
+
 	var totalActual dinero.Centavos
 	for _, it := range v.Items {
-		if it.CantidadMilesimas <= 0 {
+		if it.CantidadMilesimas <= 0 || sinMonto && it.esDeMonto() {
 			continue
 		}
 		var err error
@@ -105,7 +114,7 @@ func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time) (ItemVenta, err
 		}
 		netoItem = v.Items[idxItem].ImporteCentavos
 		for _, it := range v.Items {
-			if it.Tipo == ItemAjuste && it.CantidadMilesimas > 0 &&
+			if it.Tipo == ItemAjuste && it.CantidadMilesimas > 0 && !(sinMonto && it.esDeMonto()) &&
 				it.ItemAjustadoID != nil && *it.ItemAjustadoID == idBuscado {
 				var err error
 				netoItem, err = sumarCentavos(netoItem, it.ImporteCentavos)
@@ -115,6 +124,16 @@ func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time) (ItemVenta, err
 			}
 		}
 		itemAjustadoID = &idBuscado
+	} else if sinMonto {
+		// Los descuentos al total en pausa se suman con el nuevo.
+		for _, it := range v.Items {
+			if it.EnPausa {
+				var err error
+				if totalActual, err = sumarCentavos(totalActual, it.PrecioUnitarioCentavos); err != nil {
+					return ItemVenta{}, err
+				}
+			}
+		}
 	}
 
 	base := totalActual
@@ -189,6 +208,7 @@ func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time) (ItemVenta, err
 		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
 	}
 
+	previos, prevUltimo, totalAntes := slices.Clone(v.Items), v.UltimoItemID, v.TotalFinalCentavos
 	agregado, err := v.agregarItem(nuevo)
 	if err != nil {
 		return ItemVenta{}, err
@@ -196,7 +216,22 @@ func (v *Venta) AgregarAjuste(req PedidoAjuste, ahora time.Time) (ItemVenta, err
 	if idxItem >= 0 {
 		v.Items[idxItem].TieneAjuste = true
 	}
-	return agregado, nil
+	if !hayMonto {
+		return agregado, nil
+	}
+	_, err = v.AplicarMonto(montos, ahora)
+	if err == nil && req.Tipo == AjusteDescuento && v.TotalFinalCentavos > totalAntes {
+		err = DatosInvalidos("Con ese descuento el cliente pagaría más: pierde el descuento por monto.")
+	}
+	if err != nil {
+		v.Items, v.UltimoItemID = previos, prevUltimo
+		if errTotales := v.RecalcularTotales(); errTotales != nil {
+			return ItemVenta{}, errTotales
+		}
+		return ItemVenta{}, err
+	}
+	// Puede haber quedado en pausa.
+	return v.Items[slices.IndexFunc(v.Items, func(it ItemVenta) bool { return it.ID == agregado.ID })], nil
 }
 
 // AgregarSenaOEnvase agrega una línea SENA o ENVASE al ticket EnCurso (RF-35).

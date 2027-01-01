@@ -96,6 +96,19 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 | Sale un producto de una por categoría (costo, comisión, categoría o baja) | Sale en la misma transacción del cambio; no vuelve solo, aunque vuelva a cumplir | «Salió N producto» en Ofertas y en Hoy, hasta aceptarlo con «Sumarlo» (queda en la auditoría) |
 | La idea aceptada ya no sale de las ventas | No se crea nada | Que hay que actualizar las ideas |
 
+## Oferta por monto en la caja
+
+1. Al cargar un producto participante, la caja fija su marca (`item_venta_monto`). Un producto que no está marcado
+   suma para llegar al importe, pero no recibe el descuento.
+2. Al final del ticket, `AplicarMonto` calcula la base (lo que llega al importe) y reparte un `AJUSTE` por renglón, con la
+   regla de la venta guardada. El cliente ve un solo renglón.
+3. Con un descuento a mano al total: se aplica el que más le conviene al cliente. El que pierde queda en pausa y vuelve
+   si el otro cae.
+4. Cuando falta poco para el importe, la tarjeta «Le faltan $X para el 5 % de descuento» aparece desde el 90 % (sin
+   botón «Agregar», como las demás). Se calla con «No, gracias» en ese ticket.
+
+Detalle y contrato: [oferta por monto](../modulos/ofertas-monto.md).
+
 ## Dónde tocar
 
 | Cambio | Dónde |

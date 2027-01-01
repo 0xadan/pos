@@ -3,6 +3,7 @@
 import { W, envolver } from './dibujo'
 import { porcentajeDePB } from '../../../lib/cartelesTextos'
 import type { Partes } from '../../../lib/cartelesApi'
+import { formatearPantalla } from '../../../lib/dinero'
 import { fechaDMA4, textoDiasElegidos } from '../../../lib/fechaAR'
 
 export const MENOS = 'MENOS'
@@ -25,6 +26,16 @@ export function textosCategoria(p: Partes): TextosCategoria {
     dias: todos ? null : textoDiasElegidos(p.vigencia.dias_semana),
     hasta: `${todos ? 'Hasta' : 'hasta'} el ${fecha}`,
   }
+}
+
+/** Nombre del dibujo para el lector de pantalla; el de monto no repite el importe. */
+export function etiquetaCartel(p: Partes): string {
+  return p.tipo === 'MONTO' ? 'Cartel de descuento por monto' : `Cartel ${p.titulo}`
+}
+
+/** «llevando $30.000 o más», la línea propia del cartel por monto (láminas P-Cartel-monto-*, T-NUE-160). */
+export function textoLlevando(p: Partes): string {
+  return `llevando ${formatearPantalla(p.monto_minimo_centavos ?? 0)} o más`
 }
 
 /** Un nombre que no entra va en dos renglones parejos: «YERBAS E» / «INFUSIONES». */

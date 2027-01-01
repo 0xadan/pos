@@ -100,11 +100,14 @@ export interface EstadoTicket {
   agregarSenaEnvase(p: PedidoAgregarSenaEnvase): Promise<boolean>
 }
 
+/** Los renglones que se ven, con los del descuento por monto (T-NUE-160). */
+const renglonesDe = (v: VentaTicket | null) => ordenarTicket(v?.items ?? [], v)
+
 function seleccionPorDefecto(v: VentaTicket | null): number | null {
-  const orden = ordenarTicket(v?.items ?? [])
+  const orden = renglonesDe(v)
   if (v === null || orden.length === 0) return null
   // El último agregado nunca es el ajuste de una oferta (AD-7).
-  const visibles = orden.filter((i) => !esAjusteOferta(i))
+  const visibles = orden.filter((i) => !esAjusteOferta(i) && !i.enPausa)
   if (visibles.length === 0) return orden[orden.length - 1].id
   if (v.ultimoItemId !== null && visibles.some((i) => i.id === v.ultimoItemId)) {
     return v.ultimoItemId
@@ -182,7 +185,7 @@ export function crearEstadoTicket(
       estado.error = null
       if (v === null || v.items.length === 0) {
         estado.itemSeleccionadoId = null
-      } else if (estado.itemSeleccionadoId === null || !v.items.some((i) => i.id === estado.itemSeleccionadoId)) {
+      } else if (estado.itemSeleccionadoId === null || !renglonesDe(v).some((i) => i.id === estado.itemSeleccionadoId)) {
         fijarPorDefecto(v)
       }
     } catch (e) {
@@ -200,7 +203,7 @@ export function crearEstadoTicket(
   async function sacarSeleccionado(pedir: (itemId: number) => Promise<VentaTicket>): Promise<void> {
     if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
     const itemId = estado.itemSeleccionadoId
-    const idxPrevio = ordenarTicket(estado.venta.items).findIndex((i) => i.id === itemId)
+    const idxPrevio = renglonesDe(estado.venta).findIndex((i) => i.id === itemId)
     if (idxPrevio === -1) return
 
     estado.enviando = true
@@ -209,7 +212,7 @@ export function crearEstadoTicket(
       const v = await pedir(itemId)
       lectura++
       estado.venta = v
-      const orden = ordenarTicket(v.items)
+      const orden = renglonesDe(v)
       if (orden.length === 0) {
         estado.itemSeleccionadoId = null
       } else if (orden.some((i) => i.id === itemId)) {
@@ -289,7 +292,7 @@ export function crearEstadoTicket(
     },
 
     moverSeleccion(delta) {
-      const items = ordenarTicket(estado.venta?.items ?? [])
+      const items = renglonesDe(estado.venta)
       if (items.length === 0) return
       const idx = items.findIndex((i) => i.id === estado.itemSeleccionadoId)
       if (idx === -1) {
@@ -303,7 +306,7 @@ export function crearEstadoTicket(
     },
 
     seleccionarItem(itemId) {
-      if (!estado.venta?.items.some((i) => i.id === itemId)) return
+      if (!renglonesDe(estado.venta).some((i) => i.id === itemId) && !estado.venta?.items.some((i) => i.id === itemId)) return
       estado.itemSeleccionadoId = itemId
       estado.seleccionManual = true
     },
@@ -562,7 +565,7 @@ export function crearEstadoTicket(
         estado.venta = v
         if (v === null || v.items.length === 0) {
           estado.itemSeleccionadoId = null
-        } else if (estado.itemSeleccionadoId === null || !v.items.some((i) => i.id === estado.itemSeleccionadoId)) {
+        } else if (estado.itemSeleccionadoId === null || !renglonesDe(v).some((i) => i.id === estado.itemSeleccionadoId)) {
           fijarPorDefecto(v)
         }
         estado.codigoInexistente = null

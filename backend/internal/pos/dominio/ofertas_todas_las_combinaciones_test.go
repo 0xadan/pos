@@ -238,6 +238,7 @@ func TestAplicarOfertas_IgualQueTodasLasCombinaciones(t *testing.T) {
 				items = append(items, ofLinea(int64(len(items)+1), p, con.OfertaID, n, int64(*con.PrecioVentaCentavos)))
 			}
 		}
+		base := slices.Clone(items)
 		v := ofVenta(t, items...)
 		if _, err := v.AplicarOfertas(ofertas, ofAhora); err != nil {
 			t.Fatal(err)
@@ -245,6 +246,7 @@ func TestAplicarOfertas_IgualQueTodasLasCombinaciones(t *testing.T) {
 		if got, quiero := normal-int64(v.TotalFinalCentavos), mejorAMano(ofertas, libres, precio); got != quiero {
 			t.Fatalf("caso %d: descuenta %d; la mejor combinación, %d\nlibres %v\nprecios %v\nofertas %+v", caso, got, quiero, libres, precio, ofertas)
 		}
+		controlarMontoAlFinal(t, caso, ofertas, base, v) // T-NUE-160: la oferta por monto no cambia a las demás
 	}
 }
 

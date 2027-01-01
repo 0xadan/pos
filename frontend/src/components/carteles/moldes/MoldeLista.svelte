@@ -3,7 +3,7 @@
   // CartelLista del lienzo, con los textos y números de `Partes` (RF-16, ADR 0068). La pantalla no calcula
   // plata: solo da forma a lo que trae el backend.
   import Dibujo from './Dibujo.svelte'
-  import { EN_PARTICIPANTES, textosCategoria } from './dibujoCategoria'
+  import { EN_PARTICIPANTES, textoLlevando, textosCategoria } from './dibujoCategoria'
   import { BLANCO, BORDE, L, R, T, W, badge, pie, precio, tach, type El } from './dibujo'
   import { TEXTOS_CARTEL, datosCartel, rangoFechas } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
@@ -48,10 +48,12 @@
     if (sub) o.push(T(medio, 21.5, sub, 3.6, { a: 'middle', fill: BLANCO, maxw: VW - 2 }))
     let y = 26
     for (const p of lista) {
-      if (p.tipo === 'CATEGORIA') {
-        // Lámina P-Lista-ofertas-categoria: la categoría y «10 % menos», sin precios.
+      if (p.tipo === 'CATEGORIA' || p.tipo === 'MONTO') {
+        // Láminas P-Lista-ofertas-categoria y -monto: la categoría (o «Llevando $30.000 o más») y «10 % menos».
         const t = textosCategoria(p)
-        for (const [i, linea] of partir(t.categoria, VW - 4).entries()) {
+        const llevando = textoLlevando(p)
+        const titulo = p.tipo === 'MONTO' ? llevando.charAt(0).toUpperCase() + llevando.slice(1) : t.categoria
+        for (const [i, linea] of partir(titulo, VW - 4).entries()) {
           if (i > 0) y += INTERLINEA
           o.push(T(BORDE, y + 5, linea, LETRA, { maxw: VW - 4 }))
         }

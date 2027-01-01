@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1111 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1118 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -593,6 +593,12 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | item_venta.devuelto_milesimas | INTEGER | obligatoria, por defecto 0 | - |
 | item_venta.created_at | TEXT | obligatoria | - |
 | item_venta.por_importe | INTEGER | obligatoria, por defecto 0 | - |
+| item_venta.monto_minimo_centavos | INTEGER | - | - |
+| item_venta.monto_descuento_pb | INTEGER | - | - |
+| item_venta.en_pausa | INTEGER | obligatoria, por defecto 0 | - |
+| item_venta_monto.item_venta_id | INTEGER | clave primaria | item_venta.id |
+| item_venta_monto.oferta_id | INTEGER | clave primaria | oferta.id |
+| item_venta_monto.created_at | TEXT | obligatoria | - |
 | lectura_boleta.id | INTEGER | clave primaria | - |
 | lectura_boleta.boleta_token | TEXT | obligatoria | - |
 | lectura_boleta.proveedor_id | INTEGER | obligatoria | proveedor.id |
@@ -791,6 +797,7 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | oferta.bajo_piso_autorizada | INTEGER | obligatoria, por defecto 0 | - |
 | oferta.categoria_id | INTEGER | - | categoria.id |
 | oferta.salidas_vistas_id | INTEGER | obligatoria, por defecto 0 | - |
+| oferta.monto_minimo_centavos | INTEGER | - | - |
 | oferta_apagada.id | INTEGER | clave primaria | - |
 | oferta_apagada.oferta_id | INTEGER | obligatoria | oferta.id |
 | oferta_apagada.motivo | TEXT | obligatoria | - |

@@ -54,6 +54,8 @@ type Catalogo interface {
 	ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error)
 	// ProductosDeCategoria son los activos de la categoría, por nombre, leídos de una vez: sin códigos ni fotos.
 	ProductosDeCategoria(ctx context.Context, q db.Ejecutor, categoriaID int64) ([]dominio.ItemOferta, error)
+	// ProductosActivos son todos los activos (oferta por monto), de una vez y sin códigos ni fotos.
+	ProductosActivos(ctx context.Context, q db.Ejecutor) ([]dominio.ItemOferta, error)
 	// ProductosPorID es ProductosParaOferta leído de una vez y sin códigos de barras (la caja, en cada escaneo).
 	ProductosPorID(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error)
 	// NombreCategoria dice si la categoría existe y está activa.
@@ -139,6 +141,8 @@ type Repositorio interface {
 	// Participantes son las filas vigentes de la oferta, por producto.
 	Participantes(ctx context.Context, q db.Ejecutor, ofertaID int64) (map[int64]dominio.FilaParticipante, error)
 	AgregarParticipante(ctx context.Context, q db.Ejecutor, p Participacion) error
+	// ParticipaSegunLoGuardado dice si la última fila de ese producto en la oferta es de entrada.
+	ParticipaSegunLoGuardado(ctx context.Context, q db.Ejecutor, ofertaID, productoID int64) (bool, error)
 	FijarSalidasVistas(ctx context.Context, q db.Ejecutor, ofertaID, hasta int64) error
 }
 

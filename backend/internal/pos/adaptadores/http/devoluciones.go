@@ -272,6 +272,90 @@ type registrarDevolucionEntrada struct {
 	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
+type medioDevolucionSalida struct {
+	Medio         string `json:"medio"`
+	MontoCentavos int64  `json:"monto_centavos"`
+}
+
+type previaDevolucionSalida struct {
+	MontoCentavos            int64                   `json:"monto_centavos"`
+	PagadoCentavos           int64                   `json:"pagado_centavos"`
+	DescuentoPerdidoCentavos int64                   `json:"descuento_perdido_centavos"`
+	Medios                   []medioDevolucionSalida `json:"medios"`
+	NotaCredito              bool                    `json:"nota_credito"`
+}
+
+// leerTramos valida los tramos de una devolución o de su previa.
+func leerTramos(entrada []tramoDevolucionEntrada) ([]dominio.TramoDevolucion, error) {
+	tramos := make([]dominio.TramoDevolucion, 0, len(entrada))
+	for _, tr := range entrada {
+		if tr.Medio == nil || tr.MontoCentavos == nil {
+			return nil, dominio.DatosInvalidos("Cada tramo de devolución necesita medio y monto.")
+		}
+		t := dominio.TramoDevolucion{
+			Medio:         dominio.MedioPago(*tr.Medio),
+			MontoCentavos: dinero.Centavos(*tr.MontoCentavos),
+		}
+		if tr.ComprobanteID != nil {
+			if *tr.ComprobanteID <= 0 {
+				return nil, dominio.DatosInvalidos("Esa factura no es válida.")
+			}
+			t.ComprobanteID = *tr.ComprobanteID
+		}
+		if tr.SinNotaCredito != nil {
+			t.SinNotaCredito = *tr.SinNotaCredito
+		}
+		if t.SinNotaCredito && t.ComprobanteID != 0 {
+			return nil, dominio.DatosInvalidos("Elegí una factura o marcá \"Sin nota de crédito\", no las dos.")
+		}
+		tramos = append(tramos, t)
+	}
+	return tramos, nil
+}
+
+// previaDevolucion responde cuánto daría la devolución marcada, sin registrarla (T-NUE-160, RN-18).
+func (m *manejador) previaDevolucion(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Esa venta no es válida."))
+		return
+	}
+	var e struct {
+		Total  *bool                    `json:"total"`
+		Items  []itemDevolucionEntrada  `json:"items"`
+		Tramos []tramoDevolucionEntrada `json:"tramos"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Total == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la devolución no son válidos."))
+		return
+	}
+	p := servicio.PreviaDevolucionPedido{VentaID: id, Total: *e.Total}
+	for _, it := range e.Items {
+		if it.ItemID == nil || it.CantidadMilesimas == nil {
+			m.responderFallo(w, r, dominio.DatosInvalidos("Cada ítem a devolver necesita id y cantidad."))
+			return
+		}
+		p.Items = append(p.Items, dominio.ItemDevolucionSolicitado{ItemID: *it.ItemID, CantidadMilesimas: dinero.Milesimas(*it.CantidadMilesimas)})
+	}
+	if p.Tramos, err = leerTramos(e.Tramos); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	pr, err := m.svc.PreviaDevolucion(r.Context(), p)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	medios := make([]medioDevolucionSalida, 0, len(pr.Medios))
+	for _, t := range pr.Medios {
+		medios = append(medios, medioDevolucionSalida{Medio: string(t.Medio), MontoCentavos: int64(t.MontoCentavos)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, previaDevolucionSalida{
+		MontoCentavos: int64(pr.MontoCentavos), PagadoCentavos: int64(pr.PagadoCentavos),
+		DescuentoPerdidoCentavos: int64(pr.DescuentoPerdidoCentavos), Medios: medios, NotaCredito: pr.NotaCredito,
+	})
+}
+
 func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -301,31 +385,10 @@ func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 
-	tramos := make([]dominio.TramoDevolucion, 0, len(e.Tramos))
-	for _, tr := range e.Tramos {
-		if tr.Medio == nil || tr.MontoCentavos == nil {
-			m.responderFallo(w, r, dominio.DatosInvalidos("Cada tramo de devolución necesita medio y monto."))
-			return
-		}
-		t := dominio.TramoDevolucion{
-			Medio:         dominio.MedioPago(*tr.Medio),
-			MontoCentavos: dinero.Centavos(*tr.MontoCentavos),
-		}
-		if tr.ComprobanteID != nil {
-			if *tr.ComprobanteID <= 0 {
-				m.responderFallo(w, r, dominio.DatosInvalidos("Esa factura no es válida."))
-				return
-			}
-			t.ComprobanteID = *tr.ComprobanteID
-		}
-		if tr.SinNotaCredito != nil {
-			t.SinNotaCredito = *tr.SinNotaCredito
-		}
-		if t.SinNotaCredito && t.ComprobanteID != 0 {
-			m.responderFallo(w, r, dominio.DatosInvalidos("Elegí una factura o marcá \"Sin nota de crédito\", no las dos."))
-			return
-		}
-		tramos = append(tramos, t)
+	tramos, err := leerTramos(e.Tramos)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
 	}
 
 	var pin registro.Secreto

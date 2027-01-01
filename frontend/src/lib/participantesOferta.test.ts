@@ -255,8 +255,8 @@ describe('RF-14 RN-31: la ficha', () => {
     ...p,
   })
 
-  it('el selector tiene seis tipos en el orden de las láminas, sin monto ni sorteos', () => {
-    expect(Object.values(TEXTO_TIPO)).toEqual(['Precio', 'Por cantidad', 'Escalera', 'Combo', 'Venta cruzada', 'Por categoría'])
+  it('el selector tiene los tipos en el orden de las láminas, sin sorteos (T-NUE-160 sumó «Por monto»)', () => {
+    expect(Object.values(TEXTO_TIPO)).toEqual(['Precio', 'Por cantidad', 'Escalera', 'Combo', 'Venta cruzada', 'Por categoría', 'Por monto'])
   })
 
   it('una oferta nueva arranca sin categoría', () => {

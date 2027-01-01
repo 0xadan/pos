@@ -18,7 +18,17 @@ type Cartel struct {
 	Vigencia  string
 }
 
-// EnProductosParticipantes es lo que dicen el cartel y WhatsApp de una oferta por categoría (RF-16).
+// llevandoDesde es «llevando $30.000 o más», de la oferta por monto.
+func llevandoDesde(monto dinero.Centavos) string {
+	return "llevando " + dinero.FormatearPantalla(monto) + " o más"
+}
+
+// FraseMonto es «*5 % menos* llevando $30.000 o más, en productos participantes», el renglón de WhatsApp.
+func FraseMonto(descuento dinero.PuntosBasicos, monto dinero.Centavos) string {
+	return "*" + FormatearPorcentaje(descuento) + " menos* " + llevandoDesde(monto) + ", " + EnProductosParticipantes
+}
+
+// EnProductosParticipantes es lo que dicen el cartel y WhatsApp de una oferta en porcentaje (RF-16).
 const EnProductosParticipantes = "en productos participantes"
 
 // FraseCategoria es «*10 % menos* en Lácteos, en productos participantes», el renglón de WhatsApp: sin precios.
@@ -48,6 +58,9 @@ func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error)
 		}
 	case TipoCategoria: // sin precios; el nombre de la categoría lo suma el servicio
 		c.Destacado, c.Detalle = FormatearPorcentaje(o.DescuentoPB)+" menos", EnProductosParticipantes
+	case TipoMonto:
+		c.Destacado = FormatearPorcentaje(o.DescuentoPB) + " menos"
+		c.Detalle = llevandoDesde(o.MontoMinimoCentavos) + ", " + EnProductosParticipantes
 	case TipoCruzada:
 		t := TextosDeCruzada(o)
 		c.Destacado, c.Detalle = t.Menos, t.Frase()

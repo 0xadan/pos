@@ -103,6 +103,19 @@ func (a *Adaptador) ProductosDeCategoria(ctx context.Context, q db.Ejecutor, cat
 	if err != nil {
 		return nil, err
 	}
+	return a.items(ctx, q, vs)
+}
+
+// ProductosActivos son todos los activos, por nombre.
+func (a *Adaptador) ProductosActivos(ctx context.Context, q db.Ejecutor) ([]dominio.ItemOferta, error) {
+	vs, err := a.svc.Activos(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return a.items(ctx, q, vs)
+}
+
+func (a *Adaptador) items(ctx context.Context, q db.Ejecutor, vs []catservicio.ProductoParaVenta) ([]dominio.ItemOferta, error) {
 	categorias := map[int64]dinero.PuntosBasicos{}
 	out := make([]dominio.ItemOferta, 0, len(vs))
 	for _, pv := range vs {

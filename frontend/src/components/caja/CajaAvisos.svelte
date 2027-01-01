@@ -91,7 +91,7 @@
     devoluciones?: string | null
     onVerDevoluciones?: () => void
     /** Oferta sugerida (RF-84): gana sobre los avisos del sistema. */
-    oferta?: { texto: string; faltaUna: boolean; bloqueada: boolean } | null
+    oferta?: { texto: string; faltaUna: boolean; agregable?: boolean; bloqueada: boolean } | null
     onAgregarOferta?: () => void
     onCerrarOferta?: () => void
     /** La oferta está dibujada (no detrás de otro aviso). */
@@ -302,7 +302,7 @@
       {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => onVerDevoluciones?.()}>Ver</Boton>{/snippet}
     </Aviso_>
   {:else if tipo === 'oferta' && oferta}
-    <TarjetaCruzada texto={oferta.texto} faltaUna={oferta.faltaUna} bloqueada={oferta.bloqueada} onAgregar={() => onAgregarOferta?.()} onCerrar={() => onCerrarOferta?.()} />
+    <TarjetaCruzada texto={oferta.texto} faltaUna={oferta.faltaUna} agregable={oferta.agregable ?? true} bloqueada={oferta.bloqueada} onAgregar={() => onAgregarOferta?.()} onCerrar={() => onCerrarOferta?.()} />
   {:else if tipo === 'codigo'}
     <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
       {#snippet acciones()}

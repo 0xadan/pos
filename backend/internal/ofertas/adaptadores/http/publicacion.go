@@ -41,6 +41,7 @@ type publicacionSalida struct {
 	Escalones          []escalonJSON            `json:"escalones,omitempty"` // solo en una escalera
 	Cruzada            *cruzadaSalida           `json:"cruzada,omitempty"`
 	Categoria          *dominio.CategoriaCartel `json:"categoria,omitempty"` // solo en una oferta por categoría
+	MontoMinimo        *int64                   `json:"monto_minimo_centavos"`
 	Precio100gCentavos int64                    `json:"precio_100g_centavos,omitempty"`
 	Normal100gCentavos int64                    `json:"normal_100g_centavos,omitempty"`
 	VigenciaDesde      string                   `json:"vigencia_desde"`
@@ -91,7 +92,7 @@ func aPublicacion(p servicio.Publicacion) publicacionSalida {
 		PrecioNormalCentavos: int64(p.PrecioNormalCentavos), PrecioOfertaCentavos: int64(p.PrecioOfertaCentavos),
 		Precio100gCentavos: int64(p.Precio100Centavos), Normal100gCentavos: int64(p.Normal100Centavos),
 		VigenciaDesde: db.Fecha(p.VigenciaDesde), VigenciaHasta: db.Fecha(p.VigenciaHasta), VigenciaTexto: p.VigenciaTexto,
-		Items: items, TextoPropuesto: p.TextoPropuesto, Categoria: p.Categoria,
+		Items: items, TextoPropuesto: p.TextoPropuesto, Categoria: p.Categoria, MontoMinimo: nulable(int64(p.MontoMinimoCentavos)),
 	}
 	if len(p.Escalones) > 0 {
 		s.Escalones = aEscalones(p.Escalones)

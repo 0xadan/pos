@@ -28,7 +28,7 @@ const columnas = `id, titulo, tipo, estado, origen, precio_centavos, cantidad_mi
 	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, asistente_paso_id, dias_semana, grupo_precio_id,
 	COALESCE((SELECT gp.nombre FROM grupo_precio gp WHERE gp.id = grupo_precio_id), ''), COALESCE(armada_por_usuario_id, 0),
 	COALESCE((SELECT u.nombre FROM usuario u WHERE u.id = armada_por_usuario_id), ''), bajo_piso_autorizada,
-	COALESCE(categoria_id, 0), salidas_vistas_id`
+	COALESCE(categoria_id, 0), salidas_vistas_id, COALESCE(monto_minimo_centavos, 0)`
 
 func nulo(n int64) any {
 	if n == 0 {
@@ -46,11 +46,12 @@ func (r *Repositorio) Insertar(ctx context.Context, q db.Ejecutor, g servicio.Gu
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO oferta (titulo, tipo, estado, origen, precio_centavos, cantidad_minima,
 		descuento_centavos, descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, dias_semana, grupo_precio_id,
-		armada_por_usuario_id, categoria_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		armada_por_usuario_id, categoria_id, monto_minimo_centavos)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		g.Titulo, string(g.Tipo), string(g.Estado), origen, nulo(int64(g.PrecioCentavos)), nulo(g.CantidadMinima),
 		nulo(int64(g.DescuentoCentavos)), nulo(int64(g.DescuentoPB)), int64(g.MargenMinimoPB),
-		db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta), f, f, int64(g.DiasSemana), nulo(g.Grupo.ID), nulo(g.ArmadaPorID), nulo(g.CategoriaID))
+		db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta), f, f, int64(g.DiasSemana), nulo(g.Grupo.ID), nulo(g.ArmadaPorID), nulo(g.CategoriaID),
+		nulo(int64(g.MontoMinimoCentavos)))
 	if err != nil {
 		return 0, fmt.Errorf("insertar oferta: %w", err)
 	}
@@ -142,11 +143,11 @@ func (r *Repositorio) Actualizar(ctx context.Context, q db.Ejecutor, g servicio.
 	}
 	res, err := q.ExecContext(ctx, `UPDATE oferta SET titulo = ?, tipo = ?, precio_centavos = ?, cantidad_minima = ?,
 		descuento_centavos = ?, descuento_pb = ?, margen_minimo_pb = ?, vigencia_desde = ?, vigencia_hasta = ?, updated_at = ?, dias_semana = ?,
-		grupo_precio_id = ?, categoria_id = ?
+		grupo_precio_id = ?, categoria_id = ?, monto_minimo_centavos = ?
 		WHERE id = ?`,
 		g.Titulo, string(g.Tipo), nulo(int64(g.PrecioCentavos)), nulo(g.CantidadMinima), nulo(int64(g.DescuentoCentavos)),
 		nulo(int64(g.DescuentoPB)), int64(g.MargenMinimoPB), db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta),
-		db.Fecha(ahora), int64(g.DiasSemana), nulo(g.Grupo.ID), nulo(g.CategoriaID), g.ID)
+		db.Fecha(ahora), int64(g.DiasSemana), nulo(g.Grupo.ID), nulo(g.CategoriaID), nulo(int64(g.MontoMinimoCentavos)), g.ID)
 	if err != nil {
 		return fmt.Errorf("actualizar oferta: %w", err)
 	}
@@ -205,7 +206,7 @@ func leer(f escaneable) (servicio.Guardada, error) {
 	)
 	if err := f.Scan(&g.ID, &g.Titulo, &tipo, &estado, &g.Origen, &precio, &cant, &descC, &descPB, &margen,
 		&desde, &hasta, &creada, &modif, &paso, &dias, &grupo, &g.Grupo.Nombre, &g.ArmadaPorID, &g.ArmadaPor, &g.BajoPisoAutorizada,
-		&g.CategoriaID, &g.SalidasVistasID); err != nil {
+		&g.CategoriaID, &g.SalidasVistasID, &g.MontoMinimoCentavos); err != nil {
 		return g, err
 	}
 	g.Tipo, g.Estado = dominio.TipoOferta(tipo), servicio.Estado(estado)
@@ -345,11 +346,11 @@ func (r *Repositorio) Solapadas(ctx context.Context, q db.Ejecutor, productoIDs 
 	for _, id := range productoIDs {
 		args = append(args, id)
 	}
-	// Los productos de una oferta por categoría son sus participantes.
+	// Los productos de una oferta por categoría son sus participantes. La de monto se calcula al final: no se pisa.
 	rows, err := q.QueryContext(ctx, `SELECT oi.producto_id, o.id, o.titulo, o.vigencia_desde, o.vigencia_hasta FROM oferta o
 		JOIN (SELECT oferta_id, producto_id FROM oferta_item
 			UNION SELECT oferta_id, producto_id FROM oferta_participante_vigente WHERE participa = 1) oi ON oi.oferta_id = o.id
-		WHERE `+estados+` AND o.deleted_at IS NULL AND o.vigencia_desde <= ? AND o.vigencia_hasta >= ?
+		WHERE `+estados+` AND o.tipo <> 'MONTO' AND o.deleted_at IS NULL AND o.vigencia_desde <= ? AND o.vigencia_hasta >= ?
 		AND o.id <> ? AND oi.producto_id IN (`+marcas+`) ORDER BY o.id`, args...)
 	if err != nil {
 		return nil, err

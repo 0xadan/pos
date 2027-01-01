@@ -53,6 +53,7 @@ const features105 = `{
   "cert_arca_alerta_dias": 30,
   "efectivo_aviso_retiro_centavos": 0,
   "oferta_margen_minimo_pb": 1500,
+  "oferta_monto_aviso_pb": 9000,
   "fuentes_codigos": { "openfoodfacts": true, "preciosclaros": true }
 }`
 
@@ -93,6 +94,7 @@ var esperado105 = flags.Features{
 	CertArcaAlertaDias:              30,
 	EfectivoAvisoRetiroCentavos:     0,
 	OfertaMargenMinimoPB:            1500,
+	OfertaMontoAvisoPB:              9000,
 	// 10.5 no trae «supermercados»: si falta, vale prendida (ADR 0135, punto 6).
 	FuentesCodigos: flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true, Supermercados: true},
 }
@@ -602,4 +604,36 @@ func TestFlags_EfectivoAvisoRetiro_RF20(t *testing.T) {
 	if err != nil || repo.EfectivoAvisoRetiroCentavos != 0 {
 		t.Errorf("config/features.json = %d, %v; quiero apagado", repo.EfectivoAvisoRetiroCentavos, err)
 	}
+}
+
+// RF-84 (T-NUE-160): oferta_monto_aviso_pb, 0 a 10000; si falta vale 9000.
+func TestFlags_OfertaMontoAviso_RF84(t *testing.T) {
+	const clave = "oferta_monto_aviso_pb"
+	t.Run("si falta vale 9000", func(t *testing.T) {
+		b := mutar(t, func(m map[string]any) { delete(m, clave) })
+		f, err := flags.Cargar(escribir(t, b))
+		if err != nil || f.OfertaMontoAvisoPB != 9000 {
+			t.Fatalf("Cargar sin la clave = %d, %v; quiero 9000 y nil", f.OfertaMontoAvisoPB, err)
+		}
+		f, err = flags.Decodificar(b)
+		if err != nil || f.OfertaMontoAvisoPB != 9000 {
+			t.Fatalf("Decodificar sin la clave = %d, %v; quiero 9000 y nil", f.OfertaMontoAvisoPB, err)
+		}
+	})
+	for _, v := range []string{"0", "9000", "10000"} {
+		t.Run("válido "+v, func(t *testing.T) {
+			f, err := flags.Cargar(escribir(t, mutar(t, func(m map[string]any) { m[clave] = json.Number(v) })))
+			if err != nil || strconv.Itoa(f.OfertaMontoAvisoPB) != v {
+				t.Errorf("Cargar(%s) = %d, %v", v, f.OfertaMontoAvisoPB, err)
+			}
+		})
+	}
+	t.Run("inválido", func(t *testing.T) {
+		for _, v := range []any{json.Number("-1"), json.Number("10001"), json.Number("1.5"), "9000", nil, true} {
+			b := mutar(t, func(m map[string]any) { m[clave] = v })
+			if _, err := flags.Decodificar(b); err == nil {
+				t.Errorf("Decodificar(%v) no devolvió error", v)
+			}
+		}
+	})
 }

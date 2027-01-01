@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"pos/backend/internal/shared/operador"
+	"slices"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -89,6 +90,30 @@ type PreviaAjuste struct {
 	TotalNuevoCentavos  dinero.Centavos
 	// OfertaBajoMargen nombra los renglones con oferta que el descuento deja bajo el margen (RN-31); nunca nil.
 	OfertaBajoMargen []string
+	// Vale es ValeMano o ValeMonto cuando compiten el descuento a mano al total y el de monto; "" si no.
+	// DescuentoMontoCentavos es el de monto en juego (negativo): el que queda, o el que se pierde.
+	Vale                   string
+	DescuentoMontoCentavos dinero.Centavos
+	// HayMonto dice si hay una oferta por monto vigente o si alguna venta ya compitió por una; en un local que nunca
+	// la usó, la respuesta no trae los dos campos de arriba.
+	HayMonto bool
+}
+
+// Quién gana entre el descuento a mano al total y el de monto.
+const (
+	ValeMano  = "MANO"
+	ValeMonto = "MONTO"
+)
+
+// ofertasParaAjuste lee las ofertas del ticket, que un recargo o descuento a mano necesita si hay una por monto, y le
+// suma a v los descuentos anulados; quitar los vuelve a sacar.
+func (s *Servicio) ofertasParaAjuste(ctx context.Context, q db.Ejecutor, v *dominio.Venta) ([]dominio.OfertaTicket, func(), error) {
+	ofertas, err := s.ofertasDelTicket(ctx, q, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	quitar, err := s.conAnulados(ctx, q, v)
+	return ofertas, quitar, err
 }
 
 // PreviaAjuste calcula el recargo o descuento sobre una copia del ticket con
@@ -111,11 +136,16 @@ func (s *Servicio) PreviaAjuste(ctx context.Context, p AgregarAjustePedido) (Pre
 		if v == nil {
 			return dominio.ErrTicketVacioCobro
 		}
+		ofertas, quitar, err := s.ofertasParaAjuste(ctx, q, v)
+		if err != nil {
+			return err
+		}
+		defer quitar()
 		copia := *v
 		copia.Items = append([]dominio.ItemVenta(nil), v.Items...)
 		item, err := copia.AgregarAjuste(dominio.PedidoAjuste{
 			Tipo: p.Tipo, Modo: p.Modo, ItemID: copiarInt64Ptr(p.ItemID), Valor: p.Valor,
-		}, s.ahora())
+		}, s.ahora(), ofertas...)
 		if err != nil {
 			return err
 		}
@@ -124,6 +154,24 @@ func (s *Servicio) PreviaAjuste(ctx context.Context, p AgregarAjustePedido) (Pre
 			AjusteCentavos:      item.ImporteCentavos,
 			TotalNuevoCentavos:  copia.TotalFinalCentavos,
 			OfertaBajoMargen:    []string{},
+			HayMonto:            slices.ContainsFunc(ofertas, func(o dominio.OfertaTicket) bool { return o.Tipo == dominio.OfertaMonto }),
+		}
+		if !out.HayMonto {
+			if out.HayMonto, err = s.repo.HuboDescuentoPorMonto(ctx, q); err != nil {
+				return err
+			}
+		}
+		// «Vale» dice quién gana entre el descuento a mano al total y el de monto (CP-137). Uno en pausa no suma, pero
+		// AjusteCentavos trae igual lo que se pidió.
+		antes, despues := v.DescuentoMonto(), copia.DescuentoMonto()
+		switch {
+		case item.EnPausa:
+			out.AjusteCentavos, out.Vale = item.PrecioUnitarioCentavos, ValeMonto
+			if despues != nil {
+				out.DescuentoMontoCentavos = despues.ImporteCentavos
+			}
+		case p.Tipo == dominio.AjusteDescuento && p.ItemID == nil && antes != nil && despues == nil:
+			out.Vale, out.DescuentoMontoCentavos = ValeMano, antes.ImporteCentavos
 		}
 		if p.Tipo == dominio.AjusteDescuento {
 			nombres, err := s.ofertasBajoMargen(ctx, q, v, &copia)
@@ -175,9 +223,14 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 			}
 			snap = tomarSnapshotTicket(v)
 			operadorID = operador.ID(ctx, v.UsuarioID)
+			ofertas, quitar, err := s.ofertasParaAjuste(ctx, q, v)
+			if err != nil {
+				return err
+			}
+			defer quitar()
 			copia := *v
 			copia.Items = append([]dominio.ItemVenta(nil), v.Items...)
-			_, err = copia.AgregarAjuste(reqDom, s.ahora())
+			_, err = copia.AgregarAjuste(reqDom, s.ahora(), ofertas...)
 			return err
 		})
 		if err != nil {
@@ -211,20 +264,33 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 			return err
 		}
 
-		item, err := v.AgregarAjuste(reqDom, s.ahora())
+		ofertas, quitar, err := s.ofertasParaAjuste(ctx, tx, v)
 		if err != nil {
 			return err
 		}
-		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, false); err != nil {
+		foto := fotoItems(v)
+		if _, err := v.AgregarAjuste(reqDom, s.ahora(), ofertas...); err != nil {
 			return err
 		}
+		// La primera nueva es el ajuste a mano; atrás van las que haya puesto el descuento por monto.
+		nuevas, err := s.guardarCambios(ctx, tx, v, foto)
+		if err != nil {
+			return err
+		}
+		quitar()
 
 		accion := AccionRecargoManual
 		if p.Tipo == dominio.AjusteDescuento {
 			accion = AccionDescuentoManual
 		}
 		entID := v.ID
-		itemPersistido := v.Items[len(v.Items)-1]
+		itemPersistido := v.Items[slices.IndexFunc(v.Items, func(it dominio.ItemVenta) bool { return it.ID == nuevas[0] })]
+		v.UltimoItemID = &nuevas[0]
+		// En pausa queda en $0: se audita lo que se pidió.
+		importe := itemPersistido.ImporteCentavos
+		if itemPersistido.EnPausa {
+			importe = itemPersistido.PrecioUnitarioCentavos
+		}
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID:     operador.ID(ctx, v.UsuarioID),
 			AutorizadoPor: aut.dueno,
@@ -240,7 +306,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 				Tipo:            string(p.Tipo),
 				Modo:            string(p.Modo),
 				Valor:           p.Valor,
-				ImporteCentavos: itemPersistido.ImporteCentavos,
+				ImporteCentavos: importe,
 				Descripcion:     itemPersistido.Descripcion,
 				PorPermiso:      aut.porPermiso,
 			},

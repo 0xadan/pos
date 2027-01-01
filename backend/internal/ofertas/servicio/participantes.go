@@ -14,8 +14,8 @@ import (
 	"pos/backend/internal/shared/sesion"
 )
 
-// La oferta por categoría (RF-14, RN-31, CP-134, CP-135): quién participa se guarda al activar; después un producto solo
-// sale, y entra únicamente con «Sumarlo».
+// Las ofertas en porcentaje, por categoría y por monto (RF-14, RN-31, CP-134 a CP-136): quién participa se guarda al
+// activar; después un producto solo sale, y entra únicamente con «Sumarlo». La de monto mira todo el catálogo.
 
 // AccionOfertaProductoAceptado: el Dueño sumó un producto a una oferta en porcentaje (RN-21).
 const AccionOfertaProductoAceptado = "OFERTA_PRODUCTO_ACEPTADO"
@@ -58,27 +58,34 @@ type CategoriaRef struct {
 	Nombre string
 }
 
-// Participantes es la lista de una oferta por categoría, con la comisión con la que se miró.
+// Participantes es la lista de una oferta en porcentaje, con la comisión con la que se miró.
 type Participantes struct {
 	dominio.Resumen
 	Comision dominio.ComisionAlta
 }
 
-// categoriaHoy es una oferta por categoría mirada con los datos de hoy.
-type categoriaHoy struct {
+// participantesHoy es una oferta en porcentaje mirada con los datos de hoy.
+type participantesHoy struct {
 	Participantes
 	participan []dominio.ItemOferta
 }
 
 func evaluar(it dominio.ItemOferta, o dominio.Oferta, c dominio.ComisionAlta) dominio.ProductoEvaluado {
-	return dominio.EvaluarProducto(it, o.DescuentoPB, o.MargenMinimoPB, c)
+	return dominio.EvaluarParaOferta(it, o, c)
 }
 
-// mirarCategoria evalúa los productos de la categoría de o. Con vigentes nil (borrador o simulación) participan los que
-// cumplen.
-func (s *Servicio) mirarCategoria(ctx context.Context, q db.Ejecutor, o dominio.Oferta, vigentes map[int64]dominio.FilaParticipante) (categoriaHoy, error) {
-	var h categoriaHoy
-	items, err := s.cat.ProductosDeCategoria(ctx, q, o.CategoriaID)
+// universo son los productos que o mira: su categoría o, la de monto, todos los activos.
+func (s *Servicio) universo(ctx context.Context, q db.Ejecutor, o dominio.Oferta) ([]dominio.ItemOferta, error) {
+	if o.Tipo == dominio.TipoMonto {
+		return s.cat.ProductosActivos(ctx, q)
+	}
+	return s.cat.ProductosDeCategoria(ctx, q, o.CategoriaID)
+}
+
+// mirarParticipantes evalúa los productos de o. Con vigentes nil (borrador o simulación) participan los que cumplen.
+func (s *Servicio) mirarParticipantes(ctx context.Context, q db.Ejecutor, o dominio.Oferta, vigentes map[int64]dominio.FilaParticipante) (participantesHoy, error) {
+	var h participantesHoy
+	items, err := s.universo(ctx, q, o)
 	if err != nil {
 		return h, err
 	}
@@ -105,16 +112,16 @@ func (s *Servicio) mirarCategoria(ctx context.Context, q db.Ejecutor, o dominio.
 	return h, nil
 }
 
-// categoriaGuardada mira una oferta guardada. Una que no está activa y no tiene filas se calcula entera.
-func (s *Servicio) categoriaGuardada(ctx context.Context, q db.Ejecutor, g Guardada) (categoriaHoy, error) {
+// participantesGuardados mira una oferta guardada. Una que no está activa y no tiene filas se calcula entera.
+func (s *Servicio) participantesGuardados(ctx context.Context, q db.Ejecutor, g Guardada) (participantesHoy, error) {
 	filas, err := s.repo.Participantes(ctx, q, g.ID)
 	if err != nil {
-		return categoriaHoy{}, err
+		return participantesHoy{}, err
 	}
 	if g.Estado != EstadoActiva && len(filas) == 0 {
 		filas = nil
 	}
-	return s.mirarCategoria(ctx, q, g.Oferta, filas)
+	return s.mirarParticipantes(ctx, q, g.Oferta, filas)
 }
 
 // itemsDeCaja son los productos que la caja tiene que conocer: los que alguna vez entraron, con Fuera en los que hoy no
@@ -186,8 +193,11 @@ func (s *Servicio) anotarParticipante(ctx context.Context, tx db.Ejecutor, ofert
 	return s.repo.AgregarParticipante(ctx, tx, cambios)
 }
 
-func (s *Servicio) errSinParticipantes(ctx context.Context, q db.Ejecutor, categoriaID int64, total int) error {
-	nombre, _, err := s.cat.NombreCategoria(ctx, q, categoriaID)
+func (s *Servicio) errSinParticipantes(ctx context.Context, q db.Ejecutor, o dominio.Oferta, total int) error {
+	if o.Tipo == dominio.TipoMonto {
+		return dominio.NuevoError(dominio.CodigoSinParticipantes, "Ningún producto llega a tu margen con ese descuento.")
+	}
+	nombre, _, err := s.cat.NombreCategoria(ctx, q, o.CategoriaID)
 	if err != nil {
 		return err
 	}
@@ -197,10 +207,10 @@ func (s *Servicio) errSinParticipantes(ctx context.Context, q db.Ejecutor, categ
 	return dominio.NuevoError(dominio.CodigoSinParticipantes, "Ningún producto de "+nombre+" llega a tu margen con ese descuento.")
 }
 
-// fijar evalúa la categoría y guarda una fila por producto, también la de los que quedan afuera. Con ninguno adentro es
+// fijar evalúa sus productos y guarda una fila por producto, también la de los que quedan afuera. Con ninguno adentro es
 // sin_participantes y la transacción se deshace.
 func (s *Servicio) fijar(ctx context.Context, tx db.Ejecutor, id int64, o dominio.Oferta) error {
-	items, err := s.cat.ProductosDeCategoria(ctx, tx, o.CategoriaID)
+	items, err := s.universo(ctx, tx, o)
 	if err != nil {
 		return err
 	}
@@ -219,7 +229,7 @@ func (s *Servicio) fijar(ctx context.Context, tx db.Ejecutor, id int64, o domini
 		}
 	}
 	if entran == 0 {
-		return s.errSinParticipantes(ctx, tx, o.CategoriaID, len(items))
+		return s.errSinParticipantes(ctx, tx, o, len(items))
 	}
 	return nil
 }
@@ -266,10 +276,11 @@ func (s *Servicio) sacarTodos(ctx context.Context, tx db.Ejecutor, g Guardada) e
 	return nil
 }
 
-// revisarParticipantes saca, en la transacción de quien llama, a los que ya no cumplen en una categoría ACTIVA no vencida;
-// nunca hace entrar. subio dice qué productos cambiaron en el catálogo y de cuáles subió el costo; nil = mirar todos.
+// revisarParticipantes saca, en la transacción de quien llama, a los que ya no cumplen en una oferta en porcentaje ACTIVA
+// no vencida; nunca hace entrar. subio dice qué productos cambiaron en el catálogo y de cuáles subió el costo; nil =
+// mirar todos.
 func (s *Servicio) revisarParticipantes(ctx context.Context, tx db.Ejecutor, g Guardada, subio map[int64]bool) error {
-	if g.Tipo != dominio.TipoCategoria || g.Estado != EstadoActiva || g.VigenciaHasta.Before(s.ahora()) {
+	if !dominio.EnPorcentaje(g.Tipo) || g.Estado != EstadoActiva || g.VigenciaHasta.Before(s.ahora()) {
 		return nil
 	}
 	filas, err := s.repo.Participantes(ctx, tx, g.ID)
@@ -280,10 +291,19 @@ func (s *Servicio) revisarParticipantes(ctx context.Context, tx db.Ejecutor, g G
 	if subio != nil && !slices.ContainsFunc(ids, func(id int64) bool { _, cambio := subio[id]; return cambio }) {
 		return nil
 	}
+	deMonto := g.Tipo == dominio.TipoMonto
+	if deMonto && subio != nil { // la de monto tiene todo el catálogo: se leen solo los que cambiaron
+		ids = slices.DeleteFunc(ids, func(id int64) bool { _, cambio := subio[id]; return !cambio })
+	}
 	if len(ids) == 0 {
 		return nil
 	}
-	deCategoria, err := s.porID(ctx, tx, g.CategoriaID)
+	var deUniverso map[int64]dominio.ItemOferta
+	if deMonto {
+		deUniverso, err = s.cat.ProductosPorID(ctx, tx, ids)
+	} else {
+		deUniverso, err = s.porID(ctx, tx, g.CategoriaID)
+	}
 	if err != nil {
 		return err
 	}
@@ -292,9 +312,12 @@ func (s *Servicio) revisarParticipantes(ctx context.Context, tx db.Ejecutor, g G
 		return err
 	}
 	for _, id := range ids {
-		it, ok := deCategoria[id]
+		it, ok := deUniverso[id]
 		var motivo dominio.Motivo
-		if !ok {
+		switch {
+		case !ok && deMonto:
+			it, motivo = dominio.ItemOferta{ProductoID: id}, dominio.MotivoDadoDeBaja
+		case !ok:
 			datos, err := s.cat.ProductosParaOferta(ctx, tx, []int64{id})
 			if err != nil {
 				return err
@@ -321,7 +344,7 @@ func (s *Servicio) revisarParticipantes(ctx context.Context, tx db.Ejecutor, g G
 // revisarAlEditar saca a los que dejan de cumplir con lo recién guardado. Si el cambio de porcentaje o de margen deja la
 // oferta sin ninguno, no se guarda; la que ya estaba vacía se puede seguir editando.
 func (s *Servicio) revisarAlEditar(ctx context.Context, tx db.Ejecutor, antes Guardada, o dominio.Oferta) error {
-	if antes.Estado != EstadoActiva || o.Tipo != dominio.TipoCategoria {
+	if antes.Estado != EstadoActiva || !dominio.EnPorcentaje(o.Tipo) {
 		return nil
 	}
 	filas, err := s.repo.Participantes(ctx, tx, antes.ID)
@@ -345,20 +368,20 @@ func (s *Servicio) revisarAlEditar(ctx context.Context, tx db.Ejecutor, antes Gu
 	if len(adentro(filas)) > 0 {
 		return nil
 	}
-	items, err := s.cat.ProductosDeCategoria(ctx, tx, o.CategoriaID)
+	items, err := s.universo(ctx, tx, o)
 	if err != nil {
 		return err
 	}
-	return s.errSinParticipantes(ctx, tx, o.CategoriaID, len(items))
+	return s.errSinParticipantes(ctx, tx, o, len(items))
 }
 
-// sinProductosDesde dice desde cuándo una oferta por categoría está sin ningún participante; nil si no lo está.
+// sinProductosDesde dice desde cuándo una oferta en porcentaje está sin ningún participante; nil si no lo está.
 func (s *Servicio) sinProductosDesde(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) (*time.Time, error) {
 	g, ok, err := s.repo.Leer(ctx, q, id)
-	if err != nil || !ok || g.Tipo != dominio.TipoCategoria || g.VigenciaHasta.Before(ahora) {
+	if err != nil || !ok || !dominio.EnPorcentaje(g.Tipo) || g.VigenciaHasta.Before(ahora) {
 		return nil, err
 	}
-	h, err := s.categoriaGuardada(ctx, q, g)
+	h, err := s.participantesGuardados(ctx, q, g)
 	if err != nil || h.Participan > 0 {
 		return nil, err
 	}
@@ -378,13 +401,13 @@ func (s *Servicio) sinProductosDesde(ctx context.Context, q db.Ejecutor, id int6
 	return &desde, nil
 }
 
-// sinParticipantes dice si g es una oferta por categoría en la que hoy no participa ningún producto: la caja cobra el
+// sinParticipantes dice si g es una oferta en porcentaje en la que hoy no participa ningún producto: la caja cobra el
 // precio normal, así que no se imprime ni se publica.
 func (s *Servicio) sinParticipantes(ctx context.Context, q db.Ejecutor, g Guardada) (bool, error) {
-	if g.Tipo != dominio.TipoCategoria {
+	if !dominio.EnPorcentaje(g.Tipo) {
 		return false, nil
 	}
-	h, err := s.categoriaGuardada(ctx, q, g)
+	h, err := s.participantesGuardados(ctx, q, g)
 	return h.Participan == 0, err
 }
 
@@ -423,39 +446,42 @@ func (s *Servicio) RevisarComisiones(ctx context.Context) error {
 	return nil
 }
 
-// ParticipantesDePedido son los participantes que tendría el pedido al guardarlo; nil si no es por categoría.
+// ParticipantesDePedido son los participantes que tendría el pedido al guardarlo; nil si no es en porcentaje.
 func (s *Servicio) ParticipantesDePedido(ctx context.Context, p PedidoOferta) (*Participantes, error) {
-	if p.Tipo != dominio.TipoCategoria {
+	if !dominio.EnPorcentaje(p.Tipo) {
 		return nil, nil
 	}
 	var out *Participantes
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		o, err := s.armar(ctx, q, p, true)
-		if err != nil {
+	var o dominio.Oferta
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		if o, err = s.armar(ctx, q, p, true); err != nil {
 			return err
 		}
-		h, err := s.categoriaDePedido(ctx, q, o, p.OfertaID)
+		h, err := s.participantesDeBorrador(ctx, q, o, p.OfertaID)
 		out = &h.Participantes
 		return err
-	})
-	return out, err
+	}); err != nil {
+		return nil, err
+	}
+	return out, s.ordenarPorVentas(ctx, o.Tipo, out)
 }
 
-// categoriaDePedido mira el pedido con lo ya guardado de la oferta que se edita, si sigue con la misma categoría.
-func (s *Servicio) categoriaDePedido(ctx context.Context, q db.Ejecutor, o dominio.Oferta, ofertaID int64) (categoriaHoy, error) {
+// participantesDeBorrador mira el pedido con lo ya guardado de la oferta que se edita, si sigue siendo la misma.
+func (s *Servicio) participantesDeBorrador(ctx context.Context, q db.Ejecutor, o dominio.Oferta, ofertaID int64) (participantesHoy, error) {
 	var filas map[int64]dominio.FilaParticipante
 	if ofertaID != 0 {
 		g, ok, err := s.repo.Leer(ctx, q, ofertaID)
 		if err != nil {
-			return categoriaHoy{}, err
+			return participantesHoy{}, err
 		}
-		if ok && g.Estado == EstadoActiva && g.Tipo == dominio.TipoCategoria && g.CategoriaID == o.CategoriaID {
+		if ok && g.Estado == EstadoActiva && g.Tipo == o.Tipo && g.CategoriaID == o.CategoriaID {
 			if filas, err = s.repo.Participantes(ctx, q, ofertaID); err != nil {
-				return categoriaHoy{}, err
+				return participantesHoy{}, err
 			}
 		}
 	}
-	return s.mirarCategoria(ctx, q, o, filas)
+	return s.mirarParticipantes(ctx, q, o, filas)
 }
 
 func errNoCumple() error {
@@ -466,6 +492,7 @@ func errNoCumple() error {
 // no cambia nada.
 func (s *Servicio) AceptarParticipante(ctx context.Context, ofertaID, productoID int64) (Participantes, error) {
 	var out Participantes
+	var tipo dominio.TipoOferta
 	usuario := operador.ID(ctx, 0)
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
@@ -479,17 +506,22 @@ func (s *Servicio) AceptarParticipante(ctx context.Context, ofertaID, productoID
 		if err != nil {
 			return err
 		}
-		if !ok || g.Tipo != dominio.TipoCategoria {
+		if !ok || !dominio.EnPorcentaje(g.Tipo) {
 			return errNoExiste()
 		}
 		if g.Estado != EstadoActiva || g.VigenciaHasta.Before(s.ahora()) {
 			return dominio.NuevoError(dominio.CodigoTransicionInvalida, "Esa oferta no está vigente.")
 		}
-		deCategoria, err := s.porID(ctx, tx, g.CategoriaID)
+		var deUniverso map[int64]dominio.ItemOferta
+		if g.Tipo == dominio.TipoMonto {
+			deUniverso, err = s.cat.ProductosPorID(ctx, tx, []int64{productoID})
+		} else {
+			deUniverso, err = s.porID(ctx, tx, g.CategoriaID)
+		}
 		if err != nil {
 			return err
 		}
-		it, ok := deCategoria[productoID]
+		it, ok := deUniverso[productoID]
 		if !ok {
 			return errNoCumple()
 		}
@@ -520,11 +552,14 @@ func (s *Servicio) AceptarParticipante(ctx context.Context, ofertaID, productoID
 				return err
 			}
 		}
-		h, err := s.categoriaGuardada(ctx, tx, g)
-		out = h.Participantes
+		h, err := s.participantesGuardados(ctx, tx, g)
+		out, tipo = h.Participantes, g.Tipo
 		return err
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, s.ordenarPorVentas(ctx, tipo, &out)
 }
 
 // Salida son los productos que salieron solos de una oferta y el Dueño todavía no vio.
@@ -545,7 +580,7 @@ func (s *Servicio) Salidas(ctx context.Context) ([]Salida, error) {
 		}
 		ahora := s.ahora()
 		for _, g := range gs {
-			if g.Tipo != dominio.TipoCategoria || g.VigenciaHasta.Before(ahora) {
+			if !dominio.EnPorcentaje(g.Tipo) || g.VigenciaHasta.Before(ahora) {
 				continue
 			}
 			filas, err := s.repo.Participantes(ctx, q, g.ID)
@@ -557,7 +592,7 @@ func (s *Servicio) Salidas(ctx context.Context) ([]Salida, error) {
 			}) {
 				continue
 			}
-			h, err := s.mirarCategoria(ctx, q, g.Oferta, filas)
+			h, err := s.mirarParticipantes(ctx, q, g.Oferta, filas)
 			if err != nil {
 				return err
 			}

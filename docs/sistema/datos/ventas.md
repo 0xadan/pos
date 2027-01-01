@@ -38,6 +38,16 @@ erDiagram
   mixto que no se terminó. La venta puede confirmarse después, así que hay ventas confirmadas con filas acá.
   Guarda si Mercado Pago devolvió la plata o si hay que hacerlo a mano.
 
+### Descuento por monto (T-NUE-160, ADR 0156)
+
+| Dato | Dónde | Qué guarda |
+| :--- | :--- | :--- |
+| Importe mínimo y porcentaje de la regla | `item_venta.monto_minimo_centavos` y `monto_descuento_pb` | En cada `AJUSTE` del descuento por monto. Las dos `NULL` o las dos con valor. No cambian nunca (trigger `item_venta_regla_monto_fija`) |
+| Descuento a mano en pausa | `item_venta.en_pausa` | 1 en un descuento a mano que no suma porque el de monto descuenta más. Cambia solo con la venta `EnCurso` |
+| Marca de participación | `item_venta_monto` (`item_venta_id`, `oferta_id`, `created_at`) | Que el renglón participaba al cargarlo. De solo agregado |
+
+Las ventas anteriores a la 0150 no tienen nada de esto y siguen como antes. Ver [oferta por monto](../modulos/ofertas-monto.md).
+
 ## Cómo se corrige
 
 - **Quitar un renglón no lo borra**: queda con cantidad e importe en 0. «Deshacer» restaura esa fila; volver a

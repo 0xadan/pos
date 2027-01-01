@@ -117,9 +117,9 @@ func (s *Servicio) PublicacionVarias(ctx context.Context, ofertaIDs, productoIDs
 	return out, err
 }
 
-// conParticipantes corta una oferta por categoría sin ningún producto.
+// conParticipantes corta una oferta en porcentaje sin ningún producto.
 func (s *Servicio) conParticipantes(ctx context.Context, p Publicacion) error {
-	if p.Categoria == nil {
+	if !dominio.EnPorcentaje(p.Tipo) {
 		return nil
 	}
 	return s.base.EnLectura(ctx, func(q db.Ejecutor) error {

@@ -90,7 +90,8 @@ func TestMigracion0149_OfertaCategoria(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err = db.Abrir(t.Context(), ruta, migrations.Archivos)
+	// Hasta antes de la 0150: desde ahí un MONTO sin monto_minimo_centavos no entra.
+	b, err = db.Abrir(t.Context(), ruta, migracionesAntesDe(t, "0150"))
 	if err != nil {
 		t.Fatalf("migrar: %v", err)
 	}

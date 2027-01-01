@@ -138,7 +138,8 @@ type ofertaEntrada struct {
 	Estado         string           `json:"estado"`
 	ForzarBajoPiso bool             `json:"forzar_bajo_piso"`
 	PIN            registro.Secreto `json:"pin"`
-	CategoriaID    int64            `json:"categoria_id"` // solo en una CATEGORIA
+	CategoriaID    int64            `json:"categoria_id"`          // solo en una CATEGORIA
+	MontoMinimo    int64            `json:"monto_minimo_centavos"` // solo en una MONTO
 }
 
 func fecha(texto string) (time.Time, bool) {
@@ -172,7 +173,7 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		CantidadMinima: e.CantidadMinima, DescuentoCentavos: dinero.Centavos(e.DescuentoCentavos),
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
 		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID, GrupoPrecioID: e.GrupoPrecioID,
-		CategoriaID: e.CategoriaID,
+		CategoriaID: e.CategoriaID, MontoMinimoCentavos: dinero.Centavos(e.MontoMinimo),
 	}
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)
@@ -285,6 +286,12 @@ func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x.Ritmo = aRitmo(ritmo)
+	ejemplo, err := m.svc.EjemploDeOferta(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	x.Ejemplo = aEjemplo(ejemplo)
 	compra, err := m.svc.CostoCompraFecha(r.Context(), o.Oferta, o.Evaluacion)
 	if err != nil {
 		m.fallo(w, r, err)
@@ -381,10 +388,15 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
+	ejemplo, err := m.svc.EjemploDePedido(r.Context(), p)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
 	evaluacion := conCompra(aEvaluacion(ev), compra)
 	evaluacion.BajoCosto = &bajo
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": evaluacion, "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa),
-		"participantes": aParticipantes(participantes)})
+		"participantes": aParticipantes(participantes), "ejemplo": aEjemplo(ejemplo)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {

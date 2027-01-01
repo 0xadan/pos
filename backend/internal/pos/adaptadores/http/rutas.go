@@ -107,6 +107,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger, opciones ...Opcion) serv
 		mux.HandleFunc("PUT /api/ventas/{id}/sena", m.fijarSena)
 		mux.HandleFunc("POST /api/ventas/{id}/items/{item_id}/restaurar", m.restaurarItem)
 		mux.HandleFunc("POST /api/ventas/{id}/devoluciones", m.registrarDevolucion)
+		mux.HandleFunc("POST /api/ventas/{id}/devoluciones/previa", m.previaDevolucion)
 		mux.HandleFunc("POST /api/ventas/{id}/reimprimir", m.reimprimirVenta)
 		mux.HandleFunc("POST /api/ventas/{id}/comprobantes/{cid}/imprimir", m.reimprimirComprobante)
 		mux.HandleFunc("GET /api/informes/ventas", m.informeVentas)

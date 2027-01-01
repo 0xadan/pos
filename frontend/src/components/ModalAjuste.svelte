@@ -7,7 +7,7 @@
   import { onMount, untrack } from 'svelte'
   import { api } from '../stores/sesion.svelte'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClientePreviaAjuste, textoBajoMargen } from '../lib/ajustePrevia'
+  import { crearClientePreviaAjuste, rechazoDePrevia, textoBajoMargen, textoValeMonto } from '../lib/ajustePrevia'
   import { formatearPantalla, parsearCentavos, parsearPuntosBasicos } from '../lib/dinero'
   import { formatearPorcentajeEntrada, type PreviaAjuste } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
@@ -69,6 +69,9 @@
   let errorLocal = $state<string | null>(null)
   let previa = $state<PreviaAjuste | null>(null)
   const bajoMargen = $derived(textoBajoMargen(previa?.ofertaBajoMargen ?? []))
+  // T-NUE-160: contra el descuento por monto, cuál vale; y el rechazo de un descuento que haría pagar más.
+  const valeMonto = $derived(previa === null ? null : textoValeMonto(previa))
+  let rechazo = $state<string | null>(null)
   let montado = true
 
   const esDescuento = $derived(tipo === 'DESCUENTO')
@@ -110,6 +113,7 @@
   $effect(() => {
     const p = pedidoActual()
     const n = ++pedidoPrevia
+    rechazo = null
     if (p === null) {
       previa = null
       return
@@ -120,8 +124,10 @@
         .then((r) => {
           if (n === pedidoPrevia) previa = r
         })
-        .catch(() => {
-          if (n === pedidoPrevia) previa = null
+        .catch((e: unknown) => {
+          if (n !== pedidoPrevia) return
+          previa = null
+          rechazo = rechazoDePrevia(e)
         })
     }, 120)
     return () => clearTimeout(t)
@@ -214,6 +220,11 @@
     }
     const pedido = pedidoActual()
     if (pedido === null) return
+    if (rechazo !== null) {
+      audio.error()
+      campoValor?.focus()
+      return
+    }
     limpiarErrores()
     if (!esDescuento) {
       await onConfirmar(pedido)
@@ -259,24 +270,36 @@
 >
   <FilaBotones opciones={PESTANAS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo de ajuste" semantica="pestanas" testid="ajuste-tipo" deshabilitado={enviando} estirar sinFoco class="[&>button]:flex-auto!" />
   <div class="flex items-start gap-3">
-    <Campo id="ajuste-valor" rotulo="Cuánto" class="flex-1" inputmode="decimal" importe={modo === 'IMPORTE' ? true : 'porcentaje'} value={textoValor} oninput={alEscribir} bind:elemento={campoValor} />
+    <Campo id="ajuste-valor" rotulo="Cuánto" class="flex-1" inputmode="decimal" importe={modo === 'IMPORTE' ? true : 'porcentaje'} value={textoValor} oninput={alEscribir} bind:elemento={campoValor} invalido={rechazo !== null} aria-describedby={rechazo !== null ? 'ajuste-rechazo' : undefined} />
     <FilaBotones opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Porcentaje o importe" testid="ajuste-modo" deshabilitado={enviando} estirar altoCampo sinFoco flechas={textoValor === ''} class="mt-4.75 w-32.5 [&>button]:flex-auto!" />
   </div>
+  {#if rechazo !== null}
+    <ErrorCampo como="p" id="ajuste-rechazo">{rechazo}</ErrorCampo>
+  {/if}
   {#if itemSeleccionado !== null}
     <Circulos opciones={alcances} elegido={alcance} onElegir={elegirAlcance} rotulo="Se aplica a" testid="ajuste-alcance" deshabilitado={enviando} />
   {:else}
     <p class="m-0 text-detalle text-tinta-suave" data-testid="ajuste-alcance-unico">Se aplica a todo el ticket.</p>
   {/if}
   <!-- Todo el ancho: el total a la izquierda y de cuánto es el ajuste a la derecha, en el mismo recuadro. -->
-  <div class="flex items-end justify-between gap-3 rounded-control bg-amarillo px-3 py-2 text-azul-oscuro" data-testid="ajuste-previa">
-    <div class="min-w-0" data-testid="ajuste-nuevo-total">
-      <div class="text-minimo font-bold">Nuevo total</div>
-      <div class="truncate text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums">{formatearPantalla(previa?.totalNuevoCentavos ?? totalCentavos)}</div>
+  {#if rechazo === null}
+    <div class="flex items-end justify-between gap-3 rounded-control bg-amarillo px-3 py-2 text-azul-oscuro" data-testid="ajuste-previa">
+      <div class="min-w-0" data-testid="ajuste-nuevo-total">
+        <div class="text-minimo font-bold">Nuevo total</div>
+        <div class="truncate text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums">{formatearPantalla(previa?.totalNuevoCentavos ?? totalCentavos)}</div>
+      </div>
+      {#if valeMonto?.enPausa}
+        <span class="shrink-0 pb-1 text-control font-bold tabular-nums" data-testid="ajuste-monto-pausa">{valeMonto.enPausa}</span>
+      {:else}
+        <span class="shrink-0 pb-1 text-control font-bold tabular-nums" data-testid="ajuste-previa-cuenta">
+          {previa === null ? '' : `${previa.ajusteCentavos < 0 ? 'Descuento' : 'Recargo'} de ${formatearPantalla(Math.abs(previa.ajusteCentavos))}`}
+        </span>
+      {/if}
     </div>
-    <span class="shrink-0 pb-1 text-control font-bold tabular-nums" data-testid="ajuste-previa-cuenta">
-      {previa === null ? '' : `${previa.ajusteCentavos < 0 ? 'Descuento' : 'Recargo'} de ${formatearPantalla(Math.abs(previa.ajusteCentavos))}`}
-    </span>
-  </div>
+  {/if}
+  {#if valeMonto !== null}
+    <Aviso tipo="info" titulo={valeMonto.aviso} testid="ajuste-monto" class="shrink-0" />
+  {/if}
   {#if alcance === 'TOTAL' && modo === 'PORCENTAJE'}
     <!-- Queda fijo en pesos aunque después se agreguen productos (auditoría U-107). -->
     <p class="m-0 text-detalle text-tinta-suave">No se aplica a lo que agregues después.</p>
@@ -308,7 +331,7 @@
 
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
-    <Boton variante="principal" sinFoco icono="listo" data-testid="ajuste-confirmar" disabled={enviando} onclick={() => void confirmar(true)}
+    <Boton variante="principal" sinFoco icono="listo" data-testid="ajuste-confirmar" disabled={enviando || rechazo !== null} onclick={() => void confirmar(true)}
       >{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar el descuento' : 'Aplicar el recargo'}</Boton
     >
   {/snippet}

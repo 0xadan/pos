@@ -646,6 +646,11 @@ func (s *Servicio) ActivosDeCategoria(ctx context.Context, q db.Ejecutor, catego
 	return s.repo.ActivosDeCategoria(ctx, s.ejecutorLectura(q), categoriaID)
 }
 
+// Activos lista todos los productos activos, sin códigos (oferta por monto, RN-31).
+func (s *Servicio) Activos(ctx context.Context, q db.Ejecutor) ([]ProductoParaVenta, error) {
+	return s.repo.Activos(ctx, s.ejecutorLectura(q))
+}
+
 // ActivosPorID lee de una vez los productos activos de esos ids, sin códigos; un ausente o dado de baja no viene.
 func (s *Servicio) ActivosPorID(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoParaVenta, error) {
 	if len(ids) == 0 {

@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-503 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+504 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -497,6 +497,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ventas/{id}/comprobantes/{cid}/nota-credito | POST | Cajero y Dueño | - | fiscal | backend/internal/fiscal/adaptadores/http/nota_credito_venta.go notaCreditoVenta |
 | /api/ventas/{id}/descartar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/espera.go descartarEspera |
 | /api/ventas/{id}/devoluciones | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/devoluciones.go registrarDevolucion |
+| /api/ventas/{id}/devoluciones/previa | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/devoluciones.go previaDevolucion |
 | /api/ventas/{id}/factura-de-nuevo | GET | Cajero y Dueño | - | fiscal | backend/internal/fiscal/adaptadores/http/nota_credito_venta.go opcionesFacturaDeNuevo |
 | /api/ventas/{id}/factura-de-nuevo | POST | Cajero y Dueño | - | fiscal | backend/internal/fiscal/adaptadores/http/nota_credito_venta.go facturaDeNuevo |
 | /api/ventas/{id}/items/{item_id}/restaurar | POST | Cajero y Dueño | - | pos | backend/internal/pos/adaptadores/http/ticket.go restaurarItem |

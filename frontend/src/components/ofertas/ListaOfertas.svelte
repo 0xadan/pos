@@ -21,7 +21,7 @@
     marca,
     ordenarLista,
     textoArmadaPor,
-    textoCantidadCorta,
+    textoVendidoLista,
     TEXTO_TIPO,
     textoFechas,
     textoGanaLista,
@@ -131,13 +131,6 @@
     }
     return { tono: 'listo', texto: 'Vigente' }
   }
-
-  function vendido(o: Oferta): string {
-    if (o.estado === 'BORRADOR' || o.vendidoMilesimas === undefined) return '—'
-    const pesable = o.items[0]?.tipoProducto === 'PESABLE'
-    return `${textoCantidadCorta(o.vendidoMilesimas, pesable)}${pesable ? '' : ' u.'}`
-  }
-
 
   export async function recargar(): Promise<void> {
     await cargar()
@@ -335,7 +328,7 @@
                 ><span data-testid="oferta-margen">{textoGanaLista(o)}</span></span
               >
             {:else if col.id === 'ventas'}
-              <span class="num font-normal" data-testid="oferta-vendido">{vendido(o)}</span>
+              <span class="num font-normal" data-testid="oferta-vendido">{textoVendidoLista(o)}</span>
             {:else if activas.some((a) => a.id === o.id)}
               <!-- En todos los renglones vigentes: con mouse no hay que elegir primero. -->
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
