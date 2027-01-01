@@ -39,6 +39,8 @@ export interface BackupJSON {
   cajero_nombre?: string | null
   estado: EstadoBackup
   archivo: string
+  /** false si el archivo ya no está en la PC, o si la copia no se hizo. */
+  en_disco: boolean
   tamano_bytes: number
   error: string
   creado_en: string
@@ -82,6 +84,7 @@ export interface Backup {
   cajeroNombre?: string | null
   estado: EstadoBackup
   archivo: string
+  enDisco: boolean
   tamanoBytes: number
   error: string
   creadoEn: string
@@ -160,6 +163,7 @@ function backup(b: BackupJSON): Backup {
     cajeroNombre: b.cajero_nombre,
     estado: b.estado,
     archivo: b.archivo,
+    enDisco: b.en_disco,
     tamanoBytes: b.tamano_bytes,
     error: b.error,
     creadoEn: b.creado_en,

@@ -132,8 +132,9 @@ recuperar desde la pantalla) y 0133 (cuándo se pide el PIN), en `docs/decisione
 - **Si el Dueño olvida la contraseña, las copias siguen saliendo y nadie las puede abrir.** El sistema no puede saberlo.
   Por eso recuerda una vez por mes que hay que probar una recuperación.
 - **Cambiar la contraseña no cambia las copias ya hechas**: cada una se abre con la que regía ese día.
-- **La copia de `pos-server crear-backup` no queda anotada.** No sube a Drive, no entra en las 30 y no aparece en la
-  pantalla para recuperar.
+- **La copia de `pos-server crear-backup` no queda anotada.** No sube a Drive, no aparece en la pantalla para recuperar,
+  no entra en las 30 y no borra copias viejas: el archivo queda hasta que alguien lo saque a mano. Es a propósito
+  (ADR 0087, enmienda del 2027-01-01).
 - **Los temporales tienen la base sin cifrar.** Los borra quien los crea; si se cortó la luz, `LimpiarTemporales`
   (`backups/temporales.go`) los borra al arrancar o dos horas después, si tienen más de una hora.
 - **`fraseIgnorada`**: si el Cierre Z manda una contraseña escrita y ya hay una cargada, se usa la cargada.
@@ -141,8 +142,10 @@ recuperar desde la pantalla) y 0133 (cuándo se pide el PIN), en `docs/decisione
   en Google y no lo reintenta. Lo que faltaba subir queda en la cola.
 - **Una copia hecha sin cuenta de Drive no sube nunca**, tampoco al conectar una después, y se puede borrar al pasar de
   30. Está anotado en `docs/ideas.md`.
-- **Que una copia figure en la lista no quiere decir que el archivo esté**: la fila no se borra nunca. El recorte no se
-  nota, porque la pantalla muestra 10 y se guardan 30; sí se nota si alguien borró el archivo a mano.
+- **Que una copia figure en la lista no quiere decir que el archivo esté**: la fila no se borra nunca. Lo dice
+  `en_disco` en `GET /api/backups` (`EnDisco`, `servicio.go`), y la pantalla marca «Ya no está en la PC», sin «Recuperar»
+  ni «Reintentar». Si llegó a Drive, se baja de ahí y se recupera por terminal. Casi siempre es un archivo borrado a
+  mano: la pantalla muestra 10 y el recorte deja 30. `en_disco` no controla que el archivo esté sano; eso se ve al recuperar.
 - **Después de recuperar una copia vieja, las más nuevas siguen en el disco pero salen de la lista** y del recorte. Se
   recuperan por terminal.
 

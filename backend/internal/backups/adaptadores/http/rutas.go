@@ -8,7 +8,7 @@
 //	                                          "conexion" trae solo "vence_en", con el código y la dirección vacíos)
 //	POST /api/backups/drive/desconectar   {pin} 204
 //	POST /api/backups                     {pin} 202 {"id","sube_a_drive"} (copia a mano)
-//	GET  /api/backups?limite=10           200 {"backups":[{"id","origen","turno_id","estado","archivo","tamano_bytes","creado_en","cajero_nombre":null|"…","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en","progreso_pb"}}]}
+//	GET  /api/backups?limite=10           200 {"backups":[{"id","origen","turno_id","estado","archivo","en_disco","tamano_bytes","creado_en","cajero_nombre":null|"…","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en","progreso_pb"}}]}
 //	POST /api/backups/{id}/reintentar     204
 //	GET  /api/backups/frase               200 {"cargada","cargada_en":null|"…Z"}
 //	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia)
@@ -172,6 +172,7 @@ type backupJSON struct {
 	Origen  string      `json:"origen"`
 	Estado  string      `json:"estado"`
 	Archivo string      `json:"archivo"`
+	EnDisco bool        `json:"en_disco"` // false: el archivo ya no está en la PC (o la copia no se hizo)
 	Tamano  int64       `json:"tamano_bytes"`
 	Error   string      `json:"error"`
 	Creado  string      `json:"creado_en"`
@@ -204,7 +205,7 @@ func (m *manejador) listar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	out := make([]backupJSON, 0, len(lista))
 	for _, b := range lista {
-		j := backupJSON{ID: b.ID, Origen: b.Origen, Estado: b.Estado, Archivo: b.Archivo,
+		j := backupJSON{ID: b.ID, Origen: b.Origen, Estado: b.Estado, Archivo: b.Archivo, EnDisco: m.s.EnDisco(b),
 			Tamano: b.TamanoBytes, Error: b.Error, Creado: db.Fecha(b.CreadoEn)}
 		if !b.SinTurno() {
 			j.TurnoID = &b.TurnoID

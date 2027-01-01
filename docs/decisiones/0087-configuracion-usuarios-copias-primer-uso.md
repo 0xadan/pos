@@ -41,5 +41,11 @@ Mismo paquete y misma cola que el Cierre Z, con la frase cargada; una a la vez; 
 ## Conteo de PIN: límite conocido
 Un intento fallido de un cajero contra el PIN del Dueño queda contando aunque después entre bien con el suyo, y sus errores propios se suman. Lo limpian un PIN del Dueño bien puesto, el desbloqueo o el fin de un bloqueo (5 minutos).
 
+## Enmienda del 2027-01-01: la copia por terminal no borra copias viejas (FIX-20270101-copias)
+- El recorte de las últimas 30 (auditoría 2026-12-26, D13) corre solo después de anotar una copia del Cierre Z o una pedida desde la pantalla. `pos-server crear-backup` **no** recorta: es lo conservador, porque quien la pide por terminal suele querer guardar algo antes de tocar la PC.
+- Esa copia tampoco se anota en `backup` (solo en la auditoría). Por eso no cuenta entre las 30, ningún recorte la borra, no sube a Drive y no figura en la lista. Ocupa lugar hasta que alguien la saque a mano.
+- Las reglas sobre qué se borra no cambian (`SePuedeBorrarLocal`).
+- `GET /api/backups` trae `en_disco`: la fila de una copia borrada queda, y la pantalla la marca «Ya no está en la PC» sin ofrecer recuperarla.
+
 ## Enmienda del 2026-12-29: restaurar desvincula los celulares (ADR 0143)
 En «Recuperar una copia» y en `restaurar-backup` y `--volver-atras`, al instalar la copia se dejan sin vincular todos los celulares. Los celulares que la copia traía tienen que volver a vincularse con un código. La auditoría cuenta cuántos fueron.

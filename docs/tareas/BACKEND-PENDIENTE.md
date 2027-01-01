@@ -24,14 +24,6 @@ Antes de programar uno, mirá si toca el documento maestro: en ese caso primero 
 - **Falta el backend.** Hoy la duda llega recién con el rechazo: `POST /api/cobros-recibidos/{id}/facturar` responde 409 `pago_anotado` con `motivos` y `candidatos`, y la pantalla abre una segunda ventana. La lámina I-Facturar-o-no-es-venta dibuja una sola.
 - Lo que haría falta: que la lista (`GET /api/cobros-recibidos`) o una lectura por cobro entregue los `motivos` y `candidatos` de un cobro «A revisar» sin pedir el PIN ni facturar nada (solo lectura, sin salida nueva a Mercado Pago: la consulta de devolución sigue yendo después del PIN, ADR 0114). Con eso la pantalla abre directo «Puede ser un pago que ya anotaste».
 
-## Copias de seguridad: marcar las que ya se borraron (auditoría 2026-12-27, D13)
-- **Falta el backend.** `GET /api/backups` (`backups/adaptadores/http/rutas.go`, `backupJSON`) trae `archivo` aunque el recorte de D13 ya haya borrado el archivo: la fila queda y la lista la muestra como una copia normal. La pantalla no puede distinguirla.
-- Lo que haría falta: un campo que diga si el archivo sigue en la PC (por ejemplo `en_disco: bool`, con `os.Lstat` sobre `DirBackups`). Con eso la pantalla marca «Ya no está en la PC» y no ofrece restaurarla desde ahí (sigue disponible si subió a Drive).
-
-## Copias de seguridad: `pos-server crear-backup` no recorta (auditoría 2026-12-27, D13)
-- **Falta el backend.** La copia por terminal (`cmd/server/crearbackup.go`, `backups.CrearConClave`) no llama a `recortarCopias`: no borra las viejas, y la de la pantalla o la del turno las cuenta en el próximo recorte. Con las últimas 30 de D13, una copia por terminal puede dejar una más de la cuenta hasta la siguiente copia desde la app.
-- Lo que haría falta: decidir si la copia por terminal también aplica el tope de 30 (`CopiasLocalesAConservar`), con la misma regla de `SePuedeBorrarLocal`. Si no, dejarlo escrito en el ADR de copias.
-
 ## Facturar un cobro recibido: el importe que sale en la lista (auditoría 2026-12-27, D20)
 - **Falta el backend.** La primera ventana «¿Facturar este cobro?» muestra el total que entró aunque haya devolución parcial. `GET /api/cobros-recibidos` trae `monto_devuelto_centavos` pero no `monto_a_facturar_centavos` (que solo sale en los `motivos` del 409 `pago_anotado`).
 - Lo que haría falta: sumar `monto_a_facturar_centavos` (monto menos devuelto, `MontoAFacturar` de `pagos/dominio`) a cada cobro de la lista, cuando hay devolución. Así la ventana dice lo que va a salir, antes de confirmar. Sin cambio de rutas ni de errores.

@@ -12,6 +12,7 @@ import {
   esErrorDeDatos,
   faltaContrasena,
   textoErrorConectar,
+  textoYaNoEsta,
   urlSinWww,
   vencido,
 } from './backupDrive'
@@ -30,6 +31,7 @@ function fila(extra: Partial<Backup> = {}): Backup {
     turnoId: 214,
     estado: 'CREADO',
     archivo: 'b.pos',
+    enDisco: true,
     tamanoBytes: 3_355_443,
     error: '',
     creadoEn: CREADO_EN,
@@ -141,5 +143,20 @@ describe('faltaContrasena', () => {
     expect(faltaContrasena(new ErrorApi('falta_frase', 'Primero cargá la contraseña.', 409))).toBe(true)
     expect(faltaContrasena(new ErrorApi('copia_en_curso', 'Ya se está haciendo.', 409))).toBe(false)
     expect(faltaContrasena(new Error('falta_frase'))).toBe(false)
+  })
+})
+
+describe('copia cuyo archivo ya no está en la PC (FIX-20270101-copias, RF-25)', () => {
+  it.each<[string, Partial<Backup>, string | null]>([
+    ['el archivo sigue', { enDisco: true }, null],
+    ['subida a Drive', { enDisco: false }, 'Ya no está en la PC. Subida a Google Drive'],
+    ['sin Drive', { enDisco: false, subida: null }, 'Ya no está en la PC'],
+    ['esperando para subir', { enDisco: false, subida: subida('PENDIENTE') }, 'Ya no está en la PC'],
+    ['con la subida fallida', { enDisco: false, subida: subida('ERROR', { ultimoError: 'drive_lleno' }) }, 'Ya no está en la PC'],
+    ['subiendo ahora', { enDisco: false, subida: subida('SUBIENDO') }, null],
+    ['no se pudo hacer', { enDisco: false, estado: 'FALLIDO', subida: null }, null],
+    ['sin contraseña', { enDisco: false, estado: 'SIN_FRASE', subida: null }, null],
+  ])('%s', (_nombre, extra, texto) => {
+    expect(textoYaNoEsta(fila(extra))).toBe(texto)
   })
 })

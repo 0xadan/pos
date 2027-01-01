@@ -312,6 +312,16 @@ func (s *Servicio) Listar(ctx context.Context, limite int) ([]Backup, error) {
 	return s.d.Repo.ListarBackups(ctx, s.d.Base.Lector(), limite)
 }
 
+// EnDisco dice si el archivo de una copia sigue en la carpeta de backups: la fila queda aunque se haya borrado. Solo mira
+// que exista; que esté sano lo controla CopiaLocal al recuperar. Si no se puede saber, no lo da por borrado.
+func (s *Servicio) EnDisco(b Backup) bool {
+	if b.Estado != BackupCreado || b.Archivo == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(s.d.DirBackups, filepath.Base(b.Archivo)))
+	return !errors.Is(err, os.ErrNotExist)
+}
+
 // Reintentar pasa una subida de ERROR a PENDIENTE (sin PIN) y despierta la cola.
 // Fuera de ERROR: ErrNoReintentable; backup inexistente o sin cola: ErrNoExiste.
 func (s *Servicio) Reintentar(ctx context.Context, backupID int64) error {

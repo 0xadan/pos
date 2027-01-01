@@ -18,6 +18,7 @@
     motivoSubida,
     textoCopiaNoHecha,
     textoErrorConectar,
+    textoYaNoEsta,
     varianteConectar,
     ventanaDeEspera,
   } from '../../lib/backupDrive'
@@ -72,7 +73,7 @@
   // Sin contraseña hay un solo cartel, arriba, con el botón que lo arregla (propuesta 0160, punto 4).
   const faltaFrase = $derived(frase?.estado?.cargada === false)
 
-  const sinSubir = $derived(lista.find((b) => b.subida?.estado === 'ERROR'))
+  const sinSubir = $derived(lista.find((b) => b.subida?.estado === 'ERROR' && textoYaNoEsta(b) === null))
   const ultimaSubida = $derived(lista.flatMap((b) => (b.subida?.subidoEn ? [b.subida.subidoEn] : [])).sort().at(-1) ?? null)
   const dias = $derived(typeof sinProbar?.datos.dias === 'number' ? sinProbar.datos.dias : null)
 
@@ -275,6 +276,8 @@
 
   function estadoDe(b: Backup): { tono: TonoEstado; texto: string; clase?: string } {
     if (b.estado === 'SIN_FRASE' || b.estado === 'FALLIDO') return { tono: 'error', texto: textoCopiaNoHecha(b.estado, b.error) }
+    const yaNoEsta = textoYaNoEsta(b)
+    if (yaNoEsta !== null) return { tono: 'apagado', texto: yaNoEsta }
     switch (b.subida?.estado) {
       case 'SUBIENDO':
         // En marcha, no es una advertencia: gris (lámina H-Copias-de-seguridad).
@@ -301,6 +304,8 @@
     {@const e = estadoDe(b)}
     <!-- El motivo se lee entero: si no entra en un renglón, sigue en otro. -->
     <Estado tono={e.tono} texto={e.texto} testid="backup-insignia" class="leading-tight whitespace-normal! [&>span]:whitespace-normal! {e.clase ?? ''}" />
+  {:else if textoYaNoEsta(b) !== null}
+    <!-- Sin el archivo no hay nada para recuperar ni para volver a subir. -->
   {:else if b.subida?.estado === 'ERROR'}
     <Boton tamano="renglon" disabled={ocupado} onclick={() => void reintentar(b.id)}>Reintentar</Boton>
   {:else if b.estado === 'FALLIDO' && esDeDisco(b)}

@@ -91,6 +91,15 @@ export function textoCopiaNoHecha(estado: 'SIN_FRASE' | 'FALLIDO', error: string
   return esErrorDeDisco(error) ? 'No se guardó: disco lleno' : 'No se guardó'
 }
 
+/**
+ * El «Estado» de una copia que se hizo pero cuyo archivo ya no está en la PC; null si no es el caso. Sin el archivo no se
+ * puede recuperar desde la pantalla ni reintentar la subida; si llegó a Drive, sigue ahí.
+ */
+export function textoYaNoEsta(b: Backup): string | null {
+  if (b.estado !== 'CREADO' || b.enDisco || b.subida?.estado === 'SUBIENDO') return null
+  return b.subida?.estado === 'SUBIDO' ? 'Ya no está en la PC. Subida a Google Drive' : 'Ya no está en la PC'
+}
+
 export function esErrorDeDisco(error: string): boolean {
   return /disco|space|ENOSPC/i.test(error)
 }

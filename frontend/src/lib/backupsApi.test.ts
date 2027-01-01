@@ -34,6 +34,7 @@ const FILA: BackupJSON = {
   turno_id: 214,
   estado: 'CREADO',
   archivo: 'backup-214.pos',
+  en_disco: true,
   tamano_bytes: 3_355_443,
   error: '',
   creado_en: '2026-12-15T00:40:00Z',
@@ -97,7 +98,7 @@ describe('cliente de backups (RF-25)', () => {
   })
 
   it('listar: GET /api/backups?limite=10 y filas en camelCase', async () => {
-    const { backups, llamada } = armar(200, { backups: [FILA, { ...FILA, id: 6, estado: 'FALLIDO', subida: null }] })
+    const { backups, llamada } = armar(200, { backups: [FILA, { ...FILA, id: 6, estado: 'FALLIDO', en_disco: false, subida: null }] })
     const r = await backups.listar()
     expect(llamada()).toEqual({ url: '/api/backups?limite=10', metodo: 'GET', cuerpo: undefined })
     expect(r).toHaveLength(2)
@@ -106,12 +107,14 @@ describe('cliente de backups (RF-25)', () => {
       turnoId: 214,
       estado: 'CREADO',
       archivo: 'backup-214.pos',
+      enDisco: true,
       tamanoBytes: 3_355_443,
       error: '',
       creadoEn: '2026-12-15T00:40:00Z',
       subida: { estado: 'PENDIENTE', ultimoError: 'sin_red', intentos: 1, proximoIntento: '2026-12-15T00:52:00Z', subidoEn: null },
     })
     expect(r[1].subida).toBeNull()
+    expect(r[1].enDisco).toBe(false)
   })
 
   it('listar con lista nula: vacía', async () => {

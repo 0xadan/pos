@@ -112,7 +112,7 @@ function subida(estado: SubidaJSON['estado'], extra: Partial<SubidaJSON> = {}): 
 }
 
 function fila(turno: number, creado: string, bytes: number, s: SubidaJSON | null, estado: BackupJSON['estado'] = 'CREADO'): BackupJSON {
-  return { id: turno - 200, turno_id: turno, estado, archivo: `backup-${turno}.pos`, tamano_bytes: bytes, error: '', creado_en: creado, subida: s }
+  return { id: turno - 200, turno_id: turno, estado, archivo: `backup-${turno}.pos`, en_disco: estado === 'CREADO', tamano_bytes: bytes, error: '', creado_en: creado, subida: s }
 }
 
 const MB32 = 3_355_443
@@ -356,6 +356,30 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: null }
     await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(modal).toHaveCount(0)
+  })
+
+  test('una copia cuyo archivo ya no está en la PC se marca y no se ofrece recuperar ni reintentar (FIX-20270101-copias)', async ({ page }) => {
+    const sinArchivo = (b: BackupJSON): BackupJSON => ({ ...b, en_disco: false })
+    const sim: Simulado = {
+      drive: { estado: 'CONECTADA', tiene_cliente: true, conexion: null },
+      lista: [
+        fila(214, F214, MB32, subida('SUBIDO', { subido_en: F214 })),
+        sinArchivo(fila(213, F213, MB32, subida('SUBIDO', { subido_en: F213 }))),
+        sinArchivo(fila(212, F212, MB31, null)),
+        sinArchivo(fila(211, F211, MB31, subida('ERROR', { ultimo_error: 'drive_lleno', intentos: 1 }))),
+      ],
+      reintentos: [],
+    }
+    await abrirSimulada(page, sim)
+    const f = (turno: number) => page.getByTestId(`backup-fila-${turno}`)
+    await expect(f(214).getByTestId('backup-insignia')).toHaveText('Subida a Google Drive')
+    await expect(f(214).getByRole('button', { name: 'Recuperar', exact: true })).toBeVisible()
+    await expect(f(213).getByTestId('backup-insignia')).toHaveText('Ya no está en la PC. Subida a Google Drive')
+    await expect(f(212).getByTestId('backup-insignia')).toHaveText('Ya no está en la PC')
+    await expect(f(211).getByTestId('backup-insignia')).toHaveText('Ya no está en la PC')
+    for (const turno of [213, 212, 211]) await expect(f(turno).getByRole('button')).toHaveCount(0)
+    await expect(seccion(page)).not.toContainText('Quedó guardada en la PC')
+    await capturar(page, 'copia-sin-archivo')
   })
 
   test('capturas de los 11 dibujos (solo con CAPTURAS_BACKUP)', async ({ page }) => {
