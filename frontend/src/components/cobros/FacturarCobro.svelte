@@ -3,8 +3,10 @@
   // tiene dudas (409 `pago_anotado` con `motivos[]`, ADR 0114), un aviso por motivo (la lista de pagos anotados solo
   // con más de uno) con «Facturar igual» (repite con `confirmar` y el PIN) o «No facturar». El PIN no se guarda: la segunda
   // ventana lo vuelve a pedir.
+  // Un cobro «A revisar» abre directo la de las dudas, leídas sin PIN (I-Facturar-o-no-es-venta; propuesta 0161, U-141).
+  import { onMount, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
-  import { dudasDe, pagosPosiblesDe, type DudaFacturar, type PagoPosible } from '../../lib/cobrosFacturacion'
+  import { dudasDe, facturarConDudasVistas, importeAFacturar, pagosPosiblesDe, type DudaFacturar, type DudasCobro, type PagoPosible } from '../../lib/cobrosFacturacion'
   import type { CobroRecibido } from '../../lib/cobrosRecibidos'
   import {
     avisoDeDuda,
@@ -36,26 +38,55 @@
     verbo: string
     /** Pide la factura; el error del backend se devuelve tal cual. */
     facturar: (pin: string, confirmar: boolean) => Promise<void>
+    /** Las dudas de un cobro «A revisar», antes de pedir el PIN. */
+    leerDudas: () => Promise<DudasCobro>
     onEnviando?: (v: boolean) => void
     /** `hecho`: factura pedida. `error`: falló (no por PIN). Sin ninguno: se cerró sin facturar. */
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
   }
-  let { cobro, titulo, filas, aviso, avisoResto, detalle, verbo, facturar, onEnviando, alTerminar }: Props = $props()
+  let { cobro, titulo, filas, aviso, avisoResto, detalle, verbo, facturar, leerDudas, onEnviando, alTerminar }: Props = $props()
 
   const MEDIOS = { TRANSFERENCIA: 'Transferencia', QR: 'QR', TARJETA: 'Tarjeta' } as const
 
   /** Lo que hay que mirar antes de facturar. */
-  let revisar = $state<{ candidatos: PagoPosible[]; dudas: DudaFacturar[] } | null>(null)
+  let revisar = $state<(DudasCobro & { delAviso: boolean }) | null>(null)
+  /** «A revisar»: no se abre ninguna ventana hasta saber cuál va. */
+  let leyendo = $state(untrack(() => cobro.estado === 'ARevisar' || importeAFacturar(cobro) === 0))
   const ahora = new Date()
 
+  onMount(() => {
+    if (!leyendo) return
+    if (importeAFacturar(cobro) === 0) {
+      terminar({ hecho: false, error: new ErrorApi('cobro_devuelto', '', 409) })
+      return
+    }
+    // Si la lectura falla o tarda, va la confirmación de siempre: el backend avisa la duda igual.
+    const dejarDeEsperar = (): void => void (leyendo = false)
+    const tope = setTimeout(dejarDeEsperar, 1_500)
+    leerDudas()
+      .then(
+        (d) => {
+          if (leyendo && (d.dudas.length > 0 || d.candidatos.length > 0)) revisar = { ...d, delAviso: false }
+        },
+        (error: unknown) => {
+          if (leyendo && error instanceof ErrorApi && error.codigo === 'cobro_devuelto') terminar({ hecho: false, error })
+        },
+      )
+      .finally(dejarDeEsperar)
+    return () => {
+      clearTimeout(tope)
+      dejarDeEsperar()
+    }
+  })
+
   async function alResultado(r: { hecho: boolean; error?: unknown }): Promise<void> {
-    if (revisar === null && r.error instanceof ErrorApi && r.error.codigo === 'pago_anotado') {
+    if (revisar?.delAviso !== true && r.error instanceof ErrorApi && r.error.codigo === 'pago_anotado') {
       const { error } = r
       // El PIN de recién fue bueno aunque el pedido volvió con dudas: el Dueño quedó verificado (ADR 0133). Se espera
       // a saberlo antes de abrir «Facturar igual», para que esa ventana no lo vuelva a pedir.
       // Con un tope: si la relectura no vuelve, la ventana se abre igual (a lo sumo pide el PIN otra vez).
       await Promise.race([operador.alErrorConPin(), new Promise((r) => setTimeout(r, 1_500))])
-      revisar = { candidatos: pagosPosiblesDe(error), dudas: dudasDe(error) }
+      revisar = { candidatos: pagosPosiblesDe(error), dudas: dudasDe(error), delAviso: true }
       return
     }
     terminar(r)
@@ -80,7 +111,7 @@
   }
 
   // Con parte de la plata devuelta, la factura sale por lo que quedó (lo dice el backend).
-  const importeAFacturar = (dudas: readonly DudaFacturar[]): number => dudas.find((d) => d.aFacturarCentavos > 0)?.aFacturarCentavos ?? cobro.montoCentavos
+  const importeConDudas = (dudas: readonly DudaFacturar[]): number => dudas.find((d) => d.aFacturarCentavos > 0)?.aFacturarCentavos ?? importeAFacturar(cobro)
 
   const mayuscula = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 
@@ -88,7 +119,9 @@
     p.cobroDeCuenta ? `Cobro de cuenta${p.cliente ? ` de ${p.cliente}` : ''}` : `Venta ${p.ventaNumeroTicket === null ? '—' : numeroLienzo(p.ventaNumeroTicket)}${p.cliente ? ` · ${p.cliente}` : ''}`
 </script>
 
-{#if revisar === null}
+{#if leyendo}
+  <!-- Todavía no se sabe qué ventana va. -->
+{:else if revisar === null}
   <VentanaConPin
     {titulo}
     {verbo}
@@ -107,7 +140,9 @@
     <p class="m-0 text-detalle text-tinta-suave">{detalle}</p>
   </VentanaConPin>
 {:else}
-  {@const { candidatos, dudas } = revisar}
+  {@const { candidatos, dudas, delAviso } = revisar}
+  <!-- Si al facturar aparece una duda que no se había mostrado, la ventana se abre de nuevo con todas. -->
+  {#key revisar}
   <VentanaConPin
     titulo={dudas.every((d) => d.motivo === 'pago_anotado') ? 'Puede ser un pago que ya anotaste' : 'Revisá antes de facturar'}
     verbo="Facturar igual"
@@ -119,10 +154,10 @@
     testidVolver="modal-pago-anotado-volver"
     testidAceptar="modal-pago-anotado-confirmar"
     {onEnviando}
-    accion={(pin) => facturar(pin, true)}
-    alTerminar={terminar}
+    accion={(pin) => (delAviso ? facturar(pin, true) : facturarConDudasVistas(facturar, pin, { candidatos, dudas }))}
+    alTerminar={alResultado}
   >
-    <ResumenCobro filas={[['Cobro', `${detalleCobro(cobro)} · ${cuandoEnFrase(cobro.fechaPago, ahora)}`], ['Importe', formatearPantalla(importeAFacturar(dudas))]]} />
+    <ResumenCobro filas={[['Cobro', `${detalleCobro(cobro)} · ${cuandoEnFrase(cobro.fechaPago, ahora)}`], ['Importe', formatearPantalla(importeConDudas(dudas))]]} />
     {#each avisos(candidatos, dudas) as a (a.titulo)}
       <Aviso tipo="atencion" titulo={a.titulo} texto={a.texto} testid="aviso-antes-de-facturar" />
     {/each}
@@ -140,4 +175,5 @@
       </ul>
     {/if}
   </VentanaConPin>
+  {/key}
 {/if}

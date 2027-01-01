@@ -208,6 +208,51 @@ func TestHTTPCobrosFacturacion_FiadoYaFacturado(t *testing.T) {
 	}
 }
 
+// RF-81 RN-23 (auditoría 2026-12-27, D20; propuesta 0161, punto 12, U-141): la lista dice por cuánto sale la factura de un
+// cobro con plata devuelta, y sus dudas se leen sin PIN. Sin devolución el campo no va.
+func TestHTTPCobrosFacturacion_MontoAFacturarYDudas(t *testing.T) {
+	a, _, ruta := nuevaAPIFacturacionCobros(t)
+	a.put(ruta+"/cobros", fmt.Sprintf(`{"ver_cobros":true,"sonido_cobros":false,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	a.post("/api/cobros-recibidos/actualizar", `{}`).quiere(t, http.StatusOK)
+	if r := a.get("/api/cobros-recibidos").quiere(t, http.StatusOK); strings.Contains(string(r.cuerpo), "monto_a_facturar_centavos") {
+		t.Errorf("sin devolución no va monto_a_facturar_centavos: %s", r.cuerpo)
+	}
+	var cobro, monto int64
+	if err := a.base.Lector().QueryRowContext(t.Context(), `SELECT id, monto_centavos FROM cobro_recibido WHERE estado = 'Recibido' ORDER BY id LIMIT 1`).Scan(&cobro, &monto); err != nil {
+		t.Fatal(err)
+	}
+	devolver := func(centavos int64) {
+		t.Helper()
+		if _, err := a.base.Escritor().ExecContext(t.Context(), `UPDATE cobro_recibido SET monto_devuelto_centavos = ?, estado = 'ARevisar' WHERE id = ?`, centavos, cobro); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dudas := fmt.Sprintf("/api/cobros-recibidos/%d/dudas", cobro)
+
+	devolver(1_000)
+	quiero := fmt.Sprintf(`"monto_a_facturar_centavos":%d`, monto-1_000)
+	lista := a.get("/api/cobros-recibidos").quiere(t, http.StatusOK)
+	if strings.Count(string(lista.cuerpo), "monto_a_facturar_centavos") != 1 || !strings.Contains(string(lista.cuerpo), quiero) {
+		t.Errorf("lista sin %s: %s", quiero, lista.cuerpo)
+	}
+	r := a.get(dudas).quiere(t, http.StatusOK)
+	for _, c := range []string{`"motivo":"devuelto"`, `"monto_devuelto_centavos":1000`, quiero, `"candidatos":[]`} {
+		if !strings.Contains(string(r.cuerpo), c) {
+			t.Errorf("dudas sin %s: %s", c, r.cuerpo)
+		}
+	}
+
+	devolver(monto)
+	if l := a.get("/api/cobros-recibidos").quiere(t, http.StatusOK); !strings.Contains(string(l.cuerpo), `"monto_a_facturar_centavos":0`) {
+		t.Errorf("con todo devuelto quiero 0: %s", l.cuerpo)
+	}
+	if r := a.get(dudas); r.codigoError(t) != "cobro_devuelto" {
+		t.Errorf("todo devuelto = %d %s", r.codigo, r.cuerpo)
+	}
+	a.get("/api/cobros-recibidos/99999/dudas").quiere(t, http.StatusNotFound)
+	a.get("/api/cobros-recibidos/x/dudas").quiere(t, http.StatusBadRequest)
+}
+
 // RN-21 RN-23.3 (auditoría 2026-12-26, B-024; ADR 0084 enmendado): el PIN del pedido llega al servicio. Sin PIN no se
 // mira nada; con uno malo, 403; con el bueno, el servicio contesta lo suyo (acá, que ese pago no espera ninguna elección).
 func TestHTTPElegirTransferencia_PidePIN_B024(t *testing.T) {

@@ -50,6 +50,8 @@ export interface CobroRecibido {
   fiados?: FiadoPosible[]
   /** Plata que Mercado Pago devolvió de este cobro (ADR 0114); se omite en 0. */
   montoDevueltoCentavos?: number
+  /** Por cuánto sale su factura si hubo devolución; 0 = se devolvió todo (lo calcula el backend). */
+  montoAFacturarCentavos?: number
 }
 
 export interface EstadoCuentaCobros {
@@ -112,6 +114,7 @@ function extrasDeJSON(o: Record<string, unknown>): Partial<CobroRecibido> {
     x.pagoAnotado = { fechaHora: texto(p.fecha_hora), cliente: texto(p.cliente), montoCentavos: entero(p.monto_centavos) }
   }
   if (o.monto_devuelto_centavos !== undefined && o.monto_devuelto_centavos !== null) x.montoDevueltoCentavos = entero(o.monto_devuelto_centavos)
+  if (o.monto_a_facturar_centavos !== undefined && o.monto_a_facturar_centavos !== null) x.montoAFacturarCentavos = entero(o.monto_a_facturar_centavos)
   if (Array.isArray(o.tickets) && o.tickets.length > 0) x.tickets = o.tickets.map(ticketDeJSON)
   const fiados = fiadosDeJSON(o.fiados)
   if (fiados.length > 0) x.fiados = fiados
@@ -254,7 +257,8 @@ export function filtrarCobrosPanel(
 
 export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null {
   if (c.pagoId === null) return null
-  const venta = numeroVenta === null ? 'una venta' : `la venta ${numeroVenta}`
+  // Sin número de venta también puede ser un cobro de deuda (ADR 0083).
+  const venta = numeroVenta === null ? 'una venta o a un cobro de deuda' : `la venta ${numeroVenta}`
   // Un cobro unido a una venta ya está resuelto aunque siga «ARevisar» (ADR 0113).
   return `vinculado a ${venta}`
 }

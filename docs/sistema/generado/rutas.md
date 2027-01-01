@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-517 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+518 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -217,6 +217,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/cobros-recibidos | GET | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go listarCobrosRecibidos |
 | /api/cobros-recibidos/actualizar | POST | Cajero y Dueño | con operador | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go actualizarCobrosRecibidos |
 | /api/cobros-recibidos/cierre-z | GET | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go vistaPreviaCierre |
+| /api/cobros-recibidos/{id}/dudas | GET | solo Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go dudasCobro |
 | /api/cobros-recibidos/{id}/facturar | POST | solo Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go facturarCobro |
 | /api/cobros-recibidos/{id}/no-es-venta | POST | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go noEsVentaCobro |
 | /api/cobros-recibidos/{id}/volver-a-revisar | POST | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/cobros_recibidos.go volverARevisarCobro |

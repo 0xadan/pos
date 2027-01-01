@@ -166,10 +166,11 @@ test('cierreCobros_CP82: un cobro que puede ser un fiado ya facturado queda para
     await page.reload()
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     await fila.getByTestId('boton-facturar-cobro').click()
-    await page.getByTestId('modal-facturar-cobro').getByTestId('ventana-pin-campo').fill(PIN_E2E)
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    // Está «A revisar»: la duda sale directo, antes de confirmar nada (U-141), y el PIN se pide en esa ventana.
     const aviso = page.getByTestId('modal-pago-anotado')
     await expect(aviso.getByTestId('aviso-antes-de-facturar')).toHaveCount(1)
+    await expect(aviso.getByTestId('ventana-pin-campo')).toBeVisible()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
     await expect(aviso).toContainText(`${cliente} debe $3.500 de un fiado que ya tiene factura.`)
     await expect(aviso).toContainText('Si es ese pago, anotalo en su cuenta: facturando acá queda con dos facturas.')
     await expect(aviso).toContainText('Facturar igual')

@@ -429,10 +429,19 @@ func TestRehacerPago_FacturaDelCobroRecibido(t *testing.T) {
 	if err != nil || len(op.Facturas) != 1 || op.Facturas[0].Receptor.DocTipo != 99 {
 		t.Fatalf("opciones = %+v, %v", op, err)
 	}
+	// F-041: lo que se puede rehacer mira también la factura del cobro unido, y la nueva lo descuenta.
+	refacturable := func(quiero dinero.Centavos) {
+		t.Helper()
+		if n, err := e.fsvc.RefacturableDeVenta(t.Context(), v.ID); err != nil || n != quiero {
+			t.Errorf("refacturable = %d, %v; quiero %d", n, err, quiero)
+		}
+	}
+	refacturable(300_000)
 	id := e.debeRehacer(v.ID, pago, nil)
 	if n := e.contar(`SELECT count(*) FROM comprobante_fiscal WHERE id = ? AND pago_id = ? AND cobro_recibido_id IS NULL AND doc_tipo = 99`, id, pago); n != 1 {
 		t.Fatal("la factura nueva es del pago")
 	}
+	refacturable(0)
 	if rep, err := e.rehacer(v.ID, pago, nil); err != nil || !rep.Repetida {
 		t.Fatalf("repetido = %+v, %v", rep, err)
 	}

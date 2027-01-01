@@ -231,32 +231,9 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		return err
 	}
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		c, ok, err := s.repo.ObtenerCobroRecibido(ctx, tx, cobroID)
+		c, dudas, err := s.cobroConDudas(ctx, tx, cobroID)
 		if err != nil {
 			return err
-		}
-		if !ok {
-			return errCobroNoExiste
-		}
-		if c.PagoID != nil {
-			return dominio.ErrCobroVinculado
-		}
-		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
-			return dominio.ErrCobroEstado
-		}
-		datos, err := s.leerDatosDudas(ctx, tx)
-		if err != nil {
-			return err
-		}
-		dudas, err := s.dudasDe(ctx, tx, c, datos)
-		if err != nil {
-			return err
-		}
-		if len(dudas) > 0 && dudas[0].motivo == dominio.MotivoVinculado {
-			return dominio.ErrCobroVinculado
-		}
-		if c.MontoDevuelto >= c.Monto {
-			return dominio.ErrCobroDevuelto
 		}
 		if sinComprobar {
 			dudas = append(dudas, duda{motivo: dominio.MotivoSinComprobar})
@@ -303,6 +280,50 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		})
 		return err
 	})
+}
+
+// cobroConDudas lee un cobro que se puede facturar a mano y todo lo que hace dudar; los que no se pueden dan su error.
+func (s *Servicio) cobroConDudas(ctx context.Context, q db.Ejecutor, cobroID int64) (dominio.CobroRecibido, []duda, error) {
+	c, ok, err := s.repo.ObtenerCobroRecibido(ctx, q, cobroID)
+	if err != nil {
+		return c, nil, err
+	}
+	if !ok {
+		return c, nil, errCobroNoExiste
+	}
+	if c.PagoID != nil {
+		return c, nil, dominio.ErrCobroVinculado
+	}
+	if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
+		return c, nil, dominio.ErrCobroEstado
+	}
+	datos, err := s.leerDatosDudas(ctx, q)
+	if err != nil {
+		return c, nil, err
+	}
+	dudas, err := s.dudasDe(ctx, q, c, datos)
+	if err != nil {
+		return c, nil, err
+	}
+	if len(dudas) > 0 && dudas[0].motivo == dominio.MotivoVinculado {
+		return c, nil, dominio.ErrCobroVinculado
+	}
+	if c.MontoDevuelto >= c.Monto {
+		return c, nil, dominio.ErrCobroDevuelto
+	}
+	return c, dudas, nil
+}
+
+// DudasDeCobro dice, antes de «Facturar», las dudas que daría su aviso (propuesta 0161, punto 12). Solo lee: no pide PIN,
+// no audita y no consulta a Mercado Pago, así que la devolución se vuelve a mirar al facturar.
+func (s *Servicio) DudasDeCobro(ctx context.Context, cobroID int64) (*dominio.PagoAnotadoError, error) {
+	var aviso *dominio.PagoAnotadoError
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		c, dudas, err := s.cobroConDudas(ctx, q, cobroID)
+		aviso = avisoDe(c, dudas)
+		return err
+	})
+	return aviso, err
 }
 
 // comprobarAntesDeFacturarAMano le pregunta a Mercado Pago por la devolución de un cobro que se puede facturar a mano

@@ -78,6 +78,44 @@ test('cajaFacturar: «Facturar» desde la columna de cobros pide el PIN y sale l
   }
 })
 
+// U-141: mientras se leen las dudas de un cobro no hay ventana a la vista; otro «Facturar» no puede mezclarlas.
+test('cajaDudasDeUnCobro: mientras se leen, no se puede tocar «Facturar» en otro', async ({ page }) => {
+  test.setTimeout(90_000)
+  await preparar(page)
+  const uid = Date.now()
+  const id = await crearCuentaMPConCobros(page, `MP Dudas ${uid}`, `TEST-usuario-${uid}-recibidos-15`)
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, async (r) => {
+    const respuesta = await r.fetch()
+    const cuerpo = (await respuesta.json()) as { cobros: Array<Record<string, unknown>> }
+    for (const c of cuerpo.cobros) if (c.cuenta_cobro_id === id) c.estado = 'ARevisar'
+    await r.fulfill({ response: respuesta, json: cuerpo })
+  })
+  let soltar = (): void => {}
+  const espera = new Promise<void>((r) => (soltar = r))
+  await page.route(/\/api\/cobros-recibidos\/\d+\/dudas$/, async (r) => {
+    await espera
+    await r.fulfill({ json: { motivos: [{ motivo: 'restaurado', mensaje: 'x' }], candidatos: [] } })
+  })
+  try {
+    await elegirRubroAlmacen(page, id)
+    await actualizarCobros(page)
+    await page.reload()
+    await esperarConectada(page)
+    await page.getByTestId('boton-cobros-recibidos').click()
+    const facturar = page.getByTestId('ventana-cobros-recibidos').getByTestId('cobro-recibido-item').filter({ hasText: `MP Dudas ${uid}` }).getByTestId('boton-facturar-cobro')
+    await expect(facturar.nth(1)).toBeEnabled()
+    await facturar.first().click()
+    await expect(facturar.nth(1)).toBeDisabled()
+    soltar()
+    await expect(page.getByTestId('modal-pago-anotado')).toContainText('Puede haberse facturado antes de recuperar la copia.')
+    await page.getByTestId('modal-pago-anotado-volver').click()
+    await expect(facturar.nth(1)).toBeEnabled()
+  } finally {
+    soltar()
+    await borrarCuentaMP(page, id)
+  }
+})
+
 test('cajaTicketsMismoTotal: dos en espera y el abierto por $3.500, con los dos para retomar', async ({ page }) => {
   test.setTimeout(180_000)
   await preparar(page)
@@ -118,9 +156,10 @@ test('cajaTicketsMismoTotal: dos en espera y el abierto por $3.500, con los dos 
     await page.reload()
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     await fila.getByTestId('boton-facturar-cobro').click()
-    await page.getByTestId('modal-facturar-cobro').getByTestId('ventana-pin-campo').fill(PIN_E2E)
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    // U-141: está «A revisar», así que la duda va en la primera ventana, sin poner el PIN.
     const revisar = page.getByTestId('modal-pago-anotado')
+    await expect(revisar).toBeVisible()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
     await expect(revisar.getByTestId('aviso-antes-de-facturar').filter({ hasText: 'Hay un ticket sin cobrar por ese monto.' })).toContainText(/Ticket [\d.]+ de hoy \d{2}:\d{2} · \$3\.500/)
     if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-motivos.png` })
     await page.getByTestId('modal-pago-anotado-volver').click()

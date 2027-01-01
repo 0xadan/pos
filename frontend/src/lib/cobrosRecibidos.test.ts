@@ -376,7 +376,7 @@ describe('estado offline, última consulta y etiquetas (RF-80, RN-23, RNF-03)', 
 //     - pagoId === null -> null (no está vinculado)
 //     - Recibido/NoEsVenta con pagoId (transferencia integrada) -> 'vinculado a la venta N'
 //     - ARevisar con pagoId (vínculo manual RN-23.3)            -> 'vinculado a la venta N' (ADR 0113)
-//     - numeroVenta null (venta aún no resuelta)                 -> 'vinculado a una venta' (ADR 0113)
+//     - numeroVenta null (venta aún no resuelta, o una deuda)    -> 'vinculado a una venta o a un cobro de deuda' (ADR 0083)
 //   filtrarCobrosPanel NO excluye los vinculados (se muestran en el panel de caja y en Cobros recibidos).
 //   evaluarAvisoCobrosNuevos no suena por cobros con pagoId (ni integrados ni manuales); si entra
 //   alguno sin pagoId junto con ellos, suena como siempre.
@@ -393,11 +393,11 @@ describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
     expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: null }), 41)).toBeNull()
   })
 
-  it('sin número de venta resuelto no inventa un número', () => {
-    expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), null)).toBe('vinculado a una venta')
-    expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), null)).toBe(
-      'vinculado a una venta', // ADR 0113: unido a una venta ya no pide revisión
-    )
+  // ADR 0083: sin número de venta también puede ser un cobro de deuda (Alt+W).
+  it('sin número de venta nombra los dos casos', () => {
+    for (const estado of ['Recibido', 'ARevisar'] as const) {
+      expect(etiquetaVinculoCobro(cobro({ estado, pagoId: 77 }), null)).toBe('vinculado a una venta o a un cobro de deuda')
+    }
   })
 
   it('filtrarCobrosPanel no excluye los vinculados', () => {

@@ -63,6 +63,10 @@ Trampas:
 - Qué cobros ya se vieron se recuerda **en este equipo**, no en el servidor. Los marca la columna de la caja al cerrarse;
   mirar esta pantalla no los marca.
 - El Cajero no ve «Facturar».
+- **«Facturar» un cobro «A revisar» no abre nada hasta leer sus dudas.** Mientras tanto los demás botones van apagados: si
+  no, las dudas de un cobro podrían mostrarse con otro. El porqué, en su
+  [flujo](../flujos/cobros-recibidos.md#facturar-a-mano).
+- Con `pago_id` y sin número de venta, el cobro puede ser de una venta o de un cobro de deuda: el texto nombra los dos.
 
 ## Conciliación (`#/conciliacion/<mes>/<cuit>`)
 

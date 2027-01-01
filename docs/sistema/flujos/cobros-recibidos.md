@@ -82,6 +82,15 @@ Dueño; un Cajero no puede, ni con ese PIN. `FacturarCobroAMano`
 **todas** las dudas. Si hay alguna responde `pago_anotado` con los motivos y los pagos parecidos, y la ventana los
 muestra. «Facturar igual» repite el pedido con `confirmar`.
 
+Un cobro «A revisar» abre directo la ventana de las dudas: las lee antes con `GET /api/cobros-recibidos/{id}/dudas`
+(`DudasDeCobro`), que no pide PIN ni sale a Mercado Pago, y es solo del Dueño. Como la devolución se pregunta recién
+después del PIN, **la pantalla no manda `confirmar` de entrada**: pide sin confirmar y solo confirma sola si el rechazo no
+trae nada que no haya mostrado (`facturarConDudasVistas`, en `frontend/src/lib/cobrosFacturacion.ts`). Si trae algo nuevo,
+la ventana se abre otra vez con todo. Si la lectura falla o tarda más de 1,5 s, sale la confirmación de siempre.
+
+Con una parte devuelta, la lista trae `monto_a_facturar_centavos` y la ventana dice ese importe; con 0 avisa que se
+devolvió entera y no pide nada.
+
 Hay cosas que no se pueden confirmar: el cobro ya es de una venta o de un cobro de cuenta, se devolvió entero, lo que
 quedó alcanza el tope que exige documento o la cuenta no tiene un rubro habilitado. La pantalla es más estricta: compara
 con el tope el monto entero, sin restar lo devuelto.

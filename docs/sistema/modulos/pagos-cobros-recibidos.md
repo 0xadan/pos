@@ -23,7 +23,7 @@ En `backend/internal/pagos/servicio/`:
 | :--- | :--- |
 | `cobros_recibidos.go` | Consulta, guarda y une con los pagos que ya están |
 | `facturas_cierre.go` | Junta las dudas de cada cobro y pide las facturas en el Cierre Z |
-| `facturacion_cobros.go` | «Facturar» a mano, «No es venta» y prender la factura automática |
+| `facturacion_cobros.go` | «Facturar» a mano, sus dudas antes de pedirlo (`DudasDeCobro`), «No es venta» y prender la factura automática |
 | `transferencia_a_elegir.go` | El Dueño dice cuál de los cobros es el pago anotado a mano |
 
 ## Cómo se leen
@@ -108,7 +108,7 @@ con `AvisadorCobros`.
 ## Pruebas que lo cuidan
 
 En `backend/internal/pagos/servicio/`: `cobros_recibidos_test.go`, `cobros_recibidos_tramos_test.go` (la lectura
-por tramos), `facturas_cierre_test.go`, `facturacion_cobros_test.go`, `pago_anotado_facturar_test.go`,
+por tramos), `facturas_cierre_test.go`, `facturacion_cobros_test.go`, `dudas_cobro_test.go`, `pago_anotado_facturar_test.go`,
 `transferencia_a_elegir_test.go` y `cobro_abierto_test.go`. Los parecidos por monto y hora, en
 `pagos/adaptadores/sqlite/cobros_ventana_test.go`. El arranque, en `backend/cmd/server/cobros_recibidos_test.go`. La
 pantalla, en `frontend/e2e/cobros-recibidos.spec.ts` y `elegir-transferencia.spec.ts`.

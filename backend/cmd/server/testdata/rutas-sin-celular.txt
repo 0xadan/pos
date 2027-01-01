@@ -40,6 +40,7 @@ GET /api/clientes/cobros-integrados
 GET /api/clientes/transferencias
 GET /api/clientes/{id}/pagos/{pago_id}
 GET /api/cobros-recibidos/cierre-z
+GET /api/cobros-recibidos/{id}/dudas
 GET /api/compras
 GET /api/compras/boleta/estado
 GET /api/compras/boleta/lecturas/{id}

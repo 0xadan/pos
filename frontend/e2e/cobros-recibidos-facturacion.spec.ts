@@ -426,6 +426,73 @@ test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y
   }
 })
 
+// RF-81 RN-23 (propuesta 0161, punto 12; U-141 y D20): un cobro «A revisar» abre directo la ventana de la duda, con el
+// importe que va a salir. Una duda que aparece recién al facturar se muestra antes de confirmar. Las respuestas se simulan.
+test('cobrosFacturacion_aRevisar: una sola ventana, y otra vez solo si aparece una duda nueva', async ({ page }) => {
+  test.setTimeout(90_000)
+  await abrirEmparejada(page)
+  const uid = nuevoUsuario()
+  const id = await crearCuentaMP(page, `MP Una ventana ${uid}`, `TEST-usuario-${uid}-recibidos-6`)
+  const rubro = await rubroAlmacen(page)
+  const devuelto = { motivo: 'devuelto', mensaje: 'x', monto_devuelto_centavos: 100_000, monto_a_facturar_centavos: 250_000 }
+  let alFacturar: unknown[] = [devuelto]
+  const cuerpos: unknown[] = []
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, async (r) => {
+    const respuesta = await r.fetch()
+    const cuerpo = (await respuesta.json()) as { cobros: Array<Record<string, unknown>> }
+    for (const c of cuerpo.cobros) {
+      if (c.cuenta_cobro_id === id && c.monto_centavos === 350_000) {
+        Object.assign(c, { estado: 'ARevisar', motivo_a_revisar: 'devuelto', monto_devuelto_centavos: 100_000, monto_a_facturar_centavos: 250_000 })
+      }
+    }
+    await r.fulfill({ response: respuesta, json: cuerpo })
+  })
+  await page.route(/\/api\/cobros-recibidos\/\d+\/dudas$/, (r) => r.fulfill({ json: { motivos: [devuelto], candidatos: [] } }))
+  await page.route(/\/api\/cobros-recibidos\/\d+\/facturar$/, async (r) => {
+    const cuerpo = r.request().postDataJSON() as { confirmar?: boolean }
+    cuerpos.push(cuerpo)
+    if (cuerpo.confirmar === true) return r.fulfill({ json: { ok: true } })
+    return r.fulfill({ status: 409, json: { error: { codigo: 'pago_anotado', mensaje: 'x', motivos: alFacturar, candidatos: [] } } })
+  })
+  try {
+    await activarPorApi(page, id, false, rubro)
+    await actualizarCobros(page)
+    await irACobros(page, id)
+    const revisar = page.getByTestId('modal-pago-anotado')
+    const avisos = revisar.getByTestId('aviso-antes-de-facturar')
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await expect(avisos).toHaveCount(1)
+    await expect(revisar).toContainText('Mercado Pago devolvió $1.000 de este cobro.')
+    await expect(revisar.getByText('$2.500', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
+    expect(cuerpos).toEqual([])
+    if (process.env.CAPTURAS) {
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-a-revisar.png` })
+    }
+
+    // Al facturar Mercado Pago no contesta: esa duda no se había mostrado, así que no se confirma sola.
+    alFacturar = [devuelto, { motivo: 'sin_comprobar', mensaje: 'x' }]
+    await revisar.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+    await page.getByTestId('modal-pago-anotado-confirmar').click()
+    await expect(avisos).toHaveCount(2)
+    await expect(revisar).toContainText('No se pudo preguntar a Mercado Pago si este cobro se devolvió.')
+    expect(cuerpos).toEqual([{ pin: PIN_E2E }])
+    await page.getByTestId('modal-pago-anotado-volver').click()
+    await expect(revisar).toHaveCount(0)
+
+    // Con las mismas dudas que se mostraron, «Facturar igual» alcanza.
+    alFacturar = [devuelto]
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await expect(avisos).toHaveCount(1)
+    await page.getByTestId('modal-pago-anotado-confirmar').click()
+    await expect(page.getByTestId('aviso-cobros')).toContainText('Factura pedida.')
+    expect(cuerpos.slice(1)).toEqual([{ pin: '' }, { pin: '', confirmar: true }])
+  } finally {
+    await borrarCuenta(page, id)
+  }
+})
+
 // RF-81 RN-23 (ADR 0114): con toda la plata devuelta no hay nada que confirmar. El 409 se simula (el falso no devuelve).
 test('cobrosFacturacion_devuelto: toda la plata devuelta, sin «Facturar igual»', async ({ page }) => {
   test.setTimeout(90_000)
@@ -449,6 +516,24 @@ test('cobrosFacturacion_devuelto: toda la plata devuelta, sin «Facturar igual»
     await expect(page.getByText('No se puede facturar: la plata se devolvió entera.')).toBeVisible()
     await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
     await expect(page.getByTestId('modal-pago-anotado')).toHaveCount(0)
+
+    // Si la lista ya dice que no queda nada por facturar, lo avisa sin abrir una ventana por $0 ni pedir la factura.
+    await page.route(/\/api\/cobros-recibidos(\?.*)?$/, async (r) => {
+      const respuesta = await r.fetch()
+      const cuerpo = (await respuesta.json()) as { cobros: Array<Record<string, unknown>> }
+      for (const c of cuerpo.cobros) if (c.cuenta_cobro_id === id) Object.assign(c, { monto_devuelto_centavos: c.monto_centavos, monto_a_facturar_centavos: 0 })
+      await r.fulfill({ response: respuesta, json: cuerpo })
+    })
+    let pedidos = 0
+    page.on('request', (r) => {
+      if (/\/(facturar|dudas)$/.test(r.url())) pedidos++
+    })
+    await page.reload()
+    await irACobros(page, id)
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await expect(page.getByText('No se puede facturar: la plata se devolvió entera.')).toBeVisible()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
+    expect(pedidos).toBe(0)
   } finally {
     await borrarCuenta(page, id)
   }

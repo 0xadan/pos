@@ -118,7 +118,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   tipo: 'No es una transferencia: se revisa a mano',
   cuenta_apagada: 'La facturación de la cuenta estaba apagada',
   antes_de_activar: 'Llegó antes de activar la facturación',
-  vinculado: 'Está vinculado a una venta',
+  vinculado: 'Está vinculado a una venta o a un cobro de deuda',
   rubro_no_habilitado: 'El rubro no está habilitado para este CUIT',
   pago_anotado: 'Puede ser un pago que ya anotaste',
   monto_distinto_venta: 'El monto no es el de la venta',
@@ -191,9 +191,40 @@ export interface DudaFacturar {
   fiados: FiadoPosible[]
 }
 
-export function dudasDe(e: unknown): DudaFacturar[] {
-  if (!(e instanceof ErrorApi) || !Array.isArray(e.detalle.motivos)) return []
-  return (e.detalle.motivos as Array<Record<string, unknown>>).map((m) => ({
+/** Lo que hay que mirar antes de facturar: lo leído del cobro o lo que trajo el 409. */
+export interface DudasCobro {
+  dudas: DudaFacturar[]
+  candidatos: PagoPosible[]
+}
+
+export const dudasDe = (e: unknown): DudaFacturar[] => (e instanceof ErrorApi ? motivosDeJSON(e.detalle.motivos) : [])
+export const pagosPosiblesDe = (e: unknown): PagoPosible[] => (e instanceof ErrorApi ? candidatosDeJSON(e.detalle.candidatos) : [])
+
+/**
+ * «Facturar igual» con las dudas leídas antes del PIN (U-141). El backend recién ahora le pregunta a Mercado Pago por la
+ * devolución: se pide sin confirmar y solo se confirma si no volvió nada que no se haya mostrado. Si no, sale el 409.
+ */
+export async function facturarConDudasVistas(facturar: (pin: string, confirmar: boolean) => Promise<void>, pin: string, vistas: DudasCobro): Promise<void> {
+  try {
+    await facturar(pin, false)
+  } catch (e) {
+    if (!(e instanceof ErrorApi) || e.codigo !== 'pago_anotado' || !nadaNuevo({ dudas: dudasDe(e), candidatos: pagosPosiblesDe(e) }, vistas)) throw e
+    await facturar(pin, true)
+  }
+}
+
+function nadaNuevo(ahora: DudasCobro, vistas: DudasCobro): boolean {
+  const incluidas = (a: readonly unknown[], b: readonly unknown[]): boolean => {
+    const ya = new Set(b.map((x) => JSON.stringify(x)))
+    return a.every((x) => ya.has(JSON.stringify(x)))
+  }
+  // Un aviso que no dice sus motivos no se da por visto.
+  return ahora.dudas.length > 0 && incluidas(ahora.dudas, vistas.dudas) && incluidas(ahora.candidatos, vistas.candidatos)
+}
+
+function motivosDeJSON(v: unknown): DudaFacturar[] {
+  if (!Array.isArray(v)) return []
+  return (v as Array<Record<string, unknown>>).map((m) => ({
     motivo: String(m.motivo ?? ''),
     mensaje: String(m.mensaje ?? ''),
     devueltoCentavos: m.monto_devuelto_centavos === undefined ? 0 : entero(m.monto_devuelto_centavos),
@@ -209,9 +240,9 @@ export function dudasDe(e: unknown): DudaFacturar[] {
   }))
 }
 
-export function pagosPosiblesDe(e: unknown): PagoPosible[] {
-  if (!(e instanceof ErrorApi) || !Array.isArray(e.detalle.candidatos)) return []
-  return (e.detalle.candidatos as Array<Record<string, unknown>>).map((c) => {
+function candidatosDeJSON(v: unknown): PagoPosible[] {
+  if (!Array.isArray(v)) return []
+  return (v as Array<Record<string, unknown>>).map((c) => {
     const f = c.factura as Record<string, unknown> | null | undefined
     return {
       pagoId: entero(c.pago_id),
@@ -227,12 +258,15 @@ export function pagosPosiblesDe(e: unknown): PagoPosible[] {
   })
 }
 
+/** Por cuánto sale la factura de un cobro: con plata devuelta, lo que quedó (ADR 0114, D20). */
+export const importeAFacturar = (c: { montoCentavos: number; montoAFacturarCentavos?: number }): number => c.montoAFacturarCentavos ?? c.montoCentavos
+
 /** Textos de «¿Facturar $X?»: facturar pide el PIN del Dueño y deshacerlo exige una nota de crédito (RN-21). */
-export function confirmacionFacturar(cobro: { montoCentavos: number; cuentaNombre: string }): { titulo: string; texto: string; resto: string; detalle: string; verbo: string } {
+export function confirmacionFacturar(cobro: { montoCentavos: number; montoAFacturarCentavos?: number; cuentaNombre: string }): { titulo: string; texto: string; resto: string; detalle: string; verbo: string } {
   return {
-    titulo: `¿Facturar ${formatearPantalla(cobro.montoCentavos)}?`,
+    titulo: `¿Facturar ${formatearPantalla(importeAFacturar(cobro))}?`,
     texto: 'Sale una Factura C a Consumidor Final',
-    resto: `por lo que entró en ${cobro.cuentaNombre}.`,
+    resto: cobro.montoAFacturarCentavos === undefined ? `por lo que entró en ${cobro.cuentaNombre}.` : `por lo que quedó en ${cobro.cuentaNombre} después de la devolución.`,
     detalle: 'Si te equivocás, para deshacerla hay que hacer una nota de crédito con el PIN del Dueño.',
     verbo: 'Facturar',
   }
@@ -316,6 +350,11 @@ export function crearClienteCobrosFacturacion(api: Api) {
   return {
     async configurarFacturacion(id: number, d: { activo: boolean; rubroId: number | null; pin: string }): Promise<void> {
       await api.pedir('PUT', `/api/cuentas-cobro/${id}/facturacion`, { activo: d.activo, rubro_id: d.rubroId, pin: d.pin })
+    },
+    /** Las dudas de un cobro antes de «Facturar»: solo lee, sin PIN (solo el Dueño). */
+    async leerDudas(id: number): Promise<DudasCobro> {
+      const r = await api.pedir<{ motivos?: unknown; candidatos?: unknown }>('GET', `/api/cobros-recibidos/${id}/dudas`)
+      return { dudas: motivosDeJSON(r?.motivos), candidatos: candidatosDeJSON(r?.candidatos) }
     },
     /** PIN del Dueño (`''` si ya está verificado). `confirmar`: «Facturar igual» tras el 409 `pago_anotado`. */
     async facturar(id: number, pin: string, confirmar = false): Promise<void> {

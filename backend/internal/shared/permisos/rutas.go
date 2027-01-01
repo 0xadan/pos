@@ -155,6 +155,7 @@ var Vedadas = map[string]bool{
 	"POST /api/backups/{id}/restaurar/preparar":                  true, // recuperar una copia: solo el Dueño
 	"POST /api/backups/restaurar/confirmar":                      true,
 	"GET /api/backups/restauracion":                              true,
+	"GET /api/cobros-recibidos/{id}/dudas":                       true, // RF-81, U-141: lo que hace dudar antes de facturar, solo el Dueño
 	"POST /api/cobros-recibidos/{id}/facturar":                   true, // RF-81, T-NUE-101: facturar a mano, solo el Dueño
 	"POST /api/transferencias-a-elegir/{pago}":                   true, // B-024 (ADR 0084, enmienda): elegir a qué cobro corresponde un pago, solo el Dueño
 	"POST /api/fiscal/comprobantes/{id}/receptor":                true, // F-010 (ADR 0045, enmienda): el documento del cliente de una factura rechazada, solo el Dueño

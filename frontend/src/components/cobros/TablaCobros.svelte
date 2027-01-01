@@ -105,7 +105,7 @@
         {:else if vinculo}
           <span class="flex items-center gap-1 text-detalle font-semibold text-listo">
             <Icono nombre="listo" tamano={13} />
-            <span data-testid="cobro-vinculo">De {c.ventaNumeroTicket === null ? 'una venta de la caja' : `la venta ${numeroLienzo(c.ventaNumeroTicket)}`}{c.ventaFacturada === undefined ? ' · —' : c.ventaFacturada ? ' · facturado' : ''}</span>
+            <span data-testid="cobro-vinculo">De {c.ventaNumeroTicket === null ? 'una venta o un cobro de deuda' : `la venta ${numeroLienzo(c.ventaNumeroTicket)}`}{c.ventaFacturada === undefined ? ' · —' : c.ventaFacturada ? ' · facturado' : ''}</span>
           </span>
         {:else if c.estado === 'Recibido' && alCierre.includes(c.id)}
           <span class="flex items-center gap-1 text-detalle font-semibold text-apagado"><Icono nombre="reloj" tamano={13} /><span data-testid="cobro-al-cierre">{TEXTO_SE_FACTURA_AL_CIERRE}</span></span>

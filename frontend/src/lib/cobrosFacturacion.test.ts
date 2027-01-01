@@ -30,6 +30,9 @@ import {
   type ComprobanteCobro,
   type CuentaFacturacion,
   dudasDe,
+  confirmacionFacturar,
+  facturarConDudasVistas,
+  importeAFacturar,
 } from './cobrosFacturacion'
 import { avisoDeDuda } from './cobrosRecibidosVista'
 
@@ -278,6 +281,61 @@ describe('cliente HTTP de facturación de cobros (RF-81, RN-21)', () => {
     const [d] = dudasDe(e)
     expect(d.aFacturarCentavos).toBe(300_050)
     expect(avisoDeDuda(d, new Date()).texto).toBe('Si lo facturás, sale por $3.000,50.')
+  })
+  // D20 (ADR 0114): la primera ventana ya dice el importe que va a salir.
+  it('confirmacionFacturar: con plata devuelta, lo que queda; sin devolución, lo que entró', () => {
+    const c = { montoCentavos: 350_050, cuentaNombre: 'MP Local' }
+    expect(importeAFacturar(c)).toBe(350_050)
+    expect(confirmacionFacturar(c)).toMatchObject({ titulo: '¿Facturar $3.500,50?', resto: 'por lo que entró en MP Local.' })
+    const devuelto = { ...c, montoAFacturarCentavos: 300_050 }
+    expect(importeAFacturar(devuelto)).toBe(300_050)
+    expect(confirmacionFacturar(devuelto)).toMatchObject({ titulo: '¿Facturar $3.000,50?', resto: 'por lo que quedó en MP Local después de la devolución.' })
+    expect(importeAFacturar({ ...c, montoAFacturarCentavos: 0 })).toBe(0)
+  })
+  // U-141 (propuesta 0161, punto 12): las dudas se leen antes, sin PIN.
+  it('leerDudas pide la lectura del cobro y la entiende como el 409', async () => {
+    const { cliente, llamadas } = armar({ motivos: [{ motivo: 'cobro_abierto', mensaje: 'm' }], candidatos: [] })
+    expect(await cliente.leerDudas(42)).toMatchObject({ candidatos: [], dudas: [{ motivo: 'cobro_abierto', mensaje: 'm' }] })
+    expect(llamadas()[0].slice(0, 2)).toEqual(['GET', '/api/cobros-recibidos/42/dudas'])
+  })
+  // U-141: «Facturar igual» confirma solo lo que el Dueño ya vio. Mercado Pago se consulta recién después del PIN: si ahí
+  // aparece una devolución u otra duda, se muestra antes de confirmar.
+  describe('facturarConDudasVistas', () => {
+    const anotado = { pago_id: 5, fecha_hora: '2026-12-24T13:31:00Z', medio: 'QR', monto_centavos: 850_000, cuenta: 'Local', venta_numero_ticket: 1284, cobro_de_cuenta: false, cliente: '', factura: null }
+    const aviso = (motivos: unknown[], candidatos: unknown[] = [anotado]) => new ErrorApi('pago_anotado', 'x', 409, { motivos, candidatos })
+    const PAGO = { motivo: 'pago_anotado', mensaje: 'm' }
+    const devuelto = (quedan: number) => ({ motivo: 'devuelto', mensaje: 'm', monto_devuelto_centavos: 850_000 - quedan, monto_a_facturar_centavos: quedan })
+    const vistas = (e: ErrorApi) => ({ dudas: dudasDe(e), candidatos: pagosPosiblesDe(e) })
+    const probar = async (visto: ErrorApi, rechazo: unknown) => {
+      const pedidos: [string, boolean][] = []
+      const facturar = async (pin: string, confirmar: boolean) => {
+        pedidos.push([pin, confirmar])
+        if (!confirmar && rechazo) throw rechazo
+      }
+      const error = await facturarConDudasVistas(facturar, '1234', vistas(visto)).then(() => null, (e: unknown) => e)
+      return { pedidos, error }
+    }
+
+    it('las mismas dudas, o menos: confirma', async () => {
+      expect(await probar(aviso([PAGO]), aviso([PAGO]))).toEqual({ pedidos: [['1234', false], ['1234', true]], error: null })
+      expect((await probar(aviso([PAGO, devuelto(1)]), aviso([PAGO]))).pedidos).toHaveLength(2)
+      expect((await probar(aviso([PAGO]), null)).pedidos).toEqual([['1234', false]])
+    })
+    it('una duda nueva, otro importe u otro pago: no confirma y devuelve el aviso', async () => {
+      const otro = { ...anotado, pago_id: 6 }
+      for (const [visto, nuevo] of [
+        [aviso([PAGO]), aviso([PAGO, { motivo: 'sin_comprobar', mensaje: 'm' }])],
+        [aviso([devuelto(500_000)]), aviso([devuelto(300_000)])],
+        [aviso([PAGO]), aviso([PAGO], [anotado, otro])],
+      ]) {
+        expect(await probar(visto, nuevo)).toEqual({ pedidos: [['1234', false]], error: nuevo })
+      }
+    })
+    it('un 409 sin motivos legibles u otro error no se confirman solos', async () => {
+      for (const e of [new ErrorApi('pago_anotado', 'x', 409), new ErrorApi('cobro_devuelto', 'x', 409), new ErrorApi('pin_incorrecto', 'x', 403)]) {
+        expect(await probar(aviso([PAGO]), e)).toEqual({ pedidos: [['1234', false]], error: e })
+      }
+    })
   })
   // RF-81, RN-21, ADR 0111: «Facturar igual» repite con confirmar y el PIN; el 409 trae los pagos anotados.
   it('facturar igual manda pin y confirmar, y lee los candidatos del 409', async () => {

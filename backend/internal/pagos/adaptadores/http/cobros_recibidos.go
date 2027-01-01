@@ -33,6 +33,7 @@ type cobroRecibidoSalida struct {
 	VentaFacturada    *bool                   `json:"venta_facturada,omitempty"`
 	MarcadoPor        string                  `json:"marcado_por,omitempty"`
 	MontoDevuelto     int64                   `json:"monto_devuelto_centavos,omitempty"`
+	MontoAFacturar    *int64                  `json:"monto_a_facturar_centavos,omitempty"` // solo con devolución; 0 = se devolvió todo
 	VentaSugerida     *int64                  `json:"venta_sugerida,omitempty"`
 	PagoAnotado       *pagoAnotadoSalida      `json:"pago_anotado,omitempty"`
 	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
@@ -106,10 +107,14 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 		anotado = &pagoAnotadoSalida{FechaHora: db.Fecha(p.Fecha), Cliente: p.Cliente, MontoCentavos: int64(p.Monto)}
 	}
 	tickets := salidaTickets(c.Tickets)
+	var aFacturar *int64
+	if c.MontoDevuelto > 0 {
+		aFacturar = new(int64(c.MontoAFacturar()))
+	}
 	return cobroRecibidoSalida{
 		Tickets:       tickets,
 		Fiados:        salidaFiados(c.Fiados),
-		MontoDevuelto: int64(c.MontoDevuelto),
+		MontoDevuelto: int64(c.MontoDevuelto), MontoAFacturar: aFacturar,
 		NombrePagador: c.NombrePagador, Medio: c.Medio, VentaFacturada: facturada, MarcadoPor: c.MarcadoPor,
 		VentaSugerida: c.VentaSugerida, PagoAnotado: anotado,
 		FacturaPedida:     c.FacturaPedida || c.FacturaEnCola,
@@ -324,18 +329,38 @@ type facturaPagoSalida struct {
 
 // responderPagoAnotado es el 409 pago_anotado: los motivos para no facturar sin confirmar y los pagos que pueden ser el cobro.
 func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
-	mensaje, motivos := dominio.ErrCobroYaAnotado.Mensaje, []dudaSalida{}
-	for i, d := range e.Dudas {
-		if i == 0 {
-			mensaje = d.Mensaje()
-		}
+	mensaje := dominio.ErrCobroYaAnotado.Mensaje
+	if len(e.Dudas) > 0 {
+		mensaje = e.Dudas[0].Mensaje()
+	}
+	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": mensaje, "candidatos": salidaCandidatos(e.Candidatos), "motivos": salidaDudas(e.Dudas),
+	}})
+}
+
+// dudasCobro dice las dudas de un cobro antes de «Facturar», con la forma del 409 (propuesta 0161, punto 12). Solo lee.
+func (m *manejador) dudasCobro(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("El identificador de cobro no es válido."))
+		return
+	}
+	a, err := m.svc.DudasDeCobro(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"candidatos": salidaCandidatos(a.Candidatos), "motivos": salidaDudas(a.Dudas)})
+}
+
+func salidaDudas(dudas []dominio.DudaCobro) []dudaSalida {
+	motivos := make([]dudaSalida, 0, len(dudas))
+	for _, d := range dudas {
 		motivos = append(motivos, dudaSalida{Motivo: string(d.Motivo), Mensaje: d.Mensaje(), MontoDevuelto: int64(d.MontoDevuelto),
 			MontoAFacturar:    int64(d.MontoAFacturar),
 			VentaNumeroTicket: d.VentaSugerida, Tickets: salidaTickets(d.Tickets), Fiados: salidaFiados(d.Fiados)})
 	}
-	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
-		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": mensaje, "candidatos": salidaCandidatos(e.Candidatos), "motivos": motivos,
-	}})
+	return motivos
 }
 
 // dudaSalida es un motivo del 409 de «Facturar», con sus datos.

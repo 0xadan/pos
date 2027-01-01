@@ -120,6 +120,22 @@ func TestAPIComprobantes_Listar(t *testing.T) {
 	}
 }
 
+// RF-38 RF-55 RN-23.3 (F-041): la factura de un cobro recibido unido al pago de una venta viaja con ese pago. Con eso la
+// pantalla sabe si ya se rehízo.
+func TestAPIComprobantes_CobroUnidoLlevaSuPago(t *testing.T) {
+	a := nuevaAPI(t)
+	a.Sembrar(fiscaltest.CuitA, true)
+	a.PuntoVenta(fiscaltest.CuitA, 2)
+	v := a.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: fiscaltest.CuitA})
+	a.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitA)
+	r := a.get("/api/fiscal/comprobantes?venta_id="+itoa(v.ID)).quiere(t, 200)
+	for _, c := range []string{`"pago_id":` + itoa(v.Pagos[0]), `"medio":"TRANSFERENCIA"`, `"del_cobro_recibido":true`} {
+		if !strings.Contains(string(r.cuerpo), c) {
+			t.Errorf("sin %s: %s", c, r.cuerpo)
+		}
+	}
+}
+
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 // RF-55: venta sin comprobantes -> []; venta_id mal formado -> 400; sin sesión -> 401.

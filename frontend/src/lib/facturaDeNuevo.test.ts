@@ -111,6 +111,13 @@ describe('cuándo se ofrece «Facturar de nuevo»', () => {
     expect(puedeRefacturar(VENTA, [ANULADA, nota(2, 1), cbte(3, { estado: 'Descartado' })])).toBe(true)
   })
 
+  // F-041: la factura del cobro recibido unido a la venta trae el pago; la nueva, del mismo pago, la cubre.
+  it('la del cobro recibido unido a la venta: anulada sí, ya rehecha no', () => {
+    const delCobro = { ...ANULADA, delCobroRecibido: true }
+    expect(puedeRefacturar({ ...VENTA, refacturableCentavos: 1_300_000 }, [delCobro, nota(2, 1)])).toBe(true)
+    expect(puedeRefacturar({ ...VENTA, refacturableCentavos: 0 }, [delCobro, nota(2, 1), cbte(3, {})])).toBe(false)
+  })
+
   it('con la nota por el total en trámite o rechazada se ofrece, y la ventana explica qué falta', () => {
     expect(puedeRefacturar(VENTA, [cbte(1, {}), nota(2, 1, { estado: 'PendienteCAE' })])).toBe(true)
     expect(puedeRefacturar(VENTA, [cbte(1, {}), nota(2, 1, { estado: 'RechazadaARCA' })])).toBe(true)

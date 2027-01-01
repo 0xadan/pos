@@ -27,6 +27,7 @@
   import {
     accionesCobro,
     crearClienteCobrosFacturacion,
+    importeAFacturar,
     pideElPin,
     leerTopeConsumidorFinal,
   } from '../lib/cobrosFacturacion'
@@ -545,7 +546,7 @@
 
 {#if facturarPara !== null}
   {@const c = facturarPara}
-  {@const monto = formatearPantalla(c.montoCentavos)}
+  {@const monto = formatearPantalla(importeAFacturar(c))}
   {@const cuit = cuitDeCuenta(c.cuentaCobroId)}
   <FacturarCobro
     cobro={c}
@@ -556,6 +557,7 @@
     detalle="Una vez pedida no se puede deshacer; si fue un error, se hace una nota de crédito."
     verbo="Facturar {monto}"
     facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
+    leerDudas={() => facturacion.leerDudas(c.id)}
     alTerminar={(r) => {
       facturarPara = null
       if (!r.hecho) void devolverFoco(origenFacturar)

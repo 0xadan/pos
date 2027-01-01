@@ -8,6 +8,7 @@
   import {
     accionesCobro,
     confirmacionFacturar,
+    importeAFacturar,
     crearClienteCobrosFacturacion,
     leerTopeConsumidorFinal,
     pideElPin,
@@ -160,7 +161,7 @@
     {error}
     limite={50}
     {accionesDe}
-    {ocupado}
+    ocupado={ocupado || facturarPara !== null}
     {errorAccion}
     enVentana
     {sinFacturar}
@@ -199,12 +200,13 @@
   <FacturarCobro
     cobro={c}
     titulo={t.titulo}
-    filas={[['Cuenta', c.cuentaNombre], ['Importe', formatearPantalla(c.montoCentavos)]]}
+    filas={[['Cuenta', c.cuentaNombre], ['Importe', formatearPantalla(importeAFacturar(c))]]}
     aviso={t.texto}
     avisoResto={t.resto}
     detalle={t.detalle}
     verbo={t.verbo}
     facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
+    leerDudas={() => facturacion.leerDudas(c.id)}
     onEnviando={(v) => (enviandoFactura = v)}
     alTerminar={(r) => {
       facturarPara = null
