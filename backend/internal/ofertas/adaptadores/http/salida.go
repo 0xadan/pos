@@ -124,6 +124,11 @@ type ofertaSalida struct {
 	Ritmo *ritmoSalida `json:"ritmo,omitempty"`
 	// Solo en la lista: lo vendido en las líneas de la oferta.
 	VendidoMilesimas *int64 `json:"vendido_milesimas,omitempty"`
+	// Solo en una oferta por categoría (RN-31); null en las demás. Participantes va además null en la lista.
+	Categoria     *categoriaSalida     `json:"categoria"`
+	Participantes *participantesSalida `json:"participantes"`
+	Participan    *int                 `json:"participan"`
+	Salidos       *int                 `json:"salidos"`
 }
 
 type pisadaSalida struct {
@@ -202,7 +207,7 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		items = append(items, itemSalida{ProductoID: it.ProductoID, Nombre: it.Nombre, TipoProducto: it.TipoProducto,
 			CantidadMilesimas: int64(it.CantidadMilesimas), Rol: string(it.Rol)})
 	}
-	return ofertaSalida{
+	x := ofertaSalida{
 		ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), Estado: string(o.Estado), Origen: o.Origen, AsistentePasoID: o.AsistentePasoID,
 		PrecioCentavos: nulable(int64(o.PrecioCentavos)), CantidadMinima: nulable(o.CantidadMinima),
 		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
@@ -211,4 +216,12 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt), ArmadaPor: texto(o.ArmadaPor),
 		Apagada: aApagada(o.Apagada, o.DeGrupo(), o.CartelSacado),
 	}
+	if o.Categoria != nil {
+		x.Categoria = &categoriaSalida{ID: o.Categoria.ID, Nombre: o.Categoria.Nombre}
+	}
+	if p := o.Participantes; p != nil {
+		participan, salidos := p.Participan, p.Salidos()
+		x.Participantes, x.Participan, x.Salidos = aParticipantes(p), &participan, &salidos
+	}
+	return x
 }

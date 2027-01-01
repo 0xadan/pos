@@ -49,7 +49,7 @@ func (m *manejador) copiaOfertas(w http.ResponseWriter, r *http.Request) {
 	out := make([]ofertaCopiaSalida, 0, len(l))
 	noAplican := []noAplicaSalida{}
 	for _, o := range l {
-		if o.Tipo == dominio.TipoEscalera {
+		if o.Tipo == dominio.TipoEscalera || o.Tipo == dominio.TipoCategoria { // el celular no las calcula
 			noAplican = append(noAplican, noAplicaSalida{ID: o.ID, Titulo: o.Titulo, VigenciaDesde: db.Fecha(o.VigenciaDesde),
 				VigenciaHasta: db.Fecha(o.VigenciaHasta), DiasSemana: dominio.ListaDias(o.DiasSemana)})
 			continue

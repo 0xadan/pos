@@ -19,11 +19,24 @@ func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Ofert
 		if err != nil {
 			return err
 		}
+		var comision dominio.ComisionAlta
+		conComision := false
 		for _, g := range gs {
 			if ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) || !g.RigeEn(ahora, zonaLocal) {
 				continue
 			}
-			items, err := s.resolverItems(ctx, q, g.Items, false)
+			var items []dominio.ItemOferta
+			if g.Tipo == dominio.TipoCategoria {
+				if !conComision {
+					if comision, err = s.comisionMasAlta(ctx, q); err != nil {
+						return err
+					}
+					conComision = true
+				}
+				items, err = s.itemsDeCaja(ctx, q, g, comision)
+			} else {
+				items, err = s.resolverItems(ctx, q, g.Items, false)
+			}
 			if err != nil {
 				return err
 			}
@@ -140,7 +153,15 @@ func (s *Servicio) ParaCaja(ctx context.Context, q db.Ejecutor, id int64) (Ofert
 		if err != nil || !hay {
 			return err
 		}
-		items, err := s.resolverItems(ctx, q, g.Items, false)
+		var items []dominio.ItemOferta
+		if g.Tipo == dominio.TipoCategoria {
+			var comision dominio.ComisionAlta
+			if comision, err = s.comisionMasAlta(ctx, q); err == nil {
+				items, err = s.itemsDeCaja(ctx, q, g, comision)
+			}
+		} else {
+			items, err = s.resolverItems(ctx, q, g.Items, false)
+		}
 		if err != nil {
 			return err
 		}

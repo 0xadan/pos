@@ -34,7 +34,8 @@ func TextoStock(tipo string, saldo dinero.Milesimas) string {
 }
 
 // OfertaDelProducto elige la oferta a mostrar entre las vigentes: primero una de precio propio y, si no hay,
-// una venta cruzada. Entre varias de precio, la más barata: es la que cobra la caja.
+// una venta cruzada. Entre varias de precio o de categoría, la más barata: es la que cobra la caja. La de categoría
+// vuelve solo con el producto consultado, para escribir su precio.
 func OfertaDelProducto(ofertas []OfertaTicket, productoID int64) (OfertaTicket, bool) {
 	var propia, cruzada *OfertaTicket
 	for i, o := range ofertas {
@@ -42,13 +43,22 @@ func OfertaDelProducto(ofertas []OfertaTicket, productoID int64) (OfertaTicket, 
 			if it.ProductoID != productoID {
 				continue
 			}
+			elegida := &ofertas[i]
+			if o.Tipo == OfertaCategoria {
+				if _, ok := o.precioCategoria(productoID, it.PrecioNormalCentavos); !ok {
+					continue
+				}
+				solo := o
+				solo.Items = []ItemOfertaTicket{it}
+				elegida = &solo
+			}
 			switch {
 			case o.Tipo == OfertaCruzada:
 				if cruzada == nil {
-					cruzada = &ofertas[i]
+					cruzada = elegida
 				}
-			case propia == nil || (propia.Tipo == OfertaPrecio && o.Tipo == OfertaPrecio && o.PrecioCentavos < propia.PrecioCentavos):
-				propia = &ofertas[i]
+			case propia == nil || masBarata(*elegida, *propia, productoID):
+				propia = elegida
 			}
 		}
 	}
@@ -59,6 +69,23 @@ func OfertaDelProducto(ofertas []OfertaTicket, productoID int64) (OfertaTicket, 
 		return OfertaTicket{}, false
 	}
 	return *cruzada, true
+}
+
+// masBarata compara ofertas de precio y de categoría por lo que queda el producto; con las demás, queda la primera.
+func masBarata(a, b OfertaTicket, productoID int64) bool {
+	queda := func(o OfertaTicket) (dinero.Centavos, bool) {
+		switch o.Tipo {
+		case OfertaPrecio:
+			return o.PrecioCentavos, true
+		case OfertaCategoria:
+			it, _ := o.itemDe(productoID)
+			return o.precioCategoria(productoID, it.PrecioNormalCentavos)
+		}
+		return 0, false
+	}
+	pa, okA := queda(a)
+	pb, okB := queda(b)
+	return okA && okB && pa < pb
 }
 
 // OtrosItemsCruzada son los productos que hay que llevar junto con el consultado para que valga la venta
@@ -106,6 +133,16 @@ func TextoOfertaConsultor(o OfertaTicket, con string, loc *time.Location) string
 			return "Con " + con + ": " + descuento + " menos"
 		}
 		t = "Combinada: " + descuento + " menos"
+	case OfertaCategoria:
+		// 1 punto básico = 0,01 %: en milésimas es ×10.
+		t = dinero.FormatearCantidadCSV(dinero.Milesimas(o.DescuentoPB*10)) + " % menos"
+		if len(o.Items) == 1 {
+			normal := o.Items[0].PrecioNormalCentavos
+			t += ": " + dinero.FormatearPantalla(normal-dinero.DescuentoTruncado(normal, o.DescuentoPB))
+			if o.Items[0].Pesable {
+				t += " el kilo"
+			}
+		}
 	default:
 		t = dinero.FormatearPantalla(o.PrecioCentavos)
 		if len(o.Items) == 1 && o.Items[0].Pesable {

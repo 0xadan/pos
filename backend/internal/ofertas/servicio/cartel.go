@@ -21,5 +21,9 @@ func (s *Servicio) Cartel(ctx context.Context, id int64) (dominio.Cartel, error)
 	if err != nil {
 		return dominio.Cartel{}, err
 	}
-	return dominio.ArmarCartel(o.Oferta, s.comercio, reloj.ZonaAR())
+	c, err := dominio.ArmarCartel(o.Oferta, s.comercio, reloj.ZonaAR())
+	if err == nil && o.Categoria != nil {
+		c.Productos = []string{o.Categoria.Nombre}
+	}
+	return c, err
 }

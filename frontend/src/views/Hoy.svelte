@@ -35,6 +35,7 @@
   import {
     accionDeAviso,
     avisosDeCartel,
+    avisosDeSalidas,
     partirAvisoHoy,
     cierraLosDomingos,
     cobradoSinEfectivo,
@@ -62,7 +63,7 @@
   import { avisoVence } from '../lib/vencimiento'
   import { resumenVencen } from '../lib/hoyVencen'
   import { resumenTerminan } from '../lib/hoyTerminan'
-  import type { Oferta } from '../lib/ofertasApi'
+  import type { Oferta, SalidaOferta } from '../lib/ofertasApi'
   import { clienteOfertas } from '../stores/ofertasAlertas.svelte'
   import { precargarOferta } from '../stores/ofertaPrecargada'
   import { irA } from '../stores/ruta.svelte'
@@ -87,7 +88,7 @@
   const previo = periodoAnterior(unDia)
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
-  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos' | 'vencen' | 'terminan' | 'deudas'
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos' | 'vencen' | 'terminan' | 'salidas' | 'deudas'
   let errores = $state<Partial<Record<Bloque, string>>>({})
 
   let hoyInforme = $state<InformeVentas | null>(null)
@@ -130,6 +131,8 @@
   let verSistema = $state(false)
   /** Las activas: se avisa de las que terminan hoy o mañana (propuesta 0146). */
   let ofertas = $state.raw<Oferta[]>([])
+  /** Los que salieron solos de una oferta por categoría (RN-31). */
+  let salidas = $state.raw<SalidaOferta[]>([])
   let actualizado = $state('')
 
   const comparacion = $derived(hoyInforme && anterior ? variacionConDecimal(hoyInforme.ventasCentavos, anterior.ventasCentavos) : null)
@@ -165,10 +168,12 @@
     tono?: 'atencion'
     /** Sin triángulo: no es un problema. */
     sinIcono?: boolean
+    /** El título puede partir en dos renglones: el ícono va con el primero. */
+    iconoArriba?: boolean
   }
 
   // El orden de la lámina; lo que no está dibujado va al final.
-  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'TOPE_ANUAL_ALTO', 'vencen', 'terminan', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
+  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'salidas', 'TOPE_ANUAL_ALTO', 'vencen', 'terminan', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
   const orden = (r: Renglon): number => {
     const i = ORDEN.findIndex((c) => r.clave.startsWith(c))
     return i < 0 ? ORDEN.length : i
@@ -206,6 +211,9 @@
     const lista: Renglon[] = partidos
       .filter((p) => p.grupo === 'tener-en-cuenta')
       .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso-info', cuitSinAfuera: cuitSinAfuera(p.aviso) }))
+    for (const s of avisosDeSalidas(salidas)) {
+      lista.push({ clave: s.clave, titulo: s.titulo, detalle: s.detalle, accion: { rotulo: s.boton, href: hrefGestion('ofertas', s.ofertaId) }, testid: 'hoy-aviso-salidas', iconoArriba: true })
+    }
     if (reponer && reponer.total > 0) {
       lista.push({
         clave: 'reponer',
@@ -302,6 +310,7 @@
     vencen: () =>
       pedir('vencen', () => crearClienteProductos(api).listar({ revisar: 'por_vencer' }), (r) => (vencen = r.filter((p) => p.activo && p.venceEl !== null).sort((a, b) => a.venceEl!.localeCompare(b.venceEl!)))),
     terminan: () => pedir('terminan', () => clienteOfertas.listar('ACTIVA'), (r) => (ofertas = r)),
+    salidas: () => pedir('salidas', () => clienteOfertas.salidas(), (r) => (salidas = r)),
     deudas: () => pedir('deudas', () => crearClienteClientesApi(api).listar({}), (r) => (teDeben = textoTeDeben(r))),
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
   }
@@ -447,8 +456,8 @@
   {#each lista as a (a.clave)}
     <div class="flex shrink-0 items-center gap-2.5 border-b border-linea-renglon py-1.5" data-testid={a.testid}>
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="flex items-center gap-1.25 text-control font-semibold {a.sinIcono ? 'text-tinta' : (a.tono ?? tono) === 'error' ? 'text-error' : 'text-atencion'}">
-          {#if !a.sinIcono}<Icono nombre="atencion" tamano={14} class="shrink-0" />{/if}<b class="font-semibold">{a.titulo}</b>
+        <span class="flex {a.iconoArriba ? 'items-start' : 'items-center'} gap-1.25 text-control font-semibold {a.sinIcono ? 'text-tinta' : (a.tono ?? tono) === 'error' ? 'text-error' : 'text-atencion'}">
+          {#if !a.sinIcono}<Icono nombre="atencion" tamano={14} class="shrink-0 {a.iconoArriba ? 'mt-0.75' : ''}" />{/if}<b class="font-semibold">{a.titulo}</b>
         </span>
         {#if a.detalle}<span class="pl-4.75 text-control text-tinta-suave">{a.detalle}</span>{/if}
       </div>
@@ -601,8 +610,8 @@
   <div class="flex flex-col gap-3 xl:min-h-0 xl:overflow-y-auto" data-testid="hoy-avisos">
     <Panel titulo="Hay que resolver{resolver.length > 0 ? ` · ${resolver.length}` : ''}" class="shrink-0" claseCuerpo="flex flex-col px-3 py-2">
       {#if errorCartel}<Aviso tipo="error" rol="alert" titulo={errorCartel} testid="hoy-cartel-error" />{/if}
-      {#if errores.avisos || errores.carteles}
-        {@render falla('los avisos', 'hoy-avisos-error', (['avisos', 'carteles'] as const).filter((b) => errores[b]))}
+      {#if errores.avisos || errores.carteles || errores.salidas}
+        {@render falla('los avisos', 'hoy-avisos-error', (['avisos', 'carteles', 'salidas'] as const).filter((b) => errores[b]))}
       {:else if avisos !== null && carteles !== null && resolver.length === 0}
         <p class="m-0 flex items-center gap-1.5 py-1.5 font-semibold text-listo" data-testid="hoy-nada-que-resolver"><Icono nombre="listo" tamano={16} />No hay nada para resolver.</p>
       {/if}

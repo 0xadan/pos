@@ -3,6 +3,7 @@
   // lienzo (precio gigante, estrella, antes y ahora, cinta, de la semana), con los textos y números de
   // `Partes` (RF-16, ADR 0068). La pantalla no calcula plata: solo da forma a lo que trae el backend.
   import Dibujo from './Dibujo.svelte'
+  import { EN_PARTICIPANTES, MENOS, renglonesNombre, textosCategoria } from './dibujoCategoria'
   import { ANCHO80, BLANCO, BORDE, L, P, R, T, W, badge, cabecera, con, ean, envolver, nombre, pie, precioLleno, tach, type El } from './dibujo'
   import { DIAS_CORTOS, TEXTOS_CARTEL, datosCartel, diasDeSemana, type DatosCartel } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
@@ -247,7 +248,38 @@
     return { h: y + 3.5, els: o }
   }
 
+  /** Láminas P-Cartel-categoria-80mm y -nombre-largo: el porcentaje grande, sin precios. */
+  function categoria(p: Partes): { h: number; els: El[] } {
+    const izq = 2.5
+    const ancho = VW - 2 * izq
+    const t = textosCategoria(p)
+    const centrado = (y: number, txt: string, s: number, b = true) => T(medio, y, txt, s, { b, a: 'middle', maxw: ancho })
+    const o: El[] = [T(medio, 7.4, p.banda, 5, { a: 'middle', ls: 0.5, maxw: ancho }), R(izq, 11, ancho, 0.5)]
+    let y = 13.75
+    for (const linea of renglonesNombre(t.categoria.toUpperCase(), 9.5, ancho)) {
+      o.push(centrado(y + 8.4, linea, 9.5))
+      y += 10
+    }
+    o.push(centrado(y + 20.2, t.porcentaje, 23.75))
+    y += 23.75
+    o.push(centrado(y + 8.4, MENOS, 9.5))
+    y += 11.75
+    o.push(centrado(y + 3.9, EN_PARTICIPANTES, 4))
+    y += 5 + 2.25
+    o.push(R(izq, y, ancho, 0.5))
+    y += 2.75
+    if (t.dias === null) {
+      o.push(centrado(y + 3.9, t.hasta, 4))
+      y += 5
+    } else {
+      o.push(centrado(y + 3.9, t.dias, 4), centrado(y + 8, t.hasta, 3.25, false))
+      y += 9.1
+    }
+    return { h: y + 3.5, els: o }
+  }
+
   const dibujo = $derived.by(() => {
+    if (modelo === 'categoria') return categoria(partes)
     const d = datosCartel(partes)
     switch (modelo) {
       case 'escalera':

@@ -154,7 +154,11 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 		if prod.Tipo == "PESABLE" {
-			prod = prod.ConOfertaPorKilo(paraLineaNueva(ofertas), p.ImporteCentavos != nil)
+			aplicables := paraLineaNueva(ofertas)
+			if esEtiqueta && p.ImporteCentavos != nil { // la etiqueta ya trae lo que se cobra: sin categoría (RN-31)
+				aplicables = dominio.SinCategorias(aplicables)
+			}
+			prod = prod.ConOfertaPorKilo(aplicables, p.ImporteCentavos != nil)
 		} else {
 			prod = prod.ConOferta(paraLineaNueva(ofertas))
 		}

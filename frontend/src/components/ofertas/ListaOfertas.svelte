@@ -9,11 +9,13 @@
   import { formatearPantalla } from '../../lib/dinero'
   import { devolverFoco } from '../../lib/foco'
   import { hrefGestion } from '../../lib/gestion'
-  import type { Oferta } from '../../lib/ofertasApi'
+  import type { Oferta, SalidaOferta } from '../../lib/ofertasApi'
+  import { avisoSalida } from '../../lib/participantesOferta'
   import {
     detalleApagada,
     diasParaVencer,
     ESTADO_APAGADA,
+    ESTADO_SIN_PRODUCTOS,
     estadoVisible,
     filtrar,
     marca,
@@ -72,7 +74,16 @@
   let sacando = $state(false)
   let errorCartel = $state<{ id: number; mensaje: string } | null>(null)
   let lecturaAvisos = 0
-  const apagadas = $derived(avisos.flatMap((a) => (a.apagada ? [{ id: a.oferta_id, titulo: a.titulo, apagada: a.apagada }] : [])))
+  // Rojo solo con un cartel por sacar: las apagadas y las que se quedaron sin productos.
+  const apagadas = $derived(
+    avisos.flatMap((a) => {
+      if (a.apagada) return [{ id: a.oferta_id, titulo: a.titulo, detalle: detalleApagada(a.apagada) }]
+      return a.tipo === 'SIN_PRODUCTOS' ? [{ id: a.oferta_id, titulo: a.titulo, detalle: 'Se quedó sin productos: la caja cobra el precio normal.' }] : []
+    }),
+  )
+  /** Los que salieron solos de una oferta por categoría (RN-31); se van al abrir su ficha. */
+  let salidas = $state.raw<SalidaOferta[]>([])
+  const conAvisos = $derived(apagadas.length > 0 || salidas.length > 0)
 
   const ids = $derived(ofertasAlertas.ids)
   const activas = $derived(vigentes(ofertas, ahora))
@@ -112,6 +123,7 @@
     if (t === 'Terminada' || t === 'Vencida') return { tono: 'apagado', texto: t }
     if (t === ESTADO_APAGADA) return { tono: 'error', texto: t }
     if (t.startsWith('Empieza')) return { tono: 'espera', texto: t }
+    if (t === ESTADO_SIN_PRODUCTOS || t.startsWith('Sali')) return { tono: 'atencion', texto: t }
     if (ids.includes(o.id)) return { tono: 'error', texto: 'Bajo tu margen' }
     if (vencePronto(o, ahora)) {
       const v = textoVence(diasParaVencer(o, ahora))
@@ -136,6 +148,14 @@
     error = false
     void ofertasAlertas.cargar()
     void cargarAvisos()
+    void clienteOfertas
+      .salidas()
+      .then((r) => {
+        if (mia === lectura) salidas = r
+      })
+      .catch(() => {
+        // sin franja: la fila igual dice cuántos salieron
+      })
     try {
       const r = await clienteOfertas.listarConGanancia()
       if (mia !== lectura) return
@@ -273,19 +293,23 @@
           testid="filtro-ofertas"
         />
       </div>
-      {#if apagadas.length > 0}
+      {#if conAvisos}
         <div class="flex max-h-72 shrink-0 flex-col gap-2.5 overflow-y-auto">
           {#each apagadas as a (a.id)}
-            <Aviso tipo="error" titulo="Sacá el cartel de {a.titulo}." texto={detalleApagada(a.apagada)} testid="ofertas-aviso-cartel" class="shrink-0">
+            <Aviso tipo="error" titulo="Sacá el cartel de {a.titulo}." texto={a.detalle} testid="ofertas-aviso-cartel" class="shrink-0">
               {#if errorCartel?.id === a.id}<ErrorCampo class="mt-0.5">{errorCartel.mensaje}</ErrorCampo>{/if}
               {#snippet acciones()}
                 <Boton tamano="chico" disabled={sacando} data-testid="ofertas-cartel-sacado" onclick={(ev: MouseEvent) => void sacarCartel(a.id, ev.currentTarget as HTMLElement)}>Ya lo saqué</Boton>
               {/snippet}
             </Aviso>
           {/each}
+          {#each salidas as s (s.ofertaId)}
+            {@const a = avisoSalida(s)}
+            <Aviso tipo="atencion" titulo={a.titulo} texto={a.detalle} accion={{ texto: a.boton, href: hrefGestion('ofertas', s.ofertaId) }} testid="ofertas-salidas" class="shrink-0" />
+          {/each}
         </div>
       {/if}
-      <div class="flex flex-1 flex-col {apagadas.length > 0 ? 'min-h-48' : 'min-h-0'}" onkeydowncapture={alTeclear}>
+      <div class="flex flex-1 flex-col {conAvisos ? 'min-h-48' : 'min-h-0'}" onkeydowncapture={alTeclear}>
         <Tabla altoFila={42} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}

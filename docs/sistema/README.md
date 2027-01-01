@@ -31,6 +31,7 @@ Los demás comandos están en `CLAUDE.md`.
 | Facturas y notas de crédito | [fiscal](modulos/fiscal.md); flujos [factura](flujos/factura.md), [nota de crédito](flujos/nota-de-credito.md) y [cobros recibidos](flujos/cobros-recibidos.md) | `backend/internal/fiscal/` | `arca.md` |
 | Productos, precios, stock, compras | [catalogo](modulos/catalogo.md); flujo [cambio de precio](flujos/cambio-de-precio.md) | `backend/internal/catalogo/` | `dinero.md` |
 | Ofertas, combos y el apagado de una oferta bajo el costo | [ofertas](modulos/ofertas.md); flujo [ofertas](flujos/ofertas.md) | `backend/internal/ofertas/` | `dinero.md` |
+| La oferta por categoría: quién participa, cuándo sale, «Sumarlo» | [ofertas por categoría](modulos/ofertas-categoria.md) | `backend/internal/ofertas/servicio/participantes.go`, `backend/internal/pos/dominio/ofertas_categoria.go` | `dinero.md` |
 | Tickets impresos, cajón | [hardware](modulos/hardware.md) | `backend/internal/hardware/` | `impresion.md` |
 | Etiquetas, carteles, balanza | Flujo [etiquetas y carteles](flujos/etiquetas-y-carteles.md); [etiquetas y balanza](modulos/catalogo-etiquetas-y-balanza.md) y [carteles](modulos/ofertas-carteles.md) | `backend/internal/catalogo/`, `backend/internal/ofertas/` | `impresion.md` |
 | Lectura de boletas y listas, asistente | [compras_ia](modulos/compras_ia.md); flujo [compra con boleta](flujos/compra-con-boleta.md) | `backend/internal/compras_ia/` | `consultas-externas.md` |

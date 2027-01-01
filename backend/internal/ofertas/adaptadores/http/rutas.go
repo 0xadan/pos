@@ -37,6 +37,9 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/ofertas", m.crear)
 		mux.HandleFunc("POST /api/ofertas/simular", m.simular)
 		mux.HandleFunc("GET /api/ofertas/alertas", m.alertas)
+		mux.HandleFunc("GET /api/ofertas/salidas", m.salidas)
+		mux.HandleFunc("POST /api/ofertas/{id}/salidas/vistas", m.salidasVistas)
+		mux.HandleFunc("POST /api/ofertas/{id}/participantes/{producto_id}/aceptar", m.aceptarParticipante)
 		mux.HandleFunc("GET /api/ofertas/sugerencias", m.sugerencias)
 		mux.HandleFunc("POST /api/ofertas/sugerencias/aceptar", m.aceptarSugerencia)
 		mux.HandleFunc("GET /api/ofertas/{id}/resultado", m.resultado)
@@ -89,9 +92,12 @@ func (m *manejador) fallo(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
-		if e.Escalon != nil { // qué celda de la escalera está mal
-			servidor.ResponderJSON(w, estadoDe(e.Codigo), map[string]any{"error": map[string]any{
-				"codigo": e.Codigo, "mensaje": e.Mensaje, "escalon": *e.Escalon, "campo": e.Campo}})
+		if e.Escalon != nil || e.Campo != "" { // qué campo, o qué celda de la escalera, está mal
+			cuerpo := map[string]any{"codigo": e.Codigo, "mensaje": e.Mensaje, "campo": e.Campo}
+			if e.Escalon != nil {
+				cuerpo["escalon"] = *e.Escalon
+			}
+			servidor.ResponderJSON(w, estadoDe(e.Codigo), map[string]any{"error": cuerpo})
 			return
 		}
 		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
@@ -132,6 +138,7 @@ type ofertaEntrada struct {
 	Estado         string           `json:"estado"`
 	ForzarBajoPiso bool             `json:"forzar_bajo_piso"`
 	PIN            registro.Secreto `json:"pin"`
+	CategoriaID    int64            `json:"categoria_id"` // solo en una CATEGORIA
 }
 
 func fecha(texto string) (time.Time, bool) {
@@ -165,6 +172,7 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		CantidadMinima: e.CantidadMinima, DescuentoCentavos: dinero.Centavos(e.DescuentoCentavos),
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
 		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID, GrupoPrecioID: e.GrupoPrecioID,
+		CategoriaID: e.CategoriaID,
 	}
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)
@@ -242,6 +250,7 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 			v := int64(resumen.Vendido[o.ID])
 			x.VendidoMilesimas = &v
 		}
+		x.Participantes = nil // la lista lleva solo las cuentas
 		salida = append(salida, x)
 	}
 	cuerpo := map[string]any{"ofertas": salida}
@@ -367,9 +376,15 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
+	participantes, err := m.svc.ParticipantesDePedido(r.Context(), p)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
 	evaluacion := conCompra(aEvaluacion(ev), compra)
 	evaluacion.BajoCosto = &bajo
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": evaluacion, "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": evaluacion, "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa),
+		"participantes": aParticipantes(participantes)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {

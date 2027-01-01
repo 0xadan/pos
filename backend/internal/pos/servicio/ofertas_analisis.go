@@ -63,6 +63,16 @@ func (s *Servicio) VendidoDeProducto(ctx context.Context, productoID int64, desd
 	return s.repo.VendidoDeProducto(ctx, s.base.Lector(), productoID, desde, hasta)
 }
 
+// VendidoEnOferta son las unidades (en milésimas) y los gramos vendidos en las líneas de una oferta.
+func (s *Servicio) VendidoEnOferta(ctx context.Context, ofertaID int64) (dinero.Milesimas, dinero.Milesimas, error) {
+	return s.repo.VendidoEnOferta(ctx, s.base.Lector(), ofertaID)
+}
+
+// VendidoDeProductos es VendidoDeProducto de varios, en una sola lectura.
+func (s *Servicio) VendidoDeProductos(ctx context.Context, ids []int64, desde, hasta time.Time) (map[int64]dinero.Milesimas, error) {
+	return s.repo.VendidoDeProductos(ctx, s.base.Lector(), ids, desde, hasta)
+}
+
 // GananciaDeOfertas es la ganancia neta de las líneas con oferta vendidas en [desde, hasta); estimada dice
 // si algún costo o comisión no es real.
 func (s *Servicio) GananciaDeOfertas(ctx context.Context, desde, hasta time.Time) (dinero.Centavos, bool, error) {

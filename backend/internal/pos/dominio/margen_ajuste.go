@@ -58,7 +58,7 @@ func netosPorItem(v *Venta) (map[int64]dinero.Centavos, error) {
 // margenDeOferta dice si la línea tiene una oferta (un AJUSTE, o el precio puesto) y el mayor margen mínimo de las que
 // tiene. Una marcada por cantidad, combo o escalera que todavía no descuenta está a precio normal: no cuenta.
 func (v *Venta) margenDeOferta(l ItemVenta, margenes map[int64]dinero.PuntosBasicos) (margen dinero.PuntosBasicos, hay bool) {
-	if l.OfertaID != nil && (l.OfertaTipo == OfertaPrecio || l.OfertaTipo == "") {
+	if l.OfertaID != nil && (l.OfertaTipo == OfertaPrecio || l.OfertaTipo == OfertaCategoria || l.OfertaTipo == "") {
 		margen, hay = margenes[*l.OfertaID], true
 	}
 	for _, a := range v.Items {

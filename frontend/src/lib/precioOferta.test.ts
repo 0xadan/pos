@@ -63,9 +63,10 @@ describe('la palabra «Oferta» en el ticket: todas las ofertas de precio', () =
     expect(llevaOferta(aj, [l, aj])).toBe(false)
     expect(llevaOferta(l, [l, { ...aj, cantidadMilesimas: 0 }])).toBe(false)
   })
-  it('sin oferta, por cantidad, combo o cruzada: no', () => {
+  it('sin oferta, por cantidad, combo, cruzada o categoría: no', () => {
     expect(llevaOferta(it_({}), [])).toBe(false)
-    for (const ofertaTipo of ['CANTIDAD', 'COMBO', 'CRUZADA'] as const) {
+    // Por categoría (C-Venta-oferta-categoria): renglón a precio normal, sin etiqueta, y el descuento debajo.
+    for (const ofertaTipo of ['CANTIDAD', 'COMBO', 'CRUZADA', 'CATEGORIA'] as const) {
       const l = it_({ ofertaId: 7, ofertaTipo })
       expect(llevaOferta(l, [l, it_({ id: 2, tipo: 'AJUSTE', itemAjustadoId: 1, ofertaId: 7, ofertaTipo })])).toBe(false)
     }

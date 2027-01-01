@@ -497,6 +497,9 @@ type ResultadoOferta struct {
 	SinOferta *dinero.Centavos
 	// TicketsPorEscalon es solo de una escalera (RF-93).
 	TicketsPorEscalon []dominio.TicketsEscalon
+	// Solo en una oferta por categoría: los gramos vendidos y los que se vendían antes en los mismos días; nil si no.
+	VendidasGramos *dinero.Milesimas
+	AntesGramos    *dinero.Milesimas
 }
 
 // Resultado devuelve los avisos de la oferta (SQLite) y sus ventas y margen (puerto Ventas). Un borrador no tiene.
@@ -546,7 +549,11 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 		}
 		res.TicketsPorEscalon = dominio.TicketsPorEscalon(g.Escalones, unidades)
 	}
-	if d, ok := s.ventas.(VentasDetalle); ok {
+	if d, ok := s.ventas.(VentasPorUnidad); ok && g.Tipo == dominio.TipoCategoria {
+		if err := s.resultadoCategoria(ctx, d, g, &res); err != nil {
+			return ResultadoOferta{}, err
+		}
+	} else if d, ok := s.ventas.(VentasDetalle); ok {
 		vendido, err := d.VendidoPorOferta(ctx)
 		if err != nil {
 			return ResultadoOferta{}, err

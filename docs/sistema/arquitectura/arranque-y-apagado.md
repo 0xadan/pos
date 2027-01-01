@@ -43,7 +43,9 @@ flowchart TD
 9. **Recuperar lo que quedó a medias.** Los eventos del outbox que un corte dejó en proceso vuelven a
    pendientes; un Cierre Z que no llegó a tener su copia queda anotado como fallido; las subidas a Drive
    interrumpidas vuelven a la cola.
-10. **Tareas de fondo**, y recién entonces se atienden pedidos.
+10. **Tareas de fondo**, y recién entonces se atienden pedidos. Entre ellas, la revisión de ofertas por categoría, que corre
+    cada minuto (`tickOfertas`). Antes, con `pagos` ya conectado, `RevisarTodas` de ofertas corre una vez para lo que
+    cambió con el servidor apagado (una comisión con fecha que empezó a regir).
 
 ## Qué impide arrancar y qué no
 

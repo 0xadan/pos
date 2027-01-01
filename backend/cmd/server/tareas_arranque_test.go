@@ -11,7 +11,7 @@ import (
 
 func TestApagado_NingunaTareaCorreAlCerrarLaBase(t *testing.T) {
 	// Lo que aparece en la pila de cada tarea de fondo que arranca run (seguidores, pollers, subidor y worker).
-	marcas := []string{"cmd/server.seguirCobrosQR.", "cmd/server.cadaTickMP.", "cmd/server.seguirCobrosRecibidos.",
+	marcas := []string{"cmd/server.seguirCobrosQR.", "cmd/server.cadaTick.", "cmd/server.seguirCobrosRecibidos.",
 		"cmd/server.correrSubidorDrive.", "outbox.(*Outbox).Correr(", "fiscal/servicio.(*Condiciones)."}
 	pilas := func() string {
 		b := make([]byte, 1<<20)
@@ -68,7 +68,7 @@ func TestArranque_TareasAnotadas(t *testing.T) {
 	apagar(t, arrancar(t, env))
 	quiero := []string{"permiso de ARCA", "refresco de condiciones IVA", "búsqueda de fotos", "worker del outbox",
 		"subidor de Drive", "cobros recibidos", "cobros de cuenta con QR", "transferencias de cobros de cuenta",
-		"seguidor de cobros con QR"}
+		"seguidor de cobros con QR", "revisión de ofertas"}
 	if !slices.Equal(anotadas, quiero) {
 		t.Errorf("tareas anotadas:\n%q\nquiero:\n%q", anotadas, quiero)
 	}

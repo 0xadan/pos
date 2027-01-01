@@ -49,7 +49,9 @@ type Publicacion struct {
 	// Cruzada son los textos de una venta cruzada; nil en las demás.
 	Cruzada *dominio.TextosCruzada
 	// Escalones es de una escalera, de menor a mayor cantidad; PrecioOfertaCentavos es el del primero.
-	Escalones      []dominio.Escalon
+	Escalones []dominio.Escalon
+	// Categoria es de una oferta por categoría, que va sin precios ni productos; nil en las demás.
+	Categoria      *dominio.CategoriaCartel
 	VigenciaDesde  time.Time
 	VigenciaHasta  time.Time
 	DiasSemana     uint8 // 0 = todos los días
@@ -80,6 +82,9 @@ func (s *Servicio) mensaje(ps ...Publicacion) string {
 		}
 		if p.Cruzada != nil {
 			r.Frase = p.Cruzada.Frase()
+		}
+		if p.Categoria != nil {
+			r.Frase = dominio.FraseCategoria(p.DescuentoPB, p.Categoria.Nombre)
 		}
 		if p.Tipo == dominio.TipoCantidad {
 			r.Lote = p.CantidadMinima
@@ -155,6 +160,10 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 			// El precio que ve el cliente es el del primer escalón («2 o más»), no el más barato de la evaluación.
 			out.Escalones, out.PrecioOfertaCentavos = o.Escalones, o.Escalones[0].PrecioCentavos
 		}
+		if o.Categoria != nil { // la evaluación es la del participante que menos deja: su precio no se publica
+			out.Categoria = &dominio.CategoriaCartel{ID: o.Categoria.ID, Nombre: o.Categoria.Nombre}
+			out.PrecioNormalCentavos, out.PrecioOfertaCentavos = 0, 0
+		}
 		if o.Tipo == dominio.TipoCruzada {
 			t := dominio.TextosDeCruzada(o.Oferta)
 			out.Cruzada = &t
@@ -201,6 +210,11 @@ func (s *Servicio) MarcarPublicada(ctx context.Context, id int64) (Publicada, er
 			}
 			if !rige {
 				return dominio.NuevoError(dominio.CodigoOfertaNoPublicable, "Esa oferta está apagada porque quedó bajo el costo. Revisala en Ofertas.")
+			}
+			if sin, err := s.sinParticipantes(ctx, tx, g); err != nil {
+				return err
+			} else if sin {
+				return dominio.NuevoError(dominio.CodigoOfertaNoPublicable, "Esa oferta se quedó sin productos. Revisala en Ofertas.")
 			}
 		}
 		return s.pubRepo.MarcarPublicada(ctx, tx, id, ahora)

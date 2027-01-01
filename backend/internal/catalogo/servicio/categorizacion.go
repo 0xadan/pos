@@ -54,7 +54,7 @@ func (s *Servicio) AplicarCategorizacion(ctx context.Context, items []dominio.Ca
 		return dominio.ResultadoCategorizacion{}, err
 	}
 	var res dominio.ResultadoCategorizacion
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		res = dominio.ResultadoCategorizacion{
 			Aplicados:         []int64{},
 			CategoriasCreadas: []dominio.Categoria{},
@@ -146,10 +146,17 @@ func (a *aplicacion) aplicar(it dominio.CambioCategorizacion) (*rechazo, error) 
 		}
 		destino = c.ID
 	}
+	cambioCategoria := destino != p.CategoriaID
 	p.CategoriaID = destino
 	p.Marca = marca
 	p.UpdatedAt = a.s.ahora()
-	return nil, a.s.repo.ActualizarProducto(a.ctx, a.tx, p)
+	if err := a.s.repo.ActualizarProducto(a.ctx, a.tx, p); err != nil {
+		return nil, err
+	}
+	if cambioCategoria { // RN-31: sale de las ofertas de la categoría anterior
+		return nil, a.s.anotarCambio(a.ctx, a.tx, p.ID, false)
+	}
+	return nil, nil
 }
 
 // categoriaDestino exige que la categoría exista, esté activa y su rubro también.

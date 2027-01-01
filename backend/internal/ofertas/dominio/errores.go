@@ -38,6 +38,9 @@ const (
 	CodigoSinMargen          = "sin_margen"
 	CodigoSugerenciaYaHecha  = "sugerencia_ya_aceptada"
 	CodigoOfertaSinResultado = "oferta_sin_resultado"
+	// Oferta por categoría (RN-31).
+	CodigoSinParticipantes = "sin_participantes"
+	CodigoNoCumple         = "no_cumple"
 
 	// Pieza de WhatsApp y diseños guardados (ADR 0089).
 	CodigoOfertaNoPublicable = "oferta_no_publicable"

@@ -91,6 +91,7 @@ GET /api/ofertas
 GET /api/ofertas/alertas
 GET /api/ofertas/carteles/colgados
 GET /api/ofertas/publicacion/disenos
+GET /api/ofertas/salidas
 GET /api/ofertas/sugerencias
 GET /api/ofertas/{id}
 GET /api/ofertas/{id}/publicacion
@@ -271,6 +272,8 @@ POST /api/ofertas/simular
 POST /api/ofertas/sugerencias/aceptar
 POST /api/ofertas/{id}/activar
 POST /api/ofertas/{id}/finalizar
+POST /api/ofertas/{id}/participantes/{producto_id}/aceptar
+POST /api/ofertas/{id}/salidas/vistas
 POST /api/operador
 POST /api/operador/salir
 POST /api/pagos-pendientes

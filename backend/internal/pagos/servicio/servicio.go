@@ -175,6 +175,8 @@ type Servicio struct {
 	topeFacturacion  func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)
 	exigeTope        dominio.ReglaTope // RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = sobre el tope
 
+	alCambiarComisiones AlCambiarComisiones // RN-31: las ofertas por categoría
+
 	muConexion sync.Mutex
 	conexion   map[int64]conexionAnotada // lo último guardado por cuenta, para no escribir en cada consulta
 }
@@ -717,6 +719,9 @@ func (s *Servicio) cambiarEstadoCuenta(ctx context.Context, id int64, activo boo
 		}
 		res, err = s.repo.CambiarEstadoCuenta(ctx, tx, id, activo, s.ahora())
 		if err != nil {
+			return err
+		}
+		if err = s.avisarComisiones(ctx, tx); err != nil {
 			return err
 		}
 		entID := res.ID

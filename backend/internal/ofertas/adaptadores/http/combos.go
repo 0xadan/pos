@@ -168,7 +168,16 @@ func (m *manejador) resultado(w http.ResponseWriter, r *http.Request) {
 		"avisos_comision":    avisos,
 		"vendidas_milesimas": int64(res.Vendidas), "dias": res.Dias,
 		"vendidas_por_dia_milesimas": porDia(res.Vendidas, res.Dias), "antes_por_dia_milesimas": int64(res.AntesPorDia),
+		"vendidas_gramos": nulableMilesimas(res.VendidasGramos), "antes_gramos": nulableMilesimas(res.AntesGramos),
 	})
+}
+
+func nulableMilesimas(v *dinero.Milesimas) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
 }
 
 func porDia(vendidas dinero.Milesimas, dias int) int64 {

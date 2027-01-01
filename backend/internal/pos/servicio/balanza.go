@@ -90,6 +90,15 @@ func (s *Servicio) resolverEtiqueta(ctx context.Context, q db.Ejecutor, codigo s
 		precioKg = r.prod.EnOferta.PrecioCentavos
 	}
 	if r.importe != nil && r.gramos == nil {
+		// Con el importe en la etiqueta, una categoría no descuenta: los gramos salen sin ella (RN-31).
+		ofertas, err := s.ofertasVigentes(ctx, q)
+		if err != nil {
+			return etiquetaResuelta{}, true, err
+		}
+		precioKg = *prod.PrecioKgCentavos
+		if m := dominio.EnOferta(dominio.SinCategorias(ofertas), prod.ProductoID, prod.Tipo, prod.PrecioVentaCentavos, prod.PrecioKgCentavos, false); m != nil {
+			precioKg = m.PrecioCentavos
+		}
 		if g, err := dinero.GramosPorImporte(*r.importe, precioKg); err == nil {
 			r.gramos = &g
 		} // err ignorado a propósito: ver el comentario de arriba

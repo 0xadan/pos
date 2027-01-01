@@ -158,3 +158,10 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 - (T-NUE-158) Sin lámina: la pieza de WhatsApp y el cartel con foto del celular. La letra de la vista previa del cartel (Arial 700 contra Inter 800/900) es la de todos los carteles, anterior a la tarea.
 - (T-NUE-158) La lámina de la escalera del celular todavía no está en el lienzo «POS en el celular» de Claude Design (`docs/diseno/android/04v-pantallas.html`).
 - (T-NUE-158) `tickets_por_escalon` cuenta una unidad marcada por la escalera aunque otra oferta haya ganado su precio (desvío aceptado). Ver si «Cómo le fue» debe contar solo las que gana la escalera.
+
+## Pendientes de T-NUE-159, oferta por categoría (2027-01-01)
+- (T-NUE-159) Límite de la decisión 60: en tickets con ofertas de grupo y categorías mezcladas, la búsqueda del reparto se corta a `maxPruebas` y puede no dar el óptimo (19 de 120.000 tickets de prueba). Nunca cobra más que sin la categoría. Subir el tope cambia el resultado de las ofertas que ya existían: decidir con medición de velocidad.
+- (T-NUE-159) `TestCategoria_TicketEnormeEsRapido` tarda unos 45 ms con un tope de 100 ms, sobre reloj real: falló una vez con la máquina cargada. Bajar el ritmo de la prueba o medir con un reloj falso.
+- (T-NUE-159) `formatearHoraEspera` nunca muestra el año, a diferencia de las otras pantallas de fecha: una entrada de otro año se lee como si fuera de este.
+- (T-NUE-159) En el cartel A4 apaisado de a 2, un nombre de categoría largo se angosta para entrar en un renglón en vez de partirse en dos.
+- (FIX-20270101) Con el recordatorio de recategorización activo (enero, julio y los primeros días de febrero y agosto), la banda de la caja lo muestra antes que los avisos de salud, incluido el grave de backup, hasta tocar «Entendido». Revisar la prioridad.

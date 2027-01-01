@@ -11,6 +11,7 @@
   import { crearClienteDifundir, type FotoCatalogo, type PiezaVarias } from '../../lib/difundirApi'
   import { seAbrioEnlace } from '../../lib/enlaceExterno'
   import type { Oferta } from '../../lib/ofertasApi'
+  import { sinProductos } from '../../lib/ofertasVista'
   import { crearClienteProductos, type Producto } from '../../lib/productosApi'
   import { crearClientePublicacion, type ClientePublicacion, type Publicacion } from '../../lib/publicacionApi'
   import { avisoDe, crearControlPublicar, publicadaVisible, type EstadoPublicar } from '../../lib/publicar/control'
@@ -84,7 +85,7 @@
   let errorIA = $state<string | null>(null)
   let pidiendoPin = $state(false)
 
-  const visibles = $derived(ofertas.filter((o) => o.vigente || o.id === inicial))
+  const visibles = $derived(ofertas.filter((o) => (o.vigente && !sinProductos(o)) || o.id === inicial))
 
   async function cargarPublicacion(ids: readonly number[], productos: readonly number[]): Promise<Publicacion> {
     if (ids.length === 1) {

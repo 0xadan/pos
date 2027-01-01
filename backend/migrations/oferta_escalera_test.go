@@ -4,15 +4,12 @@ package migrations_test
 
 import (
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"pos/backend/internal/shared/db"
-	"pos/backend/migrations"
 )
 
 // filasDe devuelve cada fila como «columna=valor», ordenadas por columna, para comparar antes y después.
@@ -52,23 +49,8 @@ func filasDe(t *testing.T, b *db.Base, consulta string) []string {
 
 // RF-14, 7.2: desde la 0147 con una oferta de cada tipo y todo lo que las referencia.
 func TestMigracion0148_OfertaEscalera(t *testing.T) {
-	previas := fstest.MapFS{}
-	nombres, err := fs.Glob(migrations.Archivos, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, nombre := range nombres {
-		if nombre >= "0148" {
-			continue
-		}
-		raw, err := fs.ReadFile(migrations.Archivos, nombre)
-		if err != nil {
-			t.Fatal(err)
-		}
-		previas[nombre] = &fstest.MapFile{Data: raw}
-	}
 	ruta := filepath.Join(t.TempDir(), "pos.db")
-	b, err := db.Abrir(t.Context(), ruta, previas)
+	b, err := db.Abrir(t.Context(), ruta, migracionesAntesDe(t, "0148"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +117,8 @@ func TestMigracion0148_OfertaEscalera(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err = db.Abrir(t.Context(), ruta, migrations.Archivos)
+	// Solo hasta la 0148: desde la 0149 una «Por categoría» sin categoría ya no entra.
+	b, err = db.Abrir(t.Context(), ruta, migracionesAntesDe(t, "0149"))
 	if err != nil {
 		t.Fatalf("migrar: %v", err)
 	}

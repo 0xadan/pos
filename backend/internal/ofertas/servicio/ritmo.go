@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
 
@@ -116,6 +117,25 @@ func (s *Servicio) ResumenDeLista(ctx context.Context) (*ResumenLista, error) {
 	ganancia, estimada, err := v.GananciaDeOfertas(ctx, mes.UTC(), mes.AddDate(0, 1, 0).UTC())
 	if err != nil {
 		return nil, err
+	}
+	if d, ok := s.ventas.(VentasPorUnidad); ok { // en una categoría la lista cuenta unidades, sin sumar gramos
+		var gs []Guardada
+		if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+			gs, err = s.repo.Listar(ctx, q, "")
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		for _, g := range gs {
+			if g.Tipo != dominio.TipoCategoria {
+				continue
+			}
+			unidades, _, err := d.VendidoEnOferta(ctx, g.ID)
+			if err != nil {
+				return nil, err
+			}
+			vendido[g.ID] = unidades
+		}
 	}
 	return &ResumenLista{Vendido: vendido, GananciaMes: ganancia, GananciaEstimada: estimada}, nil
 }

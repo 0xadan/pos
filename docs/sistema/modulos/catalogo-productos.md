@@ -103,6 +103,14 @@ llave y la ventana de días están en `busqueda`, en `config/features.json`.
 - «Precios sin cambiar» (`desactualizados.go`, en Informes) mira `precio_actualizado_en`. El plazo por defecto son 30
   días (`precio_desactualizado_dias`). Confirmar el mismo precio no lo renueva.
 
+## Lo que avisa a las ofertas (T-NUE-159)
+
+- Cambiar el costo o el precio, cambiar la categoría o dar de baja un producto avisa a `ofertas` dentro de la misma
+  transacción (`anotarCambio`, `cambios_precio.go`). Así una oferta por categoría saca al producto que ya no cumple
+  ([Oferta por categoría](ofertas-categoria.md#cuándo-se-fija-y-cuándo-sale)).
+- Para leer muchos productos de una vez, `ActivosPorID` da los activos de esos ids en una sola consulta, sin códigos ni
+  fotos; `ActivosDeCategoria` da una categoría entera. Las usa el adaptador de `ofertas` (`ProductosPorID`).
+
 ## Trampas
 
 - **Una ficha vieja pisa lo nuevo.** Si la ficha quedó abierta y mientras tanto otro camino cambió el precio, guardar

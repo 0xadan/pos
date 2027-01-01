@@ -45,7 +45,7 @@ export interface ModelosCartel {
   a4: string[]
 }
 
-export type TipoOfertaCartel = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
+export type TipoOfertaCartel = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
 
 export interface EscalonCartel {
   cantidad_desde: number
@@ -64,6 +64,8 @@ export interface Partes {
   productos: ProductoCartel[]
   /** Solo en una oferta por escalera, de menor a mayor cantidad (RF-14). */
   escalones?: EscalonCartel[]
+  /** Solo por categoría (RF-14): el cartel nombra la categoría y el porcentaje, sin precios. */
+  categoria?: { id: number; nombre: string } | null
   precio_centavos: number | null
   antes_centavos: number | null
   ahorro_centavos: number | null
@@ -111,7 +113,7 @@ export interface Cartel {
 export interface AvisoCartel {
   oferta_id: number
   titulo: string
-  tipo?: 'TERMINADA' | 'APAGADA'
+  tipo?: 'TERMINADA' | 'APAGADA' | 'SIN_PRODUCTOS'
   apagada?: Apagada | null
   /** null en una apagada sin cartel impreso. */
   impreso_en: string | null

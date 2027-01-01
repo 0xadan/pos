@@ -96,6 +96,9 @@ func (s *Servicio) PublicacionVarias(ctx context.Context, ofertaIDs, productoIDs
 			return Pieza{}, dominio.NuevoError(dominio.CodigoOfertaNoPublicable,
 				fmt.Sprintf(`La oferta "%s" no está vigente. Destildala y probá de nuevo.`, p.Titulo))
 		}
+		if err := s.conParticipantes(ctx, p); err != nil {
+			return Pieza{}, err
+		}
 		if err := s.sinBajas(ctx, p); err != nil {
 			return Pieza{}, err
 		}
@@ -112,6 +115,25 @@ func (s *Servicio) PublicacionVarias(ctx context.Context, ofertaIDs, productoIDs
 	var err error
 	out.Fotos, err = s.FotosExtra(ctx, productoIDs)
 	return out, err
+}
+
+// conParticipantes corta una oferta por categoría sin ningún producto.
+func (s *Servicio) conParticipantes(ctx context.Context, p Publicacion) error {
+	if p.Categoria == nil {
+		return nil
+	}
+	return s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		g, ok, err := s.repo.Leer(ctx, q, p.OfertaID)
+		if err != nil || !ok {
+			return err
+		}
+		sin, err := s.sinParticipantes(ctx, q, g)
+		if err == nil && sin {
+			return dominio.NuevoError(dominio.CodigoOfertaNoPublicable,
+				fmt.Sprintf(`La oferta "%s" se quedó sin productos. Destildala y probá de nuevo.`, p.Titulo))
+		}
+		return err
+	})
 }
 
 func (s *Servicio) sinBajas(ctx context.Context, p Publicacion) error {

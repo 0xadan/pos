@@ -17,16 +17,24 @@ erDiagram
 
 ## Ofertas
 
-- **`oferta`** tiene cinco tipos en uso: `PRECIO` (vale tanto), `CANTIDAD` (llevando N), `COMBO` (juntos valen tanto),
-  `CRUZADA` (llevando A, descuento en B) y `ESCALERA` (hasta 3 precios por cantidad, en `oferta_escalon`). Nace `ACTIVA`
-  o, si se guarda así, `BORRADOR`. `FINALIZADA` es final. El `CHECK` de `tipo` ya admite también `CATEGORIA` y `MONTO`
-  (migración 0148, que rehizo la tabla una sola vez); el dominio las sigue rechazando hasta su tarea.
+- **`oferta`** tiene seis tipos en uso: `PRECIO` (vale tanto), `CANTIDAD` (llevando N), `COMBO` (juntos valen tanto),
+  `CRUZADA` (llevando A, descuento en B), `ESCALERA` (hasta 3 precios por cantidad, en `oferta_escalon`) y `CATEGORIA` (un
+  porcentaje para los productos de `categoria_id`). Nace `ACTIVA` o, si se guarda así, `BORRADOR`. `FINALIZADA` es final.
+  El `CHECK` de `tipo` admite también `MONTO` (migración 0148, que rehizo la tabla una sola vez); el dominio la sigue
+  rechazando hasta su tarea.
 - **`oferta` de escalera** lleva `precio_centavos`, `descuento_centavos` y `descuento_pb` en NULL (un `CHECK` lo exige). Su
   precio está en cada escalón.
 - **`oferta_escalon`** son los escalones de una escalera: `oferta_id`, `cantidad_desde` (de 2 a 100.000, en la clave
   `(oferta_id, cantidad_desde)`) y `precio_centavos` (> 0). Un trigger no deja pasar más de 3 por oferta, ni en una que no
   sea `ESCALERA`. Sin ventas, al editar se borran y se vuelven a insertar; con ventas no se tocan. El
   escalón que alcanzó una venta no se guarda: se deduce de sus unidades (ADR 0154).
+- **`oferta.categoria_id`** vale solo en `CATEGORIA` (un `CHECK` lo exige). **`oferta.salidas_vistas_id`** es la última fila de
+  `oferta_participante` que el Dueño vio: apaga la franja de «salió solo» (migración 0149).
+- **`oferta_participante`** es quién participa en una oferta por categoría: `participa`, `motivo` (NULL si participa),
+  `subio_costo`, `precio_centavos`, `costo_centavos` (NULL sin costo), `comision_pb`, `usuario_id` (solo en lo aceptado con
+  «Sumarlo») y `creado_en`. Es de solo agregado: triggers contra `UPDATE`, `DELETE` y reemplazo. Manda la última fila de
+  cada producto; la vista `oferta_participante_vigente` la resume y dice si alguna vez entró (`participo`). Ver
+  [Oferta por categoría](../modulos/ofertas-categoria.md#tablas).
 - **`oferta_item`** son sus productos. El `rol` distingue los comunes (`ITEM`) del que dispara la cruzada
   (`DISPARADOR`) y del que recibe el descuento (`COMPLEMENTO`).
 - **`oferta_aviso`** es cuando la caja sugirió la oferta y si el cliente aceptó. Hay uno por venta y oferta.

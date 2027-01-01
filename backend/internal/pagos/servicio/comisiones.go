@@ -74,6 +74,9 @@ func (s *Servicio) CargarComision(ctx context.Context, cuentaID int64, d dominio
 		if creada, err = s.repo.InsertarComision(ctx, tx, cuentaID, d, desde, operadorID, ahora); err != nil {
 			return err
 		}
+		if err := s.avisarComisiones(ctx, tx); err != nil {
+			return err
+		}
 		entID := cuentaID
 		aut := duenoID
 		detalle := map[string]any{

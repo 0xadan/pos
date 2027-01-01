@@ -490,6 +490,42 @@ func (*Repositorio) FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int
 		bit(baja == nil), fechaNula(baja), db.Fecha(ahora), id))
 }
 
+// ActivosDeCategoria lee de una vez los productos activos de la categoría, por nombre.
+func (*Repositorio) ActivosDeCategoria(ctx context.Context, q db.Ejecutor, categoriaID int64) ([]servicio.ProductoParaVenta, error) {
+	return activosDonde(ctx, q, "p.categoria_id = ?", categoriaID)
+}
+
+// ActivosPorID lee de una vez los productos activos de esos ids, por nombre.
+func (*Repositorio) ActivosPorID(ctx context.Context, q db.Ejecutor, ids []int64) ([]servicio.ProductoParaVenta, error) {
+	lista, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	return activosDonde(ctx, q, "p.id IN (SELECT value FROM json_each(?))", string(lista))
+}
+
+func activosDonde(ctx context.Context, q db.Ejecutor, condicion string, valor any) ([]servicio.ProductoParaVenta, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id, r.nombre, c.nombre
+		FROM producto p
+		JOIN categoria c ON c.id = p.categoria_id
+		JOIN rubro r ON r.id = c.rubro_id
+		WHERE `+condicion+` AND p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL
+		ORDER BY p.nombre, p.id`, valor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []servicio.ProductoParaVenta
+	for rows.Next() {
+		v := servicio.ProductoParaVenta{UnidadesPorPack: 1}
+		if v.Producto, err = leerProductoConExtras(rows, &v.RubroID, &v.RubroNombre, &v.CategoriaNombre); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 func buscarActivoPor(ctx context.Context, q db.Ejecutor, condicion string, valor any) (servicio.ProductoParaVenta, bool, error) {
 	var (
 		rubroID         int64

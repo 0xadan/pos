@@ -13,6 +13,7 @@
   import { hrefGestion } from '../../lib/gestion'
   import { crearClienteModelosCartel, type ClienteModelosCartel, type ModeloCartelConSvg } from '../../lib/modelosCartelApi'
   import type { Oferta } from '../../lib/ofertasApi'
+  import { sinProductos } from '../../lib/ofertasVista'
   import { alternar, conservar, enOrdenDeLista, TOPE_ELEGIDAS } from '../../lib/ofertasSeleccion'
   import { clienteOfertas } from '../../stores/ofertasAlertas.svelte'
   import { api } from '../../stores/sesion.svelte'
@@ -75,7 +76,7 @@
   // svelte-ignore state_referenced_locally
   const lista = new ModoLista(cartelesApi, () => void cargarCola())
 
-  const visibles = $derived(ofertas.filter((o) => o.vigente || pedidas.includes(o.id)))
+  const visibles = $derived(ofertas.filter((o) => (o.vigente && !sinProductos(o)) || pedidas.includes(o.id)))
   /** Sin ofertas vigentes no hay nada que elegir ni que listar: la pantalla manda a crear una. */
   const sinOfertas = $derived(!cargando && !error && visibles.length === 0)
   const idsEnOrden = $derived(enOrdenDeLista(elegidas, ofertas.map((o) => o.id)))

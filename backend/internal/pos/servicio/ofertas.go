@@ -64,7 +64,8 @@ func (s *Servicio) ofertasDelTicket(ctx context.Context, q db.Ejecutor, v *domin
 		return nil, err
 	}
 	return slices.DeleteFunc(ofertas, func(o dominio.OfertaTicket) bool {
-		return !o.Vigente && !o.Apagada && slices.Contains(bajadas, o.ID)
+		// Una categoría terminada se sigue leyendo: con ella se rehace lo que quedó puesto (CP-135).
+		return !o.Vigente && !o.Apagada && o.Tipo != dominio.OfertaCategoria && slices.Contains(bajadas, o.ID)
 	}), nil
 }
 
@@ -80,11 +81,12 @@ func vigentesDe(ofertas []dominio.OfertaTicket) []dominio.OfertaTicket {
 }
 
 // paraLineaNueva son las vigentes más las apagadas puestas en el ticket: ConOferta no pone las apagadas, pero las
-// necesita para que la unidad nueva no se junte con lo que ellas descuentan (RN-25).
+// necesita para que la unidad nueva no se junte con lo que ellas descuentan (RN-25). Lo mismo con una categoría
+// terminada (CP-135).
 func paraLineaNueva(ofertas []dominio.OfertaTicket) []dominio.OfertaTicket {
 	out := make([]dominio.OfertaTicket, 0, len(ofertas))
 	for _, o := range ofertas {
-		if o.Vigente || o.Apagada {
+		if o.Vigente || o.Apagada || o.Tipo == dominio.OfertaCategoria {
 			out = append(out, o)
 		}
 	}
@@ -210,8 +212,8 @@ func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecut
 		if err != nil {
 			return err
 		}
-		if !ok {
-			continue
+		if !ok || o.Tipo == dominio.OfertaCategoria {
+			continue // va línea por línea: cada una se devuelve por lo que se pagó
 		}
 		var lineas []dominio.ItemVenta
 		for _, it := range v.Items {

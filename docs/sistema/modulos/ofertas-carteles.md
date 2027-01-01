@@ -76,6 +76,9 @@ vigentes de la cola.
   $1.750 c/u», y «Llevando 1: $X» (pregunta abierta en la [propuesta 0194](../../propuestas/0194-oferta-por-escalera-rn-25-rn-31-y-rf-95.md)).
   La versión del cartel suma los escalones solo en este tipo. El texto de WhatsApp lista los escalones en orden, con el precio
   entre `*` para la negrita.
+- **La oferta por categoría** tiene el modelo `categoria` (vertical de 80 mm y A4), con la misma regla que la escalera: no se
+  puede sacar, no se predetermina y no admite uno subido (`CartelPropio`, `ofertas/dominio/partes.go`). Ver
+  [Oferta por categoría](ofertas-categoria.md#carteles-y-whatsapp).
 - **Predeterminado:** uno solo, que se usa siempre que le sirva a la oferta. Si no, la pantalla propone el último usado
   para ese tipo de oferta y ese lugar.
 

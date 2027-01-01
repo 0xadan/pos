@@ -62,6 +62,7 @@ import (
 	ofertascatalogo "pos/backend/internal/ofertas/adaptadores/catalogo"
 	ofertashttp "pos/backend/internal/ofertas/adaptadores/http"
 	ofertasimp "pos/backend/internal/ofertas/adaptadores/impresora"
+	ofertaspagos "pos/backend/internal/ofertas/adaptadores/pagos"
 	ofertassqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
 	ofertasusuarios "pos/backend/internal/ofertas/adaptadores/usuarios"
 	ofertasventas "pos/backend/internal/ofertas/adaptadores/ventas"
@@ -71,6 +72,7 @@ import (
 	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
 	"pos/backend/internal/pagos/adaptadores/mercadopago"
+	pagosofertas "pos/backend/internal/pagos/adaptadores/ofertas"
 	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
 	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
 	pagosdominio "pos/backend/internal/pagos/dominio"
@@ -122,6 +124,9 @@ const tickCobrosQR = 2 * time.Second
 // tickCobrosRecibidos es el pulso del poller de cobros recibidos (cada cuenta
 // respeta su intervalo configurado entre 30 y 60 s).
 const tickCobrosRecibidos = time.Second
+
+// tickOfertas es cada cuánto se mira si empezó a regir una comisión con fecha (RN-31).
+const tickOfertas = time.Minute
 
 // msjAvisoSinPIN se registra al arrancar si el Dueño no tiene PIN.
 const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server dueno-pin"
@@ -429,10 +434,6 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.ConOfertasVigentes(catalogoofertas.Nuevo(svcOfertas))  // T-NUE-80: la oferta en la ficha del producto
 	svcCatalogo.ConAlCambiarPrecios(catalogoofertas.Nuevo(svcOfertas)) // RN-25: apaga la que queda bajo el costo
 	svcOfertas.ConComercio(comercio.NombreFantasia)                    // T-PC5-03: encabezado del cartel A4 (RF-16)
-	// RN-25: las que ya estaban bajo el costo se apagan antes de atender. Si falla se arranca igual: al leerlas tampoco rigen.
-	if err := svcOfertas.RevisarTodas(ctx); err != nil {
-		logger.Error("no se pudieron revisar las ofertas bajo el costo", "error", err)
-	}
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	modelosIA := ia.CargarModelos(filepath.Join(cfg.DirConfig, ia.ArchivoModelos), cfgIA, logger)
@@ -553,6 +554,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		svcPOS.CuentaReconectada(cuentaID)
 		svcContabilidad.CuentaReconectada(cuentaID)
 	})
+	// RN-31: la oferta por categoría mira la comisión más alta y vuelve a mirarse cuando cambia.
+	svcOfertas.ConComisiones(ofertaspagos.Nuevo(svcPagos))
+	svcPagos.ConAlCambiarComisiones(pagosofertas.Nuevo(svcOfertas))
+	// RN-25 y RN-31: las que ya estaban bajo el costo se apagan, y los que no cumplen salen, antes de atender. Si falla se
+	// arranca igual: al leerlas tampoco rigen. Va con la comisión ya cableada.
+	if err := svcOfertas.RevisarTodas(ctx); err != nil {
+		logger.Error("no se pudieron revisar las ofertas", "error", err)
+	}
 	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas))                                                     // T-PC5-01: ofertas en la línea de venta
 	svcPOS.ConComisiones(pospagos.Nuevo(svcPagos), cfgRentabilidad)                                     // T-PC5-06: rentabilidad neta y mapa (RF-22, RN-26)
 	svcOfertas.ConVentas(ofertasventas.Nuevo(svcPOS), cfgCombos)                                        // T-PC5-12: combos sugeridos y resultado de ofertas (RF-85)
@@ -898,6 +907,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// El seguidor retoma los cobros abiertos (RNF-08).
 	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
 	tareas.anotar("seguidor de cobros con QR", pararSeguidor)
+	// RN-31: una comisión con fecha empieza a regir sin que nadie guarde nada.
+	pararOfertas := cadaTick(context.WithoutCancel(ctx), tickOfertas, svcOfertas.RevisarComisiones, "no se pudieron revisar las ofertas", logger)
+	tareas.anotar("revisión de ofertas", pararOfertas)
 
 	// Anotada última: al apagar es lo primero que se para, con la base y los workers todavía en pie.
 	// Sin configurar no hay nada que parar.
@@ -1103,11 +1115,16 @@ func seguirCobrosCC(ctx context.Context, svc *contabilidad.Servicio, logger *slo
 }
 
 func cadaTickMP(ctx context.Context, vuelta func(context.Context) error, fallo string, logger *slog.Logger) func() {
+	return cadaTick(ctx, tickCobrosQR, vuelta, fallo, logger)
+}
+
+// cadaTick corre vuelta cada tanto, sobreviviendo a un panic, y devuelve la función que la para y espera a que termine.
+func cadaTick(ctx context.Context, cada time.Duration, vuelta func(context.Context) error, fallo string, logger *slog.Logger) func() {
 	ctx, cancelar := context.WithCancel(ctx)
 	fin := make(chan struct{})
 	go func() {
 		defer close(fin)
-		t := time.NewTicker(tickCobrosQR)
+		t := time.NewTicker(cada)
 		defer t.Stop()
 		seguirSiempre(ctx, logger, fallo, pausaTrasPanico, func() {
 			for {

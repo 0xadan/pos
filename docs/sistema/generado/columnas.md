@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1086 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1111 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -789,6 +789,8 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | oferta.clave_solicitud | TEXT | - | - |
 | oferta.huella_solicitud | TEXT | - | - |
 | oferta.bajo_piso_autorizada | INTEGER | obligatoria, por defecto 0 | - |
+| oferta.categoria_id | INTEGER | - | categoria.id |
+| oferta.salidas_vistas_id | INTEGER | obligatoria, por defecto 0 | - |
 | oferta_apagada.id | INTEGER | clave primaria | - |
 | oferta_apagada.oferta_id | INTEGER | obligatoria | oferta.id |
 | oferta_apagada.motivo | TEXT | obligatoria | - |
@@ -817,6 +819,29 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | oferta_item.producto_id | INTEGER | clave primaria | producto.id |
 | oferta_item.cantidad_milesimas | INTEGER | obligatoria | - |
 | oferta_item.rol | TEXT | obligatoria | - |
+| oferta_participante.id | INTEGER | clave primaria | - |
+| oferta_participante.oferta_id | INTEGER | obligatoria | oferta.id |
+| oferta_participante.producto_id | INTEGER | obligatoria | producto.id |
+| oferta_participante.participa | INTEGER | obligatoria | - |
+| oferta_participante.motivo | TEXT | - | - |
+| oferta_participante.subio_costo | INTEGER | obligatoria | - |
+| oferta_participante.precio_centavos | INTEGER | obligatoria | - |
+| oferta_participante.costo_centavos | INTEGER | obligatoria | - |
+| oferta_participante.comision_pb | INTEGER | obligatoria | - |
+| oferta_participante.usuario_id | INTEGER | - | usuario.id |
+| oferta_participante.creado_en | TEXT | obligatoria | - |
+| oferta_participante_vigente.id | INTEGER | - | - |
+| oferta_participante_vigente.oferta_id | INTEGER | - | - |
+| oferta_participante_vigente.producto_id | INTEGER | - | - |
+| oferta_participante_vigente.participa | INTEGER | - | - |
+| oferta_participante_vigente.motivo | TEXT | - | - |
+| oferta_participante_vigente.subio_costo | INTEGER | - | - |
+| oferta_participante_vigente.precio_centavos | INTEGER | - | - |
+| oferta_participante_vigente.costo_centavos | INTEGER | - | - |
+| oferta_participante_vigente.comision_pb | INTEGER | - | - |
+| oferta_participante_vigente.usuario_id | INTEGER | - | - |
+| oferta_participante_vigente.creado_en | TEXT | - | - |
+| oferta_participante_vigente.participo | - | - | - |
 | outbox.id | INTEGER | clave primaria | - |
 | outbox.evento | TEXT | obligatoria | - |
 | outbox.payload_json | TEXT | obligatoria | - |

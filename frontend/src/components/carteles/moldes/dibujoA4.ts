@@ -6,6 +6,7 @@ import { BLANCO, L, R, T, W, anchoDigitos, corte, con, type El } from './dibujo'
 import { TEXTOS_CARTEL, datosCartel, diaYFecha, porcentajeDePB, partirPrecio, type DatosCartel } from '../../../lib/cartelesTextos'
 import { formatearPantalla } from '../../../lib/dinero'
 import type { Partes } from '../../../lib/cartelesApi'
+import { EN_PARTICIPANTES, MENOS, renglonesNombre, textosCategoria } from './dibujoCategoria'
 
 export type Destacar = 'precio' | 'ahorro'
 
@@ -75,8 +76,39 @@ function titular(p: Partes, d: DatosCartel, modelo: string, destacar: Destacar):
   return base
 }
 
+/** Lámina P-Cartel-categoria-A4 (210 × 297): categoría, porcentaje y «en productos participantes», sin precios. */
+function categoriaVertical(p: Partes): El[] {
+  const t = textosCategoria(p)
+  const centrado = (y: number, txt: string, s: number, b = true) => T(105, y, txt, s, { b, a: 'middle', maxw: 186 })
+  const o: El[] = [R(10, 10, 190, 24), T(105, 28, p.banda, 16.9, { a: 'middle', fill: BLANCO, ls: 2, maxw: 180 })]
+  const nombre = t.categoria.toUpperCase()
+  if (W(nombre, 32.8) <= 186 * 1.1) o.push(centrado(71.5, nombre, 32.8))
+  else renglonesNombre(nombre, 24, 186).slice(0, 2).forEach((linea, i) => o.push(centrado(57 + i * 22, linea, 24)))
+  o.push(L(10, 84, 200, 84, 0.8), centrado(170, t.porcentaje, 78), centrado(212, MENOS, 35), centrado(233, EN_PARTICIPANTES, 12.7), L(10, 254, 200, 254, 0.8))
+  if (t.dias === null) o.push(centrado(275, t.hasta, 12.7))
+  else o.push(centrado(273, t.dias, 12.7), centrado(285, t.hasta, 9.5, false))
+  return o
+}
+
+/** La misma, apaisada (297 × 210), para la hoja de a 2. */
+function categoriaHorizontal(p: Partes): El[] {
+  const t = textosCategoria(p)
+  const centrado = (y: number, txt: string, s: number, b = true) => T(148.5, y, txt, s, { b, a: 'middle', maxw: 273 })
+  return [
+    R(10, 10, 277, 22),
+    T(148.5, 26.5, p.banda, 16, { a: 'middle', fill: BLANCO, ls: 2, maxw: 265 }),
+    centrado(62, t.categoria.toUpperCase(), 26),
+    centrado(132, t.porcentaje, 70),
+    centrado(158, MENOS, 26),
+    centrado(175, EN_PARTICIPANTES, 11),
+    L(10, 183, 287, 183, 0.8),
+    centrado(197, t.dias === null ? t.hasta : `${t.dias} · ${t.hasta}`, 10),
+  ]
+}
+
 /** Cartel vertical (artboard CartelA4V / CartelTipos), coordenadas de 210 × 297. */
 export function cartelVertical(p: Partes, modelo: string, destacar: Destacar): El[] {
+  if (modelo === 'categoria') return categoriaVertical(p)
   const d = datosCartel(p)
   const t = titular(p, d, modelo, destacar)
   const o: El[] = [R(10, 10, 190, 24)]
@@ -107,6 +139,7 @@ export function cartelVertical(p: Partes, modelo: string, destacar: Destacar): E
 
 /** Cartel horizontal (artboard CartelA4H), coordenadas de 297 × 210. */
 export function cartelHorizontal(p: Partes, modelo: string, destacar: Destacar): El[] {
+  if (modelo === 'categoria') return categoriaHorizontal(p)
   const d = datosCartel(p)
   const t = titular(p, d, modelo, destacar)
   const o: El[] = [R(10, 10, 277, 22), T(148.5, 26.5, t.banda, 16, { a: 'middle', fill: BLANCO, fit: Math.min(265, t.banda.length * 16 * 0.78) })]

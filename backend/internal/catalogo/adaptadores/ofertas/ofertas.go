@@ -8,6 +8,7 @@ import (
 	ofertasdominio "pos/backend/internal/ofertas/dominio"
 	ofertas "pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Adaptador lee las ofertas que rigen hoy.
@@ -30,11 +31,14 @@ func (a Adaptador) OfertaDeProducto(ctx context.Context, q db.Ejecutor, producto
 	}
 	var elegida *servicio.OfertaDeProducto
 	for _, o := range vigentes {
-		incluye := false
+		var item *ofertasdominio.ItemOferta
 		for _, i := range o.Items {
-			incluye = incluye || i.ProductoID == productoID
+			if i.ProductoID == productoID && !i.Fuera {
+				item = &i
+				break
+			}
 		}
-		if !incluye {
+		if item == nil {
 			continue
 		}
 		c := &servicio.OfertaDeProducto{ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo),
@@ -42,21 +46,32 @@ func (a Adaptador) OfertaDeProducto(ctx context.Context, q db.Ejecutor, producto
 		for _, e := range o.Escalones {
 			c.Escalones = append(c.Escalones, servicio.EscalonDeProducto{CantidadDesde: e.CantidadDesde, PrecioCentavos: e.PrecioCentavos})
 		}
-		if o.Tipo != ofertasdominio.TipoCruzada && o.Tipo != ofertasdominio.TipoEscalera {
+		switch o.Tipo {
+		case ofertasdominio.TipoCruzada, ofertasdominio.TipoEscalera:
+		case ofertasdominio.TipoCategoria: // un porcentaje sobre el precio de hoy
+			precio := item.PrecioNormalCentavos - dinero.DescuentoTruncado(item.PrecioNormalCentavos, o.DescuentoPB)
+			c.PrecioCentavos = &precio
+		default:
 			precio := o.PrecioCentavos
 			c.PrecioCentavos = &precio
 		}
 		switch {
 		case elegida == nil:
 			elegida = c
-		case o.Tipo == ofertasdominio.TipoPrecio && (elegida.Tipo != string(ofertasdominio.TipoPrecio) || *c.PrecioCentavos < *elegida.PrecioCentavos):
+		case directa(o.Tipo) && (!directa(ofertasdominio.TipoOferta(elegida.Tipo)) || *c.PrecioCentavos < *elegida.PrecioCentavos):
 			elegida = c
 		}
 	}
 	return elegida, nil
 }
 
-// PreciosCambiados apaga las ofertas que quedaron bajo el costo, en la transacción del cambio.
+// directa dice si la oferta es un precio por unidad o por kilo.
+func directa(t ofertasdominio.TipoOferta) bool {
+	return t == ofertasdominio.TipoPrecio || t == ofertasdominio.TipoCategoria
+}
+
+// PreciosCambiados apaga las ofertas que quedaron bajo el costo y saca de las categorías a los que ya no cumplen, en la
+// transacción del cambio.
 func (a Adaptador) PreciosCambiados(ctx context.Context, tx db.Ejecutor, cambios []servicio.CambioProducto) error {
 	productos := make(map[int64]bool, len(cambios))
 	for _, c := range cambios {

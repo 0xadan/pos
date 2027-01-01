@@ -53,6 +53,7 @@ func aOfertaTicket(o ofservicio.Oferta) dominio.OfertaTicket {
 			CantidadMilesimas:    it.CantidadMilesimas,
 			PrecioNormalCentavos: it.PrecioNormalCentavos,
 			Pesable:              it.TipoProducto == ofdominio.TipoProductoPesable,
+			Fuera:                it.Fuera,
 		})
 	}
 	return t

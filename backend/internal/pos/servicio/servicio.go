@@ -410,6 +410,9 @@ type Repositorio interface {
 	VendidoPorOferta(ctx context.Context, q db.Ejecutor) (map[int64]dinero.Milesimas, error)
 	VentasConOfertas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (map[int64][]int64, error)
 	VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error)
+	// VendidoEnOferta y VendidoDeProductos separan unidades de gramos para la oferta por categoría (RN-31).
+	VendidoEnOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) (unidades, gramos dinero.Milesimas, err error)
+	VendidoDeProductos(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time) (map[int64]dinero.Milesimas, error)
 	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
 	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
 	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)

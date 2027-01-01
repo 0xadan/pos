@@ -128,6 +128,9 @@ func (s *Servicio) RevisarCostos(ctx context.Context, tx db.Ejecutor, productos 
 		return err
 	}
 	for _, g := range gs {
+		if err := s.revisarParticipantes(ctx, tx, g, productos); err != nil {
+			return err
+		}
 		for _, it := range g.Items {
 			if _, cambio := productos[it.ProductoID]; cambio {
 				if err := s.revisar(ctx, tx, g, productos); err != nil {
@@ -140,7 +143,8 @@ func (s *Servicio) RevisarCostos(ctx context.Context, tx db.Ejecutor, productos 
 	return nil
 }
 
-// RevisarTodas apaga, al arrancar, las que ya estaban bajo el costo. Correrla de nuevo no cambia nada.
+// RevisarTodas apaga, al arrancar, las que ya estaban bajo el costo, y saca de las categorías a los que ya no cumplen (una
+// comisión con fecha futura puede haber empezado a regir). Correrla de nuevo no cambia nada.
 func (s *Servicio) RevisarTodas(ctx context.Context) error {
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		gs, err := s.repo.Listar(ctx, tx, EstadoActiva)
@@ -149,6 +153,9 @@ func (s *Servicio) RevisarTodas(ctx context.Context) error {
 		}
 		for _, g := range gs {
 			if err := s.revisar(ctx, tx, g, nil); err != nil {
+				return err
+			}
+			if err := s.revisarParticipantes(ctx, tx, g, nil); err != nil {
 				return err
 			}
 		}

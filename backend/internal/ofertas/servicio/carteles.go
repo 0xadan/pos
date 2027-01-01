@@ -41,15 +41,19 @@ type LoteCarteles struct {
 // partesDe arma las partes de una oferta ya compuesta con el reloj y el comercio del servicio, sin los modelos que el
 // Dueño eliminó.
 func (s *Servicio) partesDe(o Oferta, aj dominio.AjusteModelos) (dominio.PartesCartel, error) {
+	var categoria *dominio.CategoriaCartel
+	if c := o.Categoria; c != nil {
+		categoria = &dominio.CategoriaCartel{ID: c.ID, Nombre: c.Nombre}
+	}
 	p, err := dominio.ArmarPartes(dominio.EntradaPartes{
 		OfertaID: o.ID, Oferta: o.Oferta, Estado: string(o.Estado), ActualizadaEn: o.UpdatedAt,
-		Ahora: s.ahora(), Comercio: s.comercio, Zona: reloj.ZonaAR(),
+		Ahora: s.ahora(), Comercio: s.comercio, Zona: reloj.ZonaAR(), Categoria: categoria,
 	})
 	if err != nil {
 		return p, err
 	}
 	p.Modelos = aj.Aplicar(p.Modelos)
-	if aj.Predeterminado != "" && o.Tipo != dominio.TipoEscalera { // la escalera usa su propio cartel
+	if aj.Predeterminado != "" && !dominio.CartelPropio(o.Tipo) {
 		p.ModeloPredeterminado = &aj.Predeterminado
 	}
 	return p, nil
@@ -136,6 +140,11 @@ func (s *Servicio) CartelesVigentes(ctx context.Context) (LoteCarteles, error) {
 		vigentes := gs[:0:0]
 		for _, g := range gs {
 			if ahora.Before(g.VigenciaDesde) || !ahora.Before(g.VigenciaHasta) {
+				continue
+			}
+			if sin, err := s.sinParticipantes(ctx, q, g); err != nil {
+				return err
+			} else if sin {
 				continue
 			}
 			rige, err := s.rige(ctx, q, g)

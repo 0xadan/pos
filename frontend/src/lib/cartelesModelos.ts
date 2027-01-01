@@ -69,11 +69,12 @@ const NOMBRES: Record<string, string> = {
   fiambreria: 'Fiambrería',
   condicion: 'Condición',
   escalera: 'Escalera',
+  categoria: 'Por categoría',
 }
 
-/** La escalera sale solo con su modelo: un cartel subido no dice los escalones. */
+/** La escalera y la categoría salen solo con su modelo: un cartel subido no dice ni escalones ni porcentaje. */
 export function admiteSubidos(p: Pick<Partes, 'tipo'>): boolean {
-  return p.tipo !== 'ESCALERA'
+  return p.tipo !== 'ESCALERA' && p.tipo !== 'CATEGORIA'
 }
 
 /** Nombre del modelo; el A4 `precio` se llama como el tipo de la oferta («Por cantidad», «Combo»). */
@@ -108,7 +109,8 @@ export function porHojaPosibles(): PorHoja[] {
 export function orientacionFija(modelo: string, porHoja: PorHoja): Orientacion | null {
   if (modelo === 'fiambreria') return 'vertical'
   if (porHoja === 2) return 'horizontal'
-  if (porHoja === 4) return 'vertical'
+  // La categoría no tiene lámina apaisada: de a 1, vertical.
+  if (porHoja === 4 || modelo === 'categoria') return 'vertical'
   return null
 }
 

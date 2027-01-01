@@ -12,6 +12,7 @@ se controla o se termina una oferta. Cómo entra el descuento en el ticket **no 
 | Crear, editar, activar o terminar; el margen mínimo; las ideas de combos; el texto para WhatsApp | Este |
 | Los carteles: qué dicen, la cola, los modelos, el aviso de sacarlos | [Carteles](ofertas-carteles.md) |
 | Cuánto se descuenta en un ticket | [pos: el ticket](pos-ticket.md) |
+| La oferta por categoría: quién participa, cuándo sale, «Sumarlo» | [Oferta por categoría](ofertas-categoria.md) |
 
 Tres palabras que se repiten:
 
@@ -29,6 +30,7 @@ Hay un solo `Servicio` (`ofertas/servicio/`), repartido por tema. Las rutas cort
 - `caja.go`: lo que lee `pos`.
 - `combos.go`: ideas de combos y cómo le fue a una oferta. `borrador_productos.go` y `borrador_asistente.go`: borradores
   que no arma el Dueño a mano.
+- `participantes.go`: la oferta por categoría (quién participa, cuándo sale, «Sumarlo»); ver [Oferta por categoría](ofertas-categoria.md).
 - `publicacion.go`, `pieza.go` y `diseno.go`: el texto y los datos para anunciar.
 - `carteles.go`, `cola_cartel.go`, `cartel_colgado.go` y `modelos_fijos.go`: [Carteles](ofertas-carteles.md).
 
@@ -60,6 +62,7 @@ Si el costo de un producto pasa el precio de la oferta, **se apaga sola** (RN-25
 - Un producto de precio libre no entra en ninguna, porque no tiene precio del cual descontar.
 - Uno por peso entra solo en una de precio (por kilo) o en una cruzada.
 - Una de todo un grupo de precio puede ser de precio, por cantidad o escalera, nada más.
+- Una por categoría (`CATEGORIA`) no lleva productos ni precios: lleva `categoria_id` y un porcentaje de 0,01 % a 99,99 %. Quién entra lo decide el piso por producto, no `Validar` ([Oferta por categoría](ofertas-categoria.md)).
 - Una escalera tiene de 1 a 3 escalones: cantidades de 2 a 100.000, cada una mayor que la anterior, y precios mayores que
   $0 y cada vez más bajos. Un producto por peso o de precio libre no entra. Un pack sí se guarda, pero en la caja sus
   unidades no cuentan. «Menor al precio normal» se mira aparte (`ValidarContraPrecioNormal`): en el alta, en la edición sin
@@ -110,6 +113,8 @@ Los escalones de una escalera van en `oferta_escalon` (hasta 3, desde 2 unidades
 
 El apagado bajo el costo vive en `oferta_apagada` (una fila por cada vez que se apagó, migración 0147) y en `oferta.bajo_piso_autorizada`, que marca la oferta guardada con PIN por debajo del piso.
 
+Los participantes de una oferta por categoría van en `oferta_participante`, de solo agregado, con la vista `oferta_participante_vigente` (migración 0149; `oferta.categoria_id` y `oferta.salidas_vistas_id`). Detalle en [Oferta por categoría](ofertas-categoria.md#tablas).
+
 ## Rutas
 
 Todas las propias son solo del Dueño: `grep '| ofertas |' docs/sistema/generado/rutas.md`. Lo que usa el Cajero, el aviso
@@ -150,6 +155,7 @@ tiene que poder leer las ofertas **sin internet y sin IA**.
 - **Con ventas, los escalones no se editan.** Igual que el precio: si hace falta otro, se termina y se hace una nueva. El escalón que alcanzó una venta no se guarda: se deduce de sus unidades (ADR 0154).
 - **«Cómo le fue» de una escalera** (`tickets_por_escalon`) cuenta las unidades marcadas o ajustadas por la oferta, menos lo devuelto. Si otra oferta ganó el precio de esa unidad, igual cuenta en la escalera (desvío aceptado en T-NUE-158; ver `docs/ideas.md`).
 - **Si un producto de la escalera pasa a pesable, precio libre o pack**, la caja deja de contarlo para la escalera (un pack nunca cuenta); lo ya cargado conserva su precio. La ficha no rechaza un pack: la escalera lo guarda.
+- **Una por categoría no se apaga entera**: un producto bajo el costo sale de ella, y si no queda ninguno sigue vigente sin aplicar ([Oferta por categoría](ofertas-categoria.md#trampas)).
 - **Terminar es definitivo** y no pide PIN.
 - **El PIN se comprueba antes de abrir la transacción**: es lento a propósito, y adentro frenaría a toda la base.
 - **El margen mínimo no se cambia desde Configuración**, y una oferta con ventas se queda con el que tenía.
@@ -189,4 +195,4 @@ La escalera (CP-133, CP-143, RN-18, RN-25, RN-30, RN-31): `ofertas/dominio/escal
 
 `GET /api/celular/copia/ofertas` (`ParaCopia` en `ofertas/servicio/caja.go`) da las ofertas vigentes con sus días y productos, sin margen ni quién la armó. El celular elige cuál rige con las mismas reglas que la caja (`frontend/src/celular/lib/copia.ts`). Las apagadas (RN-25) no van: `ParaCopia` las deja afuera.
 
-Las escaleras no van en `ofertas`: el celular no las aplica sin sistema. Van aparte, en `no_aplican` (RF-95), solo con id, título, vigencia y días, para avisar que no rigen. `noAplicanDe` (`frontend/src/celular/lib/copia.ts`) las junta y `Vender` las muestra debajo del ticket. La ficha del producto en el celular muestra la escalera que rige: la lee del consultor de la caja (`/api/caja/consultor/{codigo}`), no de la copia.
+Las escaleras y las de categoría no van en `ofertas`: el celular no las aplica sin sistema. Van aparte, en `no_aplican` (RF-95), solo con id, título, vigencia y días, para avisar que no rigen. `noAplicanDe` (`frontend/src/celular/lib/copia.ts`) las junta y `Vender` las muestra debajo del ticket. La ficha del producto en el celular muestra la escalera que rige: la lee del consultor de la caja (`/api/caja/consultor/{codigo}`), no de la copia.

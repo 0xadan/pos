@@ -6,6 +6,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/ofertas/dominio"
@@ -24,7 +25,9 @@ const AccionOfertaBorrador = "OFERTA_BORRADOR"
 const AccionOfertaBajoPiso = "OFERTA_BAJO_PISO"
 
 // Acciones devuelve las acciones de auditoría que usa el módulo.
-func Acciones() []string { return []string{AccionOfertaBajoPiso, AccionOfertaBorrador} }
+func Acciones() []string {
+	return []string{AccionOfertaBajoPiso, AccionOfertaBorrador, AccionOfertaProductoAceptado}
+}
 
 // ErrSinDispositivo: el pedido no vino de un dispositivo emparejado.
 var ErrSinDispositivo = dominio.NuevoError("sin_dispositivo", "Este equipo no está emparejado.")
@@ -49,6 +52,12 @@ type AutorizadorPIN interface {
 // ausente o dado de baja no está en el mapa.
 type Catalogo interface {
 	ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error)
+	// ProductosDeCategoria son los activos de la categoría, por nombre, leídos de una vez: sin códigos ni fotos.
+	ProductosDeCategoria(ctx context.Context, q db.Ejecutor, categoriaID int64) ([]dominio.ItemOferta, error)
+	// ProductosPorID es ProductosParaOferta leído de una vez y sin códigos de barras (la caja, en cada escaneo).
+	ProductosPorID(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error)
+	// NombreCategoria dice si la categoría existe y está activa.
+	NombreCategoria(ctx context.Context, q db.Ejecutor, id int64) (string, bool, error)
 }
 
 // Guardada es la oferta tal como está en la base: los ítems solo llevan producto, cantidad y rol.
@@ -69,6 +78,8 @@ type Guardada struct {
 	// Apagada es el apagado sin resolver (nil = ninguno), con los datos como se guardaron; ApagadaSacada: «Ya lo saqué».
 	Apagada       *dominio.Apagada
 	ApagadaSacada bool
+	// SalidasVistasID es la última fila de participante que el Dueño vio.
+	SalidasVistasID int64
 }
 
 // Conflicto es un producto que ya está en otra oferta ACTIVA con vigencia superpuesta.
@@ -125,6 +136,10 @@ type Repositorio interface {
 	LeerAviso(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error)
 	InsertarAviso(ctx context.Context, q db.Ejecutor, a Aviso, ahora time.Time) (int64, error)
 	AceptarAviso(ctx context.Context, q db.Ejecutor, id int64) error
+	// Participantes son las filas vigentes de la oferta, por producto.
+	Participantes(ctx context.Context, q db.Ejecutor, ofertaID int64) (map[int64]dominio.FilaParticipante, error)
+	AgregarParticipante(ctx context.Context, q db.Ejecutor, p Participacion) error
+	FijarSalidasVistas(ctx context.Context, q db.Ejecutor, ofertaID, hasta int64) error
 }
 
 // Servicio junta los casos de uso de ofertas.
@@ -147,6 +162,9 @@ type Servicio struct {
 	cola       colaCartel
 	disenos    RepositorioDisenos
 	multiplo   func() dinero.Centavos // RF-40: se lee en cada cálculo; nil = sin redondeo
+	comisiones Comisiones             // RN-31; nil = comisión 0
+	// comisionRevisada es la última con la que RevisarComisiones miró las categorías (nil = ninguna todavía).
+	comisionRevisada atomic.Pointer[dominio.ComisionAlta]
 }
 
 // Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas

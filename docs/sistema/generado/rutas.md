@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-500 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+503 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -378,6 +378,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ofertas/publicacion/disenos | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go crearDiseno |
 | /api/ofertas/publicacion/disenos/{id}/baja | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/pieza.go bajaDiseno |
 | /api/ofertas/publicacion/texto-ia | POST | solo Dueño | solo Dueño | compras_ia | backend/internal/compras_ia/adaptadores/http/asistente.go textoOfertas |
+| /api/ofertas/salidas | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/participantes.go salidas |
 | /api/ofertas/simular | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go simular |
 | /api/ofertas/sugerencias | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/combos.go sugerencias |
 | /api/ofertas/sugerencias/aceptar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/combos.go aceptarSugerencia |
@@ -386,9 +387,11 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/ofertas/{id}/activar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go activar |
 | /api/ofertas/{id}/cartel | GET | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go partesCartel |
 | /api/ofertas/{id}/finalizar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/rutas.go finalizar |
+| /api/ofertas/{id}/participantes/{producto_id}/aceptar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/participantes.go aceptarParticipante |
 | /api/ofertas/{id}/publicacion | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicacion |
 | /api/ofertas/{id}/publicada | POST | solo Dueño | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/publicacion.go publicada |
 | /api/ofertas/{id}/resultado | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/combos.go resultado |
+| /api/ofertas/{id}/salidas/vistas | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/participantes.go salidasVistas |
 | /api/operador | GET | Cajero y Dueño | - | shared | backend/internal/shared/usuarios/http.go verOperador |
 | /api/operador | POST | Cajero y Dueño | - | shared | backend/internal/shared/usuarios/http.go cambiarOperador |
 | /api/operador/salir | POST | Cajero y Dueño | - | shared | backend/internal/shared/usuarios/http.go salir |

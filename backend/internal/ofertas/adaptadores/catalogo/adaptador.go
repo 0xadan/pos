@@ -4,6 +4,7 @@ package catalogo
 
 import (
 	"context"
+	"errors"
 
 	catdominio "pos/backend/internal/catalogo/dominio"
 	catservicio "pos/backend/internal/catalogo/servicio"
@@ -35,17 +36,11 @@ func (a *Adaptador) ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids 
 		if !ok {
 			continue
 		}
-		p := pv.Producto
-		it := dominio.ItemOferta{ProductoID: p.ID, Nombre: p.Nombre, CostoCentavos: p.CostoCentavos, CostoReal: p.CostoReal, RubroNombre: pv.RubroNombre}
-		switch p.Tipo {
-		case catdominio.TipoNormal:
-			it.TipoProducto = dominio.TipoProductoNormal
-			if p.PrecioVentaCentavos != nil {
-				it.PrecioNormalCentavos = *p.PrecioVentaCentavos
-			}
-			if p.ContenidoMilesimas != nil && p.UnidadContenido != nil {
-				it.ContenidoMilesimas, it.UnidadContenido = *p.ContenidoMilesimas, *p.UnidadContenido
-			}
+		it, err := a.item(ctx, q, pv, categorias)
+		if err != nil {
+			return nil, err
+		}
+		if it.TipoProducto == dominio.TipoProductoNormal {
 			codigos, err := a.svc.CodigosProductoEn(ctx, q, id)
 			if err != nil {
 				return nil, err
@@ -56,29 +51,96 @@ func (a *Adaptador) ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids 
 					break
 				}
 			}
-		case catdominio.TipoPesable:
-			it.TipoProducto = dominio.TipoProductoPesable
-			if p.PrecioKgCentavos != nil {
-				it.PrecioNormalCentavos = *p.PrecioKgCentavos
-			}
-		default:
-			it.TipoProducto = dominio.TipoProductoPrecioLibre
-		}
-		if p.MargenEstimadoPB != nil {
-			it.MargenEstimadoPB = *p.MargenEstimadoPB
-		} else {
-			pb, visto := categorias[p.CategoriaID]
-			if !visto {
-				c, err := a.svc.CategoriaEn(ctx, q, p.CategoriaID)
-				if err != nil {
-					return nil, err
-				}
-				pb = c.MargenObjetivoPB
-				categorias[p.CategoriaID] = pb
-			}
-			it.MargenEstimadoPB = pb
 		}
 		out[id] = it
 	}
 	return out, nil
+}
+
+// item pasa un producto del catálogo a ítem de oferta, sin código de barras. categorias guarda los márgenes ya leídos.
+func (a *Adaptador) item(ctx context.Context, q db.Ejecutor, pv catservicio.ProductoParaVenta,
+	categorias map[int64]dinero.PuntosBasicos) (dominio.ItemOferta, error) {
+	p := pv.Producto
+	it := dominio.ItemOferta{ProductoID: p.ID, Nombre: p.Nombre, CostoCentavos: p.CostoCentavos, CostoReal: p.CostoReal,
+		RubroNombre: pv.RubroNombre, CategoriaID: p.CategoriaID}
+	switch p.Tipo {
+	case catdominio.TipoNormal:
+		it.TipoProducto = dominio.TipoProductoNormal
+		if p.PrecioVentaCentavos != nil {
+			it.PrecioNormalCentavos = *p.PrecioVentaCentavos
+		}
+		if p.ContenidoMilesimas != nil && p.UnidadContenido != nil {
+			it.ContenidoMilesimas, it.UnidadContenido = *p.ContenidoMilesimas, *p.UnidadContenido
+		}
+	case catdominio.TipoPesable:
+		it.TipoProducto = dominio.TipoProductoPesable
+		if p.PrecioKgCentavos != nil {
+			it.PrecioNormalCentavos = *p.PrecioKgCentavos
+		}
+	default:
+		it.TipoProducto = dominio.TipoProductoPrecioLibre
+	}
+	if p.MargenEstimadoPB != nil {
+		it.MargenEstimadoPB = *p.MargenEstimadoPB
+		return it, nil
+	}
+	pb, visto := categorias[p.CategoriaID]
+	if !visto {
+		c, err := a.svc.CategoriaEn(ctx, q, p.CategoriaID)
+		if err != nil {
+			return it, err
+		}
+		pb = c.MargenObjetivoPB
+		categorias[p.CategoriaID] = pb
+	}
+	it.MargenEstimadoPB = pb
+	return it, nil
+}
+
+// ProductosDeCategoria son los activos de la categoría, por nombre.
+func (a *Adaptador) ProductosDeCategoria(ctx context.Context, q db.Ejecutor, categoriaID int64) ([]dominio.ItemOferta, error) {
+	vs, err := a.svc.ActivosDeCategoria(ctx, q, categoriaID)
+	if err != nil {
+		return nil, err
+	}
+	categorias := map[int64]dinero.PuntosBasicos{}
+	out := make([]dominio.ItemOferta, 0, len(vs))
+	for _, pv := range vs {
+		it, err := a.item(ctx, q, pv, categorias)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// ProductosPorID son los activos de esos ids, leídos de una vez y sin códigos.
+func (a *Adaptador) ProductosPorID(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error) {
+	vs, err := a.svc.ActivosPorID(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	categorias := map[int64]dinero.PuntosBasicos{}
+	out := make(map[int64]dominio.ItemOferta, len(vs))
+	for _, pv := range vs {
+		it, err := a.item(ctx, q, pv, categorias)
+		if err != nil {
+			return nil, err
+		}
+		out[it.ProductoID] = it
+	}
+	return out, nil
+}
+
+// NombreCategoria dice si la categoría existe y está activa.
+func (a *Adaptador) NombreCategoria(ctx context.Context, q db.Ejecutor, id int64) (string, bool, error) {
+	c, err := a.svc.CategoriaEn(ctx, q, id)
+	if errors.Is(err, catdominio.ErrNoExiste) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return c.Nombre, c.Activo, nil
 }

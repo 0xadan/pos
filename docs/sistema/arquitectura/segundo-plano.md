@@ -95,6 +95,11 @@ poller nuevo que no lo use rompe la espera de los otros.
 Lo que hace falta seguir está en la base, no en memoria. Después de un reinicio cada poller lee qué quedó
 abierto y sigue, aunque la integración se haya apagado en el medio.
 
+**La revisión de ofertas** no sale a la red. `RevisarComisiones` corre cada minuto (`cadaTick` con `tickOfertas`, en
+`cmd/server/main.go`): mira si cambió la comisión más alta cargada y, solo si cambió, anota las salidas de las ofertas
+por categoría ([detalle](../modulos/ofertas-categoria.md#cuándo-se-fija-y-cuándo-sale)). Una comisión con fecha que
+empieza a regir sin que nadie guarde nada se ve en un minuto.
+
 ## La subida a Drive
 
 No va por el outbox: tiene su propia cola y su propio worker, porque un archivo grande con internet lento

@@ -71,6 +71,12 @@ type EscalonCartel struct {
 	PrecioCentavos int64 `json:"precio_centavos"`
 }
 
+// CategoriaCartel es la categoría que nombran el cartel y la publicación de una oferta por categoría.
+type CategoriaCartel struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+}
+
 // PartesCartel es todo lo que dice un cartel de oferta, calculado al centavo (RF-16, CP-73).
 // Lo que no aplica va nil.
 type PartesCartel struct {
@@ -96,6 +102,8 @@ type PartesCartel struct {
 	Modelos           Modelos          `json:"modelos"`
 	// Escalones es solo de la escalera, de menor a mayor cantidad; en los demás tipos no va.
 	Escalones []EscalonCartel `json:"escalones,omitempty"`
+	// Categoria es solo de la oferta por categoría, que no lleva productos ni precios; en los demás tipos no va.
+	Categoria *CategoriaCartel `json:"categoria,omitempty"`
 	// ModeloPredeterminado es el que se usa siempre (clave fija o "subido:<id>"); null = el último usado (ADR 0082).
 	ModeloPredeterminado *string `json:"modelo_predeterminado"`
 
@@ -113,6 +121,8 @@ type EntradaPartes struct {
 	Ahora         time.Time
 	Comercio      string
 	Zona          *time.Location
+	// Categoria es la de una oferta por categoría; nil en las demás.
+	Categoria *CategoriaCartel
 }
 
 func entero(v dinero.Centavos) *int64 { x := int64(v); return &x }
@@ -176,6 +186,12 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 		for _, esc := range o.Escalones {
 			p.Escalones = append(p.Escalones, EscalonCartel{CantidadDesde: esc.CantidadDesde, PrecioCentavos: int64(esc.PrecioCentavos)})
 		}
+	case TipoCategoria: // sin precios: la categoría y el porcentaje; quién participa no va en el papel
+		if e.Categoria == nil {
+			return PartesCartel{}, fmt.Errorf("cartel: falta la categoría de la oferta %d", e.OfertaID)
+		}
+		pb := int64(o.DescuentoPB)
+		p.Banda, p.Categoria, p.DescuentoPB = "OFERTA", e.Categoria, &pb
 	default:
 		return PartesCartel{}, fmt.Errorf("cartel: tipo de oferta desconocido %q", o.Tipo)
 	}
@@ -187,6 +203,12 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 // modeloEscalera es el cartel propio de la escalera. No está en ModelosFijos: no se elimina ni se predetermina, y un
 // modelo subido no la reemplaza.
 const modeloEscalera = "escalera"
+
+// modeloCategoria es el cartel propio de la oferta por categoría (80 mm y A4), con las mismas reglas que el de la escalera.
+const modeloCategoria = "categoria"
+
+// CartelPropio dice si el tipo tiene solo su cartel: no admite modelos subidos ni predeterminado.
+func CartelPropio(t TipoOferta) bool { return t == TipoEscalera || t == TipoCategoria }
 
 // Topes que acotan las multiplicaciones del cartel (los mismos de Validar y de la migración 0055).
 const (
@@ -328,6 +350,10 @@ func modelosPartes(p PartesCartel, o Oferta) Modelos {
 		m.Vertical = append(m.Vertical, modeloEscalera)
 		return m
 	}
+	if o.Tipo == TipoCategoria {
+		m.Vertical, m.A4 = append(m.Vertical, modeloCategoria), append(m.A4, modeloCategoria)
+		return m
+	}
 	if o.Tipo == TipoCruzada {
 		if p.DescuentoPB != nil {
 			m.A4 = append(m.A4, "porcentaje")
@@ -400,6 +426,9 @@ func Version(p PartesCartel) string {
 		if u.Destacar != nil { // solo por kilo: la versión de los demás no cambia
 			fmt.Fprintf(&b, "kilo:%s|%s\n", *u.Destacar, num(u.AntesPor100Centavos))
 		}
+	}
+	if c := p.Categoria; c != nil { // solo por categoría: la versión de los demás no cambia
+		fmt.Fprintf(&b, "categoria:%d|%q\n", c.ID, c.Nombre)
 	}
 	for _, esc := range p.Escalones { // solo la escalera: la versión de los demás no cambia
 		fmt.Fprintf(&b, "escalon:%d|%d\n", esc.CantidadDesde, esc.PrecioCentavos)

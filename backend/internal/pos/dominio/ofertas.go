@@ -19,6 +19,8 @@ const (
 	OfertaCombo    TipoOferta = "COMBO"
 	OfertaCruzada  TipoOferta = "CRUZADA"
 	OfertaEscalera TipoOferta = "ESCALERA"
+	// OfertaCategoria es un porcentaje sobre los productos de una categoría (ver ofertas_categoria.go).
+	OfertaCategoria TipoOferta = "CATEGORIA"
 )
 
 // RolOferta es el rol de un producto dentro de la oferta.
@@ -43,6 +45,8 @@ type ItemOfertaTicket struct {
 	CantidadMilesimas    dinero.Milesimas // unidades (1000 = 1) o gramos (pesable: 1 = 1 g)
 	PrecioNormalCentavos dinero.Centavos  // por unidad o por kg, al leer la oferta
 	Pesable              bool             // el precio de la oferta va por kilo (propuesta 0130)
+	// Fuera es de una categoría: entró alguna vez y ya no participa. Conserva lo puesto y no toma nada nuevo (CP-135).
+	Fuera bool
 }
 
 // OfertaTicket es lo que el puerto Ofertas le da a pos, ya filtrada por el servicio.
@@ -149,26 +153,33 @@ type PrecioOferta struct {
 	PrecioCentavos dinero.Centavos
 }
 
-// MejorPrecioOferta es la oferta PRECIO más barata del producto que baja su precio normal (empate: la más reciente);
-// nil si no hay.
+// MejorPrecioOferta es la oferta PRECIO o CATEGORIA que deja más barato el producto (empate: la más reciente); nil si
+// ninguna baja su precio normal.
 func MejorPrecioOferta(ofertas []OfertaTicket, productoID int64, normal *dinero.Centavos) *PrecioOferta {
 	if normal == nil {
 		return nil
 	}
 	var mejor *OfertaTicket
+	var deMejor dinero.Centavos
 	for i, o := range ofertas {
-		if o.Apagada || o.Tipo != OfertaPrecio || !incluye(o, productoID) || o.PrecioCentavos >= *normal {
+		precio, ok := o.PrecioCentavos, false
+		switch o.Tipo {
+		case OfertaPrecio:
+			ok = !o.Apagada && incluye(o, productoID) && precio < *normal
+		case OfertaCategoria:
+			precio, ok = o.precioCategoria(productoID, *normal)
+		}
+		if !ok {
 			continue
 		}
-		if mejor == nil || o.PrecioCentavos < mejor.PrecioCentavos ||
-			(o.PrecioCentavos == mejor.PrecioCentavos && masReciente(o, *mejor)) {
-			mejor = &ofertas[i]
+		if mejor == nil || precio < deMejor || (precio == deMejor && masReciente(o, *mejor)) {
+			mejor, deMejor = &ofertas[i], precio
 		}
 	}
 	if mejor == nil {
 		return nil
 	}
-	return &PrecioOferta{OfertaID: mejor.ID, PrecioCentavos: mejor.PrecioCentavos}
+	return &PrecioOferta{OfertaID: mejor.ID, PrecioCentavos: deMejor}
 }
 
 // EnOferta es MejorPrecioOferta según el tipo del producto. Un pack no tiene: la oferta es de la unidad.
@@ -218,6 +229,12 @@ func MejorPorCantidad(ofertas []OfertaTicket, productoID int64, tipo string, pre
 	return &PorCantidad{OfertaID: mejor.ID, Cantidad: mejor.CantidadMinima, PrecioCentavos: mejor.PrecioCentavos}
 }
 
+// SinCategorias deja afuera las ofertas por categoría: donde el importe ya viene dado no descuentan (RN-31).
+func SinCategorias(ofertas []OfertaTicket) []OfertaTicket {
+	_, otras := separarCategorias(ofertas)
+	return otras
+}
+
 // ConOfertaPorKilo es ConOferta para un pesable (RN-06, RN-18, propuesta 0130). Por gramos, igual que por unidad: una
 // sola oferta va en el precio y, si se pisan, decide AplicarOfertas. Por importe (o con una etiqueta que trae el
 // importe) la línea toma siempre la oferta por kilo más barata: el importe no cambia y suben los gramos.
@@ -226,19 +243,30 @@ func (p ProductoTicket) ConOfertaPorKilo(ofertas []OfertaTicket, porImporte bool
 	if p.Tipo != "PESABLE" || (!porImporte && ofertasCon(ofertas, p.ProductoID) > 1) {
 		return p
 	}
+	// Por gramos, una categoría no va en el precio: descuenta con un AJUSTE.
+	if !porImporte {
+		_, ofertas = separarCategorias(ofertas)
+	}
 	if m := MejorPrecioOferta(ofertas, p.ProductoID, p.PrecioKgCentavos); m != nil {
-		p.OfertaID, p.OfertaTipo, p.PrecioKgCentavos = &m.OfertaID, OfertaPrecio, &m.PrecioCentavos
+		tipo := ofertas[slices.IndexFunc(ofertas, func(o OfertaTicket) bool { return o.ID == m.OfertaID })].Tipo
+		p.OfertaID, p.OfertaTipo, p.PrecioKgCentavos = &m.OfertaID, tipo, &m.PrecioCentavos
 	}
 	return p
 }
 
-// sinApagadas saca las apagadas, que no se ponen, y anota en p las que nombran al producto (RN-25).
+// sinApagadas saca las apagadas, que no se ponen, y anota en p las que nombran al producto (RN-25). Igual con una
+// categoría terminada o de la que el producto salió (CP-135).
 func (p ProductoTicket) sinApagadas(ofertas []OfertaTicket) (ProductoTicket, []OfertaTicket) {
 	p.apagadas = nil
 	resto := make([]OfertaTicket, 0, len(ofertas))
 	for _, o := range ofertas {
+		sale := o.Apagada
+		if o.Tipo == OfertaCategoria {
+			it, ok := o.itemDe(p.ProductoID)
+			sale = sale || !o.Vigente || (ok && it.Fuera)
+		}
 		switch {
-		case !o.Apagada:
+		case !sale:
 			resto = append(resto, o)
 		case nombra(o, p.ProductoID):
 			p.apagadas = append(p.apagadas, o.ID)
@@ -581,16 +609,31 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 	}
 	deseados := make(map[int64][]ajusteDeLinea, len(ofertas))
 	disputadas := map[int64]bool{}
-	for _, grupo := range v.gruposEnDisputa(ofertas) {
-		reparto, err := v.repartirDisputa(grupo)
+	cats, otras := separarCategorias(ofertas)
+	grupos := v.gruposEnDisputa(otras)
+	if len(cats) > 0 {
+		grupos = v.solasContraCategoria(grupos, otras, cats)
+	}
+	for _, grupo := range grupos {
+		reparto, err := v.repartirDisputa(grupo, v.categoriasDe(grupo, cats))
 		if err != nil {
 			return nil, err
 		}
 		for id, d := range reparto {
-			deseados[id], disputadas[id] = d, true
+			deseados[id], disputadas[id] = append(deseados[id], d...), true
 		}
 	}
-	for _, o := range ofertas {
+	if len(cats) > 0 {
+		reparto, err := v.repartirCategorias(cats, grupos)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cats {
+			deseados[c.ID] = append(deseados[c.ID], reparto[c.ID]...)
+			slices.SortFunc(deseados[c.ID], func(a, b ajusteDeLinea) int { return int(a.lineaID - b.lineaID) })
+		}
+	}
+	for _, o := range otras {
 		if disputadas[o.ID] {
 			continue
 		}

@@ -11,12 +11,15 @@ type CartelColgado struct {
 	ActualizadaEn time.Time // en una FINALIZADA, cuándo se terminó (ya no se puede modificar)
 	ImpresoEn     time.Time // cero = sin cartel impreso
 	Apagada       *Apagada  // nil = no está apagada
+	// SinProductosDesde: una oferta por categoría activa que se quedó sin participantes; nil = no.
+	SinProductosDesde *time.Time
 }
 
 // Tipos de aviso de cartel.
 const (
-	AvisoTerminada = "TERMINADA"
-	AvisoApagada   = "APAGADA"
+	AvisoTerminada    = "TERMINADA"
+	AvisoApagada      = "APAGADA"
+	AvisoSinProductos = "SIN_PRODUCTOS"
 )
 
 // AvisoCartel es el aviso «Sacá el cartel de…» de una oferta que terminó o que se apagó (RN-25).
@@ -36,6 +39,10 @@ func (c CartelColgado) Aviso(ahora time.Time, zona *time.Location) (AvisoCartel,
 	if a := c.Apagada; a != nil {
 		return AvisoCartel{OfertaID: c.OfertaID, Titulo: c.Titulo, ImpresoEn: c.ImpresoEn, TerminoEn: a.Desde,
 			TerminoDia: a.Desde.In(zona).Format(time.DateOnly), Tipo: AvisoApagada, Apagada: a}, true
+	}
+	if d := c.SinProductosDesde; d != nil && c.Estado == EstadoOfertaActiva && !ahora.After(c.VigenciaHasta) {
+		return AvisoCartel{OfertaID: c.OfertaID, Titulo: c.Titulo, ImpresoEn: c.ImpresoEn, TerminoEn: *d,
+			TerminoDia: d.In(zona).Format(time.DateOnly), Tipo: AvisoSinProductos}, true
 	}
 	termino := c.VigenciaHasta
 	switch {

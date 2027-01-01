@@ -5,7 +5,7 @@ import { fallarRespuesta as invalida, validadores } from './respuesta'
 
 const { objeto, texto, textoONulo, booleano, entero, enteroONulo } = validadores({ ausenteEsNulo: true })
 
-export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 
 export interface ItemPublicacion {
@@ -27,6 +27,8 @@ export interface Publicacion {
   cantidadMinima: number | null
   descuentoCentavos: number | null
   descuentoPb: number | null
+  /** Solo en una oferta por categoría; en las demás no viene. */
+  categoria?: { id: number; nombre: string }
   precioNormalCentavos: number
   precioOfertaCentavos: number
   /** Solo en una oferta por escalera; en las demás no viene. */
@@ -79,6 +81,12 @@ function escalones(v: unknown): Pick<Publicacion, 'escalones'> {
   }
 }
 
+function categoria(v: unknown): Pick<Publicacion, 'categoria'> {
+  if (v === undefined || v === null) return {}
+  const o = objeto(v)
+  return { categoria: { id: entero(o.id), nombre: texto(o.nombre) } }
+}
+
 function cruzada(v: unknown): { lleva: string; menos: string; en: string } {
   const o = objeto(v)
   return { lleva: texto(o.lleva), menos: texto(o.menos), en: texto(o.en) }
@@ -90,8 +98,9 @@ export function mapearPublicacion(v: unknown): Publicacion {
   return {
     ofertaId: entero(o.oferta_id),
     titulo: texto(o.titulo),
-    tipo: uno(o.tipo, ['PRECIO', 'CANTIDAD', 'ESCALERA', 'COMBO', 'CRUZADA'] as const),
+    tipo: uno(o.tipo, ['PRECIO', 'CANTIDAD', 'ESCALERA', 'COMBO', 'CRUZADA', 'CATEGORIA'] as const),
     ...escalones(o.escalones),
+    ...categoria(o.categoria),
     estado: uno(o.estado, ['BORRADOR', 'ACTIVA', 'FINALIZADA'] as const),
     vigente: booleano(o.vigente),
     precioCentavos: enteroONulo(o.precio_centavos),

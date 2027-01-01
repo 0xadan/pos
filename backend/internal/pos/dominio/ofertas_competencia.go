@@ -121,6 +121,37 @@ func (v *Venta) gruposEnDisputa(ofertas []OfertaTicket) [][]OfertaTicket {
 	return grupos
 }
 
+// lineasEnDisputa son las líneas que se reparten y su neto sin los ajustes de las ofertas de delGrupo.
+func (v *Venta) lineasEnDisputa(delGrupo map[int64]bool, cuenta func(ItemVenta) bool) ([]ItemVenta, []dinero.Centavos, error) {
+	var lineas []ItemVenta
+	var netos []dinero.Centavos
+	for _, l := range v.Items {
+		if !l.activaDeProducto() || l.UnidadesPorPack > 1 || (l.OfertaID != nil && !delGrupo[*l.OfertaID]) || !cuenta(l) {
+			continue
+		}
+		neto := l.ImporteCentavos
+		for _, a := range v.Items {
+			if a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.ItemAjustadoID != nil && *a.ItemAjustadoID == l.ID &&
+				(a.OfertaID == nil || !delGrupo[*a.OfertaID]) {
+				var err error
+				if neto, err = sumarCentavos(neto, a.ImporteCentavos); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+		lineas, netos = append(lineas, l), append(netos, neto)
+	}
+	return lineas, netos, nil
+}
+
+func libres(lineas []ItemVenta) []dinero.Milesimas {
+	libre := make([]dinero.Milesimas, len(lineas))
+	for i, l := range lineas {
+		libre[i] = l.CantidadMilesimas
+	}
+	return libre
+}
+
 // tanteo es un intento de reparto: lo que queda libre de cada línea y lo que descuenta cada oferta.
 type tanteo struct {
 	lineas []ItemVenta
@@ -133,6 +164,20 @@ type tanteo struct {
 	conserva func(ofertaID, lineaID int64) dinero.Centavos
 	// topes: las apagadas de precio y cruzadas se recortan a lo que ya descontaban en cada línea (RN-25).
 	topes map[int64]map[int64]dinero.Centavos
+	// puestoCat es lo que cada categoría ya descontaba en cada línea.
+	puestoCat map[int64]map[int64]dinero.Centavos
+}
+
+// efectivo es lo que de verdad puede descontar la oferta de la línea si pide parte: la línea nunca queda en $0.
+func (t *tanteo) efectivo(ofertaID int64, linea int, parte dinero.Centavos) dinero.Centavos {
+	parte = min(parte, t.neto[linea]-1)
+	if puesto, ok := t.topes[ofertaID]; ok {
+		parte = min(parte, puesto[t.lineas[linea].ID])
+	}
+	if parte <= 0 || parte > t.conserva(ofertaID, t.lineas[linea].ID) {
+		return 0
+	}
+	return parte
 }
 
 // puede es usable más lo de la apagada (y la escalera terminada): por cantidad, combo y precio toma solo sus líneas o las que ya ajustaba. La
@@ -237,11 +282,7 @@ func (t *tanteo) tomar(o OfertaTicket, productoID int64, cantidad dinero.Milesim
 
 // descontar anota la parte de la oferta sobre la línea; la línea nunca queda en $0.
 func (t *tanteo) descontar(ofertaID int64, linea int, parte dinero.Centavos) {
-	parte = min(parte, t.neto[linea]-1)
-	if puesto, ok := t.topes[ofertaID]; ok {
-		parte = min(parte, puesto[t.lineas[linea].ID])
-	}
-	if parte <= 0 || parte > t.conserva(ofertaID, t.lineas[linea].ID) {
+	if parte = t.efectivo(ofertaID, linea, parte); parte <= 0 {
 		return
 	}
 	t.neto[linea] -= parte
@@ -473,28 +514,52 @@ func permutaciones(n int, f func([]int) error) error {
 // lo que quedó libre) y se queda con el que más descuenta; en un empate, el que empieza por la más reciente. Después
 // prueba con menos juegos (ver ofertas_menos_juegos.go).
 // Pasadas las maxEnDisputa, las que sobran van al final de cada orden y además cada una se prueba primera.
-func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea, error) {
+// cats son las categorías que alcanzan a este grupo: van sobre lo que dejan libre las demás (ver ofertas_categoria.go).
+func (v *Venta) repartirDisputa(grupo, cats []OfertaTicket) (map[int64][]ajusteDeLinea, error) {
 	delGrupo := map[int64]bool{}
-	for _, o := range grupo {
+	for _, o := range slices.Concat(grupo, cats) {
 		delGrupo[o.ID] = true
 	}
-	var lineas []ItemVenta
-	var netos []dinero.Centavos
-	for _, l := range v.Items {
-		if !l.activaDeProducto() || l.UnidadesPorPack > 1 || (l.OfertaID != nil && !delGrupo[*l.OfertaID]) {
-			continue
+	// Con categorías, el grupo solo toca sus productos: las demás líneas se reparten aparte.
+	propia := func(l ItemVenta) bool {
+		return len(cats) == 0 || slices.ContainsFunc(grupo, func(o OfertaTicket) bool {
+			return nombra(o, *l.ProductoID) || l.OfertaID != nil && *l.OfertaID == o.ID
+		})
+	}
+	mejor, err := v.mejorReparto(grupo, cats, delGrupo, propia)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64][]ajusteDeLinea, len(grupo)+len(cats))
+	for _, o := range cats {
+		out[o.ID] = mejor.partes[o.ID]
+	}
+	for _, o := range grupo {
+		out[o.ID] = mejor.partes[o.ID]
+		if o.Tipo == OfertaCruzada && !o.Vigente && !o.Apagada {
+			out[o.ID] = v.soloConservados(o.ID, out[o.ID])
 		}
-		neto := l.ImporteCentavos
-		for _, a := range v.Items {
-			if a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.ItemAjustadoID != nil && *a.ItemAjustadoID == l.ID &&
-				(a.OfertaID == nil || !delGrupo[*a.OfertaID]) {
-				var err error
-				if neto, err = sumarCentavos(neto, a.ImporteCentavos); err != nil {
-					return nil, err
-				}
-			}
+	}
+	return out, nil
+}
+
+// mejorReparto es la búsqueda de repartirDisputa sobre las líneas que cuentan, sin los ajustes de las ofertas de delGrupo.
+// Con categorías compara además con el reparto sin ellas (sobre todas las líneas), poniéndolas sobre lo que quede libre:
+// la búsqueda tiene un tope (maxPruebas) y las categorías la agrandan, así el ticket nunca sale más caro por tenerlas (RN-18).
+func (v *Venta) mejorReparto(grupo, cats []OfertaTicket, delGrupo map[int64]bool, cuenta func(ItemVenta) bool) (*tanteo, error) {
+	lineas, netos, err := v.lineasEnDisputa(delGrupo, func(ItemVenta) bool { return true })
+	if err != nil {
+		return nil, err
+	}
+	// Las que no cuentan quedan sin nada libre: ninguna oferta del grupo las nombra y las categorías no las tocan.
+	var propias []ItemVenta
+	fuera := make([]bool, len(lineas))
+	for i, l := range lineas {
+		if cuenta(l) {
+			propias = append(propias, l)
+		} else {
+			fuera[i] = true
 		}
-		lineas, netos = append(lineas, l), append(netos, neto)
 	}
 	conserva := v.loQueConservan(grupo)
 	topes := map[int64]map[int64]dinero.Centavos{}
@@ -503,13 +568,16 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 			topes[o.ID] = v.puestoPorLinea(o.ID)
 		}
 	}
+	puestoCat := v.puestoDeCategorias(cats)
 	nuevo := func() *tanteo {
-		t := &tanteo{lineas: lineas, neto: slices.Clone(netos), partes: map[int64][]ajusteDeLinea{}, puesta: v.ajustaLinea,
-			conserva: conserva, topes: topes, libre: make([]dinero.Milesimas, len(lineas))}
-		for i, l := range lineas {
-			t.libre[i] = l.CantidadMilesimas
+		libre := libres(lineas)
+		for i := range libre {
+			if fuera[i] {
+				libre[i] = 0
+			}
 		}
-		return t
+		return &tanteo{lineas: lineas, neto: slices.Clone(netos), partes: map[int64][]ajusteDeLinea{}, puesta: v.ajustaLinea,
+			conserva: conserva, topes: topes, puestoCat: puestoCat, libre: libre}
 	}
 	// Una cruzada vencida solo compite si ya estaba puesta, y no agrega nada.
 	entero := nuevo()
@@ -529,20 +597,52 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 	for i := comparadas; i < len(candidatas); i++ {
 		sobran = append(sobran, i)
 	}
-	var mejor *tanteo
-	probar := func(orden []int) error {
-		t := nuevo()
-		for _, i := range orden {
-			if err := t.aplicar(candidatas[i], sinTope, nil); err != nil {
-				return err
+	var precios []OfertaTicket
+	if len(cats) > 0 {
+		for _, o := range candidatas {
+			if o.Tipo == OfertaPrecio {
+				precios = append(precios, o)
 			}
 		}
-		if mejor == nil || t.total > mejor.total {
-			mejor = t
+	}
+	var mejor *tanteo // permutaciones prueba al menos un orden
+	// El mejor orden sin las categorías sale de la misma pasada: es lo descontado antes de ponerlas.
+	var ordenSin []int
+	var totalSin dinero.Centavos
+	probar := func(orden []int) error {
+		// Con categorías se prueban dos: las de precio en su turno, o al final, línea por línea contra las categorías.
+		for _, alFinal := range []bool{false, true} {
+			if alFinal && len(precios) == 0 {
+				break
+			}
+			t := nuevo()
+			for _, i := range orden {
+				if alFinal && candidatas[i].Tipo == OfertaPrecio {
+					continue
+				}
+				if err := t.aplicar(candidatas[i], sinTope, nil); err != nil {
+					return err
+				}
+			}
+			if len(cats) > 0 {
+				if !alFinal && (ordenSin == nil || t.total > totalSin) {
+					ordenSin, totalSin = slices.Clone(orden), t.total
+				}
+				var quedan []OfertaTicket
+				if alFinal {
+					quedan = precios
+				}
+				if err := t.resto(quedan, cats); err != nil {
+					return err
+				}
+			}
+			if mejor == nil || t.total > mejor.total {
+				mejor = t
+			}
 		}
 		return nil
 	}
-	err := permutaciones(comparadas, func(orden []int) error { return probar(slices.Concat(orden, sobran)) })
+	err = permutaciones(comparadas, func(orden []int) error { return probar(slices.Concat(orden, sobran)) })
 	if err != nil {
 		return nil, err
 	}
@@ -558,15 +658,24 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 		}
 	}
 	// Y con menos juegos de los que entran: a veces conviene dejarle unidades a otra oferta. Solo gana si baja más.
-	if mejor, err = mejorConMenosJuegos(candidatas, nuevo, mejor); err != nil {
-		return nil, err
+	mejor, err = mejorConMenosJuegos(candidatas, cats, nuevo, mejor, preciosMezclados(propias))
+	if err != nil || len(cats) == 0 {
+		return mejor, err
 	}
-	out := make(map[int64][]ajusteDeLinea, len(grupo))
-	for _, o := range grupo {
-		out[o.ID] = mejor.partes[o.ID]
-		if o.Tipo == OfertaCruzada && !o.Vigente && !o.Apagada {
-			out[o.ID] = v.soloConservados(o.ID, out[o.ID])
+	sin := nuevo()
+	for _, i := range ordenSin {
+		if err := sin.aplicar(candidatas[i], sinTope, nil); err != nil {
+			return nil, err
 		}
 	}
-	return out, nil
+	if sin, err = mejorConMenosJuegos(candidatas, nil, nuevo, sin, preciosMezclados(lineas)); err != nil {
+		return nil, err
+	}
+	if err := sin.resto(nil, cats); err != nil {
+		return nil, err
+	}
+	if sin.total > mejor.total {
+		mejor = sin
+	}
+	return mejor, nil
 }

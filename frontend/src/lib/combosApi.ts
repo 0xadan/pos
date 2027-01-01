@@ -71,7 +71,10 @@ export interface AvisoComisionResultado {
 export interface ResultadoOferta {
   ofertaId: number
   titulo: string
-  tipo: 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
+  tipo: 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
+  /** Solo por categoría: lo vendido de los productos por peso, que va aparte de las unidades. */
+  vendidasGramos?: number
+  antesGramos?: number
   /** RF-85: en una escalera, cuántos tickets llevaron cada cantidad (también la de 1). */
   ticketsPorEscalon?: { cantidadDesde: number; tickets: number }[]
   estado: 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
@@ -169,7 +172,7 @@ export function mapearResultado(v: unknown): ResultadoOferta {
   const o = obj(v)
   const tipo = texto(o.tipo)
   const estado = texto(o.estado)
-  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA') throw invalido()
+  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA' && tipo !== 'CATEGORIA') throw invalido()
   if (estado !== 'BORRADOR' && estado !== 'ACTIVA' && estado !== 'FINALIZADA') throw invalido()
   const c = obj(o.conjunto)
   return {
@@ -195,6 +198,8 @@ export function mapearResultado(v: unknown): ResultadoOferta {
     ...(o.vendidas_milesimas === undefined
       ? {}
       : { vendidasMilesimas: entero(o.vendidas_milesimas), dias: entero(o.dias), vendidasPorDia: entero(o.vendidas_por_dia_milesimas), antesPorDia: entero(o.antes_por_dia_milesimas) }),
+    ...(typeof o.vendidas_gramos === 'number' ? { vendidasGramos: entero(o.vendidas_gramos) } : {}),
+    ...(typeof o.antes_gramos === 'number' ? { antesGramos: entero(o.antes_gramos) } : {}),
     ...(typeof o.sin_oferta_centavos === 'number' ? { sinOfertaCentavos: entero(o.sin_oferta_centavos) } : {}),
     oferta: mapearTotales(o.oferta),
     conjunto: { ...mapearTotales(c), margenRequeridoCentavos: entero(c.margen_requerido_centavos), cumplePiso: booleano(c.cumple_piso) },

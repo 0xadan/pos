@@ -38,16 +38,17 @@ type publicacionSalida struct {
 	PrecioNormalCentavos int64  `json:"precio_normal_centavos"`
 	PrecioOfertaCentavos int64  `json:"precio_oferta_centavos"`
 	// Solo en una oferta por kilo de fiambrería: los 100 g (propuesta 0130).
-	Escalones          []escalonJSON           `json:"escalones,omitempty"` // solo en una escalera
-	Cruzada            *cruzadaSalida          `json:"cruzada,omitempty"`
-	Precio100gCentavos int64                   `json:"precio_100g_centavos,omitempty"`
-	Normal100gCentavos int64                   `json:"normal_100g_centavos,omitempty"`
-	VigenciaDesde      string                  `json:"vigencia_desde"`
-	VigenciaHasta      string                  `json:"vigencia_hasta"`
-	VigenciaTexto      string                  `json:"vigencia_texto"`
-	PublicadaEn        *string                 `json:"publicada_en"`
-	Items              []itemPublicacionSalida `json:"items"`
-	TextoPropuesto     string                  `json:"texto_propuesto"`
+	Escalones          []escalonJSON            `json:"escalones,omitempty"` // solo en una escalera
+	Cruzada            *cruzadaSalida           `json:"cruzada,omitempty"`
+	Categoria          *dominio.CategoriaCartel `json:"categoria,omitempty"` // solo en una oferta por categoría
+	Precio100gCentavos int64                    `json:"precio_100g_centavos,omitempty"`
+	Normal100gCentavos int64                    `json:"normal_100g_centavos,omitempty"`
+	VigenciaDesde      string                   `json:"vigencia_desde"`
+	VigenciaHasta      string                   `json:"vigencia_hasta"`
+	VigenciaTexto      string                   `json:"vigencia_texto"`
+	PublicadaEn        *string                  `json:"publicada_en"`
+	Items              []itemPublicacionSalida  `json:"items"`
+	TextoPropuesto     string                   `json:"texto_propuesto"`
 	// Fotos son las del catálogo pedidas con ?producto_ids=; en una pieza de varias van en la raíz.
 	Fotos []fotoExtraSalida `json:"fotos,omitempty"`
 }
@@ -90,7 +91,7 @@ func aPublicacion(p servicio.Publicacion) publicacionSalida {
 		PrecioNormalCentavos: int64(p.PrecioNormalCentavos), PrecioOfertaCentavos: int64(p.PrecioOfertaCentavos),
 		Precio100gCentavos: int64(p.Precio100Centavos), Normal100gCentavos: int64(p.Normal100Centavos),
 		VigenciaDesde: db.Fecha(p.VigenciaDesde), VigenciaHasta: db.Fecha(p.VigenciaHasta), VigenciaTexto: p.VigenciaTexto,
-		Items: items, TextoPropuesto: p.TextoPropuesto,
+		Items: items, TextoPropuesto: p.TextoPropuesto, Categoria: p.Categoria,
 	}
 	if len(p.Escalones) > 0 {
 		s.Escalones = aEscalones(p.Escalones)

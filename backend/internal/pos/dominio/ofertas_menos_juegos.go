@@ -26,6 +26,7 @@ var errMuchasPruebas = errors.New("pos: se alcanzó el tope de repartos")
 type busqueda struct {
 	conJuegos []OfertaTicket // por cantidad, combos y cruzadas
 	precios   []OfertaTicket // van al final, sobre lo que quedó suelto: de la más barata a la más cara
+	cats      []OfertaTicket // van al final, junto con las de precio
 	hechas    map[string]eleccion
 	quedan    int
 }
@@ -40,7 +41,7 @@ type eleccion struct {
 
 func (t *tanteo) copia() *tanteo {
 	return &tanteo{lineas: t.lineas, libre: slices.Clone(t.libre), neto: slices.Clone(t.neto), total: t.total, puesta: t.puesta,
-		conserva: t.conserva, topes: t.topes}
+		conserva: t.conserva, topes: t.topes, puestoCat: t.puestoCat}
 }
 
 // lineasDistintas agrupa las líneas que puede tomar una oferta de grupo según lo que importa para las ofertas que siguen: de
@@ -68,7 +69,12 @@ func (t *tanteo) lineasDistintas(o OfertaTicket, siguen []OfertaTicket) [][]int 
 				continue
 			}
 			ids = binary.AppendVarint(ids, s.ID)
-			if s.Tipo != OfertaPrecio && !(s.Mezcla && s.seMezcla()) {
+			if s.Tipo == OfertaCategoria {
+				// Dan lo mismo los productos a los que les descuenta igual; si solo conserva lo puesto, cada uno es distinto.
+				if it, _ := s.itemDe(*l.ProductoID); !s.tomaNuevas(it) || l.PrecioUnitarioCentavos < it.PrecioNormalCentavos {
+					c.producto = *l.ProductoID
+				}
+			} else if s.Tipo != OfertaPrecio && !(s.Mezcla && s.seMezcla()) {
 				c.producto = *l.ProductoID
 			}
 		}
@@ -154,20 +160,11 @@ func (t *tanteo) clave(paso int) string {
 	return string(b)
 }
 
-func (b *busqueda) aplicarPrecios(t *tanteo) error {
-	for _, o := range b.precios {
-		if err := t.precio(o); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // decidir devuelve lo más que se puede bajar desde t con las ofertas que faltan.
 func (b *busqueda) decidir(t *tanteo, paso int) (dinero.Centavos, error) {
 	if paso == len(b.conJuegos) {
 		fin := t.copia()
-		err := b.aplicarPrecios(fin)
+		err := fin.resto(b.precios, b.cats)
 		return fin.total - t.total, err
 	}
 	clave := t.clave(paso)
@@ -180,7 +177,7 @@ func (b *busqueda) decidir(t *tanteo, paso int) (dinero.Centavos, error) {
 		return 0, err
 	}
 	mejor := eleccion{baja: -1}
-	siguen := slices.Concat(b.conJuegos[paso+1:], b.precios)
+	siguen := slices.Concat(b.conJuegos[paso+1:], b.precios, b.cats)
 	for n := posibles; n >= 0; n-- {
 		if o.Tipo == OfertaEscalera && n > 0 && n < o.primerEscalon() {
 			continue // no llega a ningún escalón
@@ -218,7 +215,7 @@ func (b *busqueda) armar(t *tanteo) error {
 			return err
 		}
 	}
-	return b.aplicarPrecios(t)
+	return t.resto(b.precios, b.cats)
 }
 
 // preciosMezclados dice si un mismo producto está en líneas que no son iguales entre sí (otro precio u otra oferta puesta):
@@ -236,9 +233,9 @@ func preciosMezclados(lineas []ItemVenta) bool {
 }
 
 // mejorConMenosJuegos devuelve el reparto que más baja contando también los que no toman todos los juegos; actual si
-// ninguno le gana.
-func mejorConMenosJuegos(ofertas []OfertaTicket, nuevo func() *tanteo, actual *tanteo) (*tanteo, error) {
-	b := busqueda{quedan: maxPruebas}
+// ninguno le gana. mezclados es preciosMezclados de las líneas que se reparten.
+func mejorConMenosJuegos(ofertas, cats []OfertaTicket, nuevo func() *tanteo, actual *tanteo, mezclados bool) (*tanteo, error) {
+	b := busqueda{quedan: maxPruebas, cats: cats}
 	for _, o := range ofertas { // vienen de la más reciente a la más vieja
 		if o.Tipo == OfertaPrecio {
 			b.precios = append(b.precios, o)
@@ -246,7 +243,7 @@ func mejorConMenosJuegos(ofertas []OfertaTicket, nuevo func() *tanteo, actual *t
 			b.conJuegos = append(b.conJuegos, o)
 		}
 	}
-	if len(b.conJuegos) == 0 || len(ofertas) < 2 {
+	if len(b.conJuegos) == 0 || len(ofertas)+len(cats) < 2 {
 		return actual, nil
 	}
 	slices.SortStableFunc(b.precios, func(x, y OfertaTicket) int { return int(x.PrecioCentavos - y.PrecioCentavos) })
@@ -280,7 +277,7 @@ func mejorConMenosJuegos(ofertas []OfertaTicket, nuevo func() *tanteo, actual *t
 		enOrden[i] = i
 	}
 	var err error
-	if preciosMezclados(nuevo().lineas) {
+	if mezclados {
 		err = permutaciones(len(base), probar)
 	} else {
 		err = probar(enOrden)

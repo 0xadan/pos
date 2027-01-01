@@ -85,6 +85,11 @@ func (s *Servicio) avisosCartel(ctx context.Context, q db.Ejecutor) ([]AvisoColg
 	out := []AvisoColgado{}
 	ahora := s.ahora()
 	for _, c := range cs {
+		if c.Estado == dominio.EstadoOfertaActiva && c.Apagada == nil {
+			if c.SinProductosDesde, err = s.sinProductosDesde(ctx, q, c.OfertaID, ahora); err != nil {
+				return nil, err
+			}
+		}
 		a, ok := c.Aviso(ahora, reloj.ZonaAR())
 		if !ok {
 			continue

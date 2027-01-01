@@ -18,6 +18,14 @@ type Cartel struct {
 	Vigencia  string
 }
 
+// EnProductosParticipantes es lo que dicen el cartel y WhatsApp de una oferta por categoría (RF-16).
+const EnProductosParticipantes = "en productos participantes"
+
+// FraseCategoria es «*10 % menos* en Lácteos, en productos participantes», el renglón de WhatsApp: sin precios.
+func FraseCategoria(descuento dinero.PuntosBasicos, categoria string) string {
+	return "*" + FormatearPorcentaje(descuento) + " menos* en " + categoria + ", " + EnProductosParticipantes
+}
+
 // ArmarCartel arma los textos del cartel según el tipo de oferta. Pura: sin base ni reloj.
 func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error) {
 	o = o.ComoUno()
@@ -38,6 +46,8 @@ func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error)
 		if len(o.Items) > 0 {
 			c.Detalle = "Llevando 1: " + dinero.FormatearPantalla(o.Items[0].PrecioNormalCentavos)
 		}
+	case TipoCategoria: // sin precios; el nombre de la categoría lo suma el servicio
+		c.Destacado, c.Detalle = FormatearPorcentaje(o.DescuentoPB)+" menos", EnProductosParticipantes
 	case TipoCruzada:
 		t := TextosDeCruzada(o)
 		c.Destacado, c.Detalle = t.Menos, t.Frase()

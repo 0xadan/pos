@@ -107,6 +107,21 @@ describe('la oferta por escalera en la ficha', () => {
   })
 })
 
+// T-NUE-159, RF-14 RF-30: con una oferta por categoría, la ficha muestra el precio rebajado que manda el servidor.
+describe('la oferta por categoría en la ficha', () => {
+  it('dice el precio con el descuento, nunca $0', async () => {
+    const codigo = { codigo: '779', producto_id: 7, unidades_por_pack: 1, precio_pack_centavos: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }
+    const { catalogo } = armar('CAJERO', {
+      '/api/productos/7': producto({ nombre: 'Leche 1 L', tipo: 'NORMAL', precio_kg_centavos: null, precio_venta_centavos: 185_000 }),
+      '/api/productos/7/codigos': [codigo],
+      '/api/caja/consultor/779?origen=lector': {
+        producto: { producto_id: 7, nombre: 'Leche 1 L', precio_oferta_centavos: 166_500, oferta_cantidad: null, oferta_escalera: null },
+      },
+    })
+    expect((await catalogo.ficha(7)).oferta).toBe('$1.665,00')
+  })
+})
+
 describe('el nombre por el código', () => {
   const EAN = '/api/catalogo/ean/7790040133402'
   const respuesta = (estado: string, nombre: string) => ({ estado, nombre, marca: '', cantidad: '', fuente: 'x', producto_id: null })

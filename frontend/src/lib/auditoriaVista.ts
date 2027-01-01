@@ -56,6 +56,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
   DEUDA_INICIAL_CORREGIDA: 'Deuda inicial corregida',
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
+  OFERTA_PRODUCTO_ACEPTADO: 'Producto sumado a una oferta',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
   PIN_DUENO_CAMBIADO: 'Cambio de PIN del Dueño',
   PIN_DUENO_RESTABLECIDO: 'PIN del Dueño restablecido con la contraseña de las copias',

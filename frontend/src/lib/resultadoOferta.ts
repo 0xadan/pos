@@ -3,6 +3,7 @@
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import type { ResultadoOferta, TotalesResultado } from './combosApi'
 import { textoMiles } from './combos'
+import { textoCantidadCorta } from './ofertasVista'
 import { importeConSigno, SIN_DATO, type Celda } from './rentabilidad'
 
 export const MENSAJE_NO_EXISTE = 'Esa oferta no existe.'
@@ -87,6 +88,15 @@ export function vistaResultado(r: ResultadoOferta): VistaResultado | { sinVentas
     soloOfrecido: r.tipo === 'CRUZADA' ? marca(r.oferta) + importeConSigno(r.oferta.netaCentavos) : null,
     avisos: r.avisosComision.map((a) => a.mensaje),
   }
+}
+
+/** «212 u. y 3,4 kg»: las unidades (milésimas) y los kilos de los productos por peso van separados. */
+export function textoVendidas(milesimas: number, gramos: number): string {
+  const partes = [
+    milesimas > 0 || gramos === 0 ? `${textoCantidadCorta(milesimas)} u.` : '',
+    gramos > 0 ? textoCantidadCorta(gramos, true) : '',
+  ]
+  return partes.filter((t) => t !== '').join(' y ')
 }
 
 /** Mensaje del pedido del resultado y si ofrece «Reintentar». */

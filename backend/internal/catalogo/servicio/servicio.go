@@ -200,6 +200,10 @@ type Repositorio interface {
 	BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (ProductoParaVenta, bool, error)
 	BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (ProductoParaVenta, bool, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error)
+	// ActivosDeCategoria son los productos activos de la categoría, por nombre, en una sola consulta.
+	ActivosDeCategoria(ctx context.Context, q db.Ejecutor, categoriaID int64) ([]ProductoParaVenta, error)
+	// ActivosPorID son los productos activos de esos ids, en una sola consulta.
+	ActivosPorID(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoParaVenta, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error)
 	// FijarFoto cambia foto_path si sigue valiendo anterior (CAS, RF-56); false = no coincidió.
 	FijarFoto(ctx context.Context, q db.Ejecutor, id int64, anterior, nuevo *string) (bool, error)

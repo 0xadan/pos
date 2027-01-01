@@ -2,7 +2,7 @@
   // «Cómo le fue» de la ficha de oferta (lámina P-Oferta-con-ventas; RF-85 b, RN-25, RN-17, RN-26; T-PC5-12, T-CERO-05).
   // Solo muestra lo que el backend calculó. «Cargar comisiones» lleva a Configuración. Solo en ofertas activas o terminadas.
   import type { Snippet } from 'svelte'
-  import { estadoErrorResultado, vistaResultado } from '../../lib/resultadoOferta'
+  import { estadoErrorResultado, textoVendidas, vistaResultado } from '../../lib/resultadoOferta'
   import type { ResultadoOferta } from '../../lib/combosApi'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
   import { textoCantidadCorta } from '../../lib/ofertasVista'
@@ -31,7 +31,13 @@
   const datos = $derived.by(() => {
     if (estado.tipo !== 'listo') return null
     const r = estado.resultado
-    const vendidas = r.vendidasMilesimas === undefined ? null : `${corta(r.vendidasMilesimas)}${pesable ? '' : ' u.'} · ${textoCantidadCorta(r.vendidasPorDia ?? 0)} por día`
+    const gramos = r.tipo === 'CATEGORIA' ? (r.vendidasGramos ?? 0) : 0
+    const antesGramos = r.tipo === 'CATEGORIA' ? (r.antesGramos ?? 0) : 0
+    const porPeso = gramos > 0 || antesGramos > 0
+    // Con productos por peso, unidades y kilos van separados y en total: el promedio por día es solo de unidades.
+    // «Antes» va entonces por los mismos días que «Vendidas».
+    const antes = r.antesPorDia === undefined ? '—' : porPeso ? textoVendidas(r.antesPorDia * (r.dias ?? 0), antesGramos) : `${corta(r.antesPorDia)} por día`
+    const vendidas = r.vendidasMilesimas === undefined ? null : porPeso ? textoVendidas(r.vendidasMilesimas, gramos) :`${corta(r.vendidasMilesimas)}${pesable ? '' : ' u.'} · ${textoCantidadCorta(r.vendidasPorDia ?? 0)} por día`
     const falta = necesitaPorDia !== null && r.vendidasPorDia !== undefined && necesitaPorDia > r.vendidasPorDia ? necesitaPorDia - r.vendidasPorDia : null
     const texto = [
       r.avisosMostrados > 0 ? `La caja la ofreció ${r.avisosMostrados} veces y la aceptaron ${r.avisosAceptados}.` : '',
@@ -42,7 +48,7 @@
       rotuloVendidas: r.dias === undefined ? (pesable ? 'Vendidos' : 'Vendidas') : `${pesable ? 'Vendidos' : 'Vendidas'} en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}`,
       vendidas: vendidas ?? '—',
       sinOferta: r.sinOfertaCentavos === undefined ? '—' : importeConSigno(r.sinOfertaCentavos),
-      antes: r.antesPorDia === undefined ? '—' : `${corta(r.antesPorDia)} por día`,
+      antes,
       texto: texto.join(' '),
     }
   })

@@ -180,8 +180,9 @@ describe('RF-14 RN-31: la ficha', () => {
     ...p,
   })
 
-  it('el selector tiene cinco tipos, sin categoría, monto ni sorteos', () => {
-    expect(Object.values(TEXTO_TIPO)).toEqual(['Precio', 'Por cantidad', 'Escalera', 'Combo', 'Venta cruzada'])
+  // T-NUE-159 sumó «Por categoría» al final.
+  it('el selector tiene la escalera entre «Por cantidad» y «Combo», sin monto ni sorteos', () => {
+    expect(Object.values(TEXTO_TIPO)).toEqual(['Precio', 'Por cantidad', 'Escalera', 'Combo', 'Venta cruzada', 'Por categoría'])
   })
 
   it('una oferta nueva arranca sin escalones', () => {
@@ -282,9 +283,9 @@ describe('RF-14 RN-31: la ficha', () => {
 
   // Hallazgo D2: redondea hacia abajo también bajo cero; truncando hacia cero mostraría más margen del que hay.
   it('«Ganás» negativo: nunca muestra más margen del que hay', () => {
-    expect(textoGanasEscalon(-5_000, -795)).toBe('-$50 · −8 %')
-    expect(textoGanasEscalon(-5_000, -790)).toBe('-$50 · −7,9 %')
-    expect(textoGanasEscalon(-100, -5)).toBe('-$1 · −0,1 %')
+    expect(textoGanasEscalon(-5_000, -795)).toBe('−$50 · −8 %')
+    expect(textoGanasEscalon(-5_000, -790)).toBe('−$50 · −7,9 %')
+    expect(textoGanasEscalon(-100, -5)).toBe('−$1 · −0,1 %')
     expect(textoGanasEscalon(5_000, 795)).toBe('$50 · 7,9 %')
   })
 

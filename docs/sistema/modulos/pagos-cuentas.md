@@ -83,6 +83,11 @@ esas cuotas, en tarjeta usa la de un pago.
 cargada, o no hay ninguna cargada, avisa en Hoy. Cuántos días, cuántos pagos y cuánta diferencia hacen falta está en
 `config/rentabilidad.json`. **Nada se corrige solo**: «Usar desde hoy» carga una comisión nueva, con PIN.
 
+**La comisión más alta** (`ComisionMasAlta`, `pagos/dominio/comision_alta.go`) es la mayor tarifa vigente de transferencia,
+QR y tarjeta en un pago, entre las cuentas activas; sin ninguna, 0. La usa el piso de las [ofertas por categoría](ofertas-categoria.md#quién-participa).
+Cuando cambia (una tarifa nueva, una que empieza a regir, o la baja o reactivación de una cuenta), `pagos` avisa a `ofertas`
+por el puerto `AlCambiarComisiones` (`pagos/adaptadores/ofertas/adaptador.go`), dentro de la misma transacción.
+
 ## Trampas
 
 - **Guardar sin cambios no pide PIN** ni deja auditoría: el servicio compara antes.

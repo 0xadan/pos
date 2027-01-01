@@ -132,6 +132,16 @@ func MultiplicarDividirHaciaArriba(a, b, d int64) (int64, error) {
 	return q, nil
 }
 
+// DescuentoTruncado es lo que baja un porcentaje sobre un importe, truncado hacia cero: nunca descuenta de más (RF-14,
+// RN-31). Con un porcentaje fuera de rango que desborde, no descuenta.
+func DescuentoTruncado(importe Centavos, pb PuntosBasicos) Centavos {
+	v, err := MultiplicarDividirHaciaCero(int64(importe), int64(pb), 10_000)
+	if err != nil {
+		return 0
+	}
+	return Centavos(v)
+}
+
 // ProporcionPB devuelve parte/total en puntos básicos, truncado hacia cero
 // (80 % exacto; 79,99 % no llega a 80). total tiene que ser positivo.
 func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {

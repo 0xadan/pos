@@ -45,6 +45,8 @@ type PedidoOferta struct {
 	Estado         Estado // "" = ACTIVA; solo en el alta
 	ForzarBajoPiso bool
 	PIN            registro.Secreto
+	// CategoriaID es de la oferta por categoría (RF-14).
+	CategoriaID int64
 }
 
 // Oferta es una oferta guardada con los datos vigentes de sus productos y su evaluación.
@@ -65,6 +67,9 @@ type Oferta struct {
 	Apagada *dominio.Apagada
 	// CartelSacado: de la apagada ya se tocó «Ya lo saqué».
 	CartelSacado bool
+	// Categoria y Participantes van solo en una oferta por categoría.
+	Categoria     *CategoriaRef
+	Participantes *Participantes
 }
 
 // Forzado dice si se guarda o activa bajo el piso, con el PIN del Dueño.
@@ -146,13 +151,20 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta, est
 		CantidadMinima: p.CantidadMinima, DescuentoCentavos: p.DescuentoCentavos, DescuentoPB: p.DescuentoPB,
 		MargenMinimoPB: margen, VigenciaDesde: p.VigenciaDesde.UTC().Truncate(time.Millisecond),
 		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items, Grupo: grupo,
-		Escalones: p.Escalones,
+		Escalones: p.Escalones, CategoriaID: p.CategoriaID,
 	}
 	if o.PorKilo() {
 		o.Items[0].CantidadMilesimas = 1000 // el precio es por 1 kg, venga la cantidad que venga
 	}
 	if err := o.Validar(); err != nil {
 		return dominio.Oferta{}, err
+	}
+	if o.Tipo == dominio.TipoCategoria && estricto {
+		if _, ok, err := s.cat.NombreCategoria(ctx, q, o.CategoriaID); err != nil {
+			return dominio.Oferta{}, err
+		} else if !ok {
+			return dominio.Oferta{}, &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "Elegí una categoría.", Campo: "categoria_id"}
+		}
 	}
 	vistos := map[int64]bool{}
 	for _, it := range o.Items {
@@ -182,6 +194,20 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 		return Oferta{}, err
 	}
 	g.Items = items
+	var categoria *CategoriaRef
+	var participantes *Participantes
+	if g.Tipo == dominio.TipoCategoria {
+		h, err := s.categoriaGuardada(ctx, q, g)
+		if err != nil {
+			return Oferta{}, err
+		}
+		nombre, _, err := s.cat.NombreCategoria(ctx, q, g.CategoriaID)
+		if err != nil {
+			return Oferta{}, err
+		}
+		g.Oferta.Participantes, participantes = h.participan, &h.Participantes
+		categoria = &CategoriaRef{ID: g.CategoriaID, Nombre: nombre}
+	}
 	ev, err := dominio.Evaluar(g.Oferta)
 	if err != nil {
 		return Oferta{}, err
@@ -195,7 +221,7 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 		return Oferta{}, err
 	}
 	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, AsistentePasoID: g.AsistentePasoID, Evaluacion: ev,
-		ArmadaPorID: g.ArmadaPorID, ArmadaPor: g.ArmadaPor,
+		ArmadaPorID: g.ArmadaPorID, ArmadaPor: g.ArmadaPor, Categoria: categoria, Participantes: participantes,
 		Vigente:   apagada == nil && g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt, Apagada: apagada, CartelSacado: apagada != nil && g.ApagadaSacada}, nil
 }
@@ -208,12 +234,20 @@ func idsDe(o dominio.Oferta) []int64 {
 	return ids
 }
 
+// productosDe son los ítems de o o, en una oferta por categoría, sus participantes.
+func productosDe(o dominio.Oferta) []int64 {
+	if o.Tipo != dominio.TipoCategoria {
+		return idsDe(o)
+	}
+	return idsDe(dominio.Oferta{Items: o.Participantes})
+}
+
 // SePisaCon devuelve las otras ofertas ACTIVA que comparten un producto con o en sus fechas, una vez cada una.
 // No impide guardar: en la caja se aplica la que más le conviene al cliente (T-NUE-33).
 func (s *Servicio) SePisaCon(ctx context.Context, o dominio.Oferta, excluirID int64) ([]Conflicto, error) {
 	out := []Conflicto{}
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
+		cs, err := s.repo.Solapadas(ctx, q, productosDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
 		for _, c := range cs {
 			if !slices.ContainsFunc(out, func(x Conflicto) bool { return x.OfertaID == c.OfertaID }) {
 				out = append(out, c)
@@ -230,6 +264,9 @@ func porcentaje(pb dinero.PuntosBasicos) string { return dominio.FormatearPorcen
 // producto puede quedar bajo el costo aunque el piso cumpla): sin forzar es 409; forzada pide el PIN del Dueño (fuera
 // de la transacción, RN-21). Si no hace falta, devuelve nil.
 func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev dominio.Evaluacion, f Forzado) (*autorizacion, error) {
+	if o.Tipo == dominio.TipoCategoria { // el piso va producto por producto y no se puede forzar (RN-31)
+		return nil, nil
+	}
 	costo, bajo, err := dominio.BajoCosto(o)
 	if err != nil {
 		return nil, err
@@ -377,6 +414,11 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
 			return err
 		}
+		if o.Tipo == dominio.TipoCategoria && estado == EstadoActiva {
+			if err := s.fijar(ctx, tx, id, o); err != nil {
+				return err
+			}
+		}
 		if tras != nil {
 			if err := tras(tx, id, o, ev); err != nil {
 				return err
@@ -472,10 +514,25 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 		} else if conVentas {
 			return dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 		}
+		refijar := actual.Estado == EstadoActiva && o.Tipo == dominio.TipoCategoria &&
+			(actual.Tipo != dominio.TipoCategoria || actual.CategoriaID != o.CategoriaID)
+		// Antes de guardar: las salidas se anotan mientras la oferta todavía es por categoría.
+		if actual.Tipo == dominio.TipoCategoria && (o.Tipo != dominio.TipoCategoria || actual.CategoriaID != o.CategoriaID) {
+			if err := s.sacarTodos(ctx, tx, actual); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.Actualizar(ctx, tx, Guardada{ID: id, Oferta: o}, s.ahora()); err != nil {
 			return err
 		}
 		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
+			return err
+		}
+		if refijar {
+			if err := s.fijar(ctx, tx, id, o); err != nil {
+				return err
+			}
+		} else if err := s.revisarAlEditar(ctx, tx, actual, o); err != nil {
 			return err
 		}
 		if tras != nil {
@@ -499,7 +556,7 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
 		o.DescuentoCentavos != g.DescuentoCentavos || o.DescuentoPB != g.DescuentoPB ||
 		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || o.Grupo.ID != g.Grupo.ID || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) ||
-		!slices.Equal(o.Escalones, g.Escalones) {
+		!slices.Equal(o.Escalones, g.Escalones) || o.CategoriaID != g.CategoriaID {
 		return Oferta{}, errVentas
 	}
 	ahora := s.ahora()
@@ -543,6 +600,13 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 			return err
 		}
 		if err := s.prender(ctx, tx, g.ID, aut != nil || actual.BajoPisoAutorizada); err != nil {
+			return err
+		}
+		guardada, _, err := s.repo.Leer(ctx, tx, g.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.revisarParticipantes(ctx, tx, guardada, nil); err != nil {
 			return err
 		}
 		return s.auditarPiso(ctx, tx, aut, g.ID, o, ev, "reactivacion")
@@ -618,6 +682,12 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		}
 		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
 			return err
+		}
+		// Con lo guardado ahora: el borrador se pudo editar después de la lectura de arriba.
+		if actual.Tipo == dominio.TipoCategoria {
+			if err := s.fijar(ctx, tx, id, actual.Oferta); err != nil {
+				return err
+			}
 		}
 		return s.auditarPiso(ctx, tx, aut, id, o, ev, "activacion")
 	})
@@ -696,6 +766,11 @@ func (s *Servicio) simular(ctx context.Context, p PedidoOferta) (dominio.Oferta,
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
 		o, err = s.armar(ctx, q, p, true)
+		if err != nil || o.Tipo != dominio.TipoCategoria {
+			return err
+		}
+		h, err := s.categoriaDePedido(ctx, q, o, p.OfertaID)
+		o.Participantes = h.participan
 		return err
 	}); err != nil {
 		return o, dominio.Evaluacion{}, err
@@ -721,6 +796,9 @@ func (s *Servicio) Alertas(ctx context.Context) ([]Alerta, error) {
 			o, err := s.componer(ctx, q, g)
 			if err != nil {
 				return err
+			}
+			if o.Tipo == dominio.TipoCategoria {
+				continue // nunca entra en «bajo el piso»: el que no cumple sale solo (RN-31)
 			}
 			if !o.Evaluacion.CumplePiso || o.Apagada != nil {
 				out = append(out, Alerta{OfertaID: o.ID, Titulo: o.Titulo, Evaluacion: o.Evaluacion, Apagada: o.Apagada != nil})

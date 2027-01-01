@@ -453,7 +453,8 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 	if err := s.repo.ActualizarProducto(ctx, tx, nuevo); err != nil {
 		return dominio.Producto{}, err
 	}
-	if len(cambios) > 0 {
+	// La categoría y el tipo también cambian quién entra en una oferta por categoría (RN-31).
+	if len(cambios) > 0 || d.CategoriaID != actual.CategoriaID || d.Tipo != actual.Tipo {
 		if err := s.anotarCambio(ctx, tx, actual.ID, d.CostoCentavos > actual.CostoCentavos); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -517,6 +518,9 @@ func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
 		}
 		ahora := s.ahora()
 		if err := s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora); err != nil {
+			return err
+		}
+		if err := s.anotarCambio(ctx, tx, id, false); err != nil {
 			return err
 		}
 		quien, err := s.actor(ctx, tx)
@@ -635,6 +639,19 @@ func (s *Servicio) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int6
 		return ProductoParaVenta{}, false, nil
 	}
 	return s.repo.BuscarActivoPorID(ctx, s.ejecutorLectura(q), id)
+}
+
+// ActivosDeCategoria lista los productos activos de la categoría, sin códigos (oferta por categoría, RN-31).
+func (s *Servicio) ActivosDeCategoria(ctx context.Context, q db.Ejecutor, categoriaID int64) ([]ProductoParaVenta, error) {
+	return s.repo.ActivosDeCategoria(ctx, s.ejecutorLectura(q), categoriaID)
+}
+
+// ActivosPorID lee de una vez los productos activos de esos ids, sin códigos; un ausente o dado de baja no viene.
+func (s *Servicio) ActivosPorID(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoParaVenta, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.repo.ActivosPorID(ctx, s.ejecutorLectura(q), ids)
 }
 
 // ListarProductosPanel lista los genéricos y pesables activos con categoría y rubro activos (RF-63).

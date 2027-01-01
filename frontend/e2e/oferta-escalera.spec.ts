@@ -108,7 +108,7 @@ async function nuevaEscalera(page: Page, titulo: string, p: Prod): Promise<void>
   await expect(page).toHaveURL(/#\/ofertas\/nueva$/)
   await page.getByTestId('oferta-titulo').fill(titulo)
   const tipo = page.getByTestId('oferta-tipo')
-  for (const nombre of ['Por categoría', 'Por monto', 'Sorteos']) await expect(tipo.getByText(nombre, { exact: true })).toHaveCount(0)
+  for (const nombre of ['Por monto', 'Sorteos']) await expect(tipo.getByText(nombre, { exact: true })).toHaveCount(0)
   await page.getByTestId('oferta-tipo-ESCALERA').click()
   await expect(page.getByTestId('escalones-contador')).toHaveText('0 de 3')
   await expect(page.getByText('Sin escalones.')).toBeVisible()

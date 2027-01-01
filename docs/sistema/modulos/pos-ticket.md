@@ -86,7 +86,7 @@ de avisos](../frontend/caja.md#sumar-un-aviso-a-la-banda).
 
 ## Ofertas
 
-Son cinco tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o más a $1.750 c/u»), combo y venta cruzada (llevando A, descuento en B).
+Son seis tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o más a $1.750 c/u»), combo, venta cruzada (llevando A, descuento en B) y por categoría (un porcentaje para sus productos).
 
 1. La oferta **por precio** se pone al agregar el producto (`ConOferta` y `ConOfertaPorKilo`, en
    `pos/dominio/ofertas.go`): cambia el precio del renglón. En cantidad y combo, el mismo paso solo **marca** el
@@ -109,17 +109,17 @@ Son cinco tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o m�
    otro producto del grupo. Una escalera terminada o apagada conserva lo descontado, topeado con `topes`, y no toma
    unidades nuevas. No hay aviso «llevando uno más» y el renglón no dice «(N veces)».
 
+5. La **por categoría** va a precio normal y su descuento es un `AJUSTE` por unidad, truncado al centavo (`descuentoCategoria`, `pos/dominio/ofertas_categoria.go`); no une grupos en disputa ni encarece el ticket ([detalle](ofertas-categoria.md)).
+
 Los pasos 2 y 3 se rehacen cada vez que entra o sale un producto. Una oferta que terminó con el ticket abierto
 **se mantiene** para lo que ya estaba cargado: el cliente paga lo que vio.
 
-Una oferta **apagada** (bajo el costo, RN-25, T-NUE-157) llega al ticket marcada `Vigente=false, Apagada=true`. Lo que ya
-estaba puesto sigue con su descuento, y una cruzada apagada lo topea: no crece. Una unidad nueva no toma la oferta. Va a
-precio normal en otra línea, y `AgregarProducto` no la junta con la línea que la oferta apagada ajusta. Si dos ofertas
-se pisan, Supr de una unidad no le saca la oferta a lo que queda, y deshacer vuelve al mismo total. Las terminadas
-siguen como antes.
+Una oferta **apagada** (bajo el costo, RN-25, T-NUE-157) llega marcada `Vigente=false, Apagada=true`: lo ya puesto sigue con
+su descuento (una cruzada lo topea, no crece) y una unidad nueva no la toma; va a precio normal en otra línea
+(`AgregarProducto` no la junta). Si dos ofertas se pisan, Supr de una unidad no le saca la oferta a lo que queda, y deshacer
+vuelve al mismo total. Las terminadas siguen como antes.
 
-El aviso «llevando uno más, descuento» sale de `AvisoCruzada` (`pos/servicio/ofertas.go`). Solo avisa; no agrega
-nada.
+El aviso de venta cruzada sale de `AvisoCruzada` (`pos/servicio/ofertas.go`) y solo avisa.
 
 ## Descuentos, recargos, señas y envases
 
@@ -175,11 +175,10 @@ lectura del lector). Las ofertas que se pisan: `docs/decisiones/0098-ofertas-que
   muestran juntos; los demás descuentos van debajo de su renglón. La regla está escrita dos veces:
   `pos/dominio/ofertas_renglones.go` para el impreso y `frontend/src/lib/lineaTicket.ts` para la pantalla.
 - **Un descuento de oferta no se borra a mano.** Se va solo al sacar el producto que lo da.
-- La búsqueda de la mejor combinación compara hasta seis ofertas que se pisan (`maxEnDisputa`). Las que sobran se
-  prueban igual, pero no en todos los órdenes. La de menos juegos se corta a las `maxPruebas` para no demorar la caja:
-  en un ticket enorme puede no llegar a la mejor, pero nunca cobra más que el reparto por órdenes. En una oferta de
-  grupo también prueba de qué producto salen las unidades (`repartos`). Una venta cruzada terminada compite solo con lo
-  que ya tenía puesto (`loQueConservan`).
+- La búsqueda de la mejor combinación compara hasta seis ofertas que se pisan (`maxEnDisputa`); las que sobran se prueban
+  en menos órdenes. La de menos juegos se corta a las `maxPruebas` para no demorar la caja: en un ticket enorme puede no
+  llegar a la mejor, pero nunca cobra más que el reparto por órdenes. En una oferta de grupo prueba también de qué
+  producto salen las unidades (`repartos`); una venta cruzada terminada compite solo con lo que ya tenía (`loQueConservan`).
 
 ## Pruebas que lo cuidan
 

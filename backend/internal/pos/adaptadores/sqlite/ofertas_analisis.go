@@ -319,6 +319,50 @@ func (*Repositorio) UnidadesPorTicketDeOferta(ctx context.Context, q db.Ejecutor
 	return out, filas.Err()
 }
 
+// VendidoEnOferta separa las unidades de los gramos vendidos en las líneas de una oferta.
+func (*Repositorio) VendidoEnOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) (dinero.Milesimas, dinero.Milesimas, error) {
+	var unidades, gramos int64
+	err := q.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(CASE WHEN l.tipo = 'PRODUCTO' THEN (l.cantidad_milesimas - l.devuelto_milesimas) * l.unidades_por_pack END), 0),
+		COALESCE(SUM(CASE WHEN l.tipo = 'PESABLE' THEN l.cantidad_milesimas - l.devuelto_milesimas END), 0)
+		FROM (SELECT DISTINCT COALESCE(item_ajustado_id, id) AS linea FROM item_venta WHERE oferta_id = ? AND cantidad_milesimas > 0) x
+		JOIN item_venta l ON l.id = x.linea AND l.tipo IN ('PRODUCTO', 'PESABLE')
+		JOIN venta v ON v.id = l.venta_id AND v.estado IN ('Confirmada', 'DevueltaParcial')`, ofertaID).Scan(&unidades, &gramos)
+	if err != nil {
+		return 0, 0, fmt.Errorf("vendido en la oferta %d: %w", ofertaID, err)
+	}
+	return dinero.Milesimas(unidades), dinero.Milesimas(gramos), nil
+}
+
+// VendidoDeProductos es VendidoDeProducto de varios, en una sola consulta.
+func (*Repositorio) VendidoDeProductos(ctx context.Context, q db.Ejecutor, ids []int64, desde, hasta time.Time) (map[int64]dinero.Milesimas, error) {
+	out := map[int64]dinero.Milesimas{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := []any{db.Fecha(desde), db.Fecha(hasta)}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	filas, err := q.QueryContext(ctx, `SELECT iv.producto_id, SUM((iv.cantidad_milesimas - iv.devuelto_milesimas) * iv.unidades_por_pack)
+		FROM item_venta iv JOIN venta v ON v.id = iv.venta_id
+		WHERE iv.tipo IN ('PRODUCTO', 'PESABLE') AND v.estado IN ('Confirmada', 'DevueltaParcial')
+		AND v.fecha_hora >= ? AND v.fecha_hora < ? AND iv.producto_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
+		GROUP BY iv.producto_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("vendido de los productos: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var id, n int64
+		if err := filas.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("vendido de los productos: %w", err)
+		}
+		out[id] = dinero.Milesimas(n)
+	}
+	return out, filas.Err()
+}
+
 // VendidoDeProducto suma lo vendido del producto en [desde, hasta), sin lo devuelto.
 func (*Repositorio) VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error) {
 	var n int64

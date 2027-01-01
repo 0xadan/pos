@@ -20,8 +20,9 @@
     class?: string
     /** Avisa cuando la persona escribe (no cuando el valor lo cambia el programa). */
     alEscribir?: () => void
+    alDejar?: () => void
   }
-  let { rotulo, valor = $bindable(), testid, unidad, disabled = false, type = 'text', inputmode, importe = false, error = null, obligatorio = false, class: clase = '', alEscribir }: Props = $props()
+  let { rotulo, valor = $bindable(), testid, unidad, disabled = false, type = 'text', inputmode, importe = false, error = null, obligatorio = false, class: clase = '', alEscribir, alDejar }: Props = $props()
 
   let editando = $state(false)
   const visible = $derived.by(() => {
@@ -49,6 +50,7 @@
     const e = importe ? entradaCanonica(valor) : null
     if (e !== null) valor = e
     editando = false
+    alDejar?.()
   }
 </script>
 

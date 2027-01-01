@@ -150,6 +150,19 @@ func mejorAMano(ofertas []dominio.OfertaTicket, libres map[int64]int64, precio m
 			}
 		}
 		juntar(0, libres, 0)
+	case dominio.OfertaCategoria:
+		// Van al final de la lista: sobre lo que dejan las demás, cada unidad toma la mayor categoría que la incluye.
+		var baja int64
+		for p, n := range libres {
+			var pb int64
+			for _, c := range ofertas { // todas categorías
+				if slices.ContainsFunc(c.Items, func(it dominio.ItemOfertaTicket) bool { return it.ProductoID == p }) {
+					pb = max(pb, int64(c.DescuentoPB))
+				}
+			}
+			baja += n * (precio[p] * pb / 10_000)
+		}
+		return baja
 	case dominio.OfertaCombo:
 		a, b := o.Items[0].ProductoID, o.Items[1].ProductoID
 		for n := int64(1); n <= libres[a] && n <= libres[b]; n++ {

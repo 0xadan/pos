@@ -329,7 +329,10 @@
         if (fija === null) orientacion = o as Orientacion
       }}
     />
-    <FilaBotones etiqueta="Destacar" testid="cartel-destacar" variante="pildoras" deshabilitado={ocupado} opciones={opcionesDestacar(vista)} elegido={destacar} onElegir={(d) => (destacar = d)} />
+    <!-- Por categoría no hay precio ni ahorro para destacar. -->
+    {#if vista.tipo !== 'CATEGORIA'}
+      <FilaBotones etiqueta="Destacar" testid="cartel-destacar" variante="pildoras" deshabilitado={ocupado} opciones={opcionesDestacar(vista)} elegido={destacar} onElegir={(d) => (destacar = d)} />
+    {/if}
   </div>
 {/if}
 

@@ -44,3 +44,47 @@ describe('renglón de una venta cruzada', () => {
     expect(textos.join(' ')).not.toMatch(/9\.[69]00/)
   })
 })
+
+// RN-31 (T-NUE-159, hallazgo D4; lámina P-WhatsApp-categoria): «en productos participantes» va partido en la columna del nombre.
+describe('renglón de una oferta por categoría', () => {
+  const deCategoria = (nombre: string) =>
+    mapearPublicacion({ ...fixture, tipo: 'CATEGORIA', cantidad_minima: null, precio_centavos: null, descuento_pb: 1000, items: [], categoria: { id: 1, nombre } })
+  const medir = (t: string, tam: number) => t.length * tam * 0.55
+  const textosDe = (n: number, formato: 'posteo' | 'estado', nombre = 'Lácteos') => {
+    const pieza = armarPiezaVarias(Array.from({ length: n }, () => deCategoria(nombre)), 'El Molino', formato, medir)
+    return { pieza, textos: pieza.operaciones.flatMap((o) => (o.tipo === 'texto' ? [o] : [])), lineas: pieza.operaciones.flatMap((o) => (o.tipo === 'rect' && o.alto === 3 ? [o.y] : [])) }
+  }
+
+  it('parte la condición en dos renglones, y con una o seis ofertas no se pisan ni se salen', () => {
+    for (const formato of ['posteo', 'estado'] as const) {
+      for (const n of [1, 2, 6]) {
+        const { pieza, textos, lineas } = textosDe(n, formato)
+        const primeros = textos.filter((o) => o.texto === 'en productos')
+        const segundos = textos.filter((o) => o.texto === 'participantes')
+        const nombres = textos.filter((o) => o.texto === 'Lácteos')
+        expect([primeros.length, segundos.length, nombres.length]).toEqual([n, n, n])
+        const pie = textos.at(-1)!
+        segundos.forEach((s, i) => {
+          expect(primeros[i].y).toBeGreaterThanOrEqual(nombres[i].y + primeros[i].tam)
+          expect(s.y).toBeGreaterThanOrEqual(primeros[i].y + s.tam)
+          expect(s.y + s.tam * 0.25).toBeLessThan(lineas[i + 1] ?? pie.y - pie.tam)
+        })
+        expect(pie.y).toBeLessThan(pieza.alto)
+      }
+    }
+  })
+
+  it('un nombre largo se corta dentro de su columna, con aire hasta «10 % menos»', () => {
+    for (const n of [1, 2]) {
+      const { textos } = textosDe(n, 'posteo', 'Quesos, fiambres y embutidos de la casa')
+      const nombres = textos.filter((o) => o.texto.startsWith('Quesos'))
+      const precios = textos.filter((o) => o.texto === '10 % menos')
+      expect(nombres).toHaveLength(n)
+      nombres.forEach((o, i) => {
+        expect(o.texto.endsWith('…')).toBe(true)
+        const cifra = precios[i].x - medir(precios[i].texto, precios[i].tam)
+        expect(cifra - (o.x + medir(o.texto, o.tam))).toBeGreaterThanOrEqual(48)
+      })
+    }
+  })
+})

@@ -11,6 +11,8 @@ import type { Cliente } from './clientesApi'
 import { resumenDeuda } from './clientesVista'
 import type { AvisoCartel } from './cartelesApi'
 import { detalleApagada, diaMesDeFecha } from './ofertasVista'
+import type { SalidaOferta } from './ofertasApi'
+import { avisoSalida } from './participantesOferta'
 import type { Aviso } from './saludApi'
 import { partirAviso, type AvisoPartido } from './saludVista'
 import type { InformeVentas } from './informesApi'
@@ -265,13 +267,22 @@ export interface RenglonCartel {
   ofertaIds: number[]
 }
 
+/** RN-31: un renglón por oferta por categoría con productos que salieron solos. */
+export function avisosDeSalidas(salidas: readonly SalidaOferta[]): { clave: string; titulo: string; detalle: string; boton: string; ofertaId: number }[] {
+  return salidas.map((s) => ({ clave: `salidas-${s.ofertaId}`, ...avisoSalida(s), ofertaId: s.ofertaId }))
+}
+
 /**
- * «Sacá el cartel de…» (RF-16, propuesta 0134; RN-25, propuesta 0192): primero las apagadas, una por una; después las
- * terminadas, un renglón por oferta o, con más de tres, uno solo con los nombres.
+ * «Sacá el cartel de…» (RF-16, propuesta 0134; RN-25, propuesta 0192): primero las apagadas y las que se quedaron sin
+ * productos, una por una; después las terminadas, un renglón por oferta o, con más de tres, uno solo con los nombres.
  */
 export function avisosDeCartel(avisos: readonly AvisoCartel[], hoy: string): RenglonCartel[] {
-  const apagadas = avisos.flatMap((a) => (a.apagada ? [renglonCartel(a, detalleApagada(a.apagada))] : []))
-  const terminadas = avisos.filter((a) => !a.apagada)
+  const sinProductos = (a: AvisoCartel): boolean => !a.apagada && a.tipo === 'SIN_PRODUCTOS'
+  const apagadas = avisos.flatMap((a) => {
+    if (a.apagada) return [renglonCartel(a, detalleApagada(a.apagada))]
+    return sinProductos(a) ? [renglonCartel(a, 'Se quedó sin productos: la caja cobra el precio normal.')] : []
+  })
+  const terminadas = avisos.filter((a) => !a.apagada && !sinProductos(a))
   if (terminadas.length > 3) {
     const nombres = terminadas.map((a) => a.titulo)
     const ultimo = nombres.pop()

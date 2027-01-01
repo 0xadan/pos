@@ -20,6 +20,8 @@ var (
 	_ ofservicio.Ventas          = (*Adaptador)(nil)
 	_ ofservicio.VentasDetalle   = (*Adaptador)(nil)
 	_ ofservicio.VentasPorTicket = (*Adaptador)(nil)
+
+	_ ofservicio.VentasPorUnidad = (*Adaptador)(nil)
 )
 
 // UnidadesPorTicket son las unidades que llevó cada venta con la oferta.
@@ -35,6 +37,16 @@ func (a *Adaptador) VendidoPorOferta(ctx context.Context) (map[int64]dinero.Mile
 // VendidoDeProducto es lo vendido del producto en [desde, hasta).
 func (a *Adaptador) VendidoDeProducto(ctx context.Context, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error) {
 	return a.svc.VendidoDeProducto(ctx, productoID, desde, hasta)
+}
+
+// VendidoEnOferta son las unidades y los gramos de las líneas de una oferta.
+func (a *Adaptador) VendidoEnOferta(ctx context.Context, ofertaID int64) (dinero.Milesimas, dinero.Milesimas, error) {
+	return a.svc.VendidoEnOferta(ctx, ofertaID)
+}
+
+// VendidoDeProductos es VendidoDeProducto de varios.
+func (a *Adaptador) VendidoDeProductos(ctx context.Context, ids []int64, desde, hasta time.Time) (map[int64]dinero.Milesimas, error) {
+	return a.svc.VendidoDeProductos(ctx, ids, desde, hasta)
 }
 
 // GananciaDeOfertas es la ganancia neta de lo vendido con oferta en [desde, hasta).

@@ -6,7 +6,7 @@ import { validadores } from './respuesta'
 
 const { invalido, objeto: obj, entero, enteroONulo, texto, booleano, lista } = validadores({ ausenteEsNulo: true })
 
-export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA' | 'CATEGORIA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 export type RolItemOferta = 'ITEM' | 'DISPARADOR' | 'COMPLEMENTO'
 
@@ -59,6 +59,52 @@ export interface EvaluacionOferta {
   escalones?: EscalonEvaluado[]
 }
 
+export interface CategoriaOferta {
+  id: number
+  nombre: string
+}
+
+/** RN-31: un producto de la categoría con la cuenta que hizo el backend (por unidad o por kilo). */
+export interface ProductoParticipante {
+  productoId: number
+  nombre: string
+  porKilo: boolean
+  precioCentavos: number
+  precioOfertaCentavos: number
+  costoCentavos: number | null
+  margenCentavos: number | null
+  margenPb: number | null
+  conComisionCentavos: number | null
+}
+
+export interface ProductoAfuera extends ProductoParticipante {
+  costoEstimado: boolean
+  situacion: 'NO_CUMPLE' | 'NUEVO' | 'VUELVE_A_CUMPLIR'
+  /** null en un nuevo y en el que vuelve a cumplir. */
+  motivo: string | null
+  salioEn: string | null
+  subioCosto: boolean
+}
+
+export interface Participantes {
+  total: number
+  participan: number
+  ultimaSalidaId: number
+  /** La comisión más alta cargada; `medio` null si no hay ninguna. */
+  comision: { pb: number; medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA' | null; cuotasPb: number }
+  menosDejan: ProductoParticipante[]
+  masDeja: ProductoParticipante | null
+  afuera: ProductoAfuera[]
+}
+
+/** Los productos que salieron solos de una oferta por categoría y todavía no se vieron. */
+export interface SalidaOferta {
+  ofertaId: number
+  titulo: string
+  porCosto: boolean
+  productos: string[]
+}
+
 export interface ItemOferta {
   productoId: number
   nombre: string
@@ -97,6 +143,13 @@ export interface Oferta {
   /** Apagada sola bajo el costo: la caja cobra el precio normal hasta que se la guarde. */
   apagada?: Apagada | null
   items: ItemOferta[]
+  /** Solo en una oferta por categoría (RF-14); null en las demás. */
+  categoria?: CategoriaOferta | null
+  /** Solo en el detalle de una oferta por categoría. */
+  participantes?: Participantes | null
+  /** Solo en la lista de una oferta por categoría: cuántos participan y cuántos salieron sin sumar. */
+  participan?: number
+  salidos?: number
   /** Vale para todo el grupo: `items` son sus productos. */
   grupo?: GrupoOferta
   evaluacion: EvaluacionOferta
@@ -131,6 +184,8 @@ export interface Simulacion {
   evaluacion: EvaluacionOferta
   ritmo: Ritmo | null
   sePisaCon: SePisa[]
+  /** Solo al simular una oferta por categoría. */
+  participantes?: Participantes | null
 }
 
 export interface ListaConGanancia {
@@ -165,6 +220,11 @@ export interface ClienteOfertasApi {
   alertas(): Promise<AlertaOferta[]>
   /** H2: ventas que usaron la oferta (GET /api/ofertas/{id}/resultado). */
   ventasAsociadas(id: number): Promise<number>
+  salidas(): Promise<SalidaOferta[]>
+  /** Marca como vistas las salidas hasta `hastaId` (al abrir la ficha). */
+  salidasVistas(ofertaId: number, hastaId: number): Promise<void>
+  /** «Sumarlo»: devuelve cómo quedaron los participantes. */
+  aceptarParticipante(ofertaId: number, productoId: number): Promise<Participantes>
 }
 
 export function mapearEvaluacion(v: unknown): EvaluacionOferta {
@@ -247,11 +307,61 @@ function mapearRitmo(v: unknown): Ritmo | null {
   return { vendiaPorDia: entero(o.vendia_por_dia_milesimas), necesitaPorDia: enteroONulo(o.necesita_por_dia_milesimas) }
 }
 
+function mapearCategoriaOferta(v: unknown): CategoriaOferta {
+  const o = obj(v)
+  return { id: entero(o.id), nombre: texto(o.nombre) }
+}
+
+function mapearParticipante(v: unknown): ProductoParticipante {
+  const o = obj(v)
+  return {
+    productoId: entero(o.producto_id),
+    nombre: texto(o.nombre),
+    porKilo: booleano(o.por_kilo),
+    precioCentavos: entero(o.precio_centavos),
+    precioOfertaCentavos: entero(o.precio_oferta_centavos),
+    costoCentavos: enteroONulo(o.costo_centavos),
+    margenCentavos: enteroONulo(o.margen_centavos),
+    margenPb: enteroONulo(o.margen_pb),
+    conComisionCentavos: enteroONulo(o.con_comision_centavos),
+  }
+}
+
+function mapearAfuera(v: unknown): ProductoAfuera {
+  const o = obj(v)
+  const situacion = texto(o.situacion)
+  if (situacion !== 'NO_CUMPLE' && situacion !== 'NUEVO' && situacion !== 'VUELVE_A_CUMPLIR') throw invalido()
+  return {
+    ...mapearParticipante(v),
+    costoEstimado: booleano(o.costo_estimado),
+    situacion,
+    motivo: o.motivo === null || o.motivo === undefined ? null : texto(o.motivo),
+    salioEn: o.salio_en === null || o.salio_en === undefined ? null : texto(o.salio_en),
+    subioCosto: booleano(o.subio_costo),
+  }
+}
+
+export function mapearParticipantes(v: unknown): Participantes {
+  const o = obj(v)
+  const c = obj(o.comision)
+  const medio = c.medio === null || c.medio === undefined ? null : texto(c.medio)
+  if (medio !== null && medio !== 'TRANSFERENCIA' && medio !== 'QR' && medio !== 'TARJETA') throw invalido()
+  return {
+    total: entero(o.total),
+    participan: entero(o.participan),
+    ultimaSalidaId: enteroONulo(o.ultima_salida_id) ?? 0,
+    comision: { pb: entero(c.pb), medio, cuotasPb: entero(c.cuotas_pb) },
+    menosDejan: lista(o.menos_dejan ?? []).map(mapearParticipante),
+    masDeja: o.mas_deja === null || o.mas_deja === undefined ? null : mapearParticipante(o.mas_deja),
+    afuera: lista(o.afuera ?? []).map(mapearAfuera),
+  }
+}
+
 export function mapearOferta(v: unknown): Oferta {
   const o = obj(v)
   const tipo = texto(o.tipo)
   const estado = texto(o.estado)
-  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA') throw invalido()
+  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA' && tipo !== 'CATEGORIA') throw invalido()
   if (estado !== 'BORRADOR' && estado !== 'ACTIVA' && estado !== 'FINALIZADA') throw invalido()
   return {
     id: entero(o.id),
@@ -272,6 +382,10 @@ export function mapearOferta(v: unknown): Oferta {
     vigente: booleano(o.vigente),
     apagada: o.apagada === undefined || o.apagada === null ? null : mapearApagada(o.apagada),
     items: lista(o.items ?? []).map(mapearItem),
+    categoria: o.categoria === undefined || o.categoria === null ? null : mapearCategoriaOferta(o.categoria),
+    participantes: o.participantes === undefined || o.participantes === null ? null : mapearParticipantes(o.participantes),
+    ...(o.participan === undefined || o.participan === null ? {} : { participan: entero(o.participan) }),
+    ...(o.salidos === undefined || o.salidos === null ? {} : { salidos: entero(o.salidos) }),
     ...(o.grupo === undefined || o.grupo === null ? {} : { grupo: mapearGrupo(o.grupo) }),
     evaluacion: mapearEvaluacion(o.evaluacion),
     createdAt: texto(o.created_at),
@@ -287,10 +401,28 @@ export function mapearOferta(v: unknown): Oferta {
 export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
   async function simularCompleto(cuerpo: CuerpoOferta): Promise<Simulacion> {
     const r = obj(await api.pedir<unknown>('POST', '/api/ofertas/simular', cuerpo))
-    return { evaluacion: mapearEvaluacion(r.evaluacion), ritmo: mapearRitmo(r.ritmo), sePisaCon: lista(r.se_pisa_con ?? []).map(mapearSePisa) }
+    return {
+      evaluacion: mapearEvaluacion(r.evaluacion),
+      ritmo: mapearRitmo(r.ritmo),
+      sePisaCon: lista(r.se_pisa_con ?? []).map(mapearSePisa),
+      ...(r.participantes === undefined || r.participantes === null ? {} : { participantes: mapearParticipantes(r.participantes) }),
+    }
   }
   return {
     simularCompleto,
+    async salidas() {
+      const r = obj(await api.pedir<unknown>('GET', '/api/ofertas/salidas'))
+      return lista(r.salidas ?? []).map((v) => {
+        const o = obj(v)
+        return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), porCosto: booleano(o.por_costo), productos: lista(o.productos ?? []).map(texto) }
+      })
+    },
+    async salidasVistas(ofertaId, hastaId) {
+      await api.pedir<unknown>('POST', `/api/ofertas/${ofertaId}/salidas/vistas`, { hasta_id: hastaId })
+    },
+    async aceptarParticipante(ofertaId, productoId) {
+      return mapearParticipantes(obj(await api.pedir<unknown>('POST', `/api/ofertas/${ofertaId}/participantes/${productoId}/aceptar`, {})).participantes)
+    },
     async listarConGanancia() {
       const r = obj(await api.pedir<unknown>('GET', '/api/ofertas'))
       return {
