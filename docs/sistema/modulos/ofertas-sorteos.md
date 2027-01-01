@@ -33,6 +33,10 @@ desde y hasta (compras), fecha del sorteo, monto por número, tope de números p
 del grupo, si lo hay. Solo puede haber un sorteo activo (en marcha o programado) a la vez; pasado su último día de compras
 ya se puede activar otro. Un sorteo se guarda como `BORRADOR` (sin terminar) o `ACTIVO`, y se puede suspender con motivo.
 
+`Reanudar` vuelve a activar un suspendido, con PIN. Hasta el último día de compras pide que no haya otro programado ni en
+marcha. Después, solo si ya entregó números (aunque estén anulados): queda «Listo para sortear», no entrega números nuevos
+y no importa si hay otro sorteo, porque ya no compite con él (propuesta 0197).
+
 Un número vale mientras el sorteo está `ACTIVO` y la venta se confirma entre el primer y el último día de compras (hora de
 Buenos Aires). La llave `sorteos` (en `config/features.json`, prendida si falta) apaga los números y los cupones gratis;
 apagada, conserva lo ya entregado. La llave `sorteo_gratis_por_dia` (10 si falta) fija el tope diario de cupones gratis. No es retroactivo: un sorteo que se activa después no da números a ventas anteriores. Las ventas sin
@@ -81,7 +85,8 @@ El evento lleva solo ids; los datos se leen al imprimir.
   espera que duplica hasta 10 minutos, también después de reiniciar. Al prenderla sale una vez, en hasta 10 minutos.
 - El papel: comercio, nombre del sorteo en doble alto y ancho, fecha del sorteo, premio, «TU NÚMERO» o «TUS NÚMEROS», los
   números a triple tamaño (tres por renglón, dos si tienen cinco cifras), ticket o «Cupón gratis», el QR del enlace (solo
-  si hay enlace) y «Sin obligación de compra». La reimpresión lleva «REIMPRESIÓN» en banda negra, con letra invertida
+  si hay enlace, con «Entrá al grupo de WhatsApp» o «al canal» si empieza con `https://whatsapp.com/channel/`; la vista
+  previa, `frontend/src/lib/sorteosCupon.ts`, repite la regla) y «Sin obligación de compra». La reimpresión lleva «REIMPRESIÓN» en banda negra, con letra invertida
   (`GS B`). Ancho de 42 columnas; un corte propio y sin pulso de cajón.
 
 ## Reimprimir y cupón gratis

@@ -299,7 +299,8 @@ export function accionesDetalle(f: FichaSorteo, hoy: string): AccionesDetalle {
       return { ...nada, editar: true, suspender: true, elegir }
     }
     case 'SUSPENDIDO': {
-      const pasado = f.hasta !== null && hoy > f.hasta
+      // Con números entregados se reanuda igual, para sortear (RN-32, propuesta 0197).
+      const pasado = f.hasta !== null && hoy > f.hasta && f.enJuego + f.anulados === 0
       return {
         ...nada,
         editar: true,

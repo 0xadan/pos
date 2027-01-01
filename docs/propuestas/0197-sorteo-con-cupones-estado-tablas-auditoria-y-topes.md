@@ -1,6 +1,6 @@
 # Propuesta 0197 — Sorteo con cupones: columna de estado, tablas fuera de 7.2, auditoría, PIN de reimpresión y topes
 
-- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; quedan pendientes las láminas, el texto para un canal y el sorteo suspendido que ya terminó
+- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; el texto para un canal y el sorteo suspendido que ya terminó, decididos por el Dueño, en v3.69; quedan pendientes las láminas
 - Detectada en: T-NUE-161 (sorteo con cupones), al implementar RF-100 y RN-32
 - Sección del documento maestro: RF-100, RN-21, RN-32, 7.2 (`erDiagram`), 7.4, 10.5, 12 (CP-138 a CP-142, CP-148, CP-149)
 - Decisiones del registro delegado que la piden: `docs/tareas/DELEGADO-20261231.md` filas 46 a 50, 65 a 67, 69 a 70 y 77 a 81
@@ -16,8 +16,9 @@ Cada punto se comprobó contra el código. Donde el texto propuesto no coincidí
 - Agregadas a 10.5 las llaves `sorteos` y `sorteo_gratis_por_dia`, que ya están en el archivo.
 - **Queda para el Dueño:**
   - ¿Aprobás las láminas de `docs/tareas/T-NUE-161/laminas.md`?
-  - Con un enlace de canal, ¿el cupón sigue diciendo «grupo» o pasa a decir «canal» (pide código)?
-  - Un sorteo suspendido cuyo último día de compras ya pasó no se puede reanudar ni sortear, aunque haya entregado números. ¿Querés poder reanudarlo para elegir el ganador (pide código)?
+- **Decidido por el Dueño y programado en FIX-20270101-sorteo-detalles (v3.69); reemplaza lo que dicen B y J:**
+  - Con un enlace de canal, el cupón dice «canal».
+  - Un sorteo suspendido cuyo último día de compras ya pasó se puede reanudar si entregó números, para elegir el ganador. No entrega números nuevos; por eso se permite aunque haya otro sorteo programado o en marcha. Sin números entregados, no se reanuda.
 
 ## Motivo
 La implementación necesita cosas que el maestro (v3.65, propuesta 0192) no dice o dice distinto:

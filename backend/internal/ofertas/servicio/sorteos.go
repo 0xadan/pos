@@ -630,13 +630,22 @@ func (s *Sorteos) Suspender(ctx context.Context, id int64, motivo string, pin re
 		})
 }
 
-// Reanudar vuelve a activar un suspendido, hasta el último día de compras.
+// Reanudar vuelve a activar un suspendido. Pasado el último día de compras, solo si ya entregó números: queda «Listo
+// para sortear», no entrega más y por eso no compite con otro sorteo programado o en marcha (RN-32, propuesta 0197).
 func (s *Sorteos) Reanudar(ctx context.Context, id int64, pin registro.Secreto) (VistaSorteo, error) {
 	return s.cambiarEstado(ctx, id, pin, map[string]any{"cambio": "reanudacion"}, func(tx db.Ejecutor, so *Sorteo) error {
-		if so.Estado != dominio.SorteoSuspendido || dominio.DiaAR(s.ahora()) > so.Datos.Hasta {
+		if so.Estado != dominio.SorteoSuspendido {
 			return errSorteoNoEnMarcha
 		}
-		if err := s.sinOtro(ctx, tx, id, so.Datos); err != nil {
+		if dominio.DiaAR(s.ahora()) > so.Datos.Hasta {
+			con, err := s.d.Repo.TieneNumeros(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if !con {
+				return errSorteoNoEnMarcha
+			}
+		} else if err := s.sinOtro(ctx, tx, id, so.Datos); err != nil {
 			return err
 		}
 		so.Estado, so.MotivoSuspension, so.SuspendidoEn = dominio.SorteoActivo, "", time.Time{}

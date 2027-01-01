@@ -92,7 +92,8 @@ export function dialogoSuspender(f: FichaSorteo): Dialogo {
   const n = entregados(f)
   const resaltar = n === 0 ? undefined : n === 1 ? '1 entregado se conserva' : `${n} entregados se conservan`
   const quedan = n === 0 ? '' : n === 1 ? ` El ${resaltar}.` : ` Los ${resaltar}.`
-  const hasta = f.hasta === null ? '' : ` Lo podés reanudar hasta el ${diaMesDeFecha(f.hasta)}.`
+  const dia = f.hasta === null ? '' : diaMesDeFecha(f.hasta)
+  const hasta = dia === '' ? '' : n === 0 ? ` Lo podés reanudar hasta el ${dia}.` : ` Lo podés reanudar; después del ${dia}, solo para sortear.`
   return ventana({
     titulo: `Suspender «${f.nombre}»`,
     texto: `Deja de entregar números.${quedan}${hasta}`,
@@ -105,7 +106,16 @@ export function errorMotivo(motivo: string): string | null {
   return motivo.trim() === '' ? 'Escribí el motivo.' : null
 }
 
-export function dialogoReanudar(f: FichaSorteo): Dialogo {
+export function dialogoReanudar(f: FichaSorteo, hoy: string): Dialogo {
+  if (f.hasta !== null && hoy > f.hasta) {
+    const sinNuevos = 'No entrega números nuevos'
+    return ventana({
+      titulo: `Reanudar «${f.nombre}»`,
+      texto: `Vas a poder elegir el ganador. ${sinNuevos}: las compras terminaron el ${diaMesDeFecha(f.hasta)}.`,
+      resaltar: sinNuevos,
+      boton: 'Reanudar el sorteo',
+    })
+  }
   const resaltar = f.hasta === null ? undefined : `hasta el ${diaMesDeFecha(f.hasta)}`
   return ventana({
     titulo: `Reanudar «${f.nombre}»`,

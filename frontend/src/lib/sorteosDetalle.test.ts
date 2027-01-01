@@ -79,7 +79,13 @@ describe('RN-32: qué se puede hacer en cada estado', () => {
     expect(a).toMatchObject({ editar: true, suspender: false, cuponGratis: false })
     expect(a.reanudar).toEqual({ habilitado: true, nota: null })
     expect(a.elegir).toEqual({ habilitado: false, nota: 'Suspendido: no se sortea' })
-    expect(accionesDetalle(s, '2027-01-06').reanudar).toEqual({ habilitado: false, nota: 'Se podía reanudar hasta el 05/01' })
+    // Terminadas las compras: con números entregados, aunque estén anulados, sí; sin números, no (propuesta 0197).
+    expect(accionesDetalle(s, '2027-01-06').reanudar).toEqual({ habilitado: true, nota: null })
+    expect(accionesDetalle({ ...s, enJuego: 0, anulados: 1 }, '2027-01-06').reanudar).toEqual({ habilitado: true, nota: null })
+    expect(accionesDetalle({ ...s, enJuego: 0, anulados: 0 }, '2027-01-06').reanudar).toEqual({
+      habilitado: false,
+      nota: 'Se podía reanudar hasta el 05/01',
+    })
     expect(textoSuspension(s)).toEqual({ titulo: 'Suspendido el 03/01.', motivo: 'Se rompió la heladera: no llego con el premio' })
     expect(textoSuspension(ficha())).toBeNull()
   })

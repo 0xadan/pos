@@ -16,6 +16,8 @@ const (
 	moduloCupon   = 8
 	// numerosPorRenglon baja a dos cuando con tres no entran (números de cinco cifras).
 	numerosPorRenglon = 3
+	// enlaceCanal es el comienzo del enlace de un canal de WhatsApp; los demás son de un grupo (RN-32).
+	enlaceCanal = "https://whatsapp.com/channel/"
 )
 
 // PremioCupon es un producto del premio y cuánto se entrega.
@@ -34,7 +36,7 @@ type DatosCuponSorteo struct {
 	Numeros      []int
 	NumeroTicket int64     // 0 = cupón gratis
 	Creado       time.Time // se imprime en Buenos Aires
-	Enlace       string    // grupo de WhatsApp; vacío no lleva QR
+	Enlace       string    // grupo o canal de WhatsApp; vacío no lleva QR
 	Reimpresion  bool
 }
 
@@ -103,7 +105,11 @@ func componerCuponSorteo(d DatosCuponSorteo, n int) ([]Linea, error) {
 	// Un enlace que la impresora no puede codificar se trata como si no hubiera: sin las frases que lo anuncian.
 	if d.Enlace != "" && qrValido(d.Enlace) {
 		l = append(l, Linea{QR: d.Enlace, QRModulo: moduloCupon, Alineacion: AlinearCentro})
-		centrada("Entrá al grupo de WhatsApp:", true)
+		destino := "grupo"
+		if strings.HasPrefix(d.Enlace, enlaceCanal) {
+			destino = "canal"
+		}
+		centrada("Entrá al "+destino+" de WhatsApp:", true)
 		centrada("ofertas y el número ganador", true)
 		raya()
 	}

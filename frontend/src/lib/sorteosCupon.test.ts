@@ -56,6 +56,11 @@ describe('RF-100: el cupón como sale', () => {
     expect(vistaCupon(datos({ reimpresion: true, numeros: [205], ticket: 4861 })).reimpresion).toBe(true)
   })
 
+  it('con el enlace de un canal dice «canal» (propuesta 0197)', () => {
+    const c = vistaCupon(datos({ enlace: 'https://whatsapp.com/channel/AbCd1234' }))
+    expect(c.grupo).toEqual(['Entrá al canal de WhatsApp:', 'ofertas y el número ganador'])
+  })
+
   it('sin enlace no van el QR ni las dos frases del grupo', () => {
     const c = vistaCupon(datos({ enlace: null }))
     expect(c.qr).toBeNull()

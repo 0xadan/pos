@@ -7,6 +7,7 @@ import type { ProductoPremio } from './sorteosApi'
 import { enteroPositivo, numeroCupon, numeroDeTicket, type FormSorteo } from './sorteosVista'
 
 const COLUMNAS_NOMBRE = 21
+const ENLACE_CANAL = 'https://whatsapp.com/channel/'
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 
 /** El nombre en mayúsculas, partido por palabra, en dos renglones como mucho. */
@@ -75,7 +76,7 @@ export function vistaCupon(d: DatosCupon): VistaCuponDatos {
     numeros: filasNumeros(d.numeros),
     origen: `${d.ticket === null ? 'Cupón gratis' : `Ticket ${numeroDeTicket(d.ticket)}`} · ${fechaDMA4(cuando)} ${horaAR(cuando)}`,
     qr: d.enlace,
-    grupo: d.enlace === null ? [] : ['Entrá al grupo de WhatsApp:', 'ofertas y el número ganador'],
+    grupo: d.enlace === null ? [] : [`Entrá al ${d.enlace.startsWith(ENLACE_CANAL) ? 'canal' : 'grupo'} de WhatsApp:`, 'ofertas y el número ganador'],
     retiro: [`El premio se retira hasta el ${d.retiraHasta === '' ? '—' : fechaCorta(d.retiraHasta)}`, 'con este cupón.'],
     legal: 'SIN OBLIGACIÓN DE COMPRA',
   }

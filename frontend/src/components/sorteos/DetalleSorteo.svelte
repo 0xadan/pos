@@ -80,7 +80,7 @@
   const dialogo = $derived.by(() => {
     if (ventana === null) return null
     if (ventana === 'suspender') return dialogoSuspender(ficha)
-    if (ventana === 'reanudar') return dialogoReanudar(ficha)
+    if (ventana === 'reanudar') return dialogoReanudar(ficha, hoy)
     if (ventana === 'elegir') return dialogoElegir(ficha)
     return ventana === 'elegirOtro' ? dialogoElegirOtro(ficha, hoy) : dialogoRetirar(ficha)
   })

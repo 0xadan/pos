@@ -99,15 +99,22 @@ describe('RN-32: las ventanas', () => {
   it('suspender dice cuántos números se conservan y pide el motivo', () => {
     const d = dialogoSuspender(ficha())
     expect(d).toMatchObject({ titulo: 'Suspender «Canasta de Reyes»', boton: 'Suspender el sorteo', lineaPin: LINEA })
-    expect(d.texto).toBe('Deja de entregar números. Los 214 entregados se conservan. Lo podés reanudar hasta el 05/01.')
+    expect(d.texto).toBe('Deja de entregar números. Los 214 entregados se conservan. Lo podés reanudar; después del 05/01, solo para sortear.')
+    expect(dialogoSuspender(ficha({ en_juego: 0, anulados: 0 })).texto).toBe('Deja de entregar números. Lo podés reanudar hasta el 05/01.')
     expect(errorMotivo('  ')).toBe('Escribí el motivo.')
     expect(errorMotivo('Se rompió la heladera')).toBeNull()
   })
 
   it('reanudar', () => {
-    const d = dialogoReanudar(ficha({ situacion: 'SUSPENDIDO' }))
+    const d = dialogoReanudar(ficha({ situacion: 'SUSPENDIDO' }), '2027-01-05')
     expect(d).toMatchObject({ titulo: 'Reanudar «Canasta de Reyes»', boton: 'Reanudar el sorteo', lineaPin: LINEA })
     expect(d.texto).toBe('Vuelve a entregar números hasta el 05/01. Las ventas de estos días no suman.')
+  })
+
+  it('reanudar con las compras terminadas es solo para sortear (propuesta 0197)', () => {
+    const d = dialogoReanudar(ficha({ situacion: 'SUSPENDIDO' }), '2027-01-06')
+    expect(d).toMatchObject({ boton: 'Reanudar el sorteo', lineaPin: LINEA, resaltar: 'No entrega números nuevos' })
+    expect(d.texto).toBe('Vas a poder elegir el ganador. No entrega números nuevos: las compras terminaron el 05/01.')
   })
 
   it('marcar retirado pide confirmación mostrando número y ticket, sin PIN', () => {

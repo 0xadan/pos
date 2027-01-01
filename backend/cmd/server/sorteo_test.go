@@ -158,7 +158,7 @@ func TestSorteo_EdicionConNumeros(t *testing.T) {
 	}
 }
 
-// RN-32: suspender pide motivo y PIN; conserva los números; no entrega ni sortea; reanudar, hasta el último día.
+// RN-32: suspender pide motivo y PIN; conserva los números; no entrega ni sortea; reanudar vuelve a entregar.
 func TestSorteo_SuspenderReanudar(t *testing.T) {
 	c := arrancarSorteo(t, soFecha, nil, "")
 	id := c.fijo()
@@ -185,10 +185,6 @@ func TestSorteo_SuspenderReanudar(t *testing.T) {
 	s, b = c.post(susp, map[string]any{"motivo": "Otra vez", "pin": pinBueno})
 	soOK(t, "suspender de nuevo", s, b, nil)
 	c.irA(time.Date(2027, 1, 6, 15, 0, 0, 0, time.UTC))
-	s, b = c.post(rea, map[string]any{"pin": pinBueno})
-	if s != http.StatusConflict {
-		t.Errorf("reanudar pasado el último día = %d %s", s, b)
-	}
 	s, b = c.elegir(id, map[string]any{"clave_solicitud": "w", "pin": pinBueno})
 	if s != http.StatusConflict {
 		t.Errorf("sortear suspendido = %d %s", s, b)
@@ -198,6 +194,75 @@ func TestSorteo_SuspenderReanudar(t *testing.T) {
 	}
 	if n := consultar(t, c.dir, "SELECT count(*) FROM sorteo_resultado"); n != 0 {
 		t.Errorf("resultados = %d", n)
+	}
+}
+
+// RN-32 (propuesta 0197): terminadas las compras, un suspendido con números se reanuda con PIN para elegir el ganador,
+// aunque ya haya otro sorteo. No entrega números nuevos.
+func TestSorteo_ReanudarTerminadoConNumeros(t *testing.T) {
+	c := arrancarSorteo(t, soFecha, nil, "")
+	id := c.fijo()
+	c.gratisOK(id, "g1")
+	ruta := fmt.Sprintf("/api/sorteos/%d", id)
+	s, b := c.post(ruta+"/suspender", map[string]any{"motivo": "Falta el premio", "pin": pinBueno})
+	soOK(t, "suspender", s, b, nil)
+	c.irA(time.Date(2027, 1, 6, 15, 0, 0, 0, time.UTC))
+	otro := c.alta(c.cuerpo(c.premioNuevo("Budín", "7797000000998", 100_000), "2027-01-07", "2027-01-10", "2027-01-11", nil))
+
+	s, b = c.post(ruta+"/reanudar", map[string]any{})
+	soQuiere(t, "reanudar sin PIN", s, b, http.StatusConflict, "pin_requerido", "")
+	s, b = c.post(ruta+"/reanudar", map[string]any{"pin": pinMalo})
+	soQuiere(t, "reanudar con PIN malo", s, b, http.StatusForbidden, "pin_incorrecto", "")
+	antes := c.auditadas("SORTEO_CAMBIADO")
+	s, b = c.post(ruta+"/reanudar", map[string]any{"pin": pinBueno})
+	soOK(t, "reanudar", s, b, nil)
+	if n := c.auditadas("SORTEO_CAMBIADO"); n != antes+1 {
+		t.Errorf("SORTEO_CAMBIADO = %d; quiero %d", n, antes+1)
+	}
+	if d := c.detalle(id); d.Situacion != "LISTO_PARA_SORTEAR" || d.EnJuego != 1 || d.Motivo != nil {
+		t.Errorf("ficha = %+v; quiero LISTO_PARA_SORTEAR con 1 número", d)
+	}
+	if d := c.detalle(otro.ID); d.Situacion != "PROGRAMADO" {
+		t.Errorf("el otro sorteo = %+v; quiero PROGRAMADO", d)
+	}
+	s, b = c.gratis(id, "g2", "")
+	soQuiere(t, "gratis con las compras terminadas", s, b, http.StatusConflict, "no_en_marcha", soNoMarcha)
+	if g := c.ganador(id, "w1", 0); g.Numero != 1 {
+		t.Errorf("ganador = %d; quiero 1", g.Numero)
+	}
+}
+
+// RN-32 (propuesta 0197): una venta posterior no suma números al sorteo terminado que se reanudó.
+func TestSorteo_ReanudarTerminadoNoDaNumerosALaVenta(t *testing.T) {
+	ahora := time.Now().UTC()
+	c := arrancarSorteo(t, ahora.AddDate(0, 0, -2), nil, "")
+	c.producto("Diez mil", "NORMAL", 1_000_000, 790_000, soCodDiez, 0)
+	id := c.alta(c.cuerpo(c.premioNuevo("Sidra premio", "7797000000999", 1_125_080), soHoy(-3), soHoy(-1), soHoy(0), nil)).ID
+	c.gratisOK(id, "g1")
+	ruta := fmt.Sprintf("/api/sorteos/%d", id)
+	s, b := c.post(ruta+"/suspender", map[string]any{"motivo": "Falta el premio", "pin": pinBueno})
+	soOK(t, "suspender", s, b, nil)
+	c.irA(ahora)
+	s, b = c.post(ruta+"/reanudar", map[string]any{"pin": pinBueno})
+	soOK(t, "reanudar", s, b, nil)
+	c.vender(1_000_000, soCodDiez, 1)
+	if n := consultar(t, c.dir, "SELECT count(*) FROM sorteo_numero"); n != 1 {
+		t.Errorf("números tras la venta = %d; quiero 1", n)
+	}
+}
+
+// RN-32: sin números entregados no se reanuda pasado el último día de compras.
+func TestSorteo_ReanudarTerminadoSinNumeros(t *testing.T) {
+	c := arrancarSorteo(t, soFecha, nil, "")
+	id := c.fijo()
+	ruta := fmt.Sprintf("/api/sorteos/%d", id)
+	s, b := c.post(ruta+"/suspender", map[string]any{"motivo": "Falta el premio", "pin": pinBueno})
+	soOK(t, "suspender", s, b, nil)
+	c.irA(time.Date(2027, 1, 6, 15, 0, 0, 0, time.UTC))
+	s, b = c.post(ruta+"/reanudar", map[string]any{"pin": pinBueno})
+	soQuiere(t, "reanudar sin números", s, b, http.StatusConflict, "no_en_marcha", soNoMarcha)
+	if d := c.detalle(id); d.Situacion != "SUSPENDIDO" {
+		t.Errorf("ficha = %+v", d)
 	}
 }
 
@@ -221,8 +286,9 @@ func TestSorteo_SuspenderListoParaSortear(t *testing.T) {
 		t.Errorf("sortear suspendido = %d %s", s, b)
 	}
 	s, b = c.post(fmt.Sprintf("/api/sorteos/%d/reanudar", id), map[string]any{"pin": pinBueno})
-	if s != http.StatusConflict {
-		t.Errorf("reanudar pasado el último día = %d %s", s, b)
+	soOK(t, "reanudar con números entregados", s, b, nil)
+	if d := c.detalle(id); d.Situacion != "LISTO_PARA_SORTEAR" {
+		t.Errorf("ficha = %+v", d)
 	}
 }
 

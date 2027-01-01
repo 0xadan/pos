@@ -58,6 +58,8 @@ func TestGoldenCuponSorteo(t *testing.T) {
 	cinco.Numeros = []int{10000, 10001, 10002}
 	largo := soCompra()
 	largo.Sorteo = "Gran canasta navideña de fin de año"
+	canal := soCompra() // propuesta 0197: el enlace de un canal dice «canal»
+	canal.Enlace = "https://whatsapp.com/channel/Ab12Cd34Ef56"
 
 	for _, c := range []struct {
 		nombre   string
@@ -71,6 +73,7 @@ func TestGoldenCuponSorteo(t *testing.T) {
 		{"sin_qr_42", sinQR, 42},
 		{"cinco_cifras_42", cinco, 42},
 		{"nombre_largo_42", largo, 42},
+		{"canal_42", canal, 42},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			got, err := dominio.ImpresoCuponSorteo(c.datos, c.columnas)
