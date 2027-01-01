@@ -3,7 +3,7 @@
 // (sin float, RNF-12); el formato de dinero sale de `dinero.formatearPantalla`. Las fechas se muestran y se
 // arman en hora de Buenos Aires (UTC−3 fijo).
 import { centavosAEntrada, formatearConMenos, formatearPantalla,parsearCentavos, parsearGramosEnteros, porcentajeSinCeros, precioElKilo } from './dinero'
-import type { Apagada, CuerpoOferta, EvaluacionOferta, GrupoOferta, Oferta, Participantes, TipoOferta } from './ofertasApi'
+import type { Apagada, EvaluacionOferta, GrupoOferta, Oferta, Participantes, TipoOferta } from './ofertasApi'
 
 const HORA_MS = 3_600_000
 const BA_MS = 3 * HORA_MS
@@ -33,25 +33,6 @@ function vencida(o: Oferta, ahora: Date): boolean {
 /** Ya no rige: terminada a mano o pasada de fecha. */
 export function yaTermino(o: Oferta, ahora: Date): boolean {
   return o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora))
-}
-
-/**
- * F-045: la oferta que ya quedó creada cuando se perdió la respuesta del alta. No alcanza con el título y el tipo:
- * tiene que tener los mismos productos y las mismas fechas, o el reintento pisaba otra.
- */
-export function altaYaGuardada(lista: readonly Oferta[], enviado: CuerpoOferta, ahora: Date): Oferta | undefined {
-  const c = enviado as unknown as { titulo: string; tipo: TipoOferta; vigencia_desde: string; vigencia_hasta: string; grupo_precio_id?: number; categoria_id?: number; monto_minimo_centavos?: number; descuento_pb?: number; items?: { producto_id: number }[] }
-  const pedidos = (c.items ?? []).map((i) => i.producto_id)
-  return lista.find((o) => {
-    if (o.titulo !== c.titulo || o.tipo !== c.tipo || yaTermino(o, ahora)) return false
-    if (diaBA(o.vigenciaDesde) !== diaBA(c.vigencia_desde) || diaBA(o.vigenciaHasta) !== diaBA(c.vigencia_hasta)) return false
-    if (c.tipo === 'CATEGORIA') return o.categoria?.id === c.categoria_id
-    if (c.tipo === 'MONTO') return o.montoMinimoCentavos === c.monto_minimo_centavos && o.descuentoPb === c.descuento_pb
-    const suyos = new Set(o.items.map((i) => i.productoId))
-    // La de un grupo vuelve con todos sus productos; el alta manda uno.
-    if (c.grupo_precio_id !== undefined) return o.grupo?.id === c.grupo_precio_id
-    return o.items.length === pedidos.length && pedidos.every((id) => suyos.has(id))
-  })
 }
 
 export const ESTADO_APAGADA = 'Apagada sola: bajo el costo'

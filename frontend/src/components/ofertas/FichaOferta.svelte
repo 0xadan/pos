@@ -18,7 +18,8 @@
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
-  import type { CategoriaOferta, EvaluacionOferta, Oferta, Participantes, Ritmo, SePisa, TipoOferta, CuerpoOferta } from '../../lib/ofertasApi'
+  import type { CategoriaOferta, EvaluacionOferta, Oferta, Participantes, Ritmo, SePisa, TipoOferta } from '../../lib/ofertasApi'
+  import { crearOfertaSinRepetir, type AltaOfertaPendiente } from '../../lib/altaOferta'
   import { campoDeErrorCategoria } from '../../lib/participantesOferta'
   import { campoDeErrorMonto, MENSAJE_FALTA_IMPORTE, MENSAJE_NINGUNO_LLEGA } from '../../lib/ofertaMonto'
   import type { EjemploMonto } from '../../lib/ofertasApi'
@@ -51,7 +52,6 @@
     paradaPorPerdida,
     preguntaPerdida,
     textoFechas,
-    altaYaGuardada,
     yaTermino,
     TEXTO_TIPO,
     cantidadEscalon,
@@ -160,8 +160,8 @@
   let avisoMargen = $state<string | null>(null)
   let margenSeq = 0
   // Sin reactividad: marcas para las reglas de arriba.
-  /** El alta cuya respuesta se perdió: lo que se mandó. */
-  let altaIncierta: CuerpoOferta | null = null
+  /** El alta cuya respuesta se perdió: su clave y lo que se mandó. Cada ficha tiene la suya. */
+  let altaPendiente: AltaOfertaPendiente = { valor: null }
   let puestoComo = ''
   let jsonAlFallar = ''
   let jsonAlGuardar = ''
@@ -265,7 +265,7 @@
     perdida = null
     perdidaAceptada = ''
     conVentas = false
-    altaIncierta = null
+    altaPendiente = { valor: null }
     puestoComo = ''
     evaluacion = null
     ritmo = null
@@ -748,7 +748,7 @@
     errorGuardar = null
     forzado = forzadoInicial()
     puestoComo = ''
-    altaIncierta = null
+    altaPendiente = { valor: null }
     void ofertasAlertas.cargar()
     alCambiar?.()
     if (idActual !== o.id) idActual = o.id
@@ -760,27 +760,18 @@
   async function correr(destino: Destino, mia: number, pin?: string): Promise<void> {
     const cuerpo = pin !== undefined ? cuerpoForzado(form, pin) : cuerpoOferta(form)
     const json = JSON.stringify(cuerpoOferta(form))
-    // AD-1: si se perdió la respuesta de un alta, antes de reintentar se mira si el borrador quedó creado.
-    if (idActual === null && altaIncierta !== null) {
-      const hallada = altaYaGuardada(await clienteOfertas.listar(), altaIncierta, new Date())
-      altaIncierta = null
-      if (mia !== cargaSeq) return
-      if (hallada !== undefined) {
-        idActual = hallada.id
-        oferta = hallada
-      }
+    if (idActual === null || idActual === undefined) {
+      const alta = await crearOfertaSinRepetir(clienteOfertas, { ...cuerpo, estado: destino === 'activar' ? 'ACTIVA' : 'BORRADOR' }, altaPendiente)
+      if (mia !== cargaSeq) return alCambiar?.()
+      if (!alta.conOtrosDatos) return aplicar(alta.oferta)
+      // AD-1: un intento anterior ya la había creado con lo que decía antes el formulario. Se corrige esa.
+      idActual = alta.oferta.id
+      oferta = alta.oferta
     }
     const actual = idActual
     const eraBorrador = oferta?.estado === 'BORRADOR'
     let o: Oferta
-    if (actual === null || actual === undefined) {
-      try {
-        o = await clienteOfertas.crear({ ...cuerpo, estado: destino === 'activar' ? 'ACTIVA' : 'BORRADOR' })
-      } catch (e) {
-        if (e instanceof ErrorApi && e.codigo === 'sin_conexion') altaIncierta = cuerpo
-        throw e
-      }
-    } else if (destino === 'activar' && eraBorrador) {
+    if (destino === 'activar' && eraBorrador) {
       if (puestoComo !== json) {
         const puesta = await clienteOfertas.modificar(actual, cuerpo)
         if (mia === cargaSeq) {

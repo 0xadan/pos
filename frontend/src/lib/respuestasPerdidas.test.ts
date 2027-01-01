@@ -1,9 +1,8 @@
-// F-043, F-044, F-045: si se pierde la respuesta de un alta, el reintento no la repite ni pisa otra.
+// F-043, F-044: si se pierde la respuesta de un alta, el reintento no la repite ni pisa otra (F-045: altaOferta.test.ts).
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from './api'
 import { crearProductoCompleto, type AltaPendiente, type EntradaAlta } from './altaProducto'
 import { crearBajaSinRepetir, ubicarError } from './mermasVista'
-import { altaYaGuardada } from './ofertasVista'
 
 const perdida = () => new ErrorApi('sin_conexion', 'Sin conexión.', 0)
 
@@ -104,22 +103,5 @@ describe('baja de merma (F-044)', () => {
     const [a, b, c] = claves(api.darDeBaja)
     expect(b).toBe(a)
     expect(c).not.toBe(a)
-  })
-})
-
-describe('oferta nueva (F-045)', () => {
-  const enviado = { tipo: 'PRECIO', titulo: 'Oferta yerba', precio_centavos: 100_000, vigencia_desde: '2026-12-27T03:00:00.000Z', vigencia_hasta: '2027-01-01T02:59:59.000Z', items: [{ producto_id: 4, cantidad_milesimas: 1000, rol: 'ITEM' }] } as never
-  const oferta = (extra: Record<string, unknown> = {}) => ({
-    id: 1, tipo: 'PRECIO', titulo: 'Oferta yerba', estado: 'ACTIVA', precioCentavos: 100_000,
-    vigenciaDesde: '2026-12-27T03:00:00Z', vigenciaHasta: '2027-01-01T02:59:59Z', items: [{ productoId: 4, rol: 'ITEM' }], ...extra,
-  }) as never
-  const ahora = new Date('2026-12-27T15:00:00Z')
-
-  it('solo es la mía si coinciden título, tipo, productos y fechas', () => {
-    expect(altaYaGuardada([oferta()], enviado, ahora)).toBeDefined()
-    expect(altaYaGuardada([oferta({ items: [{ productoId: 5, rol: 'ITEM' }] })], enviado, ahora)).toBeUndefined()
-    expect(altaYaGuardada([oferta({ vigenciaHasta: '2027-02-01T02:59:59Z' })], enviado, ahora)).toBeUndefined()
-    expect(altaYaGuardada([oferta({ vigenciaDesde: '2026-12-20T03:00:00Z' })], enviado, ahora)).toBeUndefined()
-    expect(altaYaGuardada([oferta({ estado: 'FINALIZADA' })], enviado, ahora)).toBeUndefined()
   })
 })

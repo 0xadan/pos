@@ -28,7 +28,7 @@ Tres palabras que se repiten:
 
 Hay un solo `Servicio` (`ofertas/servicio/`), repartido por tema. Las rutas cortas cuelgan de `backend/internal/`.
 
-- `ofertas.go`: alta, edición, activar, terminar, simular y alertas.
+- `ofertas.go`: alta, edición, activar, terminar, simular y alertas. El alta con `clave_solicitud` (`alta_clave.go`; opcional en la PC, obligatoria en el celular) devuelve, si se repite, la oferta ya creada, sin volver a pasar por el piso ni auditar; con otros datos, 409 `clave_repetida`. Un alta rechazada no gasta la clave.
 - `caja.go`: lo que lee `pos`.
 - `combos.go`: ideas de combos y cómo le fue a una oferta. `borrador_productos.go` y `borrador_asistente.go`: borradores
   que no arma el Dueño a mano.

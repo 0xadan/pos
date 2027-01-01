@@ -2,11 +2,7 @@ package servicio
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -154,29 +150,8 @@ func (s *Servicio) SimularBorradorCelular(ctx context.Context, p PedidoOferta) (
 
 // huellaBorrador incluye a quien pide: la misma clave de otra persona es otro pedido.
 func huellaBorrador(usuarioID int64, p PedidoOferta) (string, error) {
-	b, err := json.Marshal([]any{usuarioID, p.Titulo, p.Tipo, p.Items[0].ProductoID, p.PrecioCentavos, p.CantidadMinima,
-		p.VigenciaDesde.UTC(), p.VigenciaHasta.UTC(), p.DiasSemana})
-	if err != nil {
-		return "", fmt.Errorf("armar la huella: %w", err)
-	}
-	h := sha256.Sum256(b)
-	return hex.EncodeToString(h[:]), nil
-}
-
-// yaCargada corta el alta dentro de la transacción: esa clave ya dejó una oferta.
-type yaCargada struct{ id int64 }
-
-func (yaCargada) Error() string { return "oferta ya cargada" }
-
-func (s *Servicio) solicitudPrevia(ctx context.Context, q db.Ejecutor, clave, huella string) error {
-	id, guardada, hay, err := s.repo.SolicitudDeClave(ctx, q, clave)
-	switch {
-	case err != nil || !hay:
-		return err
-	case guardada != huella:
-		return dominio.NuevoError("clave_repetida", "Ese pedido ya se usó con otros datos. Probá de nuevo.")
-	}
-	return yaCargada{id}
+	return huellaDe(usuarioID, p.Titulo, p.Tipo, p.Items[0].ProductoID, p.PrecioCentavos, p.CantidadMinima,
+		p.VigenciaDesde.UTC(), p.VigenciaHasta.UTC(), p.DiasSemana)
 }
 
 // auditarBorrador anota en la transacción lo que hace un Encargado (RN-21).
@@ -205,27 +180,12 @@ func (s *Servicio) CrearBorradorCelular(ctx context.Context, p PedidoOferta, cla
 	if err != nil {
 		return Oferta{}, false, err
 	}
-	// Antes de evaluar: una clave repetida no vuelve a pasar por el piso. Se mira otra vez al escribir.
-	var o Oferta
-	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error { return s.solicitudPrevia(ctx, q, clave, huella) })
-	if err == nil {
-		var pedido PedidoOferta
-		if pedido, err = s.borrador(ctx, p); err == nil {
-			o, err = s.crear(ctx, pedido, "MANUAL",
-				func(tx db.Ejecutor, _ dominio.Oferta) error { return s.solicitudPrevia(ctx, tx, clave, huella) },
-				func(tx db.Ejecutor, id int64, o dominio.Oferta, _ dominio.Evaluacion) error {
-					if err := s.repo.FijarSolicitud(ctx, tx, id, clave, huella); err != nil {
-						return err
-					}
-					return s.auditarBorrador(ctx, tx, "alta", id, o)
-				})
-		}
-	}
-	if previa, ok := errors.AsType[yaCargada](err); ok {
-		o, err = s.Oferta(ctx, previa.id)
-		return o, true, err
-	}
-	return o, false, sinPorcentaje(err)
+	o, repetida, err := s.crearConClave(ctx, clave, huella,
+		func() (PedidoOferta, error) { return s.borrador(ctx, p) },
+		func(tx db.Ejecutor, id int64, o dominio.Oferta) error {
+			return s.auditarBorrador(ctx, tx, "alta", id, o)
+		})
+	return o, repetida, sinPorcentaje(err)
 }
 
 // ModificarBorradorCelular cambia un borrador sin bajarle el margen mínimo que ya tenía.

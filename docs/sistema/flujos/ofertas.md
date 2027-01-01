@@ -85,7 +85,7 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 | Dónde | Qué pasa | Qué se ve |
 | :--- | :--- | :--- |
 | **Sin internet** | Crear, aplicar, terminar y copiar el anuncio andan igual | Apagados el texto con IA y WhatsApp Web; el asistente no contesta |
-| **Sin respuesta** al crear | La pantalla no sabe si quedó. Al reintentar, primero busca en la lista si ya está (`altaYaGuardada`) | Un error de conexión; el reintento no la duplica |
+| **Sin respuesta** al crear | La pantalla no sabe si quedó. El reintento lleva la misma `clave_solicitud` (`frontend/src/lib/altaOferta.ts`) y el servidor devuelve la que ya creó. Si el formulario cambió, contesta 409 `clave_repetida`; la pantalla recupera la creada y la corrige | Un error de conexión; el reintento no la duplica |
 | **Sin respuesta** al aceptar una idea | La pantalla pide la lista de nuevo. Si se insiste, el servidor rechaza una segunda con los mismos productos | Un error de conexión, y después «Ver oferta» en esa idea |
 | **Se corta la luz** al guardar | Quedó entera o no quedó | Está o no está en la lista |
 | **Se corta la luz** con el descuento en un ticket | El ticket se recupera con sus descuentos | El ticket como estaba |

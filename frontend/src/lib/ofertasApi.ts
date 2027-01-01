@@ -242,7 +242,8 @@ export interface ClienteOfertasApi {
   listar(estado?: string): Promise<Oferta[]>
   listarConGanancia(): Promise<ListaConGanancia>
   obtener(id: number): Promise<Oferta>
-  crear(cuerpo: CuerpoOferta): Promise<Oferta>
+  /** Repetir la misma clave devuelve la oferta ya creada; con otros datos, 409 `clave_repetida`. */
+  crear(cuerpo: CuerpoOferta, claveSolicitud: string): Promise<Oferta>
   modificar(id: number, cuerpo: CuerpoOferta): Promise<Oferta>
   /** Con `forzar` manda `forzar_bajo_piso` y el PIN; el PIN nunca se guarda. */
   activar(id: number, forzar?: { pin: string }): Promise<Oferta>
@@ -508,8 +509,8 @@ export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
     async obtener(id) {
       return mapearOferta(await api.pedir<unknown>('GET', `/api/ofertas/${id}`))
     },
-    async crear(cuerpo) {
-      return mapearOferta(obj(await api.pedir<unknown>('POST', '/api/ofertas', cuerpo)).oferta)
+    async crear(cuerpo, claveSolicitud) {
+      return mapearOferta(obj(await api.pedir<unknown>('POST', '/api/ofertas', { ...cuerpo, clave_solicitud: claveSolicitud })).oferta)
     },
     async modificar(id, cuerpo) {
       return mapearOferta(obj(await api.pedir<unknown>('PUT', `/api/ofertas/${id}`, cuerpo)).oferta)

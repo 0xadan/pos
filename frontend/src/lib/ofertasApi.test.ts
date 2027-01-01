@@ -157,10 +157,10 @@ describe('ofertasApi: endpoints', () => {
       respuesta(200, { evaluacion: fixture.oferta.evaluacion }),
     )
     const api = ofertasApi(f)
-    expect((await api.crear(cuerpo as never)).id).toBe(12)
+    expect((await api.crear(cuerpo as never, 'o-1')).id).toBe(12)
     expect(f.mock.calls[0][0]).toBe('/api/ofertas')
     expect(f.mock.calls[0][1]?.method).toBe('POST')
-    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual(cuerpo)
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ ...cuerpo, clave_solicitud: 'o-1' })
 
     await api.modificar(12, cuerpo as never)
     expect(f.mock.calls[1][0]).toBe('/api/ofertas/12')
@@ -195,7 +195,7 @@ describe('ofertasApi: errores con el mensaje del backend', () => {
   it('409 bajo_piso llega como ErrorApi con el mensaje exacto', async () => {
     const msg = 'La oferta queda por debajo del margen mínimo (15 %). El descuento máximo seguro es $420.'
     const f = fetchFalso(respuesta(409, { error: { codigo: 'bajo_piso', mensaje: msg } }))
-    const e = await capturar(ofertasApi(f).crear({ titulo: 'x' } as never))
+    const e = await capturar(ofertasApi(f).crear({ titulo: 'x' } as never, 'o-1'))
     expect(e.codigo).toBe('bajo_piso')
     expect(e.message).toBe(msg)
   })

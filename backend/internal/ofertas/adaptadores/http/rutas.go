@@ -140,6 +140,8 @@ type ofertaEntrada struct {
 	PIN            registro.Secreto `json:"pin"`
 	CategoriaID    int64            `json:"categoria_id"`          // solo en una CATEGORIA
 	MontoMinimo    int64            `json:"monto_minimo_centavos"` // solo en una MONTO
+	// ClaveSolicitud solo en el alta: repetir el envío devuelve la oferta que ya se creó.
+	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
 func fecha(texto string) (time.Time, bool) {
@@ -174,6 +176,7 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
 		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID, GrupoPrecioID: e.GrupoPrecioID,
 		CategoriaID: e.CategoriaID, MontoMinimoCentavos: dinero.Centavos(e.MontoMinimo),
+		ClaveSolicitud: e.ClaveSolicitud,
 	}
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)

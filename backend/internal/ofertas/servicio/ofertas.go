@@ -49,6 +49,8 @@ type PedidoOferta struct {
 	CategoriaID int64
 	// MontoMinimoCentavos es de la oferta por monto: desde qué importe vale.
 	MontoMinimoCentavos dinero.Centavos
+	// ClaveSolicitud solo en el alta: repetir el envío devuelve la oferta que ya se creó; nil = sin clave.
+	ClaveSolicitud *string
 }
 
 // Oferta es una oferta guardada con los datos vigentes de sus productos y su evaluación.
@@ -373,8 +375,12 @@ func (s *Servicio) auditarPiso(ctx context.Context, tx db.Ejecutor, a *autorizac
 	return err
 }
 
-// Crear da de alta una oferta ACTIVA (por defecto) o en BORRADOR (RF-14, RN-25).
+// Crear da de alta una oferta ACTIVA (por defecto) o en BORRADOR (RF-14, RN-25). Con ClaveSolicitud, repetir el envío
+// devuelve la primera; con otros datos es clave_repetida.
 func (s *Servicio) Crear(ctx context.Context, p PedidoOferta) (Oferta, error) {
+	if p.ClaveSolicitud != nil {
+		return s.crearUnaVez(ctx, p, *p.ClaveSolicitud)
+	}
 	return s.crear(ctx, p, "MANUAL", nil, nil)
 }
 

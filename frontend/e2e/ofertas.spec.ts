@@ -457,8 +457,8 @@ test('ofertas: AD-1 doble clic en «Guardar borrador» manda un solo POST y crea
   expect((await listarOfertas(page)).filter((o) => o.titulo === titulo)).toHaveLength(1)
 })
 
-// AD-1: tras perder la respuesta de un alta (sin_conexion), antes de reintentar se vuelve a buscar: si el borrador quedó
-// creado, se abre ese y no se duplica.
+// AD-1, F-045: tras perder la respuesta de un alta (sin_conexion), el reintento lleva la misma clave de solicitud: si el
+// borrador quedó creado, vuelve ese y no se duplica.
 test('ofertas: AD-1 si se pierde la respuesta de un alta, el reintento no duplica la oferta', async ({ page }) => {
   await abrirEmparejada(page)
   const p = await producto(page, 'Galletitas Respuesta Perdida', 100_000, 50_000)
@@ -484,6 +484,37 @@ test('ofertas: AD-1 si se pierde la respuesta de un alta, el reintento no duplic
   await page.getByTestId('oferta-guardar-borrador').click()
   await expect(page.getByTestId('oferta-ok')).toBeVisible()
   expect((await listarOfertas(page)).filter((o) => o.titulo === titulo), 'no se duplicó').toHaveLength(1)
+})
+
+// F-045, RF-14: entre los dos intentos cambió el precio y el botón. Se corrige y se activa la que ya se había creado.
+test('ofertas: F-045 con la respuesta perdida y otro precio, el reintento corrige la oferta ya creada', async ({ page }) => {
+  await abrirEmparejada(page)
+  const p = await producto(page, 'Galletitas Otro Precio', 100_000, 50_000)
+  const titulo = `Alta corregida ${SUF}`
+  await abrirNueva(page)
+  await page.getByTestId('oferta-titulo').fill(titulo)
+  await page.getByTestId('oferta-tipo-PRECIO').click()
+  await page.getByTestId('oferta-precio').fill('900')
+  await elegirProducto(page, 'ITEM', p)
+  await llenarFechas(page)
+
+  let perdida = false
+  await page.route(/\/api\/ofertas$/, async (ruta) => {
+    if (ruta.request().method() !== 'POST' || perdida) return ruta.fallback()
+    perdida = true
+    await ruta.fetch()
+    await ruta.abort()
+  })
+  await page.getByTestId('oferta-guardar-borrador').click()
+  await expect(page.getByRole('alert').first()).toBeVisible()
+
+  await page.getByTestId('oferta-precio').fill('850')
+  await page.getByTestId('oferta-guardar-activar').click()
+  await expect(page.getByTestId('oferta-ok')).toBeVisible()
+  const suyas = (await listarOfertas(page)).filter((o) => o.titulo === titulo)
+  await terminarPorTitulo(page, titulo)
+  expect(suyas).toHaveLength(1)
+  expect(suyas[0]).toMatchObject({ estado: 'ACTIVA', precio_centavos: 85_000 })
 })
 
 // «No se guarda una oferta por debajo del piso» (HU-11 @PC-5, CP-58, RN-25, RN-21, AD-4, AD-10) — lámina P-Oferta-bajo-margen: cruzada hamburguesa + pan con $500 (máximo seguro $420).
