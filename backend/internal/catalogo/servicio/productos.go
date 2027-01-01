@@ -177,7 +177,7 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 		return dominio.Producto{}, dominio.ErrSoloNormales
 	}
 	var p dominio.Producto
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		var err error
 		p, err = s.crearProductoTx(ctx, tx, d, grupoID)
 		return err
@@ -276,7 +276,7 @@ func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.Da
 		return dominio.Producto{}, err
 	}
 	var p dominio.Producto
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		actual, err := s.repo.LeerProducto(ctx, tx, id)
 		if err != nil {
 			return err
@@ -307,7 +307,7 @@ func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.
 		return dominio.Producto{}, dominio.DatosInvalidos("Ese origen de precio no existe.")
 	}
 	var p dominio.Producto
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		var err error
 		p, err = s.cambiarPreciosTx(ctx, tx, id, pedido, origen, "")
 		return err
@@ -453,6 +453,11 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 	if err := s.repo.ActualizarProducto(ctx, tx, nuevo); err != nil {
 		return dominio.Producto{}, err
 	}
+	if len(cambios) > 0 {
+		if err := s.anotarCambio(ctx, tx, actual.ID, d.CostoCentavos > actual.CostoCentavos); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
 
 	for _, c := range cambios {
 		if _, err := s.repo.InsertarHistorial(ctx, tx, dominio.HistorialPrecio{
@@ -499,7 +504,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 // BajaProducto da de baja un producto (activo 0 + deleted_at). Un genérico
 // también: su código queda libre (resolución 4).
 func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		p, err := s.repo.LeerProducto(ctx, tx, id)
 		if err != nil || !p.Activo {
 			return err
@@ -541,7 +546,7 @@ func (s *Servicio) ReactivarProducto(ctx context.Context, id int64) error {
 	if err := soloDueno(ctx, dominio.ErrReactivarSoloDueno); err != nil {
 		return err
 	}
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		p, err := s.repo.LeerProducto(ctx, tx, id)
 		if err != nil || p.Activo {
 			return err
@@ -553,6 +558,9 @@ func (s *Servicio) ReactivarProducto(ctx context.Context, id int64) error {
 			return err
 		}
 		if err := s.repo.FijarBajaProducto(ctx, tx, id, nil, s.ahora()); err != nil {
+			return err
+		}
+		if err := s.anotarCambio(ctx, tx, id, false); err != nil {
 			return err
 		}
 		if p.Tipo == dominio.TipoPesable {
@@ -645,6 +653,18 @@ func (s *Servicio) LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, 
 // CrearProductoConCodigoTx da de alta un producto NORMAL y su código de barras
 // dentro de la transacción de quien llama (CP-02, RNF-14).
 func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d DatosProductoRapido) (ProductoRapido, error) {
+	var res ProductoRapido
+	err := s.juntarCambios(ctx, tx, func(ctx context.Context) (err error) {
+		res, err = s.crearConCodigoTx(ctx, tx, d)
+		return err
+	})
+	if err != nil {
+		return ProductoRapido{}, err
+	}
+	return res, nil
+}
+
+func (s *Servicio) crearConCodigoTx(ctx context.Context, tx db.Ejecutor, d DatosProductoRapido) (ProductoRapido, error) {
 	if err := dominio.ValidarCodigoBarra(d.Codigo); err != nil {
 		return ProductoRapido{}, err
 	}

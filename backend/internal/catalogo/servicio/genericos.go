@@ -193,7 +193,7 @@ func (g *Genericos) Modificar(ctx context.Context, codigo string, d DatosGeneric
 		return dominio.Producto{}, err
 	}
 	var p dominio.Producto
-	err = g.s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = g.s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		vigente, err := g.s.repo.LeerProducto(ctx, tx, actual.ID)
 		if err != nil {
 			return err

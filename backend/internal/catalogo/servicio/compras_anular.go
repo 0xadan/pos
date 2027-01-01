@@ -28,7 +28,7 @@ type detalleCompraAnulada struct {
 // Los precios de venta no se tocan.
 func (s *Servicio) AnularCompra(ctx context.Context, id int64) (dominio.Compra, error) {
 	var c dominio.Compra
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		quien, err := s.actor(ctx, tx)
 		if err != nil {
 			return err

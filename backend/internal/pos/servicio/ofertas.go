@@ -50,7 +50,21 @@ func (s *Servicio) ofertasDelTicket(ctx context.Context, q db.Ejecutor, v *domin
 			presentes = append(presentes, *it.OfertaID)
 		}
 	}
-	return s.ofertas.Aplicables(ctx, q, presentes)
+	// El Supr de una unidad anula el AJUSTE antes de recalcular: si la oferta está apagada igual hay que leerla (RN-25).
+	// Las terminadas que solo estaban en esos AJUSTE se siguen sin leer.
+	var bajadas []int64
+	for _, id := range v.OfertasBajadas() {
+		if !slices.Contains(presentes, id) && !slices.Contains(bajadas, id) {
+			bajadas = append(bajadas, id)
+		}
+	}
+	ofertas, err := s.ofertas.Aplicables(ctx, q, slices.Concat(presentes, bajadas))
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(ofertas, func(o dominio.OfertaTicket) bool {
+		return !o.Vigente && !o.Apagada && slices.Contains(bajadas, o.ID)
+	}), nil
 }
 
 // vigentesDe deja las ofertas que aplican a líneas nuevas.
@@ -58,6 +72,18 @@ func vigentesDe(ofertas []dominio.OfertaTicket) []dominio.OfertaTicket {
 	out := make([]dominio.OfertaTicket, 0, len(ofertas))
 	for _, o := range ofertas {
 		if o.Vigente {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// paraLineaNueva son las vigentes más las apagadas puestas en el ticket: ConOferta no pone las apagadas, pero las
+// necesita para que la unidad nueva no se junte con lo que ellas descuentan (RN-25).
+func paraLineaNueva(ofertas []dominio.OfertaTicket) []dominio.OfertaTicket {
+	out := make([]dominio.OfertaTicket, 0, len(ofertas))
+	for _, o := range ofertas {
+		if o.Vigente || o.Apagada {
 			out = append(out, o)
 		}
 	}

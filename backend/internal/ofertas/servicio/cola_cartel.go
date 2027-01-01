@@ -217,7 +217,7 @@ func (s *Servicio) comprobarCartel(ctx context.Context, ofertaID, modeloID *int6
 	if esEncargado(ctx) && (o.Estado != EstadoActiva || s.ahora().Before(o.VigenciaDesde) || !s.ahora().Before(o.VigenciaHasta)) {
 		return "", errSoloActivas()
 	}
-	if string(o.Estado) != dominio.EstadoOfertaActiva || !s.ahora().Before(o.VigenciaHasta) {
+	if string(o.Estado) != dominio.EstadoOfertaActiva || !s.ahora().Before(o.VigenciaHasta) || o.Apagada != nil {
 		return "", errNoImprimible()
 	}
 	p, err := s.partesDe(o, dominio.AjusteModelos{}) // solo se mira la versión

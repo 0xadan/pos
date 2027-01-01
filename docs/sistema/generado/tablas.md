@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-118 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+119 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -103,7 +103,8 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | nota_credito_cc | fiscal | solo agregado | nunca | nunca | 0103 | 0103 | 3 |
 | nota_credito_venta | fiscal | solo agregado | nunca | nunca | 0082 | 0082 | 3 |
 | nota_turno | contabilidad | no se borra | con límites | nunca | 0037 | 0040 | 3 |
-| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0137 | 5 |
+| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0147 | 5 |
+| oferta_apagada | ofertas | no se borra | con límites | nunca | 0147 | 0147 | 5 |
 | oferta_aviso | ofertas | no se borra | con límites | nunca | 0039 | 0039 | 3 |
 | oferta_cartel | ofertas | no se borra | sí | nunca | 0114 | 0114 | 1 |
 | oferta_item | ofertas | - | sí | sí | 0039 | 0039 | 0 |
@@ -411,6 +412,11 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | oferta | oferta_paso_insert | BEFORE INSERT | impide a veces: oferta: paso del asistente inválido |
 | oferta | oferta_paso_update | BEFORE UPDATE | impide a veces: oferta: paso del asistente inválido |
 | oferta | oferta_sin_delete | BEFORE DELETE | impide siempre: oferta no se borra |
+| oferta_apagada | oferta_apagada_inmutable | BEFORE UPDATE OF id, oferta_id, motivo, producto_id, costo_centavos, precio_centavos, apagada_en | impide siempre: oferta_apagada solo cambia resuelta_en y sacado |
+| oferta_apagada | oferta_apagada_resuelta_fija | BEFORE UPDATE OF resuelta_en | impide a veces: oferta_apagada es de solo agregado |
+| oferta_apagada | oferta_apagada_sacado_fijo | BEFORE UPDATE OF sacado_en, sacado_por | impide a veces: oferta_apagada es de solo agregado |
+| oferta_apagada | oferta_apagada_sin_delete | BEFORE DELETE | impide siempre: oferta_apagada es de solo agregado |
+| oferta_apagada | oferta_apagada_sin_reemplazo | BEFORE INSERT | impide a veces: oferta_apagada es de solo agregado |
 | oferta_aviso | oferta_aviso_inmutable | BEFORE UPDATE | impide a veces: oferta_aviso: solo aceptado puede pasar de 0 a 1 |
 | oferta_aviso | oferta_aviso_sin_delete | BEFORE DELETE | impide siempre: oferta_aviso es de solo agregado |
 | oferta_aviso | oferta_aviso_sin_reemplazo | BEFORE INSERT | impide a veces: oferta_aviso es de solo agregado |
@@ -588,6 +594,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | nota_credito_venta | clave_solicitud | - | en la tabla |
 | nota_credito_venta | nota_credito_id | - | en la tabla |
 | oferta | clave_solicitud | clave_solicitud IS NOT NULL | oferta_clave_solicitud |
+| oferta_apagada | oferta_id | resuelta_en IS NULL | oferta_apagada_abierta |
 | oferta_aviso | venta_id, oferta_id | - | en la tabla |
 | pago | clave_solicitud | clave_solicitud IS NOT NULL | pago_clave_solicitud |
 | pago | id_externo | id_externo IS NOT NULL | pago_id_externo |

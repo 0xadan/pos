@@ -84,14 +84,17 @@ En un grupo, eso se repite por producto y al final se escribe la fila del grupo.
 | **Un ticket ya abierto** | No cambia. Cada renglón guardó su precio; volver a pasar el producto arma otro renglón |
 | **Las etiquetas** | Quedan en la cola, una por producto, y salen con el precio del momento de imprimir. Nada se imprime solo |
 | **El precio del pack** | No cambia. Es otro precio, cargado en el código de barras |
-| **Las ofertas** | Su precio no se recalcula. Miran el precio y el costo de hoy cada vez que se evalúan |
+| **Las ofertas** | Su precio no se recalcula. Si el costo de un producto pasa el precio de la oferta, se apaga sola en la misma transacción (RN-25) |
 | **La balanza** | El archivo se rehace solo; pasarlo a la balanza lo hace una persona |
 
 **Una oferta y un precio que baja.** La caja aplica una oferta solo si conviene contra el precio de hoy
 (`backend/internal/pos/dominio/ofertas.go`). Si el precio normal baja hasta el de la oferta, deja de aplicarse, sin
 aviso. **Y un costo que sube** puede dejar una oferta con poca ganancia. Eso se calcula al preguntarlo (`Alertas`,
-`backend/internal/ofertas/servicio/ofertas.go`) y se ve en Ofertas y al terminar de guardar una compra. No la frena, y
-no aparece al cambiar el costo desde la ficha: recién al entrar a Ofertas o volver a abrir el menú.
+`backend/internal/ofertas/servicio/ofertas.go`) y se ve en Ofertas y al terminar de guardar una compra. No la frena.
+Si el costo pasa el precio de la oferta, en cambio, **la oferta se apaga sola** (RN-25): `catalogo` avisa a `ofertas`
+una sola vez, al final de la misma transacción y con todos los productos juntos (puerto `AlCambiarPrecios`,
+`backend/internal/catalogo/servicio/cambios_precio.go`). Un camino nuevo que cambia un precio o un costo corre dentro de
+`enTxConPrecios`; si no, el aviso no sale una sola vez (ADR 0153).
 
 ## La lista completa: quién escribe un precio o un costo
 
@@ -134,7 +137,7 @@ nuevo nace vacío, sin precio. `FijarCostoNeto` escribe solo el desglose de impu
 | `AplicarCategorizacion` | Reescribe la fila con los mismos precios |
 | `AgregarCodigo`, `ModificarCodigo`, `QuitarCodigo` | El precio de un pack. Queda en la auditoría como `PRECIO_PACK_CAMBIADO` |
 
-Si se agrega un camino, usar `cambiarPreciosTx` y sumarlo a esta lista.
+Si se agrega un camino, usar `cambiarPreciosTx` dentro de `enTxConPrecios` (así avisa a `ofertas`) y sumarlo a esta lista.
 
 ## Qué pasa si falla acá
 

@@ -187,6 +187,16 @@ func (s *Servicio) MarcarPublicada(ctx context.Context, id int64) (Publicada, er
 		if g.Estado == EstadoFinalizada {
 			return dominio.NuevoError(dominio.CodigoOfertaFinalizada, "Esa oferta ya terminó: no se puede marcar como publicada.")
 		}
+		// La apagada bajo el costo no se publica, igual que en la pieza de varias (RN-25).
+		if g.Estado == EstadoActiva && !ahora.After(g.VigenciaHasta) {
+			rige, err := s.rige(ctx, tx, g)
+			if err != nil {
+				return err
+			}
+			if !rige {
+				return dominio.NuevoError(dominio.CodigoOfertaNoPublicable, "Esa oferta está apagada porque quedó bajo el costo. Revisala en Ofertas.")
+			}
+		}
 		return s.pubRepo.MarcarPublicada(ctx, tx, id, ahora)
 	})
 	if err != nil {

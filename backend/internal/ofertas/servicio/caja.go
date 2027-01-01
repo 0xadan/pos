@@ -28,6 +28,9 @@ func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Ofert
 				return err
 			}
 			g.Items = items
+			if s.noRige(g) {
+				continue
+			}
 			out = append(out, Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, Vigente: true,
 				CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt})
 		}
@@ -47,7 +50,14 @@ func (s *Servicio) ParaCopia(ctx context.Context) ([]Guardada, error) {
 		}
 		ahora := s.ahora()
 		for _, g := range gs {
-			if !ahora.After(g.VigenciaHasta) {
+			if ahora.After(g.VigenciaHasta) {
+				continue
+			}
+			rige, err := s.rige(ctx, q, g)
+			if err != nil {
+				return err
+			}
+			if rige {
 				out = append(out, g)
 			}
 		}
@@ -73,6 +83,11 @@ func (s *Servicio) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, ace
 		ahora := s.ahora()
 		if !ok || g.Estado != EstadoActiva || (g.Tipo != dominio.TipoCruzada && g.Tipo != dominio.TipoCantidad) ||
 			ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) || !g.RigeEn(ahora, zonaLocal) {
+			return dominio.NuevoError(dominio.CodigoAvisoNoCorresponde, "Ese aviso ya no corresponde.")
+		}
+		if rige, err := s.rige(ctx, tx, g); err != nil {
+			return err
+		} else if !rige {
 			return dominio.NuevoError(dominio.CodigoAvisoNoCorresponde, "Ese aviso ya no corresponde.")
 		}
 		if a, hay, err := s.repo.LeerAviso(ctx, tx, ventaID, ofertaID); err != nil {
@@ -131,8 +146,12 @@ func (s *Servicio) ParaCaja(ctx context.Context, q db.Ejecutor, id int64) (Ofert
 		}
 		g.Items = items
 		ahora := s.ahora()
-		out = Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen,
-			Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
+		var apagada *dominio.Apagada
+		if g.Estado == EstadoActiva && !ahora.After(g.VigenciaHasta) {
+			apagada = s.apagadaDe(g)
+		}
+		out = Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, Apagada: apagada,
+			Vigente:   apagada == nil && g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
 			CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}
 		ok = true
 		return nil

@@ -191,7 +191,7 @@ func (a *api) sembrarPesable(nombre string, plu int64, precioKg int64, catID int
 		CategoriaID:      catID,
 		Tipo:             catdominio.TipoPesable,
 		PLU:              &plu,
-		CostoCentavos:    750_000,
+		CostoCentavos:    75_000, // bajo las ofertas por kilo de las pruebas (RN-25)
 		PrecioKgCentavos: &pKg,
 	})
 	if err != nil {

@@ -144,7 +144,7 @@ func (s *Servicio) CambiarPrecioDesdeCelular(ctx context.Context, pedido PrecioC
 	op, hayOp := operador.De(ctx)
 	esDueno := hayOp && op.Rol == operador.RolDueno
 
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		res = ResultadoPrecioCelular{EtiquetaIDs: []int64{}}
 		previa, repetida, err := s.solicitudPrevia(ctx, tx, pedido.Clave, huella)
 		if err != nil {
@@ -399,7 +399,7 @@ func (s *Servicio) AltaDesdeCelular(ctx context.Context, a AltaCelular) (Resulta
 		return res, err
 	}
 	var id int64
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		res = ResultadoAltaCelular{}
 		previa, repetida, err := s.solicitudPrevia(ctx, tx, a.Clave, huella)
 		if err != nil {

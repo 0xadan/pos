@@ -1,4 +1,4 @@
-// Package ofertas es el adaptador del puerto OfertasVigentes del catálogo (T-NUE-80).
+// Package ofertas es el adaptador de los puertos OfertasVigentes (T-NUE-80) y AlCambiarPrecios (RN-25) del catálogo.
 package ofertas
 
 import (
@@ -13,7 +13,10 @@ import (
 // Adaptador lee las ofertas que rigen hoy.
 type Adaptador struct{ svc *ofertas.Servicio }
 
-var _ servicio.OfertasVigentes = Adaptador{}
+var (
+	_ servicio.OfertasVigentes  = Adaptador{}
+	_ servicio.AlCambiarPrecios = Adaptador{}
+)
 
 // Nuevo arma el adaptador.
 func Nuevo(svc *ofertas.Servicio) Adaptador { return Adaptador{svc: svc} }
@@ -48,4 +51,13 @@ func (a Adaptador) OfertaDeProducto(ctx context.Context, q db.Ejecutor, producto
 		}
 	}
 	return elegida, nil
+}
+
+// PreciosCambiados apaga las ofertas que quedaron bajo el costo, en la transacción del cambio.
+func (a Adaptador) PreciosCambiados(ctx context.Context, tx db.Ejecutor, cambios []servicio.CambioProducto) error {
+	productos := make(map[int64]bool, len(cambios))
+	for _, c := range cambios {
+		productos[c.ProductoID] = c.SubioCosto
+	}
+	return a.svc.RevisarCostos(ctx, tx, productos)
 }

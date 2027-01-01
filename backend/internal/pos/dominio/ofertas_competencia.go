@@ -33,10 +33,19 @@ func comparten(a, b OfertaTicket) bool {
 	return slices.ContainsFunc(a.Items, func(it ItemOfertaTicket) bool { return nombra(b, it.ProductoID) })
 }
 
+// loPuesto son las líneas donde mirar qué tenía puesto la oferta: la apagada cuenta además lo que anuló el Supr de una
+// unidad (RN-25).
+func (v *Venta) loPuesto(o OfertaTicket) []ItemVenta {
+	if o.Apagada {
+		return v.puestos()
+	}
+	return v.Items
+}
+
 // enLineaLibre dice si la oferta ya descontó, con AJUSTE, una línea sin oferta puesta.
-func (v *Venta) enLineaLibre(ofertaID int64) bool {
-	for _, a := range v.Items {
-		if a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.OfertaID == nil || *a.OfertaID != ofertaID || a.ItemAjustadoID == nil {
+func (v *Venta) enLineaLibre(o OfertaTicket) bool {
+	for _, a := range v.loPuesto(o) {
+		if a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.OfertaID == nil || *a.OfertaID != o.ID || a.ItemAjustadoID == nil {
 			continue
 		}
 		for _, l := range v.Items {
@@ -48,9 +57,10 @@ func (v *Venta) enLineaLibre(ofertaID int64) bool {
 	return false
 }
 
-// ajustaLinea dice si la oferta tiene un AJUSTE activo sobre la línea.
+// ajustaLinea dice si la oferta tiene un AJUSTE activo sobre la línea, o lo tenía hasta el Supr de una unidad. Solo
+// cambia algo en las apagadas: el Supr de una unidad no toca las pesadas, que son las otras que lo consultan.
 func (v *Venta) ajustaLinea(ofertaID, lineaID int64) bool {
-	return slices.ContainsFunc(v.Items, func(a ItemVenta) bool {
+	return slices.ContainsFunc(v.puestos(), func(a ItemVenta) bool {
 		return a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == ofertaID &&
 			a.ItemAjustadoID != nil && *a.ItemAjustadoID == lineaID
 	})
@@ -61,7 +71,7 @@ func (v *Venta) ajustaLinea(ofertaID, lineaID int64) bool {
 func (v *Venta) loQueConservan(grupo []OfertaTicket) func(ofertaID, lineaID int64) dinero.Centavos {
 	terminadas := map[int64]map[int64]dinero.Centavos{}
 	for _, o := range grupo {
-		if o.Tipo == OfertaCruzada && !o.Vigente {
+		if o.Tipo == OfertaCruzada && !o.Vigente && !o.Apagada {
 			terminadas[o.ID] = map[int64]dinero.Centavos{}
 		}
 	}
@@ -104,7 +114,7 @@ func (v *Venta) gruposEnDisputa(ofertas []OfertaTicket) [][]OfertaTicket {
 				return true
 			})
 		}
-		if len(grupo) > 1 || (grupo[0].Tipo != OfertaCruzada && v.enLineaLibre(grupo[0].ID)) {
+		if len(grupo) > 1 || (grupo[0].Tipo != OfertaCruzada && v.enLineaLibre(grupo[0])) {
 			grupos = append(grupos, grupo)
 		}
 	}
@@ -121,6 +131,17 @@ type tanteo struct {
 	puesta func(ofertaID, lineaID int64) bool // la oferta ya descuenta esa línea
 	// conserva es lo más que una oferta puede descontar en la línea: una cruzada terminada, solo lo que ya tenía puesto.
 	conserva func(ofertaID, lineaID int64) dinero.Centavos
+	// topes: las apagadas de precio y cruzadas se recortan a lo que ya descontaban en cada línea (RN-25).
+	topes map[int64]map[int64]dinero.Centavos
+}
+
+// puede es usable más lo de la apagada: por cantidad, combo y precio toma solo sus líneas o las que ya ajustaba. La
+// cruzada necesita los disparadores, que no ajusta: a ella la frena el tope.
+func (t *tanteo) puede(o OfertaTicket, l ItemVenta) bool {
+	if o.Apagada && o.Tipo != OfertaCruzada && (l.OfertaID == nil || *l.OfertaID != o.ID) && !t.puesta(o.ID, l.ID) {
+		return false
+	}
+	return usable(o, l)
 }
 
 // usable dice si la oferta puede tomar unidades de la línea: la de precio y la cruzada solo de líneas libres
@@ -134,7 +155,7 @@ func usable(o OfertaTicket, l ItemVenta) bool {
 
 func (t *tanteo) disponibles(o OfertaTicket, productoID int64) (total dinero.Milesimas, minimo dinero.Centavos) {
 	for i, l := range t.lineas {
-		if !o.sirve(productoID, *l.ProductoID) || t.libre[i] <= 0 || !usable(o, l) {
+		if !o.sirve(productoID, *l.ProductoID) || t.libre[i] <= 0 || !t.puede(o, l) {
 			continue
 		}
 		if total == 0 || l.PrecioUnitarioCentavos < minimo {
@@ -184,7 +205,7 @@ func (t *tanteo) tomar(o OfertaTicket, productoID int64, cantidad dinero.Milesim
 		if cantidad <= 0 {
 			break
 		}
-		if !o.sirve(productoID, *l.ProductoID) || t.libre[i] <= 0 || !usable(o, l) {
+		if !o.sirve(productoID, *l.ProductoID) || t.libre[i] <= 0 || !t.puede(o, l) {
 			continue
 		}
 		q := min(t.libre[i], cantidad)
@@ -211,6 +232,9 @@ func (t *tanteo) tomar(o OfertaTicket, productoID int64, cantidad dinero.Milesim
 // descontar anota la parte de la oferta sobre la línea; la línea nunca queda en $0.
 func (t *tanteo) descontar(ofertaID int64, linea int, parte dinero.Centavos) {
 	parte = min(parte, t.neto[linea]-1)
+	if puesto, ok := t.topes[ofertaID]; ok {
+		parte = min(parte, puesto[t.lineas[linea].ID])
+	}
 	if parte <= 0 || parte > t.conserva(ofertaID, t.lineas[linea].ID) {
 		return
 	}
@@ -244,7 +268,7 @@ func (t *tanteo) admitePrecio(o OfertaTicket, l ItemVenta) bool {
 func (t *tanteo) precio(o OfertaTicket) error {
 	for _, it := range o.Items {
 		for i, l := range t.lineas {
-			if *l.ProductoID != it.ProductoID || t.libre[i] <= 0 || !usable(o, l) || !t.admitePrecio(o, l) {
+			if *l.ProductoID != it.ProductoID || t.libre[i] <= 0 || !t.puede(o, l) || !t.admitePrecio(o, l) {
 				continue
 			}
 			q := t.libre[i]
@@ -462,9 +486,15 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 		lineas, netos = append(lineas, l), append(netos, neto)
 	}
 	conserva := v.loQueConservan(grupo)
+	topes := map[int64]map[int64]dinero.Centavos{}
+	for _, o := range grupo {
+		if o.Apagada && (o.Tipo == OfertaPrecio || o.Tipo == OfertaCruzada) {
+			topes[o.ID] = v.puestoPorLinea(o.ID)
+		}
+	}
 	nuevo := func() *tanteo {
 		t := &tanteo{lineas: lineas, neto: slices.Clone(netos), partes: map[int64][]ajusteDeLinea{}, puesta: v.ajustaLinea,
-			conserva: conserva, libre: make([]dinero.Milesimas, len(lineas))}
+			conserva: conserva, topes: topes, libre: make([]dinero.Milesimas, len(lineas))}
 		for i, l := range lineas {
 			t.libre[i] = l.CantidadMilesimas
 		}
@@ -473,7 +503,7 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 	// Una cruzada vencida solo compite si ya estaba puesta, y no agrega nada.
 	entero := nuevo()
 	candidatas := slices.DeleteFunc(slices.Clone(grupo), func(o OfertaTicket) bool {
-		return !entero.alcanza(o) || o.Tipo == OfertaCruzada && !o.Vigente && !slices.ContainsFunc(v.Items, func(a ItemVenta) bool {
+		return !entero.alcanza(o) || o.Tipo == OfertaCruzada && !o.Vigente && !slices.ContainsFunc(v.loPuesto(o), func(a ItemVenta) bool {
 			return a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == o.ID
 		})
 	})
@@ -523,7 +553,7 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 	out := make(map[int64][]ajusteDeLinea, len(grupo))
 	for _, o := range grupo {
 		out[o.ID] = mejor.partes[o.ID]
-		if o.Tipo == OfertaCruzada && !o.Vigente {
+		if o.Tipo == OfertaCruzada && !o.Vigente && !o.Apagada {
 			out[o.ID] = v.soloConservados(o.ID, out[o.ID])
 		}
 	}

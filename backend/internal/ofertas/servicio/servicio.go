@@ -64,6 +64,11 @@ type Guardada struct {
 	ArmadaPor   string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// BajoPisoAutorizada: se guardó o activó con la autorización del Dueño; no se apaga sola (RN-25).
+	BajoPisoAutorizada bool
+	// Apagada es el apagado sin resolver (nil = ninguno), con los datos como se guardaron; ApagadaSacada: «Ya lo saqué».
+	Apagada       *dominio.Apagada
+	ApagadaSacada bool
 }
 
 // Conflicto es un producto que ya está en otra oferta ACTIVA con vigencia superpuesta.
@@ -112,6 +117,11 @@ type Repositorio interface {
 	// ContarAvisos devuelve los avisos mostrados y los aceptados de la oferta (RF-85 b).
 	ContarAvisos(ctx context.Context, q db.Ejecutor, ofertaID int64) (mostrados, aceptados int, err error)
 	TieneVentas(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
+	// Apagar anota el apagado si la oferta no tiene uno abierto; ResolverApagado lo cierra (RN-25).
+	Apagar(ctx context.Context, q db.Ejecutor, ofertaID int64, a dominio.Apagada) error
+	ResolverApagado(ctx context.Context, q db.Ejecutor, ofertaID int64, ahora time.Time) error
+	// FijarBajoPiso guarda si la oferta se guardó con la autorización del Dueño.
+	FijarBajoPiso(ctx context.Context, q db.Ejecutor, ofertaID int64, autorizada bool) error
 	LeerAviso(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error)
 	InsertarAviso(ctx context.Context, q db.Ejecutor, a Aviso, ahora time.Time) (int64, error)
 	AceptarAviso(ctx context.Context, q db.Ejecutor, id int64) error

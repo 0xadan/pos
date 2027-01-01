@@ -1,6 +1,7 @@
 // Cliente de los carteles de ofertas (RF-16, ADR 0068, T-PC6-18; pantalla T-PC5-03). Los tipos son
 // exactos al JSON del backend (snake_case). La pantalla no calcula plata: dibuja lo que dice `Partes`.
 // Imprimir manda el PNG crudo (`pedirCrudo`); el PDF vuelve como Blob.
+import { mapearApagada, type Apagada } from './ofertasApi'
 import { ErrorApi, MENSAJE_GENERICO, pedirCrudo, type Api } from './api'
 
 export interface ProductoCartel {
@@ -99,11 +100,14 @@ export interface Cartel {
   mensaje?: string
 }
 
-/** Una oferta terminada con un cartel impreso que no se marcó como sacado (RF-16, ADR 0119). */
+/** Un cartel para sacar: de una oferta terminada (RF-16, ADR 0119) o de una apagada bajo el costo (RN-25). */
 export interface AvisoCartel {
   oferta_id: number
   titulo: string
-  impreso_en: string
+  tipo?: 'TERMINADA' | 'APAGADA'
+  apagada?: Apagada | null
+  /** null en una apagada sin cartel impreso. */
+  impreso_en: string | null
   termino_en: string
   /** Último día de la oferta en Buenos Aires, AAAA-MM-DD. */
   termino_dia: string
@@ -157,6 +161,10 @@ export async function aBase64(b: Blob): Promise<string> {
   return btoa(s)
 }
 
+function mapearAvisos(r: { avisos: (Omit<AvisoCartel, 'apagada'> & { apagada?: unknown })[] }): AvisoCartel[] {
+  return r.avisos.map(({ apagada, ...a }) => ({ ...a, ...(apagada === undefined ? {} : { apagada: apagada === null ? null : mapearApagada(apagada) }) }))
+}
+
 export function crearClienteCarteles(api: Api, fetchFn: typeof fetch): ClienteCarteles {
   return {
     partes: (id) => api.pedir<Partes>('GET', `/api/ofertas/${id}/cartel`),
@@ -175,8 +183,8 @@ export function crearClienteCarteles(api: Api, fetchFn: typeof fetch): ClienteCa
     async descartar(id) {
       await api.pedir<unknown>('POST', `/api/carteles/${id}/descartar`)
     },
-    colgados: async () => (await api.pedir<{ avisos: AvisoCartel[] }>('GET', '/api/ofertas/carteles/colgados')).avisos,
-    sacados: async (ids) => (await api.pedir<{ avisos: AvisoCartel[] }>('POST', '/api/ofertas/carteles/sacados', { oferta_ids: ids })).avisos,
+    colgados: async () => mapearAvisos(await api.pedir('GET', '/api/ofertas/carteles/colgados')),
+    sacados: async (ids) => mapearAvisos(await api.pedir('POST', '/api/ofertas/carteles/sacados', { oferta_ids: ids })),
     async pdf(porHoja, imagenes) {
       const cuerpo = {
         por_hoja: porHoja,

@@ -348,7 +348,14 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": conCompra(aEvaluacion(ev), compra), "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
+	bajo, err := m.svc.QuedaBajoCosto(r.Context(), p)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	evaluacion := conCompra(aEvaluacion(ev), compra)
+	evaluacion.BajoCosto = &bajo
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": evaluacion, "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {
@@ -359,7 +366,7 @@ func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {
 	}
 	salida := make([]map[string]any, 0, len(al))
 	for _, a := range al {
-		salida = append(salida, map[string]any{"oferta_id": a.OfertaID, "titulo": a.Titulo, "evaluacion": aEvaluacion(a.Evaluacion)})
+		salida = append(salida, map[string]any{"oferta_id": a.OfertaID, "titulo": a.Titulo, "evaluacion": aEvaluacion(a.Evaluacion), "apagada": a.Apagada})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"alertas": salida})
 }

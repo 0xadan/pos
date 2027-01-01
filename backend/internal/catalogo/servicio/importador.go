@@ -134,7 +134,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 	}
 
 	var resumen dominio.ResumenImportacion
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		estado, err := s.cargarEstadoImportacion(ctx, tx)
 		if err != nil {
 			return err

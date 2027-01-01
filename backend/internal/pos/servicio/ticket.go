@@ -154,9 +154,9 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 		if prod.Tipo == "PESABLE" {
-			prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
+			prod = prod.ConOfertaPorKilo(paraLineaNueva(ofertas), p.ImporteCentavos != nil)
 		} else {
-			prod = prod.ConOferta(vigentesDe(ofertas))
+			prod = prod.ConOferta(paraLineaNueva(ofertas))
 		}
 		var (
 			item     dominio.ItemVenta
@@ -444,7 +444,7 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
+		prod = prod.ConOfertaPorKilo(paraLineaNueva(ofertas), p.ImporteCentavos != nil)
 		var item dominio.ItemVenta
 		if p.GramosMilesimas != nil {
 			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
@@ -509,7 +509,7 @@ func (s *Servicio) AgregarProductoPorID(ctx context.Context, p AgregarProductoPe
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOferta(vigentesDe(ofertas))
+		prod = prod.ConOferta(paraLineaNueva(ofertas))
 		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err
@@ -889,7 +889,7 @@ func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, 
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOferta(vigentesDe(ofertas))
+		prod = prod.ConOferta(paraLineaNueva(ofertas))
 		item, agrupado, err := v.AgregarProducto(prod, 1, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err
@@ -964,7 +964,7 @@ func (s *Servicio) CrearProductoRapidoYAgregar(ctx context.Context, p ProductoRa
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOferta(vigentesDe(ofertas))
+		prod = prod.ConOferta(paraLineaNueva(ofertas))
 		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err

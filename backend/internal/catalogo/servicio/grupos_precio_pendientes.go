@@ -28,7 +28,7 @@ func (s *Servicio) JuntarEnGrupo(ctx context.Context, nombre string, ids []int64
 		return 0, dominio.DatosInvalidos("Elegí entre 2 y 200 productos, sin repetir.")
 	}
 	var grupoID int64
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		var costo dinero.Centavos
 		precioDeAlguno := false
 		for _, id := range unicos {
@@ -57,7 +57,7 @@ func (s *Servicio) JuntarEnGrupo(ctx context.Context, nombre string, ids []int64
 			return err
 		}
 		for _, id := range unicos {
-			if err := s.repo.FijarGrupoProducto(ctx, tx, id, &grupoID); err != nil {
+			if err := s.fijarGrupoTx(ctx, tx, id, &grupoID); err != nil {
 				return err
 			}
 			pid := id

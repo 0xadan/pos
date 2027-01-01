@@ -35,6 +35,8 @@ async function cuentaAutomatica(page: Page, nombre: string, uid: number): Promis
 async function abrirResumenZ(page: Page): Promise<Locator> {
   await page.goto('/#/')
   await esperarConectada(page)
+  // Mientras la caja lee el turno, `z` se descarta a propósito: se espera a que el turno esté en pantalla.
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await page.keyboard.press('z')
   await page.getByRole('dialog').getByLabel('Monedas', { exact: true }).fill('0') // sin contar nada, el botón va apagado
   await page.getByRole('dialog').getByTestId('conteo-confirmar').click()

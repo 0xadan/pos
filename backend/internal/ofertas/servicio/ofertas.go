@@ -58,6 +58,10 @@ type Oferta struct {
 	Evaluacion      dominio.Evaluacion
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// Apagada: quedó bajo el costo y no rige (nil = no). Su costo ya viene como se muestra (paraMostrar).
+	Apagada *dominio.Apagada
+	// CartelSacado: de la apagada ya se tocó «Ya lo saqué».
+	CartelSacado bool
 }
 
 // Forzado dice si se guarda o activa bajo el piso, con el PIN del Dueño.
@@ -71,6 +75,7 @@ type Alerta struct {
 	OfertaID   int64
 	Titulo     string
 	Evaluacion dominio.Evaluacion
+	Apagada    bool
 }
 
 // autorizacion es el resultado de un PIN correcto para guardar bajo el piso.
@@ -173,10 +178,17 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 		return Oferta{}, err
 	}
 	ahora := s.ahora()
+	var apagada *dominio.Apagada
+	if g.Estado == EstadoActiva && !ahora.After(g.VigenciaHasta) {
+		apagada = s.apagadaDe(g)
+	}
+	if err := s.nombrar(ctx, q, apagada); err != nil {
+		return Oferta{}, err
+	}
 	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, AsistentePasoID: g.AsistentePasoID, Evaluacion: ev,
 		ArmadaPorID: g.ArmadaPorID, ArmadaPor: g.ArmadaPor,
-		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
-		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, nil
+		Vigente:   apagada == nil && g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
+		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt, Apagada: apagada, CartelSacado: apagada != nil && g.ApagadaSacada}, nil
 }
 
 func idsDe(o dominio.Oferta) []int64 {
@@ -205,13 +217,21 @@ func (s *Servicio) SePisaCon(ctx context.Context, o dominio.Oferta, excluirID in
 
 func porcentaje(pb dinero.PuntosBasicos) string { return dominio.FormatearPorcentaje(pb) }
 
-// autorizarPiso decide qué pasa con una oferta que no cumple el piso: sin forzar es 409;
-// forzada pide el PIN del Dueño (fuera de la transacción, RN-21). Si cumple, devuelve nil.
+// autorizarPiso decide qué pasa con una oferta que no cumple el piso o queda bajo el costo (RN-25; en un grupo un
+// producto puede quedar bajo el costo aunque el piso cumpla): sin forzar es 409; forzada pide el PIN del Dueño (fuera
+// de la transacción, RN-21). Si no hace falta, devuelve nil.
 func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev dominio.Evaluacion, f Forzado) (*autorizacion, error) {
-	if ev.CumplePiso {
+	costo, bajo, err := dominio.BajoCosto(o)
+	if err != nil {
+		return nil, err
+	}
+	if ev.CumplePiso && !bajo {
 		return nil, nil
 	}
 	if !f.Forzar {
+		if ev.CumplePiso {
+			return nil, errBajoCosto(costo)
+		}
 		var cola string
 		if o.Tipo == dominio.TipoCruzada {
 			cola = "El descuento máximo seguro es " + dinero.FormatearPantalla(ev.DescuentoMaximoSeguroCentavos) + "."
@@ -221,9 +241,25 @@ func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev domin
 		return nil, dominio.NuevoError(dominio.CodigoBajoPiso,
 			"La oferta queda por debajo del margen mínimo ("+porcentaje(o.MargenMinimoPB)+"). "+cola)
 	}
+	if ev.CumplePiso {
+		return s.autorizarConPIN(ctx, f, msgBajoCosto(costo))
+	}
+	return s.autorizarConPIN(ctx, f, "Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.")
+}
+
+func msgBajoCosto(a dominio.Apagada) string {
+	return "El precio queda por debajo del costo (" + dinero.FormatearPantalla(a.CostoCentavos) + ")."
+}
+
+func errBajoCosto(a dominio.Apagada) error {
+	return dominio.NuevoError(dominio.CodigoBajoPiso, msgBajoCosto(a))
+}
+
+// autorizarConPIN pide el PIN del Dueño, salvo que ya esté verificado; pedido es lo que se muestra al pedirlo.
+func (s *Servicio) autorizarConPIN(ctx context.Context, f Forzado, pedido string) (*autorizacion, error) {
 	v, sabe := s.pin.(interface{ DuenoVerificado(context.Context) bool })
 	if strings.TrimSpace(string(f.PIN)) == "" && !(sabe && v.DuenoVerificado(ctx)) {
-		return nil, dominio.NuevoError(dominio.CodigoPINRequerido, "Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.")
+		return nil, dominio.NuevoError(dominio.CodigoPINRequerido, pedido)
 	}
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
@@ -306,6 +342,9 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 		if err != nil {
 			return err
 		}
+		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
+			return err
+		}
 		if tras != nil {
 			if err := tras(tx, id, o, ev); err != nil {
 				return err
@@ -365,7 +404,7 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 		return Oferta{}, err
 	}
 	if ventas {
-		return s.modificarConVentas(ctx, g, o)
+		return s.modificarConVentas(ctx, g, o, Forzado{Forzar: p.ForzarBajoPiso, PIN: p.PIN})
 	}
 	ev, err := dominio.Evaluar(o)
 	if err != nil {
@@ -404,6 +443,9 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 		if err := s.repo.Actualizar(ctx, tx, Guardada{ID: id, Oferta: o}, s.ahora()); err != nil {
 			return err
 		}
+		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
+			return err
+		}
 		if tras != nil {
 			if err := tras(tx, o); err != nil {
 				return err
@@ -417,8 +459,10 @@ func (s *Servicio) modificar(ctx context.Context, id int64, p PedidoOferta, cont
 	return s.Oferta(ctx, id)
 }
 
-// modificarConVentas aplica AD-5: solo título y acortar el fin (no antes de ahora).
-func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio.Oferta) (Oferta, error) {
+// modificarConVentas aplica AD-5: solo título y acortar el fin (no antes de ahora). Guardar, aun sin cambios, prende
+// una oferta apagada; si sigue bajo el costo hay que forzarla con el PIN del Dueño (RN-25). La que ya estaba forzada
+// conserva su autorización, porque el precio no cambia.
+func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio.Oferta, f Forzado) (Oferta, error) {
 	errVentas := dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
 		o.DescuentoCentavos != g.DescuentoCentavos || o.DescuentoPB != g.DescuentoPB ||
@@ -432,7 +476,26 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	case o.VigenciaHasta.Before(g.VigenciaHasta) && o.VigenciaHasta.Before(ahora):
 		return Oferta{}, dominio.DatosInvalidos("La oferta no puede terminar antes de ahora.")
 	}
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	costo, bajo, err := dominio.BajoCosto(o)
+	if err != nil {
+		return Oferta{}, err
+	}
+	var (
+		aut *autorizacion
+		ev  dominio.Evaluacion
+	)
+	if bajo && !g.BajoPisoAutorizada {
+		if !f.Forzar {
+			return Oferta{}, errBajoCosto(costo)
+		}
+		if aut, err = s.autorizarConPIN(ctx, f, msgBajoCosto(costo)); err != nil {
+			return Oferta{}, err
+		}
+		if ev, err = dominio.Evaluar(o); err != nil {
+			return Oferta{}, err
+		}
+	}
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, ok, err := s.repo.Leer(ctx, tx, g.ID)
 		if err != nil {
 			return err
@@ -443,7 +506,13 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 		if actual.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")
 		}
-		return s.repo.ActualizarTituloYHasta(ctx, tx, g.ID, o.Titulo, o.VigenciaHasta, ahora)
+		if err := s.repo.ActualizarTituloYHasta(ctx, tx, g.ID, o.Titulo, o.VigenciaHasta, ahora); err != nil {
+			return err
+		}
+		if err := s.prender(ctx, tx, g.ID, aut != nil || actual.BajoPisoAutorizada); err != nil {
+			return err
+		}
+		return s.auditarPiso(ctx, tx, aut, g.ID, o, ev, "reactivacion")
 	})
 	if err != nil {
 		return Oferta{}, err
@@ -512,6 +581,9 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 			return dominio.NuevoError(dominio.CodigoTransicionInvalida, "Solo se activa una oferta en borrador.")
 		}
 		if err := s.repo.CambiarEstado(ctx, tx, id, EstadoBorrador, EstadoActiva, s.ahora()); err != nil {
+			return err
+		}
+		if err := s.prender(ctx, tx, id, aut != nil); err != nil {
 			return err
 		}
 		return s.auditarPiso(ctx, tx, aut, id, o, ev, "activacion")
@@ -600,7 +672,7 @@ func (s *Servicio) simular(ctx context.Context, p PedidoOferta) (dominio.Oferta,
 }
 
 // Alertas lista las ofertas ACTIVA no vencidas que, con el costo vigente, quedaron bajo
-// el piso (CP-60). Se deriva al leer: no desactiva nada ni escribe.
+// el piso (CP-60) o apagadas por el costo (RN-25). Se deriva al leer: no escribe.
 func (s *Servicio) Alertas(ctx context.Context) ([]Alerta, error) {
 	var out []Alerta
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -617,8 +689,8 @@ func (s *Servicio) Alertas(ctx context.Context) ([]Alerta, error) {
 			if err != nil {
 				return err
 			}
-			if !o.Evaluacion.CumplePiso {
-				out = append(out, Alerta{OfertaID: o.ID, Titulo: o.Titulo, Evaluacion: o.Evaluacion})
+			if !o.Evaluacion.CumplePiso || o.Apagada != nil {
+				out = append(out, Alerta{OfertaID: o.ID, Titulo: o.Titulo, Evaluacion: o.Evaluacion, Apagada: o.Apagada != nil})
 			}
 		}
 		return nil

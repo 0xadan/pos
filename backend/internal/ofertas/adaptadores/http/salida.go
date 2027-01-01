@@ -44,6 +44,30 @@ type evaluacionSalida struct {
 	NoAlcanza                     bool   `json:"no_alcanza"`
 	// CostoCompraFecha es el día de la compra de la que sale el costo (T-NUE-83); null sin compra o estimado.
 	CostoCompraFecha *string `json:"costo_compra_fecha"`
+	// BajoCosto solo va al simular (RN-25).
+	BajoCosto *bool `json:"bajo_costo,omitempty"`
+}
+
+// apagadaSalida son los datos de una oferta apagada bajo el costo (RN-25).
+type apagadaSalida struct {
+	Motivo string `json:"motivo"` // SUBIO_COSTO o BAJO_COSTO
+	Desde  string `json:"desde"`
+	Grupo  bool   `json:"grupo"`
+	// ProductoNombre es el producto que la causa; null = el costo del conjunto (combo, cruzada).
+	ProductoNombre *string `json:"producto_nombre"`
+	// CostoCentavos es el de una unidad o 1 kg del producto, o el del conjunto si producto_nombre es null.
+	CostoCentavos  int64 `json:"costo_centavos"`
+	PrecioCentavos int64 `json:"precio_centavos"`
+	PorKilo        bool  `json:"por_kilo"`
+	CartelSacado   bool  `json:"cartel_sacado"`
+}
+
+func aApagada(a *dominio.Apagada, grupo, sacado bool) *apagadaSalida {
+	if a == nil {
+		return nil
+	}
+	return &apagadaSalida{Motivo: a.Motivo, Desde: db.Fecha(a.Desde), Grupo: grupo, ProductoNombre: texto(a.ProductoNombre),
+		CostoCentavos: int64(a.CostoCentavos), PrecioCentavos: int64(a.PrecioCentavos), PorKilo: a.PorKilo, CartelSacado: sacado}
 }
 
 type ofertaSalida struct {
@@ -69,6 +93,8 @@ type ofertaSalida struct {
 	UpdatedAt         string           `json:"updated_at"`
 	// CartelColgado: se imprimió un cartel y no se marcó como sacado (propuesta 0134).
 	CartelColgado bool `json:"cartel_colgado"`
+	// Apagada: quedó bajo el costo y no rige (RN-25); null = no.
+	Apagada *apagadaSalida `json:"apagada"`
 	// ArmadaPor es el nombre de quien la dio de alta; null en las anteriores a ese dato (RF-99).
 	ArmadaPor *string `json:"armada_por"`
 	// SePisaCon son las otras ofertas activas que comparten un producto en esas fechas.
@@ -151,5 +177,6 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
 		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Grupo: aGrupo(o.Oferta), Evaluacion: aEvaluacion(o.Evaluacion),
 		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt), ArmadaPor: texto(o.ArmadaPor),
+		Apagada: aApagada(o.Apagada, o.DeGrupo(), o.CartelSacado),
 	}
 }

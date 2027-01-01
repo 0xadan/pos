@@ -495,7 +495,7 @@ func TestRutasCarteles_Colgados(t *testing.T) {
 	}
 	e.reloj.Avanzar(49 * time.Hour) // vence el 17/12 a las 9 de Buenos Aires
 	quiero := `{"avisos":[{"oferta_id":` + itoa(id) + `,"titulo":"3 fideos","impreso_en":"2026-12-15T12:00:00.000Z",` +
-		`"termino_en":"2026-12-17T12:00:00.000Z","termino_dia":"2026-12-17"}]}`
+		`"termino_en":"2026-12-17T12:00:00.000Z","termino_dia":"2026-12-17","tipo":"TERMINADA","apagada":null}]}`
 	if w := e.pedir("GET", colgados, nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != quiero {
 		t.Errorf("colgados = %d %s; quiero %s", w.Code, w.Body, quiero)
 	}

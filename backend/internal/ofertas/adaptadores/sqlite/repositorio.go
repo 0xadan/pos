@@ -27,7 +27,7 @@ func NuevoRepositorio(base *db.Base) *Repositorio { return &Repositorio{base: ba
 const columnas = `id, titulo, tipo, estado, origen, precio_centavos, cantidad_minima, descuento_centavos,
 	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, asistente_paso_id, dias_semana, grupo_precio_id,
 	COALESCE((SELECT gp.nombre FROM grupo_precio gp WHERE gp.id = grupo_precio_id), ''), COALESCE(armada_por_usuario_id, 0),
-	COALESCE((SELECT u.nombre FROM usuario u WHERE u.id = armada_por_usuario_id), '')`
+	COALESCE((SELECT u.nombre FROM usuario u WHERE u.id = armada_por_usuario_id), ''), bajo_piso_autorizada`
 
 func nulo(n int64) any {
 	if n == 0 {
@@ -152,7 +152,7 @@ func leer(f escaneable) (servicio.Guardada, error) {
 		dias                        int64
 	)
 	if err := f.Scan(&g.ID, &g.Titulo, &tipo, &estado, &g.Origen, &precio, &cant, &descC, &descPB, &margen,
-		&desde, &hasta, &creada, &modif, &paso, &dias, &grupo, &g.Grupo.Nombre, &g.ArmadaPorID, &g.ArmadaPor); err != nil {
+		&desde, &hasta, &creada, &modif, &paso, &dias, &grupo, &g.Grupo.Nombre, &g.ArmadaPorID, &g.ArmadaPor, &g.BajoPisoAutorizada); err != nil {
 		return g, err
 	}
 	g.Tipo, g.Estado = dominio.TipoOferta(tipo), servicio.Estado(estado)
@@ -210,6 +210,9 @@ func (r *Repositorio) Leer(ctx context.Context, q db.Ejecutor, id int64) (servic
 	if g.Items, err = r.items(ctx, q, id); err != nil {
 		return servicio.Guardada{}, false, err
 	}
+	if g.Apagada, g.ApagadaSacada, err = r.apagadaAbierta(ctx, q, id); err != nil {
+		return servicio.Guardada{}, false, err
+	}
 	return g, true, nil
 }
 
@@ -250,10 +253,19 @@ func (r *Repositorio) listar(ctx context.Context, q db.Ejecutor, consulta string
 		return nil, err
 	}
 	_ = rows.Close()
+	if len(out) == 0 {
+		return out, nil
+	}
+	apagadas, err := r.apagadasAbiertas(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
 		if out[i].Items, err = r.items(ctx, q, out[i].ID); err != nil {
 			return nil, err
 		}
+		a := apagadas[out[i].ID]
+		out[i].Apagada, out[i].ApagadaSacada = a.apagada, a.sacado
 	}
 	return out, nil
 }

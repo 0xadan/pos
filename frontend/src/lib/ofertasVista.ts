@@ -3,7 +3,7 @@
 // (sin float, RNF-12); el formato de dinero sale de `dinero.formatearPantalla`. Las fechas se muestran y se
 // arman en hora de Buenos Aires (UTC−3 fijo).
 import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros, porcentajeSinCeros, precioElKilo } from './dinero'
-import type { CuerpoOferta, EvaluacionOferta, GrupoOferta, Oferta, TipoOferta } from './ofertasApi'
+import type { Apagada, CuerpoOferta, EvaluacionOferta, GrupoOferta, Oferta, TipoOferta } from './ofertasApi'
 
 const HORA_MS = 3_600_000
 const BA_MS = 3 * HORA_MS
@@ -52,10 +52,29 @@ export function altaYaGuardada(lista: readonly Oferta[], enviado: CuerpoOferta, 
   })
 }
 
+export const ESTADO_APAGADA = 'Apagada sola: bajo el costo'
+
+/** «Subió el costo a $1.700», «Quedó por debajo del costo de todo junto ($2.150)» (RN-25). */
+export function motivoApagada(a: Apagada): string {
+  const producto = a.productoNombre
+  let de = ''
+  if (producto === null) de = ' de todo junto'
+  else if (a.porKilo) de = a.grupo ? ` del kilo de ${producto}` : ' del kilo'
+  else if (a.grupo) de = ` de ${producto}`
+  const costo = formatearPantalla(a.costoCentavos)
+  return a.motivo === 'SUBIO_COSTO' ? `Subió el costo${de} a ${costo}` : `Quedó por debajo del costo${de} (${costo})`
+}
+
+/** El segundo renglón del aviso «Sacá el cartel de…», igual en Ofertas y en Hoy. */
+export function detalleApagada(a: Apagada): string {
+  return `${motivoApagada(a)}: se apagó sola y la caja cobra el precio normal.`
+}
+
 export function estadoVisible(o: Oferta, ahora: Date): string {
   if (o.estado === 'FINALIZADA') return 'Terminada'
   if (o.estado === 'BORRADOR') return 'Borrador'
   if (vencida(o, ahora)) return 'Vencida'
+  if (o.apagada) return ESTADO_APAGADA
   if (Date.parse(o.vigenciaDesde) > ahora.getTime()) return `Empieza el ${diaMes(o.vigenciaDesde)}`
   return '✓ Vigente'
 }
@@ -101,7 +120,7 @@ export function textoMargenPb(pb: number | null): string {
 }
 
 export function marca(o: Oferta, idsAlerta: readonly number[]): MarcaOferta | null {
-  if (idsAlerta.includes(o.id)) return 'bajo-piso'
+  if (!o.apagada && idsAlerta.includes(o.id)) return 'bajo-piso'
   return o.evaluacion.costoEstimado ? 'costo-estimado' : null
 }
 
@@ -110,13 +129,13 @@ export function filtrar(ofertas: readonly Oferta[], chip: ChipOfertas, idsAlerta
     case 'todas':
       return [...ofertas]
     case 'activas':
-      return ofertas.filter((o) => o.estado === 'ACTIVA' && !vencida(o, ahora))
+      return ofertas.filter((o) => o.estado === 'ACTIVA' && !vencida(o, ahora) && !o.apagada)
     case 'borradores':
       return ofertas.filter((o) => o.estado === 'BORRADOR')
     case 'terminadas':
       return ofertas.filter((o) => yaTermino(o, ahora))
     case 'bajo-piso':
-      return ofertas.filter((o) => idsAlerta.includes(o.id))
+      return ofertas.filter((o) => !o.apagada && idsAlerta.includes(o.id))
   }
 }
 

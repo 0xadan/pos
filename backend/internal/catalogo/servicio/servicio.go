@@ -494,6 +494,8 @@ type Servicio struct {
 	crearNota CrearNotaTx // notas del turno (contabilidad), para las anotaciones del celular
 
 	ofertas OfertasVigentes // nil = sin oferta en la ficha (ficha.go)
+	// alCambiarPrecios se entera de cada cambio de precio o costo (cambios_precio.go).
+	alCambiarPrecios AlCambiarPrecios
 
 	base   *db.Base
 	repo   Repositorio

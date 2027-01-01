@@ -59,6 +59,11 @@ sacado, y la pantalla Hoy avisa «Sacá el cartel de…». El aviso se calcula a
 Cuenta como impreso cuando sale entera la primera copia, o cuando se arma el PDF, aunque después nadie lo imprima.
 Imprimirlo de nuevo borra la marca de «Ya lo saqué».
 
+Una oferta **apagada sola por costo** (RN-25, T-NUE-157) también sale acá, tenga o no cartel impreso, como aviso de tipo
+`APAGADA`: dice cuánto costó y cuál era el precio. Si tiene las dos cosas, gana la apagada. «Ya lo saqué» cierra el
+apagado y el cartel juntos, así no vuelve a aparecer cuando la oferta vence. Una apagada no se imprime ni entra en las
+vigentes de la cola.
+
 ### Los modelos
 
 - **Del sistema:** 16, dibujados en la pantalla. El servidor solo sabe sus nombres, cuáles sirven a cada oferta y cuáles

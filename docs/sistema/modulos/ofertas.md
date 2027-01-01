@@ -43,8 +43,13 @@ máximo, en una venta cruzada). El Dueño puede insistir con su PIN (o sin escri
 la auditoría como `OFERTA_BAJO_PISO`. Vale también para un borrador, y se vuelve a controlar al activarlo, porque el
 costo pudo subir en el medio.
 
-Si el costo sube con la oferta ya activa, **sigue activa** y `Alertas` la muestra. Se calcula cada vez que se lee; nada
-la apaga sola.
+Si el costo de un producto pasa el precio de la oferta, **se apaga sola** (RN-25, T-NUE-157, [ADR 0153](../../decisiones/0153-oferta-apagada-tabla-y-aviso-de-costo.md)). Lo cuenta `BajoCosto` (`ofertas/dominio/apagado.go`): precio menor que costo, sin comisión y solo con costo real cargado. `catalogo` avisa una sola vez, al final de la transacción que cambió el costo, y `RevisarCostos` (`ofertas/servicio/apagado.go`) la apaga.
+
+- Queda una fila abierta en `oferta_apagada`. La oferta sigue `ACTIVA`: `VigentesParaCaja` no la trae, y Ofertas la muestra como «Apagada sola: bajo el costo».
+- Lo que ya estaba en un ticket no cambia; una unidad nueva no toma la oferta.
+- Se prende al guardar la corrección o al activarla. Sin ventas, cuenta el piso de siempre; con ventas, bajo el costo pide PIN. Si el costo baja solo, sigue apagada.
+- Una oferta guardada con PIN por debajo del piso no se apaga (pregunta abierta en la [propuesta 0193](../../propuestas/0193-oferta-apagada-seguimiento-y-rn-25.md)).
+- Al arrancar, `RevisarTodas` guarda el apagado de las que ya estaban bajo el costo. Si falla, se registra y el servidor arranca igual.
 
 ### Qué valida cada tipo
 
@@ -95,6 +100,8 @@ nuevo que «no anda» puede ser un adaptador que no lo implementa.
 `grep '| ofertas |' docs/sistema/generado/tablas.md`. Los modelos de cartel que sube el Dueño (`modelo_cartel`) son de
 `catalogo`.
 
+El apagado bajo el costo vive en `oferta_apagada` (una fila por cada vez que se apagó, migración 0147) y en `oferta.bajo_piso_autorizada`, que marca la oferta guardada con PIN por debajo del piso.
+
 ## Rutas
 
 Todas las propias son solo del Dueño: `grep '| ofertas |' docs/sistema/generado/rutas.md`. Lo que usa el Cajero, el aviso
@@ -108,7 +115,7 @@ Ninguno, ni de la cola ni por WebSocket. Un ticket abierto toma una oferta nueva
 
 - `pos`, por `pos/adaptadores/ofertas/`: `VigentesParaCaja` para lo que entra, `ParaCaja` para lo que ya estaba puesto y
   las devoluciones, y `MarcarAviso` cuando se ofrece en la caja.
-- `catalogo`, por `catalogo/adaptadores/ofertas/`: muestra la oferta en la ficha del producto.
+- `catalogo`, por `catalogo/adaptadores/ofertas/`: muestra la oferta en la ficha del producto, y recibe de `ofertas` el aviso de cambio de costo (`AlCambiarPrecios`) para revisar el apagado.
 - `compras_ia`: el asistente las consulta y deja borradores.
 
 ## Reglas que no se rompen
@@ -131,6 +138,7 @@ tiene que poder leer las ofertas **sin internet y sin IA**.
   le conviene al cliente. La excepción son los borradores automáticos (idea aceptada o asistente), que se rechazan para no
   duplicar.
 - **Los borradores del asistente nunca pasan por debajo del piso**, ni con PIN.
+- **Una apagada sigue `ACTIVA`.** «Ya lo saqué» cierra el aviso del cartel; no la prende ni la apaga. Para prenderla hay que guardarla corregida.
 - **Terminar es definitivo** y no pide PIN.
 - **El PIN se comprueba antes de abrir la transacción**: es lento a propósito, y adentro frenaría a toda la base.
 - **El margen mínimo no se cambia desde Configuración**, y una oferta con ventas se queda con el que tenía.
@@ -166,4 +174,4 @@ En `backend/cmd/server/`: `ofertas_test.go`, `combos_test.go` y `asistente_ofert
 
 ## Copia para el celular (T-AND2-01, ADR 0148)
 
-`GET /api/celular/copia/ofertas` (`ParaCopia` en `ofertas/servicio/caja.go`) da las ofertas vigentes con sus días y productos, sin margen ni quién la armó. El celular elige cuál rige con las mismas reglas que la caja (`frontend/src/celular/lib/copia.ts`).
+`GET /api/celular/copia/ofertas` (`ParaCopia` en `ofertas/servicio/caja.go`) da las ofertas vigentes con sus días y productos, sin margen ni quién la armó. El celular elige cuál rige con las mismas reglas que la caja (`frontend/src/celular/lib/copia.ts`). Las apagadas (RN-25) no van: `ParaCopia` las deja afuera.

@@ -58,6 +58,8 @@ type OfertaTicket struct {
 	// Vigente: ACTIVA y dentro de su vigencia ahora. Una oferta que solo está porque
 	// ya hay líneas suyas en el ticket (finalizada o vencida) va en falso: no etiqueta líneas nuevas.
 	Vigente bool
+	// Apagada: quedó bajo el costo (RN-25) y llega con Vigente en falso. Conserva lo puesto y no toma nada nuevo.
+	Apagada bool
 	// Mezcla: es de un grupo de precio (propuesta 0144). Por cantidad, sus productos se suman entre sí.
 	Mezcla      bool
 	GrupoNombre string
@@ -110,6 +112,7 @@ func masReciente(a, b OfertaTicket) bool {
 // En PRECIO además pone el precio de la oferta. Si ninguna conviene, vuelve igual.
 // Con dos o más ofertas para el mismo producto no pone ninguna: decide AplicarOfertas (ver ofertas_competencia.go).
 func (p ProductoTicket) ConOferta(ofertas []OfertaTicket) ProductoTicket {
+	p, ofertas = p.sinApagadas(ofertas)
 	if p.Tipo != "NORMAL" || p.PrecioVentaCentavos == nil || p.PrecioPackCentavos != nil || p.UnidadesPorPack > 1 || ofertasCon(ofertas, p.ProductoID) > 1 {
 		return p
 	}
@@ -149,7 +152,7 @@ func MejorPrecioOferta(ofertas []OfertaTicket, productoID int64, normal *dinero.
 	}
 	var mejor *OfertaTicket
 	for i, o := range ofertas {
-		if o.Tipo != OfertaPrecio || !incluye(o, productoID) || o.PrecioCentavos >= *normal {
+		if o.Apagada || o.Tipo != OfertaPrecio || !incluye(o, productoID) || o.PrecioCentavos >= *normal {
 			continue
 		}
 		if mejor == nil || o.PrecioCentavos < mejor.PrecioCentavos ||
@@ -193,7 +196,7 @@ func MejorPorCantidad(ofertas []OfertaTicket, productoID int64, tipo string, pre
 	}
 	var mejor *OfertaTicket
 	for i, o := range ofertas {
-		if o.Tipo != OfertaCantidad || o.CantidadMinima < 2 || !incluye(o, productoID) || int64(o.PrecioCentavos) >= int64(hoy)*o.CantidadMinima {
+		if o.Apagada || o.Tipo != OfertaCantidad || o.CantidadMinima < 2 || !incluye(o, productoID) || int64(o.PrecioCentavos) >= int64(hoy)*o.CantidadMinima {
 			continue
 		}
 		if mejor != nil {
@@ -214,6 +217,7 @@ func MejorPorCantidad(ofertas []OfertaTicket, productoID int64, tipo string, pre
 // sola oferta va en el precio y, si se pisan, decide AplicarOfertas. Por importe (o con una etiqueta que trae el
 // importe) la línea toma siempre la oferta por kilo más barata: el importe no cambia y suben los gramos.
 func (p ProductoTicket) ConOfertaPorKilo(ofertas []OfertaTicket, porImporte bool) ProductoTicket {
+	p, ofertas = p.sinApagadas(ofertas)
 	if p.Tipo != "PESABLE" || (!porImporte && ofertasCon(ofertas, p.ProductoID) > 1) {
 		return p
 	}
@@ -221,6 +225,21 @@ func (p ProductoTicket) ConOfertaPorKilo(ofertas []OfertaTicket, porImporte bool
 		p.OfertaID, p.OfertaTipo, p.PrecioKgCentavos = &m.OfertaID, OfertaPrecio, &m.PrecioCentavos
 	}
 	return p
+}
+
+// sinApagadas saca las apagadas, que no se ponen, y anota en p las que nombran al producto (RN-25).
+func (p ProductoTicket) sinApagadas(ofertas []OfertaTicket) (ProductoTicket, []OfertaTicket) {
+	p.apagadas = nil
+	resto := make([]OfertaTicket, 0, len(ofertas))
+	for _, o := range ofertas {
+		switch {
+		case !o.Apagada:
+			resto = append(resto, o)
+		case nombra(o, p.ProductoID):
+			p.apagadas = append(p.apagadas, o.ID)
+		}
+	}
+	return p, resto
 }
 
 func incluye(o OfertaTicket, productoID int64) bool {
@@ -517,6 +536,29 @@ func (v *Venta) soloConservados(ofertaID int64, d []ajusteDeLinea) []ajusteDeLin
 	return out
 }
 
+// puestoPorLinea es lo que una oferta apagada ya descontaba en cada línea, antes del Supr de una unidad si lo hubo.
+func (v *Venta) puestoPorLinea(ofertaID int64) map[int64]dinero.Centavos {
+	puesto := map[int64]dinero.Centavos{}
+	for _, a := range v.puestos() {
+		if a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == ofertaID && a.ItemAjustadoID != nil {
+			puesto[*a.ItemAjustadoID] = max(puesto[*a.ItemAjustadoID], -a.ImporteCentavos)
+		}
+	}
+	return puesto
+}
+
+// topeadoEnLoPuesto recorta lo deseado de una oferta apagada a lo que ya descontaba en cada línea (RN-25).
+func (v *Venta) topeadoEnLoPuesto(ofertaID int64, d []ajusteDeLinea) []ajusteDeLinea {
+	puesto := v.puestoPorLinea(ofertaID)
+	out := make([]ajusteDeLinea, 0, len(d))
+	for _, x := range d {
+		if monto := max(x.monto, -puesto[x.lineaID]); monto < 0 { // descuentos negativos
+			out = append(out, ajusteDeLinea{x.lineaID, monto})
+		}
+	}
+	return out
+}
+
 // AplicarOfertas recalcula desde cero los AJUSTE de las ofertas pasadas (los de
 // otras ofertas no se tocan) y devuelve los cambios: primero los anulados
 // (cantidad 0) y después los nuevos. Es idempotente. Si una línea quedara con
@@ -551,7 +593,11 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 		if err != nil {
 			return nil, err
 		}
-		if o.Tipo == OfertaCruzada && !o.Vigente {
+		switch {
+		case o.Tipo != OfertaCruzada:
+		case o.Apagada:
+			d = v.topeadoEnLoPuesto(o.ID, d)
+		case !o.Vigente:
 			d = v.soloConservados(o.ID, d)
 		}
 		deseados[o.ID] = d

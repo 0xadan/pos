@@ -21,7 +21,7 @@ Se carga sola al leer o editar un archivo de este tema: importes, redondeo, grup
 
 ## Grupos de precio
 
-- **Grupos de precio** (RF-93, ADR 0081): el precio, el costo y `costo_real` de un producto agrupado son una copia de los del grupo. Todo cambio de precio o costo deja historial y propaga al grupo en la misma transacción; nada fuera de `catalogo` escribe esos campos. Un camino nuevo usa `cambiarPreciosTx`; la ficha, los grupos y los genéricos llegan por `guardar` o `cambiarPreciosGrupoTx` (lista completa en `docs/sistema/flujos/cambio-de-precio.md`). Una oferta PRECIO o CANTIDAD puede ser de todo el grupo (`oferta.grupo_precio_id`, ADR 0134): `oferta_item` la mantienen al día dos triggers mientras no termine, se evalúa y se anuncia como un producto (`Oferta.ComoUno`) y por cantidad los productos se mezclan.
+- **Grupos de precio** (RF-93, ADR 0081): el precio, el costo y `costo_real` de un producto agrupado son una copia de los del grupo. Todo cambio de precio o costo deja historial y propaga al grupo en la misma transacción; nada fuera de `catalogo` escribe esos campos. Un camino nuevo usa `cambiarPreciosTx` dentro de `enTxConPrecios`, que avisa a `ofertas` una sola vez al final (ADR 0153, RN-25: una oferta que queda bajo el costo se apaga); la ficha, los grupos y los genéricos llegan por `guardar` o `cambiarPreciosGrupoTx` (lista completa en `docs/sistema/flujos/cambio-de-precio.md`). Una oferta PRECIO o CANTIDAD puede ser de todo el grupo (`oferta.grupo_precio_id`, ADR 0134): `oferta_item` la mantienen al día dos triggers mientras no termine, se evalúa y se anuncia como un producto (`Oferta.ComoUno`) y por cantidad los productos se mezclan.
 
 ## Rentabilidad
 

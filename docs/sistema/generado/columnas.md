@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1072 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1083 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -788,6 +788,17 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | oferta.armada_por_usuario_id | INTEGER | - | usuario.id |
 | oferta.clave_solicitud | TEXT | - | - |
 | oferta.huella_solicitud | TEXT | - | - |
+| oferta.bajo_piso_autorizada | INTEGER | obligatoria, por defecto 0 | - |
+| oferta_apagada.id | INTEGER | clave primaria | - |
+| oferta_apagada.oferta_id | INTEGER | obligatoria | oferta.id |
+| oferta_apagada.motivo | TEXT | obligatoria | - |
+| oferta_apagada.producto_id | INTEGER | - | producto.id |
+| oferta_apagada.costo_centavos | INTEGER | obligatoria | - |
+| oferta_apagada.precio_centavos | INTEGER | obligatoria | - |
+| oferta_apagada.apagada_en | TEXT | obligatoria | - |
+| oferta_apagada.resuelta_en | TEXT | - | - |
+| oferta_apagada.sacado_en | TEXT | - | - |
+| oferta_apagada.sacado_por | INTEGER | - | usuario.id |
 | oferta_aviso.id | INTEGER | clave primaria | - |
 | oferta_aviso.oferta_id | INTEGER | obligatoria | oferta.id |
 | oferta_aviso.venta_id | INTEGER | obligatoria | venta.id |

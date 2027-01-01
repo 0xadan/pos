@@ -135,7 +135,14 @@ func (s *Servicio) CartelesVigentes(ctx context.Context) (LoteCarteles, error) {
 		ahora := s.ahora()
 		vigentes := gs[:0:0]
 		for _, g := range gs {
-			if !ahora.Before(g.VigenciaDesde) && ahora.Before(g.VigenciaHasta) {
+			if ahora.Before(g.VigenciaDesde) || !ahora.Before(g.VigenciaHasta) {
+				continue
+			}
+			rige, err := s.rige(ctx, q, g)
+			if err != nil {
+				return err
+			}
+			if rige { // la apagada no entra en la lista (RN-25)
 				vigentes = append(vigentes, g)
 			}
 		}

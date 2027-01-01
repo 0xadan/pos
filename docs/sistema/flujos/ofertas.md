@@ -87,6 +87,7 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 | **Se repite el pedido** de terminar | El segundo se rechaza | «Esa oferta ya terminó.» |
 | **Se repite el pedido** de activar un borrador | El segundo se rechaza, y el mensaje confunde: dice que no se activó aunque ya esté activa ([HALLAZGOS.md](../HALLAZGOS.md)) | «Se guardó como borrador; no se activó.» |
 | El costo sube y deja la oferta con poca ganancia | Sigue activa y se sigue cobrando así | Un aviso en Ofertas, un número en el menú y un aviso al guardar la compra |
+| El costo pasa el precio de la oferta (RN-25) | Se apaga en la misma transacción del cambio de costo: la caja no la aplica a lo que se cargue después; lo ya puesto en un ticket no cambia | «Sacá el cartel» en Hoy y en Ofertas, y «Apagada sola: bajo el costo». Vuelve al guardar la corrección (con ventas, bajo el costo pide PIN) |
 | La idea aceptada ya no sale de las ventas | No se crea nada | Que hay que actualizar las ideas |
 
 ## Dónde tocar

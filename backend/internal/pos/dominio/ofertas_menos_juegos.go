@@ -40,7 +40,7 @@ type eleccion struct {
 
 func (t *tanteo) copia() *tanteo {
 	return &tanteo{lineas: t.lineas, libre: slices.Clone(t.libre), neto: slices.Clone(t.neto), total: t.total, puesta: t.puesta,
-		conserva: t.conserva}
+		conserva: t.conserva, topes: t.topes}
 }
 
 // lineasDistintas agrupa las líneas que puede tomar una oferta de grupo según lo que importa para las ofertas que siguen: de
@@ -55,7 +55,7 @@ func (t *tanteo) lineasDistintas(o OfertaTicket, siguen []OfertaTicket) [][]int 
 	var orden []clase
 	lineas := map[clase][]int{}
 	for i, l := range t.lineas {
-		if t.libre[i] <= 0 || !nombra(o, *l.ProductoID) || !usable(o, l) {
+		if t.libre[i] <= 0 || !nombra(o, *l.ProductoID) || !t.puede(o, l) {
 			continue
 		}
 		c := clase{precio: l.PrecioUnitarioCentavos}
@@ -64,7 +64,7 @@ func (t *tanteo) lineasDistintas(o OfertaTicket, siguen []OfertaTicket) [][]int 
 		}
 		var ids []byte
 		for _, s := range siguen {
-			if !nombra(s, *l.ProductoID) {
+			if !nombra(s, *l.ProductoID) || s.Apagada && !t.puede(s, l) {
 				continue
 			}
 			ids = binary.AppendVarint(ids, s.ID)

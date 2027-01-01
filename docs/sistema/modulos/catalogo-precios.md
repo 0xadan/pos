@@ -123,6 +123,9 @@ el costo de hoy no se explica con esa historia, no lo toca.
   auditoría, no historial.
 - **Costo 0 quiere decir «no se sabe»**, no «gratis». No pisa un costo cargado en una compra ni en una importación.
 - **El margen que guarda el grupo es informativo.** Se recalcula con cada cambio; nada lo usa para fijar un precio.
+- **Un cambio de costo puede apagar una oferta.** Cada camino que cambia precio o costo corre en `enTxConPrecios` y avisa a
+  `ofertas` una vez, al final (ADR 0153). Un camino que se olvide del juntador igual avisa, pero en el momento y de a un
+  producto, y puede apagar de más a mitad de una boleta.
 
 ## Pruebas que lo cuidan
 
@@ -142,7 +145,7 @@ El redondeo se prueba en `backend/internal/shared/dinero/`. En la pantalla: `Aum
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Otra operación que cambie precios | Una función nueva que llame a `cambiarPreciosTx` y, afuera de la transacción, a `despertarPLU` |
+| Otra operación que cambie precios | Una función nueva que llame a `cambiarPreciosTx` dentro de `enTxConPrecios` (avisa a `ofertas`) y, afuera de la transacción, a `despertarPLU` |
 | Un origen nuevo | `catalogo/dominio/historial.go`, `motivoPorOrigen` (`etiquetas.go`) y una migración: la base controla los valores |
 | Para dónde redondea, en todos lados o solo en el aumento | La receta [Cálculo de un precio](../recetas/calculo-de-precio.md) |
 | Un filtro más en el aumento | `FiltroAumento` (`catalogo/dominio/aumento.go`), `catalogo/adaptadores/sqlite/aumento.go` y `frontend/src/lib/aumento.ts` |

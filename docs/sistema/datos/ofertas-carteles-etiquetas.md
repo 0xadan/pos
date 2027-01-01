@@ -27,6 +27,13 @@ erDiagram
   `sacado_en` sea `NULL`. Está aparte porque una oferta finalizada no se puede modificar, y justo ahí hace falta
   anotar que se sacó.
 
+- **`oferta_apagada`** es el apagado bajo el costo (RN-25, migración 0147): una fila por cada vez que se apagó, con el
+  producto que pasó el precio, su costo y el precio. `resuelta_en` NULL quiere decir que sigue apagada, y solo puede haber
+  una abierta por oferta. Es de solo agregado: un trigger impide borrarla y reescribir lo que ya cerró. `sacado_en` y
+  `sacado_por` son «Ya lo saqué». Va aparte de `oferta` porque una oferta finalizada no se puede tocar.
+- **`oferta.bajo_piso_autorizada`** vale 1 si el Dueño guardó o activó la oferta con PIN por debajo del piso. Una oferta así
+  no se apaga por costo.
+
 **`ACTIVA` no quiere decir que hoy rige.** Nada la finaliza sola al vencer. Para saber si rige hay que mirar
 también `vigencia_desde`, `vigencia_hasta` y `dias_semana`. Este último guarda siete días en un número, un bit
 por día con el lunes primero, y 0 es todos los días. `VigentesParaCaja`

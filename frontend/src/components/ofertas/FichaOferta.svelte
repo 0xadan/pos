@@ -24,6 +24,8 @@
     faltaParaSimular,
     type CampoError,
     estadoVisible,
+    ESTADO_APAGADA,
+    motivoApagada,
     formDesdeOferta,
     diaMesDeFecha,
     formNuevo,
@@ -160,6 +162,10 @@
   const sinVerificar = $derived(oferta !== null && fichaSinVerificar(oferta.estado, ventasVerificadas))
   const congelado = $derived(modo === 'terminada' || modo === 'con-ventas' || sinVerificar)
   const ahora = new Date()
+  /** RN-25: apagada sola bajo el costo. Una terminada o vencida ya no tiene nada que prender. */
+  const apagada = $derived(terminada ? null : (oferta?.apagada ?? null))
+  /** Con ventas y apagada: «Guardar» anda sin cambios y, si sigue bajo el costo, se pide el PIN acá. */
+  const prenderConVentas = $derived(modo === 'con-ventas' && apagada !== null)
 
   const nota = $derived(modo === 'terminada' ? 'Esta oferta ya terminó: se puede ver, no cambiar.' : sinVerificar ? (resultado.tipo === 'error' ? 'No pudimos ver si ya tuvo ventas. Probá de nuevo.' : 'Comprobando si ya tuvo ventas…') : modo === 'con-ventas' ? 'Esta oferta ya tuvo ventas. Solo se puede cambiar el título y la fecha de fin.' : null)
 
@@ -579,6 +585,8 @@
       if (e.codigo === 'bajo_piso') {
         forzado = forzadoBajoPiso(forzado, e.message)
         jsonAlFallar = JSON.stringify(cuerpoOferta(form))
+        // Apagada con ventas: el PIN aparece recién acá y queda con el foco.
+        if (prenderConVentas) void tick().then(() => campoPin?.focus())
         return
       }
       if (e.codigo === 'oferta_con_ventas') conVentas = true
@@ -621,7 +629,9 @@
 
   /** Queda menos que el margen mínimo: se muestra el aviso y el campo del PIN. */
   const bajoMargen = $derived(
-    !congelado && (forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && (sucio || modo === 'nueva' || modo === 'borrador'))),
+    prenderConVentas
+      ? forzado.mensaje !== null
+      : !congelado && (forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && (sucio || modo === 'nueva' || modo === 'borrador' || apagada !== null))),
   )
 
   async function guardar(destino: Destino): Promise<void> {
@@ -651,7 +661,8 @@
     destinoUltimo = destino
     try {
       const parada = paradaPorPerdida(destino, oferta?.estado === 'ACTIVA')
-      if (parada !== null && (await preguntarSiPierde(parada))) return
+      // Con ventas y apagada no se pregunta antes: el backend contesta bajo el costo y la ficha pide el PIN.
+      if (parada !== null && !prenderConVentas && (await preguntarSiPierde(parada))) return
       if (mia !== cargaSeq) return
       await correr(destino, mia, conPin ? pin : undefined)
       pin = ''
@@ -752,6 +763,7 @@
     const t = modo === 'terminada' ? 'Terminada' : estadoVisible(oferta, ahora)
     if (t === 'Terminada' || t === 'Vencida') return { tono: 'apagado', texto: t }
     if (t === 'Borrador') return { tono: 'info', texto: t }
+    if (t === ESTADO_APAGADA) return { tono: 'error', texto: t }
     if (t.startsWith('Empieza')) return { tono: 'espera', texto: t }
     return { tono: 'listo', texto: 'Vigente' }
   })
@@ -850,14 +862,19 @@
         {:else if oferta !== null && yaTermino(oferta, ahora)}
           <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="oferta-repetir" onclick={repetir}>Repetir la oferta</Boton>
         {:else if activa}
-          <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo || sinVerificar || (modo === 'con-ventas' && !sucio)} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</Boton>
+          <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo || sinVerificar || (modo === 'con-ventas' && !sucio && apagada === null)} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</Boton>
         {/if}
       </div>
 
       {#if errorGuardar !== null}
         <Aviso tipo={codigoError === 'oferta_solapada' ? 'atencion' : 'error'} titulo={errorGuardar} rol="alert" testid="oferta-error" onCerrar={() => (errorGuardar = null)} />
       {/if}
-      {#if modo === 'con-ventas'}
+      {#if apagada !== null}
+        <Aviso tipo="error" titulo="Se apagó sola: la caja cobra el precio normal." texto="{motivoApagada(apagada)}. Vuelve cuando la guardes." testid="oferta-apagada" class="shrink-0" />
+      {/if}
+      {#if prenderConVentas}
+        <!-- El aviso de arriba va en lugar del de las ventas. -->
+      {:else if modo === 'con-ventas'}
         <Aviso tipo="info" titulo="Esta oferta ya tuvo ventas." texto="Solo se puede cambiar el título y la fecha de fin." testid="oferta-nota" />
       {:else if nota !== null}<Aviso tipo="info" texto={nota} testid="oferta-nota" />{/if}
 
@@ -866,6 +883,9 @@
       {#if modo === 'con-ventas'}
         <!-- Como en el lienzo: los controles se ven como siempre; el recuadro dice que no se pueden cambiar. -->
         <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5 [&_[role=radio]:disabled]:opacity-100 [&_input:disabled]:bg-superficie! [&_input:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie">
+          {#if prenderConVentas}
+            <span class="flex items-center gap-1.5 text-detalle font-bold text-tinta-suave"><Icono nombre="candado" tamano={14} />Solo lectura: ya tuvo ventas</span>
+          {/if}
           {@render tipoYProductos()}
         </div>
       {:else}
@@ -883,7 +903,7 @@
         {#if !sinPin}
         <div class="flex shrink-0 flex-wrap items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
           <Icono nombre="candado" class="text-tinta-suave" />
-          <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Activar una oferta bajo el margen mínimo queda registrado.</span>
+          <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Activar una oferta bajo {prenderConVentas ? 'el costo' : 'el margen mínimo'} queda registrado.</span>
           <CampoPin bind:elemento={campoPin} value={pin} data-testid="oferta-pin" oninput={(ev) => ((pin = pinDesdeTexto(ev.currentTarget.value)), (ev.currentTarget.value = pin), (errorPin = null))} onkeydown={alTeclearPin} />
           {#if errorPin}<span class="w-full text-right text-minimo font-semibold text-error" role="alert" data-testid="oferta-pin-error">{errorPin}</span>{/if}
         </div>
@@ -914,7 +934,7 @@
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
       <Simulador {evaluacion} {terminada} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
-        <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
+        <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno && apagada === null ? cartelYWhatsApp : undefined} />
       {/if}
     </div>
   </div>

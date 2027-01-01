@@ -65,7 +65,7 @@ func (s *Servicio) AplicarAumento(ctx context.Context, p dominio.PedidoAumento, 
 		return ResultadoAumento{}, err
 	}
 	var res ResultadoAumento
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		v, err := s.calcularLote(ctx, tx, p)
 		if err != nil {
 			return err

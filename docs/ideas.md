@@ -145,3 +145,9 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 
 ## Auditoría de uso del 2026-12-26
 - (U-133) Ofertas por cantidad: atajos para las promos comunes («3×2», «2×1», «2.ª al 50 %») que llenen solos la cantidad y el precio; hoy el 3×2 se calcula a mano. De paso: en la lista, «Estado» muestra una sola cosa («Bajo tu margen» tapa «vence»), y «Cartel» y «WhatsApp» se ven solo en el renglón elegido.
+
+## Pendientes de T-NUE-157, oferta que se apaga sola bajo el costo (2026-12-31)
+- (T-NUE-157) Una oferta que solo se escaneó en un ticket abierto o descartado ya cuenta como «tuvo ventas» y no deja corregir el precio (ya pasaba antes).
+- (T-NUE-157) Una oferta apagada que además termina con el ticket abierto se porta como cualquier terminada: la unidad nueva se junta con el renglón (ya pasaba con las terminadas).
+- (T-NUE-157) Si falla la lectura de avisos, Ofertas no muestra error (Hoy sí).
+- (T-NUE-157) Al abrir la caja, la lectura del turno se pide dos veces (al montar y al conectar el WebSocket) y la primera respuesta se descarta: durante unos milisegundos más `Z` no hace nada (`frontend/src/stores/turno.svelte.ts`). Aplicar la respuesta más nueva que la última aplicada. Salió de una prueba e2e que apretaba `Z` demasiado pronto (`cierre-cobros.spec.ts`, ya corregida con una espera).

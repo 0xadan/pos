@@ -103,6 +103,12 @@ Son cuatro tipos: por precio, por cantidad («2 por $3.500»), combo y venta cru
 Los pasos 2 y 3 se rehacen cada vez que entra o sale un producto. Una oferta que terminó con el ticket abierto
 **se mantiene** para lo que ya estaba cargado: el cliente paga lo que vio.
 
+Una oferta **apagada** (bajo el costo, RN-25, T-NUE-157) llega al ticket marcada `Vigente=false, Apagada=true`. Lo que ya
+estaba puesto sigue con su descuento, y una cruzada apagada lo topea: no crece. Una unidad nueva no toma la oferta. Va a
+precio normal en otra línea, y `AgregarProducto` no la junta con la línea que la oferta apagada ajusta. Si dos ofertas
+se pisan, Supr de una unidad no le saca la oferta a lo que queda, y deshacer vuelve al mismo total. Las terminadas
+siguen como antes.
+
 El aviso «llevando uno más, descuento» sale de `AvisoCruzada` (`pos/servicio/ofertas.go`). Solo avisa; no agrega
 nada.
 

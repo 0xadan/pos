@@ -140,7 +140,7 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 			numero = &n
 		}
 	}
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		alertas = nil
 		quien, err := s.actor(ctx, tx)
 		if err != nil {

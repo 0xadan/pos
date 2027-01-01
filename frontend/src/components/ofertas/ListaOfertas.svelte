@@ -3,12 +3,17 @@
   // buscador, filtros y tabla (vigentes, borradores y terminadas). «Cartel» y «Publicar» van en cada fila vigente. El
   // título abre la ficha; la fila se elige con un clic y se abre con otro (o con Enter). El lector no tiene destino acá
   // (RN-15).
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import { mensajeError } from '../../lib/api'
+  import { crearClienteCarteles, type AvisoCartel } from '../../lib/cartelesApi'
   import { formatearPantalla } from '../../lib/dinero'
+  import { devolverFoco } from '../../lib/foco'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
   import {
+    detalleApagada,
     diasParaVencer,
+    ESTADO_APAGADA,
     estadoVisible,
     filtrar,
     marca,
@@ -26,12 +31,15 @@
   } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { operador } from '../../stores/operador.svelte'
+  import { api } from '../../stores/sesion.svelte'
   import { precargarOferta } from '../../stores/ofertaPrecargada'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
   import { moverEnFila } from '../../teclado/flechas'
+  import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Cargando from '../base/Cargando.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
   import ErrorCarga from '../base/ErrorCarga.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
@@ -58,11 +66,18 @@
   let elegida = $state<number | null>(null)
   let gananciaMes = $state<{ centavos: number | null; estimada: boolean }>({ centavos: null, estimada: false })
   let lectura = 0
+  const carteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
+  /** Carteles para sacar; acá salen solo los de las apagadas (las terminadas siguen en Hoy). */
+  let avisos = $state.raw<AvisoCartel[]>([])
+  let sacando = $state(false)
+  let errorCartel = $state<{ id: number; mensaje: string } | null>(null)
+  let lecturaAvisos = 0
+  const apagadas = $derived(avisos.flatMap((a) => (a.apagada ? [{ id: a.oferta_id, titulo: a.titulo, apagada: a.apagada }] : [])))
 
   const ids = $derived(ofertasAlertas.ids)
   const activas = $derived(vigentes(ofertas, ahora))
   const porVencer = $derived(ofertas.filter((o) => vencePronto(o, ahora)))
-  const bajas = $derived(ofertas.filter((o) => ids.includes(o.id)))
+  const bajas = $derived(filtrar(ofertas, 'bajo-piso', ids, ahora))
 
   const visibles = $derived.by(() => {
     const l = ordenarLista(filtro === 'vencen' ? porVencer : filtrar(ofertas, filtro, ids, ahora), ahora)
@@ -81,7 +96,7 @@
   const TODAS: readonly ColumnaTabla[] = [
     { id: 'oferta', titulo: 'Oferta' },
     { id: 'tipo', titulo: 'Tipo', ancho: 110 },
-    { id: 'estado', titulo: 'Estado', ancho: 150 },
+    { id: 'estado', titulo: 'Estado', ancho: 200 },
     { id: 'fechas', titulo: 'Fechas', ancho: 110 },
     { id: 'gana', titulo: 'Ganás', ancho: 70, derecha: true },
     { id: 'ventas', titulo: 'Vendido', ancho: 90, derecha: true },
@@ -95,6 +110,7 @@
     const t = estadoVisible(o, ahora)
     if (t === 'Borrador') return { tono: 'info', texto: t }
     if (t === 'Terminada' || t === 'Vencida') return { tono: 'apagado', texto: t }
+    if (t === ESTADO_APAGADA) return { tono: 'error', texto: t }
     if (t.startsWith('Empieza')) return { tono: 'espera', texto: t }
     if (ids.includes(o.id)) return { tono: 'error', texto: 'Bajo tu margen' }
     if (vencePronto(o, ahora)) {
@@ -119,6 +135,7 @@
     const mia = ++lectura
     error = false
     void ofertasAlertas.cargar()
+    void cargarAvisos()
     try {
       const r = await clienteOfertas.listarConGanancia()
       if (mia !== lectura) return
@@ -134,10 +151,45 @@
     }
   }
 
+  async function cargarAvisos(): Promise<void> {
+    const mia = ++lecturaAvisos
+    try {
+      const r = await carteles.colgados()
+      if (mia === lecturaAvisos) avisos = r
+    } catch {
+      // sin avisos: la fila igual dice que está apagada, y Hoy muestra la falla
+    }
+  }
+
+  const botonesDeCartel = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid="ofertas-cartel-sacado"]')]
+
+  /** «Ya lo saqué»: sin PIN; la respuesta trae los avisos que quedan. */
+  async function sacarCartel(ofertaId: number, boton: HTMLElement): Promise<void> {
+    if (sacando) return
+    const lugar = botonesDeCartel().findIndex((b) => b.contains(boton))
+    const conFoco = document.activeElement === boton
+    const mia = ++lecturaAvisos
+    sacando = true
+    errorCartel = null
+    try {
+      const r = await carteles.sacados([ofertaId])
+      if (mia === lecturaAvisos) avisos = r
+    } catch (e) {
+      errorCartel = { id: ofertaId, mensaje: mensajeError(e) }
+    }
+    sacando = false
+    // El botón se apaga al guardar y pierde el foco: vuelve a ese lugar (el mismo si falló, el que sigue si se fue).
+    await tick()
+    if (!conFoco || document.activeElement !== document.body) return
+    const quedan = botonesDeCartel()
+    await devolverFoco(quedan[Math.min(lugar, quedan.length - 1)] ?? document.querySelector<HTMLElement>('[data-testid="buscar-ofertas"]'))
+  }
+
   onMount(() => {
     void cargar()
     return () => {
       lectura++
+      lecturaAvisos++
     }
   })
 
@@ -221,7 +273,19 @@
           testid="filtro-ofertas"
         />
       </div>
-      <div class="flex min-h-0 flex-1 flex-col" onkeydowncapture={alTeclear}>
+      {#if apagadas.length > 0}
+        <div class="flex max-h-72 shrink-0 flex-col gap-2.5 overflow-y-auto">
+          {#each apagadas as a (a.id)}
+            <Aviso tipo="error" titulo="Sacá el cartel de {a.titulo}." texto={detalleApagada(a.apagada)} testid="ofertas-aviso-cartel" class="shrink-0">
+              {#if errorCartel?.id === a.id}<ErrorCampo class="mt-0.5">{errorCartel.mensaje}</ErrorCampo>{/if}
+              {#snippet acciones()}
+                <Boton tamano="chico" disabled={sacando} data-testid="ofertas-cartel-sacado" onclick={(ev: MouseEvent) => void sacarCartel(a.id, ev.currentTarget as HTMLElement)}>Ya lo saqué</Boton>
+              {/snippet}
+            </Aviso>
+          {/each}
+        </div>
+      {/if}
+      <div class="flex flex-1 flex-col {apagadas.length > 0 ? 'min-h-48' : 'min-h-0'}" onkeydowncapture={alTeclear}>
         <Tabla altoFila={40} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}

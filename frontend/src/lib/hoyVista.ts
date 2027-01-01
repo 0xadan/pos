@@ -10,7 +10,7 @@ import type { PagoPendiente } from './agendaApi'
 import type { Cliente } from './clientesApi'
 import { resumenDeuda } from './clientesVista'
 import type { AvisoCartel } from './cartelesApi'
-import { diaMesDeFecha } from './ofertasVista'
+import { detalleApagada, diaMesDeFecha } from './ofertasVista'
 import type { Aviso } from './saludApi'
 import { partirAviso, type AvisoPartido } from './saludVista'
 import type { InformeVentas } from './informesApi'
@@ -265,17 +265,29 @@ export interface RenglonCartel {
   ofertaIds: number[]
 }
 
-/** «Sacá el cartel de…» (RF-16, propuesta 0134): un renglón por oferta; con más de tres, uno solo con los nombres. */
+/**
+ * «Sacá el cartel de…» (RF-16, propuesta 0134; RN-25, propuesta 0192): primero las apagadas, una por una; después las
+ * terminadas, un renglón por oferta o, con más de tres, uno solo con los nombres.
+ */
 export function avisosDeCartel(avisos: readonly AvisoCartel[], hoy: string): RenglonCartel[] {
-  if (avisos.length > 3) {
-    const nombres = avisos.map((a) => a.titulo)
+  const apagadas = avisos.flatMap((a) => (a.apagada ? [renglonCartel(a, detalleApagada(a.apagada))] : []))
+  const terminadas = avisos.filter((a) => !a.apagada)
+  if (terminadas.length > 3) {
+    const nombres = terminadas.map((a) => a.titulo)
     const ultimo = nombres.pop()
-    return [{ clave: 'carteles', titulo: `Sacá los carteles de ${avisos.length} ofertas.`, detalle: `${nombres.join(', ')} y ${ultimo}.`, boton: 'Ya los saqué', ofertaIds: avisos.map((a) => a.oferta_id) }]
+    return [...apagadas, { clave: 'carteles', titulo: `Sacá los carteles de ${terminadas.length} ofertas.`, detalle: `${nombres.join(', ')} y ${ultimo}.`, boton: 'Ya los saqué', ofertaIds: terminadas.map((a) => a.oferta_id) }]
   }
-  return avisos.map((a) => {
-    const cuando = a.termino_dia === hoy ? 'hoy' : a.termino_dia === restarDias(hoy, 1) ? 'ayer' : `el ${diaMesDeFecha(a.termino_dia)}`
-    return { clave: `cartel-${a.oferta_id}`, titulo: `Sacá el cartel de ${a.titulo}.`, detalle: `Terminó ${cuando}. La caja ya cobra el precio normal.`, boton: 'Ya lo saqué', ofertaIds: [a.oferta_id] }
-  })
+  return [
+    ...apagadas,
+    ...terminadas.map((a) => {
+      const cuando = a.termino_dia === hoy ? 'hoy' : a.termino_dia === restarDias(hoy, 1) ? 'ayer' : `el ${diaMesDeFecha(a.termino_dia)}`
+      return renglonCartel(a, `Terminó ${cuando}. La caja ya cobra el precio normal.`)
+    }),
+  ]
+}
+
+function renglonCartel(a: AvisoCartel, detalle: string): RenglonCartel {
+  return { clave: `cartel-${a.oferta_id}`, titulo: `Sacá el cartel de ${a.titulo}.`, detalle, boton: 'Ya lo saqué', ofertaIds: [a.oferta_id] }
 }
 
 export function partirAvisoHoy(a: Aviso): AvisoPartido {

@@ -35,7 +35,8 @@
       "no_alcanza": false
     },
     "created_at": "2026-12-11T15:00:00.000Z",
-    "updated_at": "2026-12-11T15:00:00.000Z"
+    "updated_at": "2026-12-11T15:00:00.000Z",
+    "apagada": null
   },
   "alertas": {
     "_fuente": "TestCP60_CostoSubeAlertaSinDesactivar (ofertas/servicio/alertas_test.go l. 16-47): la hamburguesa sube a $1.300; costo 2.100, margen 200, requerido 315, maximo seguro $305.",
@@ -57,7 +58,8 @@
           "descuento_maximo_seguro_centavos": 30500,
           "ventas_extra_cada_100": 210,
           "no_alcanza": false
-        }
+        },
+        "apagada": false
       }
     ]
   }

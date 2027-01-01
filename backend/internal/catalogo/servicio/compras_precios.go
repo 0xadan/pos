@@ -34,7 +34,7 @@ func (s *Servicio) AplicarPreciosCompra(ctx context.Context, compraID int64, pre
 		vistos[p.ProductoID] = true
 	}
 	cambiados := 0
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		cambiados = 0
 		c, err := s.repo.LeerCompra(ctx, tx, compraID)
 		if err != nil {

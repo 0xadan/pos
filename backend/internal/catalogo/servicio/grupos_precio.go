@@ -177,7 +177,7 @@ func (s *Servicio) CrearGrupo(ctx context.Context, nombre string, productoID *in
 		return dominio.GrupoPrecio{}, err
 	}
 	var g dominio.GrupoPrecio
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		id, err := s.repo.InsertarGrupoPrecio(ctx, tx, n, s.ahora())
 		if err != nil {
 			return err
@@ -208,7 +208,7 @@ func (s *Servicio) ModificarGrupo(ctx context.Context, id int64, d DatosGrupo) (
 		return dominio.GrupoPrecio{}, err
 	}
 	var out dominio.GrupoPrecio
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		g, err := s.repo.LeerGrupoPrecio(ctx, tx, id)
 		if err != nil {
 			return err
@@ -257,7 +257,7 @@ func (s *Servicio) ModificarGrupo(ctx context.Context, id int64, d DatosGrupo) (
 
 // BorrarGrupo borra un grupo vacío; con productos, dominio.ErrGrupoConProductos.
 func (s *Servicio) BorrarGrupo(ctx context.Context, id int64) error {
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		g, err := s.repo.LeerGrupoPrecio(ctx, tx, id)
 		if err != nil {
 			return err
@@ -284,7 +284,7 @@ func (s *Servicio) SumarAGrupo(ctx context.Context, grupoID, productoID int64, c
 		g dominio.GrupoPrecio
 		p dominio.Producto
 	)
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		var err error
 		if p, err = s.sumarAGrupoTx(ctx, tx, grupoID, productoID, confirmarDiferencia, motivoGrupoManual); err != nil {
 			return err
@@ -319,7 +319,7 @@ func (s *Servicio) sumarAGrupoTx(ctx context.Context, tx db.Ejecutor, grupoID, p
 		return dominio.Producto{}, dominio.ErrPrecioDistinto
 	}
 	id := g.ID
-	if err := s.repo.FijarGrupoProducto(ctx, tx, productoID, &id); err != nil {
+	if err := s.fijarGrupoTx(ctx, tx, productoID, &id); err != nil {
 		return dominio.Producto{}, err
 	}
 	if g.Vacio() {
@@ -354,7 +354,7 @@ func (s *Servicio) sumarAGrupoTx(ctx context.Context, tx db.Ejecutor, grupoID, p
 // suyos si el grupo estaba vacío).
 func (s *Servicio) sumarCreadoAGrupoTx(ctx context.Context, tx db.Ejecutor, g dominio.GrupoPrecio, productoID int64, p dominio.Producto) error {
 	id := g.ID
-	if err := s.repo.FijarGrupoProducto(ctx, tx, productoID, &id); err != nil {
+	if err := s.fijarGrupoTx(ctx, tx, productoID, &id); err != nil {
 		return err
 	}
 	if g.Vacio() {
@@ -391,7 +391,7 @@ func margenDelGrupo(costo, precio dinero.Centavos) *dinero.PuntosBasicos {
 // precio, costo y margen pasan a nulos.
 func (s *Servicio) SacarDeGrupo(ctx context.Context, grupoID, productoID int64) (dominio.GrupoPrecio, error) {
 	var g dominio.GrupoPrecio
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
 		if _, err := s.repo.LeerGrupoPrecio(ctx, tx, grupoID); err != nil {
 			return err
 		}
@@ -418,7 +418,7 @@ func (s *Servicio) SacarDeGrupo(ctx context.Context, grupoID, productoID int64) 
 }
 
 func (s *Servicio) sacarDeGrupoTx(ctx context.Context, tx db.Ejecutor, grupoID, productoID int64, motivo string) error {
-	if err := s.repo.FijarGrupoProducto(ctx, tx, productoID, nil); err != nil {
+	if err := s.fijarGrupoTx(ctx, tx, productoID, nil); err != nil {
 		return err
 	}
 	g, err := s.repo.LeerGrupoPrecio(ctx, tx, grupoID)

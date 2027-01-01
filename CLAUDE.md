@@ -67,7 +67,7 @@ Una línea cada una; el detalle y las excepciones están en `.claude/rules/`. Si
 
 **Plata**
 - Dinero en centavos `int64`, cantidades en milésimas, porcentajes en puntos básicos; nada de `float`. El redondeo vive solo en `shared/dinero`; los cobros no se redondean.
-- El precio y el costo de un producto cambian solo dentro de `catalogo`, con historial y propagando al grupo de precio; un camino nuevo usa `cambiarPreciosTx`.
+- El precio y el costo de un producto cambian solo dentro de `catalogo`, con historial y propagando al grupo de precio; un camino nuevo usa `cambiarPreciosTx` dentro de `enTxConPrecios` (avisa a `ofertas`, ADR 0153).
 - Un precio redondeado nunca queda por debajo del costo cargado.
 - Un pago externo se usa una sola vez, en una venta o en un cobro de cuenta (`UNIQUE` sobre su ID; en tarjeta a mano, cuenta + lote + cupón).
 - Toda consulta sobre pagos de la caja mira `intento_cobro` e `intento_cobro_cc`; para saber si un pago externo ya se usó, también `pago.id_externo` (`PagoExternoUsado`).

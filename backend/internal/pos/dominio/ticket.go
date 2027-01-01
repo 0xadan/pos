@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"pos/backend/internal/shared/dinero"
@@ -120,6 +121,9 @@ type ProductoTicket struct {
 	// T-PC5-01: la oferta que le toca a la línea que nace (ConOferta, RN-18).
 	OfertaID   *int64
 	OfertaTipo TipoOferta
+	// apagadas son las ofertas apagadas que nombran al producto (lo anota ConOferta): la unidad nueva no se junta en
+	// una línea que alguna de ellas ajusta.
+	apagadas []int64
 
 	// EnOferta es el precio de oferta que se muestra al lado del normal en las consultas (propuesta 0130); nil = no hay.
 	EnOferta *PrecioOferta
@@ -195,6 +199,23 @@ type Venta struct {
 	CreatedAt          time.Time
 	Items              []ItemVenta
 	UltimoItemID       *int64
+	// bajadas son los AJUSTE de oferta que anuló el último Supr de una unidad, como estaban: para una oferta apagada
+	// siguen siendo «lo puesto» cuando se recalcula (RN-25). No se guarda.
+	bajadas []ItemVenta
+}
+
+// OfertasBajadas son las ofertas que perdieron un AJUSTE en el último Supr de una unidad.
+func (v *Venta) OfertasBajadas() []int64 {
+	var ids []int64
+	for _, a := range v.bajadas {
+		ids = append(ids, *a.OfertaID)
+	}
+	return ids
+}
+
+// puestos son las líneas del ticket más lo que anuló el último Supr de una unidad. Solo para las apagadas.
+func (v *Venta) puestos() []ItemVenta {
+	return slices.Concat(v.Items, v.bajadas)
 }
 
 // AsignarCliente asigna o quita (nil) el cliente de una venta EnCurso (7.4, RF-21).
@@ -376,6 +397,9 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 				continue
 			}
 			if !mismaOferta(it.OfertaID, p.OfertaID) || it.TieneAjuste {
+				continue
+			}
+			if slices.ContainsFunc(p.apagadas, func(id int64) bool { return v.ajustaLinea(id, it.ID) }) {
 				continue
 			}
 			if it.CantidadMilesimas > dinero.Milesimas(math.MaxInt64)-cantidadAgregar {
@@ -642,8 +666,10 @@ func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 		prevBruto := v.TotalBrutoCentavos
 		prevAjustes := v.AjustesCentavos
 		prevFinal := v.TotalFinalCentavos
+		v.bajadas = nil
 
 		restaurar := func() {
+			v.bajadas = nil
 			v.Items = prevItems
 			v.UltimoItemID = prevUlt
 			v.TotalBrutoCentavos = prevBruto
@@ -665,6 +691,12 @@ func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 			esLineaCompleta := completa || v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico ||
 				v.Items[i].Tipo == ItemSena || v.Items[i].Tipo == ItemEnvase
 			if !esLineaCompleta && v.Items[i].CantidadMilesimas > 1000 {
+				for _, a := range v.Items {
+					if a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil &&
+						a.ItemAjustadoID != nil && *a.ItemAjustadoID == itemID {
+						v.bajadas = append(v.bajadas, a)
+					}
+				}
 				v.Items[i].CantidadMilesimas -= 1000
 				imp, err := dinero.ImporteLinea(v.Items[i].PrecioUnitarioCentavos, v.Items[i].CantidadMilesimas)
 				if err != nil {

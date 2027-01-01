@@ -10,6 +10,18 @@ export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 export type RolItemOferta = 'ITEM' | 'DISPARADOR' | 'COMPLEMENTO'
 
+/** RN-25: la oferta que se apagó sola bajo el costo. `productoNombre` null = el costo del conjunto. */
+export interface Apagada {
+  motivo: 'SUBIO_COSTO' | 'BAJO_COSTO'
+  desde: string
+  productoNombre: string | null
+  grupo: boolean
+  costoCentavos: number
+  precioCentavos: number
+  porKilo: boolean
+  cartelSacado: boolean
+}
+
 export interface EvaluacionOferta {
   precioNormalCentavos: number
   precioOfertaCentavos: number
@@ -26,6 +38,8 @@ export interface EvaluacionOferta {
   descuentoMaximoSeguroCentavos: number
   ventasExtraCada100: number | null
   noAlcanza: boolean
+  /** Ausente en una respuesta que no lo manda. */
+  bajoCosto?: boolean
 }
 
 export interface ItemOferta {
@@ -61,6 +75,8 @@ export interface Oferta {
   vigenciaDesde: string
   vigenciaHasta: string
   vigente: boolean
+  /** Apagada sola bajo el costo: la caja cobra el precio normal hasta que se la guarde. */
+  apagada?: Apagada | null
   items: ItemOferta[]
   /** Vale para todo el grupo: `items` son sus productos. */
   grupo?: GrupoOferta
@@ -108,6 +124,7 @@ export interface ListaConGanancia {
 export interface AlertaOferta {
   ofertaId: number
   titulo: string
+  apagada: boolean
   evaluacion: EvaluacionOferta
 }
 
@@ -148,6 +165,23 @@ export function mapearEvaluacion(v: unknown): EvaluacionOferta {
     descuentoMaximoSeguroCentavos: entero(o.descuento_maximo_seguro_centavos),
     ventasExtraCada100: enteroONulo(o.ventas_extra_cada_100),
     noAlcanza: booleano(o.no_alcanza),
+    ...(o.bajo_costo === undefined ? {} : { bajoCosto: booleano(o.bajo_costo) }),
+  }
+}
+
+export function mapearApagada(v: unknown): Apagada {
+  const o = obj(v)
+  const motivo = texto(o.motivo)
+  if (motivo !== 'SUBIO_COSTO' && motivo !== 'BAJO_COSTO') throw invalido()
+  return {
+    motivo,
+    desde: texto(o.desde),
+    productoNombre: o.producto_nombre === null || o.producto_nombre === undefined ? null : texto(o.producto_nombre),
+    grupo: booleano(o.grupo),
+    costoCentavos: entero(o.costo_centavos),
+    precioCentavos: entero(o.precio_centavos),
+    porKilo: booleano(o.por_kilo),
+    cartelSacado: booleano(o.cartel_sacado),
   }
 }
 
@@ -198,6 +232,7 @@ export function mapearOferta(v: unknown): Oferta {
     vigenciaDesde: texto(o.vigencia_desde),
     vigenciaHasta: texto(o.vigencia_hasta),
     vigente: booleano(o.vigente),
+    apagada: o.apagada === undefined || o.apagada === null ? null : mapearApagada(o.apagada),
     items: lista(o.items ?? []).map(mapearItem),
     ...(o.grupo === undefined || o.grupo === null ? {} : { grupo: mapearGrupo(o.grupo) }),
     evaluacion: mapearEvaluacion(o.evaluacion),
@@ -254,7 +289,7 @@ export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
       const r = obj(await api.pedir<unknown>('GET', '/api/ofertas/alertas'))
       return lista(r.alertas ?? []).map((a) => {
         const o = obj(a)
-        return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), evaluacion: mapearEvaluacion(o.evaluacion) }
+        return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), apagada: o.apagada === undefined ? false : booleano(o.apagada), evaluacion: mapearEvaluacion(o.evaluacion) }
       })
     },
     async ventasAsociadas(id) {

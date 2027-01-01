@@ -426,8 +426,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
 		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
-	svcCatalogo.ConOfertasVigentes(catalogoofertas.Nuevo(svcOfertas)) // T-NUE-80: la oferta en la ficha del producto
-	svcOfertas.ConComercio(comercio.NombreFantasia)                   // T-PC5-03: encabezado del cartel A4 (RF-16)
+	svcCatalogo.ConOfertasVigentes(catalogoofertas.Nuevo(svcOfertas))  // T-NUE-80: la oferta en la ficha del producto
+	svcCatalogo.ConAlCambiarPrecios(catalogoofertas.Nuevo(svcOfertas)) // RN-25: apaga la que queda bajo el costo
+	svcOfertas.ConComercio(comercio.NombreFantasia)                    // T-PC5-03: encabezado del cartel A4 (RF-16)
+	// RN-25: las que ya estaban bajo el costo se apagan antes de atender. Si falla se arranca igual: al leerlas tampoco rigen.
+	if err := svcOfertas.RevisarTodas(ctx); err != nil {
+		logger.Error("no se pudieron revisar las ofertas bajo el costo", "error", err)
+	}
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	modelosIA := ia.CargarModelos(filepath.Join(cfg.DirConfig, ia.ArchivoModelos), cfgIA, logger)
