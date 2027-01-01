@@ -105,10 +105,11 @@ llave y la ventana de días están en `busqueda`, en `config/features.json`.
 
 ## De dónde salió el último precio
 
-`GET /api/productos` trae `precio_origen`: el origen del último cambio de precio del historial (`MANUAL`, `IMPORTACION`…),
-o `null` si no cambió desde el alta. El costo no cuenta. Con él la lista no marca «Cambió hoy» lo que cambió por la
-importación. Lo lee `OrigenesDePrecio` (`catalogo/adaptadores/sqlite/historial.go`), una consulta por página, por el
-índice `historial_precio_producto`. La ficha (`GET /api/productos/{id}`) no lo trae.
+`GET /api/productos` y `GET` y `PUT /api/productos/{id}` traen `precio_origen`: el origen del último cambio de precio del
+historial (`MANUAL`, `IMPORTACION`…), o `null` si no cambió desde el alta. El costo no cuenta. Con él la lista y la ficha
+no marcan «Cambió hoy» lo que cambió por la importación. Lo lee `OrigenesDePrecio`
+(`catalogo/adaptadores/sqlite/historial.go`), una consulta por página, por el índice `historial_precio_producto`; la ficha
+usa la misma (`OrigenDePrecio`, en el servicio). Si esa lectura falla en la ficha, va `null` y el resto sigue.
 
 ## Lo que avisa a las ofertas (T-NUE-159)
 

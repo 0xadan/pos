@@ -376,7 +376,7 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// RF-12: la ficha muestra de dónde salió la foto, si vino de una fuente de códigos.
-	out := productoDetalleSalida{productoSalida: salidaProducto(p)}
+	out := productoDetalleSalida{productoConOrigenSalida: m.salidaConOrigen(r, p)}
 	if a, err := m.svc.AtribucionFoto(r.Context(), id); err == nil && a != nil {
 		s := salidaAtribucion(*a)
 		out.FotoAtribucion = &s
@@ -392,9 +392,25 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
-// productoDetalleSalida es GET /api/productos/{id}: el producto más la atribución de su foto (null = foto propia o sin foto).
-type productoDetalleSalida struct {
+// productoConOrigenSalida es PUT /api/productos/{id}, que la ficha muestra al guardar: el producto y el origen de su
+// último cambio de precio, como en la lista (RF-37).
+type productoConOrigenSalida struct {
 	productoSalida
+	PrecioOrigen *dominio.OrigenPrecio `json:"precio_origen"`
+}
+
+// salidaConOrigen no falla si no se puede leer el origen: es solo para la nota «Cambió…», y al modificar ya se guardó.
+func (m *manejador) salidaConOrigen(r *http.Request, p dominio.Producto) productoConOrigenSalida {
+	out := productoConOrigenSalida{productoSalida: salidaProducto(p)}
+	if o, err := m.svc.OrigenDePrecio(r.Context(), p.ID); err == nil {
+		out.PrecioOrigen = o
+	}
+	return out
+}
+
+// productoDetalleSalida es GET /api/productos/{id}: suma la atribución de su foto (null = foto propia o sin foto).
+type productoDetalleSalida struct {
+	productoConOrigenSalida
 	FotoAtribucion *atribucionSalida `json:"foto_atribucion"`
 	// ProveedorNombre va solo al Dueño desde un celular, que no tiene abierta la lista de proveedores (T-AND1-02).
 	ProveedorNombre string `json:"proveedor_nombre,omitempty"`
@@ -445,7 +461,7 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, salidaProducto(p))
+	servidor.ResponderJSON(w, http.StatusOK, m.salidaConOrigen(r, p))
 }
 
 func (m *manejador) bajaProducto(w http.ResponseWriter, r *http.Request) {

@@ -34,6 +34,7 @@ import {
   facturarConDudasVistas,
   importeAFacturar,
 } from './cobrosFacturacion'
+import { cobroComoFactura, type CobroRecibido } from './cobrosRecibidos'
 import { avisoDeDuda } from './cobrosRecibidosVista'
 
 function comp(p: Partial<ComprobanteCobro> = {}): ComprobanteCobro {
@@ -395,6 +396,21 @@ describe('accionesCobro: tope de RN-09 con la regla compartida (RN-09, CP-08)', 
     const a = accionesCobro(cobro({ estado: 'ARevisar', montoCentavos: monto }), cuentaConRubro, tope)
     expect(a.facturar).toBe(facturar)
     if (!facturar) expect(a.aviso).toBe('El monto llega al tope de consumidor final: no se factura desde acá.')
+  })
+
+  // ADR 0114: con una parte devuelta la factura sale por lo que quedó, y el servidor compara eso con el tope.
+  it.each([
+    ['lo que quedó no llega al tope', TOPE - 1, true],
+    ['lo que quedó es igual al tope', TOPE, false],
+    ['lo que quedó pasa el tope', TOPE + 1, false],
+  ] as const)('con devolución parcial: %s', (_n, aFacturar, facturar) => {
+    const recibido: CobroRecibido = {
+      id: 1, cuentaCobroId: 1, cuentaNombre: 'MP', operacionId: 'x', montoCentavos: TOPE * 2, fechaPago: '2026-12-22T14:00:00.000Z',
+      tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar', pagoId: null, ventaNumeroTicket: null, e2eFin: null, montoAFacturarCentavos: aFacturar,
+    }
+    const a = accionesCobro(cobroComoFactura(recibido), cuentaConRubro, TOPE)
+    expect(a.facturar).toBe(facturar)
+    expect(a.aviso).toBe(facturar ? null : 'El monto llega al tope de consumidor final: no se factura desde acá.')
   })
 })
 

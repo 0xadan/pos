@@ -22,6 +22,19 @@ func (s *Servicio) Producto(ctx context.Context, id int64) (dominio.Producto, er
 	return s.completarStock(p), err
 }
 
+// OrigenDePrecio es el origen del último cambio de precio de un producto, para su ficha (RF-37); nil si no cambió desde
+// el alta. El costo no cuenta. Mismo criterio que la lista (ProductosConCodigo).
+func (s *Servicio) OrigenDePrecio(ctx context.Context, id int64) (*dominio.OrigenPrecio, error) {
+	origenes, err := s.repo.OrigenesDePrecio(ctx, s.base.Lector(), []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	if o, ok := origenes[id]; ok {
+		return &o, nil
+	}
+	return nil, nil
+}
+
 // Productos lista productos en orden de id según el filtro.
 func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.Producto, error) {
 	if err := s.validarFiltro(&f); err != nil {

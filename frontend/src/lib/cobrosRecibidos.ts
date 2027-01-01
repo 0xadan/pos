@@ -384,5 +384,6 @@ export function cobroComoFactura(c: CobroRecibido): CobroConFactura {
     comprobante: c.comprobante ?? null,
     motivoARevisar: c.motivoARevisar ?? null,
     montoCentavos: c.montoCentavos,
+    ...(c.montoAFacturarCentavos === undefined ? {} : { montoAFacturarCentavos: c.montoAFacturarCentavos }),
   }
 }

@@ -92,8 +92,8 @@ Con una parte devuelta, la lista trae `monto_a_facturar_centavos` y la ventana d
 devolvió entera y no pide nada.
 
 Hay cosas que no se pueden confirmar: el cobro ya es de una venta o de un cobro de cuenta, se devolvió entero, lo que
-quedó alcanza el tope que exige documento o la cuenta no tiene un rubro habilitado. La pantalla es más estricta: compara
-con el tope el monto entero, sin restar lo devuelto.
+quedó alcanza el tope que exige documento o la cuenta no tiene un rubro habilitado. La pantalla (`accionesCobro`) compara
+con el tope ese mismo importe: `monto_a_facturar_centavos` si hubo devolución; si no, el monto.
 
 ### No es venta
 

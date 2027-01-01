@@ -61,7 +61,7 @@ export interface Producto {
   venceEl: string | null
   /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
   codigoPrincipal?: string | null
-  /** Solo en la lista: origen del último cambio de precio del historial (RF-37); null si no cambió desde el alta. */
+  /** En la lista y en la ficha (al abrirla y al guardar): origen del último cambio de precio del historial (RF-37); null si no cambió desde el alta. */
   precioOrigen?: string | null
   /** Marca propia de «Controlar stock» (RF-19). Sin la clave (backend viejo) = false. */
   controlaStock: boolean

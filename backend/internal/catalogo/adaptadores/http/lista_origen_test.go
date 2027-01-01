@@ -63,3 +63,43 @@ func TestAPI_ListaPrecioOrigen(t *testing.T) {
 	cambiar(j, a.jamon(), "precio_kg_centavos", 1_999_900)
 	quiereOrigen("precio por kilo de un pesable", "?tipo=PESABLE", j, "MANUAL")
 }
+
+// U-014 (RF-37, RF-49): la ficha sigue el mismo criterio que la lista, al abrirla y con lo que devuelve «Guardar».
+func TestAPI_FichaPrecioOrigen(t *testing.T) {
+	a := nuevaAPI(t, true)
+	datos := a.yerba("5001")
+	y := id(t, a.pedir("POST", "/api/productos", datos).quiere(t, 201).objeto(t))
+	ruta := fmt.Sprintf("/api/productos/%d", y)
+
+	quiereOrigen := func(paso string, p map[string]any, quiero any) {
+		t.Helper()
+		if v, ok := p["precio_origen"]; !ok || v != quiero {
+			t.Errorf("%s: precio_origen = %v (viene: %v); quiero %v", paso, v, ok, quiero)
+		}
+	}
+	ver := func() map[string]any {
+		t.Helper()
+		return a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t)
+	}
+	guardar := func() map[string]any {
+		t.Helper()
+		a.reloj.Avanzar(time.Minute)
+		return a.pedir("PUT", ruta, datos).quiere(t, 200).objeto(t)
+	}
+
+	quiereOrigen("recién creado", ver(), nil)
+
+	a.reloj.Avanzar(time.Minute)
+	a.pedirMultipart("/api/catalogo/importar/starpos", "a.csv",
+		[]byte(fmt.Sprintf("referencia;nombre;precio\n5001;%s;7777.0\n", datos["nombre"])), `{"actualizar_existentes":true}`).
+		aRespuesta().quiere(t, 200)
+	quiereOrigen("después de importar", ver(), "IMPORTACION")
+
+	datos["precio_venta_centavos"] = 777_700
+	datos["marca"] = "Otra marca"
+	quiereOrigen("guardar sin tocar el precio", guardar(), "IMPORTACION")
+
+	datos["precio_venta_centavos"] = 888_800
+	quiereOrigen("guardar con otro precio", guardar(), "MANUAL")
+	quiereOrigen("la ficha después de cambiarlo a mano", ver(), "MANUAL")
+}

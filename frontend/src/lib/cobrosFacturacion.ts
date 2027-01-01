@@ -54,6 +54,8 @@ export interface CobroConFactura {
   comprobante: ComprobanteCobro | null
   motivoARevisar: MotivoARevisar | null
   montoCentavos?: number
+  /** Solo con devolución: por cuánto sale la factura. Es lo que se compara con el tope, como en el servidor (ADR 0114). */
+  montoAFacturarCentavos?: number
 }
 
 export interface CuentaFacturacion {
@@ -283,8 +285,8 @@ export function accionesCobro(
   const autorizada = c !== null && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial')
   const delCobro = c !== null && c.cobroRecibidoId === cobro.id
   let aviso: string | null = null
-  const montoCobro = cobro.montoCentavos ?? 0
-  const sobreTope = topeCentavos !== null && exigeReceptor(montoCobro, topeCentavos)
+  const aFacturar = cobro.montoAFacturarCentavos ?? cobro.montoCentavos ?? 0
+  const sobreTope = topeCentavos !== null && exigeReceptor(aFacturar, topeCentavos)
   const freno = !libre ? null : cuenta.rubroId === null ? 'sin_rubro' : topeCentavos === null ? 'sin_tope' : null
   if (libre && cuenta.rubroId !== null && sobreTope) aviso = 'El monto llega al tope de consumidor final: no se factura desde acá.'
   if (autorizada && !delCobro) aviso = 'La factura es de la venta: la nota de crédito sale por la devolución.'

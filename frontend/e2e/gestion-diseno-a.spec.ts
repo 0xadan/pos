@@ -92,6 +92,41 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(page.getByTestId('producto-fila').filter({ hasText: YERBA.nombre })).toHaveCount(0)
   })
 
+  // U-014 (RF-37, RF-49): mismo criterio que la lista, también después de «Guardar».
+  test('ficha: no dice «Cambió hoy» por la importación; un precio cambiado a mano, sí', async ({ page }) => {
+    await abrirEmparejada(page)
+    const nombre = `Importado DisA ${Date.now()}`
+    const referencia = String(Date.now()).slice(-9)
+    const id = await asegurarProducto(page, { nombre, referencia, precioCentavos: 100_000 })
+    const r = await page.request.post('/api/catalogo/importar/starpos', {
+      headers: { Origin: ORIGEN },
+      multipart: {
+        archivo: { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(`referencia;nombre;precio\n${referencia};${nombre};1500.0\n`) },
+        opciones: JSON.stringify({ actualizar_existentes: true }),
+      },
+    })
+    expect(r.status()).toBe(200)
+
+    await page.goto(`/#/productos/${id}`)
+    const precio = page.getByTestId('bloque-precio')
+    await expect(precio.locator('#prod-precio')).toHaveValue('1.500')
+    await expect(precio).not.toContainText('Cambió')
+
+    const guardar = async () => {
+      const respuesta = page.waitForResponse((x) => x.request().method() === 'PUT' && x.url().endsWith(`/api/productos/${id}`))
+      await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+      expect((await respuesta).status()).toBe(200)
+      await expect(page.getByTestId('producto-guardado')).toBeVisible()
+    }
+    await page.locator('#prod-marca').fill('Otra')
+    await guardar()
+    await expect(precio).not.toContainText('Cambió')
+
+    await precio.locator('#prod-precio').fill('1600')
+    await guardar()
+    await expect(precio).toContainText('Cambió hoy')
+  })
+
   // RF-12 RF-15 (2.2, 2.3, 2.6, 2.7, 2.10)
   test('ficha: rubro de la categoría, «Se vende», campos de códigos y «Etiqueta»', async ({ page }) => {
     await abrirEmparejada(page)
