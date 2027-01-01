@@ -82,13 +82,14 @@ func (m *manejador) vistaPreviaMerma(w http.ResponseWriter, r *http.Request) {
 	}{(*int64)(v.Stock), (*int64)(v.Queda), (*int64)(v.Perdida)})
 }
 
-// registrarMerma: POST /api/mermas {"producto_id","tipo":"MERMA|CONSUMO_INTERNO","cantidad_milesimas","motivo"} → 201 (RF-51).
+// registrarMerma: POST /api/mermas {"producto_id","tipo":"MERMA|CONSUMO_INTERNO","cantidad_milesimas","motivo","clave_solicitud"?} → 201 (RF-51).
 func (m *manejador) registrarMerma(w http.ResponseWriter, r *http.Request) {
 	var e struct {
-		ProductoID        int64  `json:"producto_id"`
-		Tipo              string `json:"tipo"`
-		CantidadMilesimas int64  `json:"cantidad_milesimas"`
-		Motivo            string `json:"motivo"`
+		ProductoID        int64   `json:"producto_id"`
+		Tipo              string  `json:"tipo"`
+		CantidadMilesimas int64   `json:"cantidad_milesimas"`
+		Motivo            string  `json:"motivo"`
+		ClaveSolicitud    *string `json:"clave_solicitud"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.responderFallo(w, r, dominio.ErrProductoMerma)
@@ -100,7 +101,7 @@ func (m *manejador) registrarMerma(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x, err := m.svc.RegistrarMerma(r.Context(), dominio.PedidoMerma{ProductoID: e.ProductoID, Tipo: tipo,
-		Cantidad: dinero.Milesimas(e.CantidadMilesimas), Motivo: e.Motivo})
+		Cantidad: dinero.Milesimas(e.CantidadMilesimas), Motivo: e.Motivo, ClaveSolicitud: e.ClaveSolicitud})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

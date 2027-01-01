@@ -203,7 +203,8 @@ export interface PrecioSugerido {
 export interface ClienteProductos {
   listar(f?: FiltroProductos): Promise<Producto[]>
   ver(id: number): Promise<Producto>
-  crear(d: DatosProducto): Promise<Producto>
+  /** Con clave, repetir el mismo envío devuelve el producto ya creado; con otros datos, 409 `clave_repetida`. */
+  crear(d: DatosProducto, claveSolicitud?: string): Promise<Producto>
   modificar(id: number, d: DatosProducto): Promise<Producto>
   /** Guarda o borra (null) la fecha de vencimiento (RF-36); la puede cambiar el Cajero. */
   cambiarVencimiento(id: number, venceEl: string | null): Promise<Producto>
@@ -442,8 +443,9 @@ export function crearClienteProductos(api: Api): ClienteProductos {
       return mapearProducto(await api.pedir<unknown>('GET', `/api/productos/${id}`))
     },
 
-    async crear(d) {
-      return mapearProducto(await api.pedir<unknown>('POST', '/api/productos', cuerpoAlta(d)))
+    async crear(d, claveSolicitud) {
+      const cuerpo = cuerpoAlta(d)
+      return mapearProducto(await api.pedir<unknown>('POST', '/api/productos', claveSolicitud === undefined ? cuerpo : { ...cuerpo, clave_solicitud: claveSolicitud }))
     },
 
     async modificar(id, d) {

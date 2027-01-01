@@ -146,7 +146,7 @@ En la pantalla: `frontend/src/components/productos/FormProducto.test.ts`, `Rubro
 | Un dato de la ficha | `frontend/src/components/productos/FormProducto.svelte` y `CamposPanelProducto.svelte`; en el servidor, la fila «Un dato nuevo» del [índice](catalogo.md#dónde-tocar) |
 | El alta desde la caja | `CrearProductoConCodigoTx` y `pos/adaptadores/catalogo/adaptador.go`, en `backend/internal/` |
 | Qué coincide y en qué orden | `catalogo/dominio/busqueda.go` y sus vecinos; no el SQL |
-| Que el alta no se duplique si se corta la respuesta | `frontend/src/lib/altaProducto.ts`: el alta no lleva clave, busca si la anterior entró |
+| Que el alta no se duplique si se corta la respuesta | `frontend/src/lib/altaProducto.ts` repite con la misma `clave_solicitud`; `CrearProductoUnaVez` (`catalogo/servicio/productos.go`) devuelve el ya creado |
 | Por qué se decidió así | `docs/decisiones/0007-modulo-catalogo.md` y `0086-pendientes-de-productos.md` |
 
 ## Alta con costo desde el celular (T-AND1-04, ADR 0147)

@@ -37,8 +37,8 @@ func (*Repositorio) InsertarMerma(ctx context.Context, q db.Ejecutor, m dominio.
 		real = 1
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO merma_consumo (producto_id, usuario_id, dispositivo_id, tipo,
-		cantidad_milesimas, costo_unitario_centavos, costo_real, motivo, fecha_hora) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.ProductoID, m.UsuarioID, dispositivoID, string(m.Tipo), int64(m.Cantidad), int64(m.CostoUnitario), real, m.Motivo, db.Fecha(m.FechaHora))
+		cantidad_milesimas, costo_unitario_centavos, costo_real, motivo, fecha_hora, clave_solicitud) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ProductoID, m.UsuarioID, dispositivoID, string(m.Tipo), int64(m.Cantidad), int64(m.CostoUnitario), real, m.Motivo, db.Fecha(m.FechaHora), m.ClaveSolicitud)
 	if err != nil {
 		return 0, fmt.Errorf("guardar la baja: %w", err)
 	}
@@ -67,6 +67,18 @@ func leerMerma(sc interface{ Scan(...any) error }) (dominio.MermaConsumo, error)
 		return m, fmt.Errorf("fecha de la baja %d: %w", m.ID, err)
 	}
 	return m, nil
+}
+
+// MermaPorClave lee la baja guardada con esa clave de envío; false si no hay.
+func (*Repositorio) MermaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.MermaConsumo, bool, error) {
+	m, err := leerMerma(q.QueryRowContext(ctx, selectMerma+` WHERE m.clave_solicitud = ?`, clave))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, false, nil
+	}
+	if err != nil {
+		return m, false, fmt.Errorf("leer la baja por clave: %w", err)
+	}
+	return m, true, nil
 }
 
 // ObtenerMerma lee una baja por id.

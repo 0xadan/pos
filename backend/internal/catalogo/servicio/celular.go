@@ -28,7 +28,8 @@ const (
 	maxClaveCelular = 100
 )
 
-// SolicitudCelular es una fila de SOLICITUD_CELULAR.
+// SolicitudCelular es una fila de SOLICITUD_CELULAR. También guarda la clave del alta hecha en la PC
+// (CrearProductoUnaVez).
 type SolicitudCelular struct {
 	Clave      string
 	Tipo       string // PRECIO o ALTA

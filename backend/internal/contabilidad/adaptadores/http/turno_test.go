@@ -79,6 +79,7 @@ type api struct {
 	base   *db.Base
 	ventas *falso.Ventas
 	dueno  int64
+	svc    *servicio.Servicio
 }
 
 func nuevaAPI(t *testing.T, conPIN bool) *api {
@@ -106,7 +107,7 @@ func nuevaAPI(t *testing.T, conPIN bool) *api {
 	}
 	mux := servidor.NuevoMux("v-prueba", contabilidadhttp.Rutas(svc, nil))
 	h := servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, nil), nil)
-	return &api{t: t, h: h, base: b, ventas: ventas, dueno: u.ID}
+	return &api{t: t, h: h, base: b, ventas: ventas, dueno: u.ID, svc: svc}
 }
 
 type respuesta struct {

@@ -147,8 +147,8 @@ export interface ProductoPorCodigo {
 export interface ClienteMermas {
   /** GET /api/mermas?desde=&hasta= (siempre explícitos, AAAA-MM-DD en hora de Buenos Aires). */
   listar(periodo: { desde: string; hasta: string }): Promise<ResumenMermas>
-  /** POST /api/mermas. Los errores del contrato llegan como ErrorApi. */
-  darDeBaja(p: PedidoBaja): Promise<BajaMerma>
+  /** POST /api/mermas. Repetir la misma clave devuelve la baja ya anotada. Los errores del contrato llegan como ErrorApi. */
+  darDeBaja(p: PedidoBaja, claveSolicitud: string): Promise<BajaMerma>
   /** GET /api/caja/consultor/{codigo}?origen=lector (sin turno): el producto y, si era una etiqueta, sus gramos. */
   consultarCodigo(codigo: string): Promise<ProductoPorCodigo>
   /** Stock antes y después y lo que se pierde al costo (contrato pendiente en el backend: 404 mientras no exista). */
@@ -178,12 +178,13 @@ export function crearClienteMermas(api: Api): ClienteMermas {
       }
     },
 
-    async darDeBaja(p) {
+    async darDeBaja(p, claveSolicitud) {
       const r = await api.pedir<BajaJSON>('POST', '/api/mermas', {
         producto_id: p.productoId,
         tipo: p.tipo,
         cantidad_milesimas: p.cantidadMilesimas,
         motivo: p.motivo,
+        clave_solicitud: claveSolicitud,
       })
       return mapearBaja(r)
     },

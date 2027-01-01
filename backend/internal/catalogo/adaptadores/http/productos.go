@@ -49,6 +49,8 @@ type productoEntrada struct {
 	ControlStock *string `json:"control_stock"`
 	// MandarEtiquetas solo en la modificación: false = el cambio de precio no encola etiquetas (RF-13).
 	MandarEtiquetas *bool `json:"mandar_etiquetas"`
+	// ClaveSolicitud solo en el alta: repetir el envío devuelve el producto que ya se creó.
+	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
 // opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
@@ -398,7 +400,7 @@ type productoDetalleSalida struct {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb", "control_stock") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb", "control_stock", "clave_solicitud") {
 		return
 	}
 	if !controlStockValido(w, e.ControlStock) {
@@ -408,9 +410,12 @@ func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 		p   dominio.Producto
 		err error
 	)
-	if e.GrupoPrecioID != nil {
+	switch {
+	case e.ClaveSolicitud != nil:
+		p, err = m.svc.CrearProductoUnaVez(r.Context(), e.datos(), e.GrupoPrecioID, *e.ClaveSolicitud)
+	case e.GrupoPrecioID != nil:
 		p, err = m.svc.CrearProductoConGrupo(r.Context(), e.datos(), *e.GrupoPrecioID)
-	} else {
+	default:
 		p, err = m.svc.CrearProducto(r.Context(), e.datos())
 	}
 	if err != nil {

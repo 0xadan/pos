@@ -24,50 +24,46 @@ export interface EntradaAlta {
 }
 
 export interface AltaPendiente {
-  valor: { desde: number; datos: DatosProducto } | null
+  /** La clave de solicitud del alta y cada juego de datos que se mandó con ella sin saber si entró. */
+  valor: { clave: string; enviados: DatosProducto[] } | null
 }
 
-/** Margen por el redondeo de las fechas del servidor. */
-const MARGEN_MS = 2000
+const esRepetida = (x: unknown): boolean => x instanceof ErrorApi && x.codigo === 'clave_repetida'
+/** El servidor contestó que no: seguro que no se guardó. Cualquier otra falla deja la duda. */
+const esRechazo = (x: unknown): boolean => x instanceof ErrorApi && x.estado >= 400 && x.estado < 500
 
-/** El que quedó creado por el alta perdida: mismo nombre, tipo y precio, sin códigos y creado desde ese intento. */
-async function buscarCreado(api: ClienteProductos, previo: NonNullable<AltaPendiente['valor']>): Promise<Producto | undefined> {
-  const d = previo.datos
-  const lista = await api.listar({ texto: d.nombre })
-  return lista.find(
-    (p) =>
-      p.nombre === d.nombre.trim() &&
-      p.tipo === d.tipo &&
-      p.precioVentaCentavos === (d.precioVentaCentavos ?? null) &&
-      p.precioKgCentavos === (d.precioKgCentavos ?? null) &&
-      (p.codigoPrincipal ?? null) === null &&
-      Date.parse(p.createdAt) >= previo.desde - MARGEN_MS,
-  )
+/** El producto que ya se creó con esa clave: repetir lo mismo que se mandó lo devuelve, sin crear otro. */
+async function recuperarCreado(api: ClienteProductos, previo: NonNullable<AltaPendiente['valor']>): Promise<Producto | null> {
+  for (const d of previo.enviados) {
+    try {
+      return await api.crear(d, previo.clave)
+    } catch (x) {
+      if (!esRepetida(x)) throw x
+    }
+  }
+  return null
 }
 
-/** Crea el producto sin repetir un alta que ya entró y cuya respuesta se perdió (el backend no acepta clave). */
+/**
+ * Crea el producto sin repetir un alta que ya entró y cuya respuesta se perdió: el reintento lleva la misma clave. Si
+ * entretanto cambiaron los datos del formulario, se corrige el que ya está creado.
+ */
 async function crearSinRepetir(e: EntradaAlta, datos: DatosProducto): Promise<Producto> {
-  const previo = e.pendiente?.valor ?? null
-  if (previo !== null && previo.datos.nombre === datos.nombre) {
-    const hallado = await buscarCreado(e.productosApi, previo)
-    if (hallado !== undefined) {
-      const igual = JSON.stringify(datos) === JSON.stringify(previo.datos)
-      const p = igual ? hallado : await e.productosApi.modificar(hallado.id, datos)
-      if (e.pendiente) e.pendiente.valor = null
-      return p
-    }
-  }
-  const desde = Date.now()
+  const previo = e.pendiente?.valor ?? { clave: crypto.randomUUID(), enviados: [] }
+  let p: Producto
   try {
-    const p = await e.productosApi.crear(datos)
-    if (e.pendiente) e.pendiente.valor = null
-    return p
+    p = await e.productosApi.crear(datos, previo.clave)
   } catch (x) {
-    if (e.pendiente && x instanceof ErrorApi && x.codigo === 'sin_conexion') {
-      e.pendiente.valor = previo?.datos.nombre === datos.nombre ? previo : { desde, datos }
+    if (!esRepetida(x)) {
+      if (e.pendiente && !esRechazo(x)) e.pendiente.valor = { ...previo, enviados: [...previo.enviados, datos] }
+      throw x
     }
-    throw x
+    const creado = await recuperarCreado(e.productosApi, previo)
+    if (creado === null) throw x
+    p = await e.productosApi.modificar(creado.id, datos)
   }
+  if (e.pendiente) e.pendiente.valor = null
+  return p
 }
 
 export interface ResultadoAlta {

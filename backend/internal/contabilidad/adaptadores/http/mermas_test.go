@@ -2,6 +2,7 @@
 package http_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,9 @@ import (
 	"testing"
 
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/sesion"
 )
@@ -161,6 +165,37 @@ func TestMermas_Errores(t *testing.T) {
 	_ = json.Unmarshal(a.get("/api/mermas").quiere(t, 200).cuerpo, &l)
 	if len(l.Mermas) != 0 {
 		t.Errorf("los rechazos no guardan nada: %+v", l.Mermas)
+	}
+}
+
+// RF-51 (F-044): la misma clave de solicitud no anota la baja ni descuenta stock dos veces.
+func TestMermas_ClaveDeSolicitud(t *testing.T) {
+	a := nuevaAPI(t, true)
+	descuentos := 0
+	a.svc.ConDescuentoMerma(func(context.Context, db.Ejecutor, int64, int64, dominio.TipoMerma, dinero.Milesimas) error {
+		descuentos++
+		return nil
+	})
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	pedir := func(clave string, cant int64, motivo string) respuesta {
+		return a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":%d,"motivo":%q,"clave_solicitud":%q}`, leche, cant, motivo, clave))
+	}
+	primera := bajaDe(t, pedir("b-1", 2000, "Vencida").quiere(t, 201))
+	// También si después el producto se dio de baja: la mercadería ya se había anotado.
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET activo = 0, deleted_at = '2026-12-02T00:00:00.000Z' WHERE id = ?", leche); err != nil {
+		t.Fatal(err)
+	}
+	if otra := bajaDe(t, pedir("b-1", 2000, " Vencida ").quiere(t, 201)); otra != primera {
+		t.Errorf("repetida = %+v; quiero %+v", otra, primera)
+	}
+	const mensaje = "La baja anterior ya se anotó, con otros datos. Si esta es otra, tocá de nuevo."
+	pedir("b-1", 3000, "Vencida").quiereError(t, 409, "clave_repetida", mensaje)
+	pedir("b-1", 2000, "Rota").quiereError(t, 409, "clave_repetida", mensaje)
+	pedir("con espacio", 2000, "Rota").quiereError(t, 400, "datos_invalidos", "La clave de la solicitud no es válida.")
+	var l listaBajas
+	_ = json.Unmarshal(a.get("/api/mermas").quiere(t, 200).cuerpo, &l)
+	if len(l.Mermas) != 1 || descuentos != 1 {
+		t.Errorf("bajas = %d, descuentos de stock = %d; quiero 1 y 1", len(l.Mermas), descuentos)
 	}
 }
 

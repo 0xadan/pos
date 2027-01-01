@@ -13,7 +13,8 @@ import (
 
 // RegistrarMerma da de baja mercadería por pérdida o por consumo del local (RF-51, CP-15). Guarda el costo
 // unitario del momento, el operador y la hora, y descuenta el stock si el producto lo controla (RF-19). No toca la caja
-// ni el arqueo, no pide PIN ni internet.
+// ni el arqueo, no pide PIN ni internet. Con ClaveSolicitud, repetir el envío devuelve la primera baja sin escribir
+// nada; con otros datos, ErrClaveMermaRepetida.
 func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (dominio.MermaConsumo, error) {
 	tipo, err := dominio.ParsearTipoMerma(string(p.Tipo))
 	if err != nil {
@@ -26,12 +27,28 @@ func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (d
 	if p.ProductoID <= 0 {
 		return dominio.MermaConsumo{}, dominio.ErrProductoMerma
 	}
+	if err := dominio.ValidarClaveSolicitud(p.ClaveSolicitud); err != nil {
+		return dominio.MermaConsumo{}, err
+	}
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
 		return dominio.MermaConsumo{}, ErrSinDispositivo
 	}
 	var out dominio.MermaConsumo
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if p.ClaveSolicitud != nil {
+			previa, hay, err := s.repo.MermaPorClave(ctx, tx, *p.ClaveSolicitud)
+			if err != nil {
+				return err
+			}
+			if hay {
+				if previa.ProductoID != p.ProductoID || previa.Tipo != tipo || previa.Cantidad != p.Cantidad || previa.Motivo != motivo {
+					return dominio.ErrClaveMermaRepetida
+				}
+				out = previa
+				return nil
+			}
+		}
 		prod, err := s.repo.ProductoParaMerma(ctx, tx, p.ProductoID)
 		if err != nil {
 			return err
@@ -52,7 +69,7 @@ func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (d
 		id, err := s.repo.InsertarMerma(ctx, tx, dominio.MermaConsumo{
 			ProductoID: prod.ID, UsuarioID: usuario, Tipo: tipo, Cantidad: p.Cantidad,
 			CostoUnitario: prod.Costo, CostoReal: prod.CostoReal, Motivo: motivo,
-			FechaHora: s.reloj.Ahora().UTC().Truncate(time.Millisecond),
+			FechaHora: s.reloj.Ahora().UTC().Truncate(time.Millisecond), ClaveSolicitud: p.ClaveSolicitud,
 		}, disp.ID)
 		if err != nil {
 			return err

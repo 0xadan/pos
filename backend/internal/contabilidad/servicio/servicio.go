@@ -199,6 +199,8 @@ type Repositorio interface {
 	ProductoParaMerma(ctx context.Context, q db.Ejecutor, id int64) (dominio.ProductoMerma, error)
 	// InsertarMerma agrega una baja (solo agregado) y devuelve su id.
 	InsertarMerma(ctx context.Context, q db.Ejecutor, m dominio.MermaConsumo, dispositivoID int64) (int64, error)
+	// MermaPorClave devuelve la baja con esa clave de envío; false si no se usó.
+	MermaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.MermaConsumo, bool, error)
 	// ObtenerMerma devuelve una baja con los nombres; ErrMermaNoExiste si no está.
 	ObtenerMerma(ctx context.Context, q db.Ejecutor, id int64) (dominio.MermaConsumo, error)
 	// ListarMermas devuelve las bajas con fecha en [desde, hasta), la más nueva primero.

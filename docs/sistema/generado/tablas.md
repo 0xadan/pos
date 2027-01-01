@@ -92,7 +92,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | lista_proveedor_item | catalogo | solo agregado | nunca | nunca | 0049 | 0049 | 3 |
 | llm_clave_rechazo | compras_ia | - | sí | sí | 0096 | 0096 | 0 |
 | log_auditoria | shared | solo agregado | nunca | nunca | 0001 | 0001 | 3 |
-| merma_consumo | contabilidad | solo agregado | nunca | nunca | 0043 | 0043 | 3 |
+| merma_consumo | contabilidad | solo agregado | nunca | nunca | 0043 | 0152 | 4 |
 | modelo_cartel | catalogo | no se borra | con límites | nunca | 0060 | 0060 | 5 |
 | modelo_cartel_fijo | ofertas | no se borra | sí | nunca | 0066 | 0113 | 1 |
 | modelo_cartel_predeterminado | ofertas | - | sí | sí | 0066 | 0113 | 0 |
@@ -386,6 +386,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | log_auditoria | log_auditoria_sin_delete | BEFORE DELETE | impide siempre: log_auditoria es de solo agregado |
 | log_auditoria | log_auditoria_sin_reemplazo | BEFORE INSERT | impide a veces: log_auditoria es de solo agregado |
 | log_auditoria | log_auditoria_sin_update | BEFORE UPDATE | impide siempre: log_auditoria es de solo agregado |
+| merma_consumo | merma_consumo_clave_solicitud_alta | BEFORE INSERT | impide a veces: merma_consumo: clave de solicitud repetida |
 | merma_consumo | merma_consumo_sin_delete | BEFORE DELETE | impide siempre: merma_consumo no se borra |
 | merma_consumo | merma_consumo_sin_reemplazo | BEFORE INSERT | impide a veces: merma_consumo no se reemplaza |
 | merma_consumo | merma_consumo_sin_update | BEFORE UPDATE | impide siempre: merma_consumo no se edita |
@@ -632,6 +633,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | lista_proveedor_carga | clave_solicitud | - | en la tabla |
 | lista_proveedor_carga | lista_token | - | en la tabla |
 | lista_proveedor_item | carga_id, producto_id | - | en la tabla |
+| merma_consumo | clave_solicitud | clave_solicitud IS NOT NULL | merma_consumo_clave_solicitud |
 | modelo_cartel | (expresión) | activo = 1 | modelo_cartel_nombre_activo |
 | modelo_etiqueta | (expresión) | activo = 1 | modelo_etiqueta_nombre_activo |
 | modelo_etiqueta | (expresión) | svg IS NULL | modelo_etiqueta_una_clasica |

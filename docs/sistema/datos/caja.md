@@ -32,7 +32,8 @@ erDiagram
   botones no se muevan durante el turno.
 - **`nota_turno`** es un aviso para el turno que sigue. Se marca hecha una sola vez.
   Escrita sin conexión antes de abrir el turno actual, queda sin turno de origen.
-- **`merma_consumo`** es mercadería tirada o usada en el local, con el costo de ese momento.
+- **`merma_consumo`** es mercadería tirada o usada en el local, con el costo de ese momento. `clave_solicitud` (migración
+  0152) es única y evita anotar dos veces la misma baja; queda en NULL en las viejas y en los premios de sorteo.
 
 ## Cuánto efectivo tiene que haber
 

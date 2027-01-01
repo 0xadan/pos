@@ -8,7 +8,6 @@ import { fechaHoraCorta } from './clientesVista'
 import { periodoCompleto } from './fecha'
 import { rangoInvertido } from './rangoFechas'
 import type { BajaMerma, ClienteMermas, PedidoBaja, ResumenMermas, TipoMerma } from './mermasApi'
-import { hoyBA } from './ofertasVista'
 import { pasoBarra } from './barras'
 import { milesimasDeTexto } from './reposicionVista'
 
@@ -226,6 +225,7 @@ export function ubicarError(e: unknown): { campo: CampoError; mensaje: string } 
     if (e.codigo === 'no_existe' || e.codigo === 'producto_inactivo' || e.codigo === 'producto_no_aplica') {
       return { campo: 'producto', mensaje: e.message }
     }
+    if (e.codigo === 'clave_repetida') return { campo: 'general', mensaje: e.message }
     if (e.codigo === 'datos_invalidos') {
       const m = e.message
       if (m.startsWith('Elegí un producto')) return { campo: 'producto', mensaje: m }
@@ -281,36 +281,20 @@ export function crearBusquedaBaja<T>(opciones: {
   }
 }
 
-/** Margen por el redondeo de las fechas del servidor. */
-const MARGEN_BAJA_MS = 2000
-
 /**
- * F-044: la ruta de mermas no acepta clave de solicitud. Si se perdió la respuesta, antes de reintentar la misma baja se
- * mira si quedó anotada desde ese intento; si está, se devuelve esa y no se anota otra.
+ * F-044: la clave de solicitud se conserva hasta que una baja sale bien, así un reintento no la anota dos veces. Si el
+ * servidor dice que esa clave ya se usó con otros datos, la baja anterior había entrado: la próxima lleva una clave nueva.
  */
-export function crearBajaSinRepetir(cliente: Pick<ClienteMermas, 'darDeBaja' | 'listar'>): (p: PedidoBaja) => Promise<BajaMerma> {
-  let perdida: { clave: string; desde: number } | null = null
+export function crearBajaSinRepetir(cliente: Pick<ClienteMermas, 'darDeBaja'>): (p: PedidoBaja) => Promise<BajaMerma> {
+  let clave: string | null = null
   return async (p) => {
-    const clave = JSON.stringify([p.productoId, p.tipo, p.cantidadMilesimas, p.motivo])
-    if (perdida?.clave === clave) {
-      const ahora = new Date()
-      const { mermas } = await cliente.listar({ desde: hoyBA(new Date(perdida.desde)), hasta: hoyBA(ahora) })
-      const desde = perdida.desde
-      const hallada = mermas.find(
-        (m) => m.productoId === p.productoId && m.tipo === p.tipo && m.cantidadMilesimas === p.cantidadMilesimas && m.motivo === p.motivo && Date.parse(m.fechaHora) >= desde - MARGEN_BAJA_MS,
-      )
-      if (hallada !== undefined) {
-        perdida = null
-        return hallada
-      }
-    }
-    const desde = perdida?.clave === clave ? perdida.desde : Date.now()
+    clave ??= crypto.randomUUID()
     try {
-      const baja = await cliente.darDeBaja(p)
-      perdida = null
+      const baja = await cliente.darDeBaja(p, clave)
+      clave = null
       return baja
     } catch (e) {
-      if (e instanceof ErrorApi && e.codigo === 'sin_conexion') perdida = { clave, desde }
+      if (e instanceof ErrorApi && e.codigo === 'clave_repetida') clave = null
       throw e
     }
   }

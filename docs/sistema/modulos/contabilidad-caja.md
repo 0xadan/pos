@@ -112,8 +112,9 @@ diferencia se puede dar por cerrada solo con una nota.
   cobro si el reloj de la PC se atrasó en el medio. El único que corta es el Cierre X que se pide «hasta» un momento.
 - **Un movimiento nuevo de plata tiene que entrar en `componentes`** (`contabilidad/adaptadores/sqlite/movimientos.go`).
   Si no, aparece como sobrante o faltante en cada cierre.
-- **Las mermas y las notas no llevan clave contra repetidos.** Si se pierde la respuesta y se vuelve a tocar, quedan
-  dos. Lo de las mermas ya estaba anotado como F-044 en `docs/auditoria/INFORME_FRONTEND.md`.
+- **Las notas no llevan clave contra repetidos.** Si se pierde la respuesta y se vuelve a tocar, quedan dos. Las mermas
+  sí: `POST /api/mermas` acepta `clave_solicitud`. Repetida devuelve la primera baja sin descontar stock de nuevo; con
+  otros datos, 409 `clave_repetida`. Sin clave, cada pedido es una baja.
 - **La lista de deudores y la de mermas se imprimen en el momento**, sin pasar por la cola: si la impresora no está, dan
   error y no se reintentan. Los demás papeles de este módulo van por la cola.
 

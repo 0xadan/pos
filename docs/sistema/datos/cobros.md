@@ -40,7 +40,7 @@ erDiagram
   `dispositivo_id`, migración 0135). El cobro por QR o transferencia no pasa por acá: su intento o su espera ya lo dicen.
   Solo de agregado, con disparadores.
 - **`solicitud_celular`** guarda la clave de cada cambio de precio o alta que hace un celular (migración 0134), para que un
-  corte no lo repita. Solo de agregado.
+  corte no lo repita. También la del alta de producto hecha en la PC, pese al nombre. Solo de agregado.
 - **`cuenta_cobro`** es una cuenta donde entra plata: una de Mercado Pago (`MP`) o una cargada a mano
   (`MANUAL`): una terminal, o una cuenta que recibe transferencias. Cada terminal a mano es una cuenta propia.
   La cuenta define con qué CUIT se factura.

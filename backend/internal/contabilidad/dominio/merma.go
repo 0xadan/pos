@@ -83,6 +83,8 @@ type MermaConsumo struct {
 	CostoReal     bool
 	Motivo        string
 	FechaHora     time.Time
+	// ClaveSolicitud es la clave del envío; solo se usa al guardar (nil = sin clave).
+	ClaveSolicitud *string
 }
 
 // Costo es la pérdida de esta baja: costo unitario × cantidad (RN-06, redondeo mitad lejos de cero).
@@ -96,6 +98,8 @@ type PedidoMerma struct {
 	Tipo       TipoMerma
 	Cantidad   dinero.Milesimas
 	Motivo     string
+	// ClaveSolicitud hace que repetir el envío devuelva la primera baja; nil = sin clave.
+	ClaveSolicitud *string
 }
 
 // VistaPreviaMerma es lo que pasaría con un producto si se diera de baja. Stock y Queda son nil sin control de stock

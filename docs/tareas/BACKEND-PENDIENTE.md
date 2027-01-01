@@ -24,9 +24,9 @@ Antes de programar uno, mirá si toca el documento maestro: en ese caso primero 
 - **Falta el backend.** Hoy la duda llega recién con el rechazo: `POST /api/cobros-recibidos/{id}/facturar` responde 409 `pago_anotado` con `motivos` y `candidatos`, y la pantalla abre una segunda ventana. La lámina I-Facturar-o-no-es-venta dibuja una sola.
 - Lo que haría falta: que la lista (`GET /api/cobros-recibidos`) o una lectura por cobro entregue los `motivos` y `candidatos` de un cobro «A revisar» sin pedir el PIN ni facturar nada (solo lectura, sin salida nueva a Mercado Pago: la consulta de devolución sigue yendo después del PIN, ADR 0114). Con eso la pantalla abre directo «Puede ser un pago que ya anotaste».
 
-## Alta de producto y baja de merma: clave de solicitud (auditoría 2026-12-26, F-043 y F-044)
-- **Falta el backend.** `POST /api/productos` y `POST /api/mermas` no aceptan `clave_solicitud`. Con la respuesta perdida, la pantalla evita repetir mirando si ya quedó (mismo nombre, tipo y precio y sin códigos; misma merma), solo mientras no se salga del formulario.
-- Lo que haría falta: `clave_solicitud` única en las dos rutas, como el ajuste de stock (repetirla devuelve lo primero; con otros datos, 409). El alta de oferta (F-045) tiene el mismo hueco y hoy compara título, tipo, productos y fechas.
+## Alta de oferta: clave de solicitud (auditoría 2026-12-26, F-045)
+- **Falta el backend.** El alta de oferta no acepta `clave_solicitud`. Con la respuesta perdida, la pantalla evita repetir mirando si ya quedó una con el mismo título, tipo, productos y fechas.
+- Lo que haría falta: `clave_solicitud` única, como el alta de producto y la baja de mercadería (repetirla devuelve lo primero; con otros datos, 409).
 
 ## Copias de seguridad: marcar las que ya se borraron (auditoría 2026-12-27, D13)
 - **Falta el backend.** `GET /api/backups` (`backups/adaptadores/http/rutas.go`, `backupJSON`) trae `archivo` aunque el recorte de D13 ya haya borrado el archivo: la fila queda y la lista la muestra como una copia normal. La pantalla no puede distinguirla.

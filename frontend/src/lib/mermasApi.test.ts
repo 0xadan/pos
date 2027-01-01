@@ -102,24 +102,24 @@ describe('mermasApi: darDeBaja (RF-51, CP-15)', () => {
 
   it('POST /api/mermas con el cuerpo exacto y devuelve la baja creada', async () => {
     const { pedir, api } = falsa(creada)
-    const r = await crearClienteMermas(api).darDeBaja({ productoId: 11, tipo: 'CONSUMO_INTERNO', cantidadMilesimas: 350, motivo: 'Uso del local' })
+    const r = await crearClienteMermas(api).darDeBaja({ productoId: 11, tipo: 'CONSUMO_INTERNO', cantidadMilesimas: 350, motivo: 'Uso del local' }, 'b-1')
     expect(pedir.mock.calls[0].slice(0, 3)).toEqual([
       'POST',
       '/api/mermas',
-      { producto_id: 11, tipo: 'CONSUMO_INTERNO', cantidad_milesimas: 350, motivo: 'Uso del local' },
+      { producto_id: 11, tipo: 'CONSUMO_INTERNO', cantidad_milesimas: 350, motivo: 'Uso del local', clave_solicitud: 'b-1' },
     ])
     expect(r).toMatchObject({ id: 3, productoId: 11, pesable: true, tipo: 'CONSUMO_INTERNO', cantidadMilesimas: 350, costoCentavos: 294_000, costoReal: true })
   })
 
   it('un 201 con importes no enteros es un error', async () => {
     const malo = { ...creada, costo_centavos: 2940.5 }
-    await expect(crearClienteMermas(falsa(malo).api).darDeBaja({ productoId: 11, tipo: 'MERMA', cantidadMilesimas: 1, motivo: 'Roto' })).rejects.toThrow()
+    await expect(crearClienteMermas(falsa(malo).api).darDeBaja({ productoId: 11, tipo: 'MERMA', cantidadMilesimas: 1, motivo: 'Roto' }, 'b-1')).rejects.toThrow()
   })
 
   it('deja pasar el 409 producto_inactivo', async () => {
     const e = new ErrorApi('producto_inactivo', 'Ese producto está dado de baja.', 409)
     const pedir = vi.fn().mockRejectedValue(e)
-    await expect(crearClienteMermas({ pedir } as unknown as Api).darDeBaja({ productoId: 1, tipo: 'MERMA', cantidadMilesimas: 1, motivo: 'Roto' })).rejects.toBe(e)
+    await expect(crearClienteMermas({ pedir } as unknown as Api).darDeBaja({ productoId: 1, tipo: 'MERMA', cantidadMilesimas: 1, motivo: 'Roto' }, 'b-1')).rejects.toBe(e)
   })
 })
 

@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Producto devuelve un producto (también de baja).
@@ -159,16 +160,27 @@ func (s *Servicio) sinRepetidos(ctx context.Context, tx db.Ejecutor, d dominio.D
 // precio_actualizado_en es la hora del alta (criterio 8). Costo > 0 = real
 // (criterio 15).
 func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (dominio.Producto, error) {
-	return s.crearProducto(ctx, d, nil)
+	return s.crearProducto(ctx, d, nil, "")
 }
 
 // CrearProductoConGrupo es CrearProducto con el producto ya dentro de un grupo de precio (RF-93): el alta
 // toma el precio, el costo y el costo real del grupo o, si el grupo está vacío, el grupo toma los del alta.
 func (s *Servicio) CrearProductoConGrupo(ctx context.Context, d dominio.DatosProducto, grupoID int64) (dominio.Producto, error) {
-	return s.crearProducto(ctx, d, &grupoID)
+	return s.crearProducto(ctx, d, &grupoID, "")
 }
 
-func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, grupoID *int64) (dominio.Producto, error) {
+// CrearProductoUnaVez es el alta con la clave del envío (RNF-08), con grupo de precio o sin él (nil): repetirla devuelve
+// el producto que ya se creó, sin escribir nada; con otros datos es clave_repetida. La clave queda en SOLICITUD_CELULAR,
+// que comparte con el alta del celular.
+func (s *Servicio) CrearProductoUnaVez(ctx context.Context, d dominio.DatosProducto, grupoID *int64, clave string) (dominio.Producto, error) {
+	if !solicitud.ClaveValida(clave) {
+		return dominio.Producto{}, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
+	}
+	return s.crearProducto(ctx, d, grupoID, clave)
+}
+
+// crearProducto crea el producto; clave "" = sin control de repetidos.
+func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, grupoID *int64, clave string) (dominio.Producto, error) {
 	d, err := dominio.ValidarProducto(d)
 	if err != nil {
 		return dominio.Producto{}, err
@@ -176,11 +188,30 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 	if grupoID != nil && !dominio.PuedeAgruparse(d.Tipo) {
 		return dominio.Producto{}, dominio.ErrSoloNormales
 	}
+	huella, err := huellaCelular("ALTA_PC", d, grupoID)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
 	var p dominio.Producto
 	err = s.enTxConPrecios(ctx, func(ctx context.Context, tx db.Ejecutor) error {
-		var err error
-		p, err = s.crearProductoTx(ctx, tx, d, grupoID)
-		return err
+		if clave == "" {
+			var err error
+			p, err = s.crearProductoTx(ctx, tx, d, grupoID)
+			return err
+		}
+		previa, repetida, err := s.solicitudPrevia(ctx, tx, clave, huella)
+		if err != nil {
+			return err
+		}
+		if repetida {
+			p, err = s.repo.LeerProducto(ctx, tx, previa.ProductoID)
+			return err
+		}
+		if p, err = s.crearProductoTx(ctx, tx, d, grupoID); err != nil {
+			return err
+		}
+		return s.anotarSolicitud(ctx, tx, SolicitudCelular{Clave: clave, Tipo: solicitudAlta, ProductoID: p.ID,
+			Huella: huella, PrecioCentavos: precioDeVenta(p)})
 	})
 	if err != nil {
 		return dominio.Producto{}, fmt.Errorf("crear producto: %w", err)
