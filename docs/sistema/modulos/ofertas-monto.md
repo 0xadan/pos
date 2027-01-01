@@ -43,7 +43,7 @@ desde cada camino que carga un producto (escaneo, botón o búsqueda, pesable, `
 No se marcan, y por eso no reciben el descuento (aunque sí sumen para llegar al importe):
 
 - un pack, un importe libre, un renglón sin costo real, una etiqueta con importe impreso;
-- un pesable cargado por importe tecleado (D1 del plan, pendiente de la propuesta 0196). El pesable **por gramos** sí.
+- un pesable cargado por importe tecleado (RN-18). El pesable **por gramos** sí.
 
 `AgregarProducto` junta unidades solo si el producto y el renglón tienen las mismas marcas. Una unidad de un producto que
 salió de la oferta va en otro renglón.

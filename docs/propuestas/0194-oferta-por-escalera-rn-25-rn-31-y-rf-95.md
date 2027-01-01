@@ -1,8 +1,15 @@
 # Propuesta 0194 — Oferta por escalera: RN-25, RN-31, 7.2 y RF-95
 
-- Estado: propuesta, pendiente de aprobación del Dueño. Se siguió con la opción recomendada en cada punto (por delegación del 2026-12-31, `docs/tareas/DELEGADO-20261231.md`, filas 15, 20, 24, 38 y 39). Los puntos (a) a (d) ya están en el código; el maestro sigue en v3.65.
+- Estado: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67
 - Detectada en: T-NUE-158
 - Sección del documento maestro: RN-25, RN-31, RF-95, 7.2 (entidad `OFERTA`)
+
+## Resolución (2027-01-01)
+Cada punto se comprobó contra el código. Donde el texto propuesto no coincidía, el maestro dice lo que hace el código.
+
+
+- Aplicados los puntos 1 a 4. Corregido el 4: la copia del celular lleva título, vigencia y días también de la oferta por categoría y del descuento por monto, no solo de la escalera.
+- 5.1 y 5.3 quedan como están en el sistema, sin texto en el maestro. 5.2 se aplicó en RN-31: el aviso lo ve también el Cajero, sin costo ni margen.
 
 ## Motivo
 - (a) RN-25 no dice qué pasa con una escalera cuando un escalón queda bajo el costo. Cada escalón es un precio distinto: si se dejan algunos prendidos, el cliente y la caja ven un cartel que no coincide con lo que se cobra.

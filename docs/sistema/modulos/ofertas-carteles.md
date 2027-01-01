@@ -73,7 +73,7 @@ vigentes de la cola.
   miden.
 - **La escalera** tiene un solo modelo, `escalera` (vertical de 80 mm), que no sale de la lista de fijos: no se puede sacar,
   ni se predetermina, ni admite uno subido (da «Esta oferta usa su propio cartel.»). Lleva un renglón por escalón, «2 o más
-  $1.750 c/u», y «Llevando 1: $X» (pregunta abierta en la [propuesta 0194](../../propuestas/0194-oferta-por-escalera-rn-25-rn-31-y-rf-95.md)).
+  $1.750 c/u», y «Llevando 1: $X».
   La versión del cartel suma los escalones solo en este tipo. El texto de WhatsApp lista los escalones en orden, con el precio
   entre `*` para la negrita.
 - **La oferta por categoría** tiene el modelo `categoria` (vertical de 80 mm y A4), con la misma regla que la escalera: no se

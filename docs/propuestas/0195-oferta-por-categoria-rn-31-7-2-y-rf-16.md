@@ -1,11 +1,20 @@
 # Propuesta 0195 — Oferta por categoría: RN-31, 7.2 y RF-14
 
-- Estado: pendiente del Dueño. Se siguió con la opción recomendada en cada punto (por delegación del 2026-12-31,
-  `docs/tareas/DELEGADO-20261231.md`, filas 26 a 30, 42 a 44, 51 a 52 y 54 a 60). Lo que está en el código es lo que
-  dicen los puntos «Texto propuesto». El maestro sigue en v3.65.
+- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; queda pendiente la lámina del cartel A4 de a 2
 - Detectada en: T-NUE-159 (análisis `docs/tareas/T-NUE-159/01-analisis.md`, huecos 1 a 16; decisiones en el plan).
 - Sección del documento maestro: RN-31 (oferta por categoría), RF-14, 7.2 (entidad `OFERTA` y `OFERTA_PARTICIPANTE`),
   RN-18 (grupos en disputa) y RN-21 (auditoría).
+
+## Resolución (2027-01-01)
+Cada punto se comprobó contra el código. Donde el texto propuesto no coincidía, el maestro dice lo que hace el código.
+
+
+- Aplicados los puntos 1 a 8. El 9 ya estaba en el maestro. El 10 es contrato de la API: está en `docs/sistema/`, no en el maestro.
+- Corregido el 2: una categoría sin productos que cumplan no se **activa**, pero el borrador sí se guarda.
+- Corregido el 4: se compara con el precio **normal** de hoy, no con el de la oferta.
+- Corregido el 8: `costo_centavos` vale 0 sin costo real (no `NULL`), y existe el motivo `PRECIO_LIBRE` (descuento por monto).
+- Las preguntas 1, 3, 4 y 5 quedan como funciona hoy.
+- **Queda para el Dueño:** ¿aprobás la lámina del cartel A4 de a 2 por hoja, apaisado (`P-Cartel-categoria-A4-de-a-2`)?
 
 ## Motivo
 El maestro ya tiene la oferta por categoría en RN-31, la entidad `OFERTA_PARTICIPANTE` en 7.2 y la acción

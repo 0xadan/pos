@@ -118,8 +118,7 @@ El evento lleva solo ids; los datos se leen al imprimir.
 ## Tablas propias
 
 Ocho, en la migración `backend/migrations/0151_sorteo.sql`: `sorteo`, `sorteo_premio`, `sorteo_cupon`, `sorteo_numero`,
-`sorteo_anulacion`, `sorteo_impresion`, `sorteo_resultado` y `sorteo_retiro`. Dos no están en la 7.2 del maestro
-(`sorteo_cupon` y `sorteo_impresion`; propuesta 0197). Las de registro son de solo agregado con triggers; `sorteo` no se
+`sorteo_anulacion`, `sorteo_impresion`, `sorteo_resultado` y `sorteo_retiro`. Están en la 7.2 del maestro. Las de registro son de solo agregado con triggers; `sorteo` no se
 borra, y `sorteo_impresion` solo cambia `impreso_en`, una vez. El esquema completo está en
 [columnas](../generado/columnas.md) y [tablas](../generado/tablas.md).
 

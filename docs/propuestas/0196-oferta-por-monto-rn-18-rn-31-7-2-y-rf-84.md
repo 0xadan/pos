@@ -1,13 +1,21 @@
 # Propuesta 0196 — Oferta por monto: RN-18, RN-31, RF-84, 7.2 y 10.5
 
-- Estado: pendiente del Dueño. Se siguió con la opción recomendada en cada punto (por delegación del 2027-01-01,
-  `docs/tareas/DELEGADO-20261231.md`, filas 31 a 37, 63, 64 y 73 a 76). Lo que está en el código es lo que dicen los
-  puntos «Texto propuesto». El maestro sigue en v3.65.
+- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; quedan pendientes las láminas y el aviso en el celular
 - Detectada en: T-NUE-160 (análisis `docs/tareas/T-NUE-160/01-analisis.md`, huecos 1 a 16; plan `02-plan.md`, D1 a D6;
   láminas `laminas.md`, «Para que mire el Dueño»).
 - Sección del documento maestro: RN-18 (descuento por monto), RN-31 (piso por producto), RF-84 (aviso), RF-14, 7.2
   (columnas de `item_venta` y `oferta`, tabla nueva) y 10.5 (llave `oferta_monto_aviso_pb`).
 - Decisión de arquitectura: `docs/decisiones/0156-oferta-por-monto-marcas-al-cargar-y-devolucion-recalculada.md`.
+
+## Resolución (2027-01-01)
+Cada punto se comprobó contra el código. Donde el texto propuesto no coincidía, el maestro dice lo que hace el código.
+
+
+- Aplicados los puntos 1 a 7 y, del 8, el orden de los medios en la devolución parcial. El alta rápida ya la cubre RN-31 (sin costo real no participa).
+- Corregido el 2: el ahorro también descuenta el otro descuento por monto que el ticket ya tenga.
+- Corregido el 5: lo que el cliente conserva vale su precio **sin** el descuento por monto.
+- Las preguntas 1, 2, 3 y 5 de las láminas quedan como funciona hoy.
+- **Queda para el Dueño:** ¿aprobás las láminas de `docs/tareas/T-NUE-160/laminas.md`? ¿Querés el aviso «Le faltan…» también en el celular (pide código)?
 
 ## Motivo
 El maestro ya dice que el descuento por monto se calcula al final, sobre los renglones que no tienen otra oferta, y
