@@ -135,7 +135,7 @@
     convieneRetiro?: boolean
     onHacerRetiro?: () => void
     onCerrarRetiro?: () => void
-    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño), salvo el del retiro, que nunca la tapa. */
+    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño), salvo los del tope y del retiro, que nunca la tapan. */
     avisosSalud?: readonly Aviso[]
     onVerAvisosSalud?: () => void
     onCerrarSalud?: () => void
@@ -395,8 +395,8 @@
 {/snippet}
 
 {#if saludPrincipal}
-  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Va en la banda solo sin otro aviso; el del retiro
-       queda detrás. -->
+  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Va en la banda solo sin otro aviso; los del
+       tope y del retiro quedan detrás. -->
   <div class="mx-3 mb-2.5 flex shrink-0 gap-2" data-testid="aviso-salud">
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       {@render lineaSalud(saludPrincipal)}

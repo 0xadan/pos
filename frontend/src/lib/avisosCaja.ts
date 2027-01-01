@@ -20,7 +20,7 @@ export interface RepartoAvisos<T> {
   tiposOcultos: TipoAviso[]
   /** El aviso de la zona, sin contar los que se ven siempre. */
   principal: TipoAviso | null
-  /** El aviso del sistema: en la banda si no hay ningún otro (el del retiro queda detrás); si no, entre los ocultos. */
+  /** El aviso del sistema: en la banda si no hay ningún otro (los del tope y del retiro quedan detrás); si no, entre los ocultos. */
   salud: 'banda' | 'oculta' | 'nada'
   saludALaVista: boolean
   ofertaALaVista: boolean
@@ -35,7 +35,9 @@ export function repartoAvisos<T extends { tipo: TipoAviso }>(avisos: readonly T[
   const fijos = orden.filter(tapado)
   const resto = orden.filter((a) => !tapado(a))
   const principal = resto[0]?.tipo ?? null
-  const salud = !e.haySalud ? 'nada' : fijos.length === 0 && (principal === null || principal === 'retiro') ? 'banda' : 'oculta'
+  // El recordatorio de recategorización dura semanas: si tapara al aviso del sistema, una copia fallida no se vería.
+  const cedeASalud = principal === null || principal === 'tope' || principal === 'retiro'
+  const salud = !e.haySalud ? 'nada' : fijos.length === 0 && cedeASalud ? 'banda' : 'oculta'
   const delResto = salud === 'banda' ? 0 : Math.min(1, resto.length)
   const visibles = [...fijos, ...(e.verTodos ? resto : resto.slice(0, delResto))]
   return {

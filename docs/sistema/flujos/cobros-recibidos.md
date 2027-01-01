@@ -53,6 +53,7 @@ igual.
 **3. El Cierre Z muestra qué va a facturar.** `frontend/src/components/cierre/FacturasDeCobros.svelte` lista tres
 grupos: los que se facturan, los que quedan a revisar y los que no se facturan porque la cuenta tiene la automática
 apagada o entraron antes de prenderla. Es una vista previa (`VistaPreviaCierre`): no escribe nada.
+Para avisar del tope suma lo que va a salir en cada factura: el monto menos lo devuelto.
 
 **4. Al cerrar se piden.** `PedirFacturasDelCierre` (`backend/internal/pagos/servicio/facturas_cierre.go`) corre dentro
 de la transacción del cierre. Repite los controles, publica `CobroRecibidoFacturacionPedida` por cada cobro sin dudas y

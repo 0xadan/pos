@@ -638,6 +638,28 @@ func TestVistaPreviaCierre_TopeSumaLoYaPedido_RN02(t *testing.T) {
 	}
 }
 
+// RN-02 ADR 0114: de un cobro devuelto en parte con la factura ya pedida, el tope suma lo que va a salir en la factura.
+func TestVistaPreviaCierre_TopeRestaLoDevuelto_RN02(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	var pedido map[string]dinero.Centavos
+	e.svc.ConProyeccionTope(func(_ context.Context, extra map[string]dinero.Centavos) ([]dominio.AvisoTope, error) {
+		pedido = extra
+		return nil, nil
+	})
+	cobro := e.cvu(101, 110_000)
+	e.cerrar() // sin procesar el outbox: queda pedida
+	e.abrirTurno()
+	e.sql(`UPDATE cobro_recibido SET monto_devuelto_centavos = 30000 WHERE id = ?`, cobro)
+	e.cvu(102, 220_000)
+	v, err := e.svc.VistaPreviaCierre(e.ctx)
+	if err != nil || v.YaPedidas.Cantidad != 1 || v.SeFacturan.Cantidad != 1 {
+		t.Fatalf("vista previa = %+v, %v", v, err)
+	}
+	if pedido[cuit1] != 300_000 {
+		t.Fatalf("sumado = %d; quiero 300000 (80000 + 220000)", pedido[cuit1])
+	}
+}
+
 // ADR 0109 RN-04: anulada entera la factura del cobro, ya no frena la venta anotada después por el mismo monto.
 func TestAnotarDespues_CobroAnuladoConNCNoRetiene(t *testing.T) {
 	e := nuevoEntornoCierre(t)

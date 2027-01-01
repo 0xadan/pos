@@ -40,10 +40,6 @@ Antes de programar uno, mirá si toca el documento maestro: en ese caso primero 
 - **Falta el backend.** La primera ventana «¿Facturar este cobro?» muestra el total que entró aunque haya devolución parcial. `GET /api/cobros-recibidos` trae `monto_devuelto_centavos` pero no `monto_a_facturar_centavos` (que solo sale en los `motivos` del 409 `pago_anotado`).
 - Lo que haría falta: sumar `monto_a_facturar_centavos` (monto menos devuelto, `MontoAFacturar` de `pagos/dominio`) a cada cobro de la lista, cuando hay devolución. Así la ventana dice lo que va a salir, antes de confirmar. Sin cambio de rutas ni de errores.
 
-## Cierre Z: la vista previa del tope suma el monto entero de un cobro devuelto en parte (auditoría 2026-12-27, D20)
-- **Falta el backend.** `VistaPreviaCierre` (`pagos/servicio/facturas_cierre.go`) suma `e.cobro.Monto` al tope de cada CUIT. Con un cobro devuelto en parte, la proyección cuenta lo que ya se devolvió y se muestra más de lo que va a salir.
-- Lo que haría falta: sumar `MontoAFacturar()` en esa proyección (y en el monto de las facturas pedidas), igual que el worker. Con prueba que compare la vista previa con lo que el cierre pide.
-
 ## Pantalla: cobro recibido unido a un cobro de deuda
 
 - **Falta en pantalla.** `etiquetaVinculoCobro` (`frontend/src/lib/cobrosRecibidos.ts`) y `TablaCobros.svelte` dicen «una venta» cuando hay `pago_id` sin número de venta. Desde el ADR 0083 eso también es un cobro de deuda (`Alt+W`): el texto tiene que nombrar los dos casos.

@@ -282,7 +282,7 @@ func (s *Servicio) PedirFacturasDelCierre(ctx context.Context, tx db.Ejecutor, v
 			return out, err
 		}
 		out.Pedidas = append(out.Pedidas, e.cobro.ID)
-		out.Monto += e.cobro.Monto
+		out.Monto += e.cobro.MontoAFacturar()
 	}
 	return out, s.resolverSinOpciones(ctx, tx)
 }
@@ -301,11 +301,11 @@ func (s *Servicio) VistaPreviaCierre(ctx context.Context) (dominio.VistaCierre, 
 		}
 		for _, e := range plan.pedir {
 			sumar(&v.SeFacturan, e, "")
-			extra[e.cuit] += e.cobro.Monto
+			extra[e.cuit] += e.cobro.MontoAFacturar()
 		}
 		for _, e := range plan.yaPedidas {
 			sumar(&v.YaPedidas, e, "")
-			extra[e.cuit] += e.cobro.Monto
+			extra[e.cuit] += e.cobro.MontoAFacturar()
 		}
 		for _, e := range plan.sinFacturar {
 			sumar(&v.SinFacturar, e, e.duda.motivo)

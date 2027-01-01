@@ -188,6 +188,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **El recordatorio de recategorización ya no tapa los avisos del sistema en la caja.** En enero y julio podía dejar escondido que había fallado la copia de seguridad. Ahora se ve primero el aviso del sistema y el recordatorio queda en «Ver 1 aviso más».
+- **El aviso del tope en el Cierre Z ya no cuenta lo que devolviste.** Si un cobro con la factura pedida tenía una devolución parcial, se sumaba entero; ahora suma solo lo que se va a facturar.
 - **Dar de baja mercadería no se confirma mientras carga el producto leído.** Antes, si confirmabas justo después de leer el código, podía darse de baja el producto anterior.
 - **Si se reinicia la caja con una deuda esperando el pago por QR, la ventana de espera vuelve siempre.** A veces no se abría sola. El pago entraba igual a la cuenta.
 - **El Cajero ya no puede cambiar la categoría de varios productos juntos,** ni dar de baja o reactivar una categoría. La pantalla no se lo ofrecía, pero el servidor lo aceptaba.

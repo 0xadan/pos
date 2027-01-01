@@ -95,7 +95,8 @@ Para un texto suelto alcanza con `avisoCaja`, o `avisarBien` si es una buena not
 (`stores/modalesCaja.svelte.ts`). Un aviso con botones o prioridad propia lleva:
 
 1. **`lib/avisosCaja.ts`**: su tipo en `TipoAviso` y su lugar en `PRIORIDAD_AVISOS`. Nada va antes que `qr`, que es plata
-   cobrada sin ticket.
+   cobrada sin ticket. El aviso del sistema no está en esa lista: se ve solo sin otro aviso, salvo `tope` y `retiro`, que le
+   ceden el lugar (`repartoAvisos`).
 2. **`components/caja/CajaAvisos.svelte`**: la propiedad, su renglón en `candidatos`, su nombre en `NOMBRE_AVISO` y su
    dibujo.
 3. **`views/CajaPC.svelte`**: pasarle el dato, que sale de un store.

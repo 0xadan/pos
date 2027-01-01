@@ -118,6 +118,15 @@ describe('repartoAvisos: qué se ve en la zona única', () => {
     expect(repartoAvisos(de(), { haySalud: false, verTodos: false }).salud).toBe('nada')
   })
 
+  it('el recordatorio de recategorización (RF-70), que dura semanas, no tapa el aviso del sistema (RF-75): queda detrás', () => {
+    const r = repartoAvisos(de('tope', 'retiro'), { haySalud: true, verTodos: false })
+    expect(r).toMatchObject({ salud: 'banda', saludALaVista: true, ocultos: 2, tiposOcultos: ['tope', 'retiro'] })
+    expect(tipos(r)).toEqual([])
+    expect(tipos(repartoAvisos(de('tope'), { haySalud: true, verTodos: true }))).toEqual(['tope'])
+    // Sin aviso del sistema, el recordatorio se ve como siempre.
+    expect(tipos(repartoAvisos(de('tope', 'retiro'), { haySalud: false, verTodos: false }))).toEqual(['tope'])
+  })
+
   it('con «Ver N avisos más» se ven todos, los que no se tapan primero', () => {
     const r = repartoAvisos(de('retiro', 'qr', 'error'), { haySalud: false, verTodos: true })
     expect(tipos(r)).toEqual(['error', 'qr', 'retiro'])
