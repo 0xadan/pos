@@ -72,6 +72,12 @@ describe('precio cambiado (1.7): días de calendario en Buenos Aires', () => {
     expect(textoCambioDePrecio({ createdAt: alta, precioActualizadoEn: alta }, ahora)).toBe('')
     expect(textoCambioDePrecio({ createdAt: '2026-12-01T12:00:00Z', precioActualizadoEn: alta }, ahora)).toBe('Cambió hoy')
   })
+  it('lo que cambió por la importación no dice «Cambió»; lo demás, sí (U-014)', () => {
+    const p = { createdAt: '2026-12-01T12:00:00Z', precioActualizadoEn: '2026-12-14T12:00:00Z' }
+    expect(textoCambioDePrecio({ ...p, precioOrigen: 'IMPORTACION' }, ahora)).toBe('')
+    expect(textoCambioDePrecio({ ...p, precioOrigen: 'MANUAL' }, ahora)).toBe('Cambió hoy')
+    expect(textoCambioDePrecio({ ...p, precioOrigen: null }, ahora)).toBe('Cambió hoy')
+  })
 })
 
 describe('«Marcar varios»: tocar el renglón (RF-62)', () => {

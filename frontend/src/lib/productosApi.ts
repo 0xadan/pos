@@ -61,6 +61,8 @@ export interface Producto {
   venceEl: string | null
   /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
   codigoPrincipal?: string | null
+  /** Solo en la lista: origen del último cambio de precio del historial (RF-37); null si no cambió desde el alta. */
+  precioOrigen?: string | null
   /** Marca propia de «Controlar stock» (RF-19). Sin la clave (backend viejo) = false. */
   controlaStock: boolean
   /** Si el stock se controla de verdad (marca propia o de la categoría, con el control global prendido; RN-05). */
@@ -80,6 +82,7 @@ export type DatosProducto = Omit<
   | 'proveedorNombre'
   | 'costoReal'
   | 'precioActualizadoEn'
+  | 'precioOrigen'
   | 'activo'
   | 'createdAt'
   | 'updatedAt'
@@ -281,6 +284,7 @@ function mapearProducto(v: unknown): Producto {
     venceEl: textoONulo(o.vence_el),
     ...('stock_minimo' in o ? { stockMinimo: enteroONulo(o.stock_minimo) } : {}),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
+    ...('precio_origen' in o ? { precioOrigen: textoONulo(o.precio_origen) } : {}),
     ...('foto_atribucion' in o ? { fotoAtribucion: mapearAtribucion(o.foto_atribucion) } : {}),
     ...('grupo_precio' in o ? { grupoPrecio: mapearGrupoDeProducto(o.grupo_precio) } : {}),
   }

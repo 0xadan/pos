@@ -34,13 +34,16 @@ func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.
 	return ps, err
 }
 
-// ProductoConCodigo es un producto de la lista de gestión con su código principal (nil si no tiene códigos).
+// ProductoConCodigo es un producto de la lista de gestión con su código principal (nil si no tiene códigos) y el
+// origen de su último cambio de precio (nil si no cambió desde el alta).
 type ProductoConCodigo struct {
 	dominio.Producto
 	CodigoPrincipal *string
+	PrecioOrigen    *dominio.OrigenPrecio
 }
 
-// ProductosConCodigo es Productos con el código principal de cada uno, leído en la misma lectura (T-DIS-06, RF-12).
+// ProductosConCodigo es Productos con el código principal y el origen del precio de cada uno, leídos en la misma
+// lectura (T-DIS-06, RF-12, RF-37).
 func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([]ProductoConCodigo, error) {
 	if err := s.validarFiltro(&f); err != nil {
 		return nil, err
@@ -59,11 +62,18 @@ func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([
 		if err != nil {
 			return err
 		}
+		origenes, err := s.repo.OrigenesDePrecio(ctx, q, ids)
+		if err != nil {
+			return err
+		}
 		out = make([]ProductoConCodigo, len(ps))
 		for i, p := range ps {
 			out[i].Producto = s.completarStock(p)
 			if c, ok := cods[p.ID]; ok {
 				out[i].CodigoPrincipal = &c
+			}
+			if o, ok := origenes[p.ID]; ok {
+				out[i].PrecioOrigen = &o
 			}
 		}
 		return nil

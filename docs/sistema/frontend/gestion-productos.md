@@ -86,6 +86,8 @@ desde Compras, solo para el alta). Un campo que se carga al crear va en las dos.
 - **En un producto guardado, cambiar el costo propone un precio, no lo escribe.** Por eso `BloquePrecioProducto` guarda
   datos en variables comunes, que no disparan nada al cambiar, y lee otros con `untrack` (leer sin quedar pendiente de
   ese dato).
+- **«Cambió hace…» no sale si lo último fue la importación** (`textoCambioDePrecio`, `lib/productosVista.ts`). Depende de
+  `precioOrigen`, que viene solo en la lista: la ficha sí muestra la fecha.
 - **Lo escrito y lo leído no buscan igual.** Lo leído con el lector va como código exacto e incluye los dados de baja.
 - **El aumento se aplica con la huella de la vista previa:** un código que identifica lo que se mostró. Si cambió un
   precio, el servidor lo rechaza; un costo cambiado lo nota solo si se pidió aumentar costos. Cambiar cualquier filtro

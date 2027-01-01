@@ -67,9 +67,12 @@ export function textoPrecioCambiado(iso: string, ahora: Date = new Date()): stri
   return 'hace más de un año'
 }
 
-/** «Cambió hace 3 días», o nada si nunca cambió (el backend deja la fecha del precio igual a la del alta). */
-export function textoCambioDePrecio(p: Pick<Producto, 'precioActualizadoEn' | 'createdAt'>, ahora: Date = new Date()): string {
-  if (p.precioActualizadoEn === p.createdAt) return ''
+/**
+ * «Cambió hace 3 días», o nada si nunca cambió (el backend deja la fecha del precio igual a la del alta) o si lo último
+ * fue la importación, que cambia todo el catálogo junto (U-014).
+ */
+export function textoCambioDePrecio(p: Pick<Producto, 'precioActualizadoEn' | 'createdAt' | 'precioOrigen'>, ahora: Date = new Date()): string {
+  if (p.precioActualizadoEn === p.createdAt || p.precioOrigen === 'IMPORTACION') return ''
   const t = textoPrecioCambiado(p.precioActualizadoEn, ahora)
   return t === '' ? '' : `Cambió ${t}`
 }

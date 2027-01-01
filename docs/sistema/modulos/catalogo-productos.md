@@ -103,6 +103,13 @@ llave y la ventana de días están en `busqueda`, en `config/features.json`.
 - «Precios sin cambiar» (`desactualizados.go`, en Informes) mira `precio_actualizado_en`. El plazo por defecto son 30
   días (`precio_desactualizado_dias`). Confirmar el mismo precio no lo renueva.
 
+## De dónde salió el último precio
+
+`GET /api/productos` trae `precio_origen`: el origen del último cambio de precio del historial (`MANUAL`, `IMPORTACION`…),
+o `null` si no cambió desde el alta. El costo no cuenta. Con él la lista no marca «Cambió hoy» lo que cambió por la
+importación. Lo lee `OrigenesDePrecio` (`catalogo/adaptadores/sqlite/historial.go`), una consulta por página, por el
+índice `historial_precio_producto`. La ficha (`GET /api/productos/{id}`) no lo trae.
+
 ## Lo que avisa a las ofertas (T-NUE-159)
 
 - Cambiar el costo o el precio, cambiar la categoría o dar de baja un producto avisa a `ofertas` dentro de la misma
@@ -134,6 +141,8 @@ En `backend/internal/`:
 - `catalogo/servicio/busqueda_test.go`, `busqueda_tolerante_test.go`, `busqueda_precalentado_test.go` y
   `productos_busqueda_test.go`; el orden y la tolerancia, en `catalogo/dominio/busqueda_tolerante_test.go`.
 - `catalogo/servicio/categorizacion_test.go` y `desactualizados_test.go`.
+- `catalogo/adaptadores/http/lista_origen_test.go` y `catalogo/adaptadores/sqlite/historial_internal_test.go`: el
+  origen del último precio en la lista y que use el índice.
 
 En la pantalla: `frontend/src/components/productos/FormProducto.test.ts`, `RubrosCategorias.test.ts`, y en
 `frontend/e2e/`, `productos-ficha-correcciones.spec.ts`, `productos-categorias-varios.spec.ts` y `sinonimos.spec.ts`.

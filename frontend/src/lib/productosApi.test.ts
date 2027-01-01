@@ -155,6 +155,10 @@ describe('productosApi: lista con filtros nuevos (RF-12, RF-13)', () => {
     expect(llamada(f, 0)).toEqual({ url: '/api/productos', metodo: 'GET', cuerpo: undefined })
     expect(ps).toEqual([PRODUCTO])
   })
+  it('trae el origen del último cambio de precio (U-014)', async () => {
+    const f = fetchFalso(respuesta(200, [{ ...PRODUCTO_JSON, precio_origen: 'IMPORTACION' }, { ...PRODUCTO_JSON, precio_origen: null }]))
+    expect((await productos(f).listar()).map((p) => p.precioOrigen)).toEqual(['IMPORTACION', null])
+  })
 
   it('manda texto, rubro_id, marca, proveedor_id, categoria_id e incluir_bajas, codificados', async () => {
     const f = fetchFalso(respuesta(200, []))

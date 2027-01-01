@@ -171,6 +171,8 @@ type Repositorio interface {
 	ProductosPorPrefijoBarra(ctx context.Context, q db.Ejecutor, prefijo string) (map[int64]bool, error)
 	// CodigosPrincipales: menor código de unidad o, sin unidad, menor código de pack, por producto (sin N+1).
 	CodigosPrincipales(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]string, error)
+	// OrigenesDePrecio: origen del último cambio de precio por producto, sin contar el costo; sin cambios, no vuelve.
+	OrigenesDePrecio(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.OrigenPrecio, error)
 	ContarProductosActivos(ctx context.Context, q db.Ejecutor, categoriaID int64) (int, error)
 	// BuscarRepetidos revisa referencia, genérico y PLU contra los demás activos.
 	BuscarRepetidos(ctx context.Context, q db.Ejecutor, d dominio.DatosProducto, exceptoID int64) (Unicidad, error)

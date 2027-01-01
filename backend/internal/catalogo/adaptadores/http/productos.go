@@ -313,6 +313,8 @@ func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroPro
 type productoListaSalida struct {
 	productoSalida
 	CodigoPrincipal *string `json:"codigo_principal"`
+	// PrecioOrigen es el origen del último cambio de precio (RF-37); null si no cambió desde el alta.
+	PrecioOrigen *dominio.OrigenPrecio `json:"precio_origen"`
 }
 
 func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +345,7 @@ func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]productoListaSalida, 0, len(ps))
 	for _, p := range ps {
-		out = append(out, productoListaSalida{productoSalida: salidaProducto(p.Producto), CodigoPrincipal: p.CodigoPrincipal})
+		out = append(out, productoListaSalida{productoSalida: salidaProducto(p.Producto), CodigoPrincipal: p.CodigoPrincipal, PrecioOrigen: p.PrecioOrigen})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
