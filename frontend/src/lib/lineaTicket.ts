@@ -64,11 +64,11 @@ export function llevaOferta(it: ItemTicket, items: readonly ItemTicket[]): boole
 }
 
 /** El descuento sale de varias líneas a la vez: se muestra una sola vez, sumado. */
-const seJunta = (it: ItemTicket): boolean => esAjusteOferta(it) && (it.ofertaTipo === 'CANTIDAD' || it.ofertaTipo === 'COMBO')
+const seJunta = (it: ItemTicket): boolean => esAjusteOferta(it) && (it.ofertaTipo === 'CANTIDAD' || it.ofertaTipo === 'ESCALERA' || it.ofertaTipo === 'COMBO')
 
 /**
  * Orden de dibujo, igual que el ticket impreso (backend: `RenglonesConOfertas`). Las líneas que entraron en la misma oferta
- * por cantidad o combo van juntas, desde el lugar de la primera, y el descuento una sola vez debajo de la última, con el
+ * por cantidad, escalera o combo van juntas, desde el lugar de la primera, y el descuento una sola vez debajo de la última, con el
  * id del primer ajuste. Los demás ajustes de oferta van debajo de su línea; el resto conserva su orden. Descarta el
  * AJUSTE anulado, de cantidad 0 (AD-8).
  */

@@ -86,7 +86,7 @@ de avisos](../frontend/caja.md#sumar-un-aviso-a-la-banda).
 
 ## Ofertas
 
-Son cuatro tipos: por precio, por cantidad («2 por $3.500»), combo y venta cruzada (llevando A, descuento en B).
+Son cinco tipos: por precio, por cantidad («2 por $3.500»), escalera («2 o más a $1.750 c/u»), combo y venta cruzada (llevando A, descuento en B).
 
 1. La oferta **por precio** se pone al agregar el producto (`ConOferta` y `ConOfertaPorKilo`, en
    `pos/dominio/ofertas.go`): cambia el precio del renglón. En cantidad y combo, el mismo paso solo **marca** el
@@ -99,6 +99,15 @@ Son cuatro tipos: por precio, por cantidad («2 por $3.500»), combo y venta cru
    menos juegos de una para que entre mejor la otra. Cada unidad entra
    en una sola oferta, y todo el descuento sale en `AJUSTE`. Excepción: un pesable cargado por importe toma la
    oferta por kilo más barata.
+
+4. La **escalera** no cambia el precio del renglón: lo marca con la oferta, como la de cantidad, y el descuento va en `AJUSTE`
+   («Oferta: título»). Cuenta las unidades de sus líneas (un pack no cuenta; un pesable no entra), busca el escalón de ese
+   total y cada línea baja `importe − ImporteLinea(precio del escalón, cantidad)`: exacto por línea, sin prorrateo. En un
+   grupo suman las unidades de todos sus productos. En el reparto de RN-18 (`mejorConMenosJuegos`) cada **unidad** es un
+   juego: se prueban n unidades, de las libres hasta 0, y todas van al escalón de n. Menos que el primer escalón no
+   descuenta. En un grupo, una línea más barata que todos los escalones cuenta como unidad solo si algún escalón le sirve a
+   otro producto del grupo. Una escalera terminada o apagada conserva lo descontado, topeado con `topes`, y no toma
+   unidades nuevas. No hay aviso «llevando uno más» y el renglón no dice «(N veces)».
 
 Los pasos 2 y 3 se rehacen cada vez que entra o sale un producto. Una oferta que terminó con el ticket abierto
 **se mantiene** para lo que ya estaba cargado: el cliente paga lo que vio.
@@ -121,6 +130,10 @@ nada.
 - **Nota** sale impresa en el ticket. **Seña de reconocimiento** no se imprime: es para saber de quién es un
   ticket en espera («la señora del perro»). Se llama igual que la seña de plata y no tiene nada que ver: una es
   la columna `sena` de la venta y la otra un renglón de tipo `SENA`.
+
+**Descuento a mano bajo el margen (RN-31).** La previa (`pos/servicio/ajustes.go`) avisa, con el nombre del producto, si un
+renglón con oferta queda bajo su costo más el margen mínimo. No frena, y no trae costos ni márgenes (RN-21). Si falla, se
+registra y sale sin aviso.
 
 ## Tickets en espera
 

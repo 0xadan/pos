@@ -26,7 +26,7 @@ func (it ItemVenta) esAjusteOferta() bool {
 
 // seJunta: el descuento sale de varias líneas a la vez, así que se muestra una sola vez.
 func (it ItemVenta) seJunta() bool {
-	return it.esAjusteOferta() && it.ItemAjustadoID != nil && (it.OfertaTipo == OfertaCantidad || it.OfertaTipo == OfertaCombo)
+	return it.esAjusteOferta() && it.ItemAjustadoID != nil && (it.OfertaTipo == OfertaCantidad || it.OfertaTipo == OfertaCombo || it.OfertaTipo == OfertaEscalera)
 }
 
 // RenglonesConOfertas ordena las líneas activas para mostrarlas: las que entraron en la misma oferta CANTIDAD o COMBO

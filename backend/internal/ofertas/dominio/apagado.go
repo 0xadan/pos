@@ -21,7 +21,7 @@ type Apagada struct {
 }
 
 // BajoCosto dice si el precio de la oferta quedó por debajo del costo sobre su conjunto mínimo, sin comisión (igual no
-// apaga). Solo suma costos reales: uno estimado cuenta $0. Precio y por cantidad se miran producto por producto (en un
+// apaga). Solo suma costos reales: uno estimado cuenta $0. Precio, por cantidad y escalera (con su escalón más barato) se miran producto por producto (en un
 // grupo alcanza con uno; se informa el de mayor costo); combo y cruzada, por el conjunto. Motivo y Desde quedan vacíos.
 func BajoCosto(o Oferta) (Apagada, bool, error) {
 	costoDe := func(it ItemOferta, cant dinero.Milesimas) (dinero.Centavos, error) {
@@ -31,7 +31,10 @@ func BajoCosto(o Oferta) (Apagada, bool, error) {
 		return dinero.ImporteLinea(it.CostoCentavos, cant)
 	}
 
-	if o.Tipo == TipoPrecio || o.Tipo == TipoCantidad {
+	if o.Tipo == TipoPrecio || o.Tipo == TipoCantidad || o.Tipo == TipoEscalera {
+		if o.Tipo == TipoEscalera { // una unidad al escalón más barato; bajo el costo se apaga entera
+			o.PrecioCentavos = o.precioMasBarato()
+		}
 		cant := dinero.Milesimas(1000)
 		if o.Tipo == TipoCantidad {
 			cant = dinero.Milesimas(o.CantidadMinima * 1000)

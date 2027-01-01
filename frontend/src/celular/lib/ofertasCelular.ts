@@ -92,6 +92,8 @@ const cuerpo = (d: DatosOferta) => ({
 export function nombreOferta(o: Pick<OfertaCelular, 'titulo' | 'tipo' | 'producto' | 'pesable' | 'precio' | 'cantidadMinima'>): string {
   // Un título puesto en la PC se respeta.
   if (o.producto === '' || (o.titulo !== '' && o.titulo !== o.producto)) return o.titulo
+  // La escalera no tiene un precio solo (RN-30).
+  if (o.tipo === 'ESCALERA') return o.titulo || o.producto
   if (o.tipo === 'CANTIDAD') return `${o.cantidadMinima} ${o.producto} por ${plata(o.precio)}`
   return `${o.producto} a ${plata(o.precio)}${o.pesable ? ' el kilo' : ''}`
 }

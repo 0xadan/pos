@@ -18,6 +18,13 @@ const DOS = '2-digit'
 
 /** «2026-01-05». */
 export const fechaEnAR = formato('en-CA', { year: 'numeric', month: DOS, day: DOS })
+const DIAS_EN_PLURAL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos']
+/** «Martes y jueves», de los días elegidos de una oferta (1 = lunes … 7 = domingo). */
+export function textoDiasElegidos(dias: readonly number[]): string {
+  const n = dias.map((d) => DIAS_EN_PLURAL[d - 1] ?? String(d))
+  const t = n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : (n[0] ?? '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
 /** «00:05». */
 export const horaAR = formato('es-AR', { hour: DOS, minute: DOS, hourCycle: 'h23' })
 /** «00:05:09». */

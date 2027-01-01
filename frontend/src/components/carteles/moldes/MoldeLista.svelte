@@ -6,6 +6,7 @@
   import { BLANCO, BORDE, L, R, T, W, badge, pie, precio, tach, type El } from './dibujo'
   import { TEXTOS_CARTEL, datosCartel, rangoFechas } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
+  import { formatearPantalla } from '../../../lib/dinero'
 
   interface Props {
     lista: Partes[]
@@ -54,6 +55,19 @@
       const lineas = partir(d.n !== null && !dosPorUno ? `${d.n} × ${nombre}` : nombre, ancho)
       const extra = (lineas.length - 1) * INTERLINEA
       for (const [i, linea] of lineas.entries()) o.push(T(BORDE, y + 5 + i * INTERLINEA, linea, LETRA, { maxw: ancho }))
+      if (p.tipo === 'ESCALERA') {
+        // Lámina P-Lista-ofertas-escalera: «Llevando 1» y un renglón por escalón, sin tachado.
+        let fila = y + extra + 9.5
+        o.push(T(BORDE, fila, `Llevando 1: ${formatearPantalla(p.antes_centavos ?? p.productos[0]?.precio_normal_centavos ?? 0)}`, 3.4, { b: false }))
+        const xPrecio = XD - W('c/u', 3.25) - 1.25
+        for (const e of p.escalones ?? []) {
+          fila += 8.9
+          o.push(T(BORDE, fila, `${e.cantidad_desde} o más`, 4), T(xPrecio, fila, formatearPantalla(e.precio_centavos), 8.5, { a: 'end', maxw: 38 }), T(XD, fila, 'c/u', 3.25, { a: 'end' }))
+        }
+        y = fila + 2.5
+        o.push(L(0, y, VW, y, 0.6))
+        continue
+      }
       // Abajo del nombre: a la izquierda de cuánto es o el precio de antes; a la derecha, el precio grande.
       const base = y + extra + 17
       if (dosPorUno) o.push(...badge(BORDE + 0.2, base - 4, '2x1', 4.4, 1).els, T(BORDE, base, 'las dos', 3.4, { b: false }))

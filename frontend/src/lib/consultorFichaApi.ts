@@ -21,6 +21,11 @@ export async function consultarFichaExtra(api: Api, codigo: string, origen: Orig
   return { stock: r.stock ?? null, grupo: r.grupo ?? null, oferta: r.oferta ?? null }
 }
 
+/** La oferta de una escalera trae un tramo por escalón, separados por « · »: va uno por renglón. */
+export function tramosOferta(texto: string): string[] {
+  return texto.split(' · ')
+}
+
 /** Renglones de la ficha: cada uno solo si hay algo que decir (auditoría U-034; propuesta 0161-3 para el grupo). */
 export function renglonesFicha(e: FichaExtraConsultor): [string, string][] {
   const l: [string, string][] = []

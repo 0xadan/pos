@@ -39,7 +39,10 @@ func (a Adaptador) OfertaDeProducto(ctx context.Context, q db.Ejecutor, producto
 		}
 		c := &servicio.OfertaDeProducto{ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo),
 			CantidadMinima: o.CantidadMinima, Hasta: o.VigenciaHasta}
-		if o.Tipo != ofertasdominio.TipoCruzada {
+		for _, e := range o.Escalones {
+			c.Escalones = append(c.Escalones, servicio.EscalonDeProducto{CantidadDesde: e.CantidadDesde, PrecioCentavos: e.PrecioCentavos})
+		}
+		if o.Tipo != ofertasdominio.TipoCruzada && o.Tipo != ofertasdominio.TipoEscalera {
 			precio := o.PrecioCentavos
 			c.PrecioCentavos = &precio
 		}

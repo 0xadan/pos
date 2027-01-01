@@ -87,6 +87,8 @@ type PreviaAjuste struct {
 	TotalActualCentavos dinero.Centavos
 	AjusteCentavos      dinero.Centavos // con signo: negativo en un descuento
 	TotalNuevoCentavos  dinero.Centavos
+	// OfertaBajoMargen nombra los renglones con oferta que el descuento deja bajo el margen (RN-31); nunca nil.
+	OfertaBajoMargen []string
 }
 
 // PreviaAjuste calcula el recargo o descuento sobre una copia del ticket con
@@ -121,6 +123,14 @@ func (s *Servicio) PreviaAjuste(ctx context.Context, p AgregarAjustePedido) (Pre
 			TotalActualCentavos: v.TotalFinalCentavos,
 			AjusteCentavos:      item.ImporteCentavos,
 			TotalNuevoCentavos:  copia.TotalFinalCentavos,
+			OfertaBajoMargen:    []string{},
+		}
+		if p.Tipo == dominio.AjusteDescuento {
+			nombres, err := s.ofertasBajoMargen(ctx, q, v, &copia)
+			if err != nil {
+				return err
+			}
+			out.OfertaBajoMargen = append(out.OfertaBajoMargen, nombres...)
 		}
 		return nil
 	})

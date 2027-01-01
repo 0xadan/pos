@@ -17,9 +17,15 @@ import (
 type Adaptador struct{ svc *posservicio.Servicio }
 
 var (
-	_ ofservicio.Ventas        = (*Adaptador)(nil)
-	_ ofservicio.VentasDetalle = (*Adaptador)(nil)
+	_ ofservicio.Ventas          = (*Adaptador)(nil)
+	_ ofservicio.VentasDetalle   = (*Adaptador)(nil)
+	_ ofservicio.VentasPorTicket = (*Adaptador)(nil)
 )
+
+// UnidadesPorTicket son las unidades que llevó cada venta con la oferta.
+func (a *Adaptador) UnidadesPorTicket(ctx context.Context, ofertaID int64) ([]int64, error) {
+	return a.svc.UnidadesPorTicketDeOferta(ctx, ofertaID)
+}
 
 // VendidoPorOferta es lo vendido en las líneas de cada oferta.
 func (a *Adaptador) VendidoPorOferta(ctx context.Context) (map[int64]dinero.Milesimas, error) {

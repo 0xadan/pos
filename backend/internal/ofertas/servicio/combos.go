@@ -63,6 +63,12 @@ type Ventas interface {
 	ResultadoVentas(ctx context.Context, ofertaID int64, disparadores []int64, margenMinimoPB dinero.PuntosBasicos) (ResultadoVentas, error)
 }
 
+// VentasPorTicket es la parte opcional del puerto Ventas que necesita «Cómo le fue» de una escalera.
+type VentasPorTicket interface {
+	// UnidadesPorTicket da las unidades que llevó con la oferta cada venta confirmada que la tiene.
+	UnidadesPorTicket(ctx context.Context, ofertaID int64) ([]int64, error)
+}
+
 // ConVentas configura el puerto Ventas y los umbrales de los combos sugeridos.
 func (s *Servicio) ConVentas(v Ventas, cfg dominio.ConfigCombos) *Servicio {
 	s.ventas, s.combos = v, cfg
@@ -489,6 +495,8 @@ type ResultadoOferta struct {
 	// SinOferta es lo que se habría ganado en esos días al ritmo anterior y a precio normal (T-NUE-82); nil si
 	// no venía vendiendo.
 	SinOferta *dinero.Centavos
+	// TicketsPorEscalon es solo de una escalera (RF-93).
+	TicketsPorEscalon []dominio.TicketsEscalon
 }
 
 // Resultado devuelve los avisos de la oferta (SQLite) y sus ventas y margen (puerto Ventas). Un borrador no tiene.
@@ -531,6 +539,13 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 		Final:           g.Estado == EstadoFinalizada || g.VigenciaHasta.Before(s.ahora()),
 		AvisosMostrados: mostrados, AvisosAceptados: aceptados, VentasAsociadas: v.VentasAsociadas, MargenMinimoPB: g.MargenMinimoPB,
 		Oferta: v.Oferta, Conjunto: v.Conjunto, Avisos: v.Avisos}
+	if d, ok := s.ventas.(VentasPorTicket); ok && g.Tipo == dominio.TipoEscalera {
+		unidades, err := d.UnidadesPorTicket(ctx, id)
+		if err != nil {
+			return ResultadoOferta{}, err
+		}
+		res.TicketsPorEscalon = dominio.TicketsPorEscalon(g.Escalones, unidades)
+	}
 	if d, ok := s.ventas.(VentasDetalle); ok {
 		vendido, err := d.VendidoPorOferta(ctx)
 		if err != nil {

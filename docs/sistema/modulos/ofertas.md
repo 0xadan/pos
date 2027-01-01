@@ -51,13 +51,19 @@ Si el costo de un producto pasa el precio de la oferta, **se apaga sola** (RN-25
 - Una oferta guardada con PIN por debajo del piso no se apaga (pregunta abierta en la [propuesta 0193](../../propuestas/0193-oferta-apagada-seguimiento-y-rn-25.md)).
 - Al arrancar, `RevisarTodas` guarda el apagado de las que ya estaban bajo el costo. Si falla, se registra y el servidor arranca igual.
 
+**La escalera** (T-NUE-158, [ADR 0154](../../decisiones/0154-oferta-por-escalera-en-ajuste-y-unidad-a-unidad.md)) mira cada escalón por unidad (`EscalonEvaluado`). El piso se controla en cada uno: uno por debajo pide PIN, igual que la oferta sola, y queda en `OFERTA_BAJO_PISO` con los escalones. En un grupo de precio usa el **mayor costo** y el **menor precio normal** de sus productos (RN-31). La evaluación general es la del escalón más barato, y cumple el piso solo si cumplen todos. Un escalón bajo el costo apaga la escalera entera (`BajoCosto` mira el más barato), y el cartel lo anuncia una sola vez.
+
 ### Qué valida cada tipo
 
 `Validar` (`ofertas/dominio/oferta.go`) es la lista completa. Lo que más sorprende:
 
 - Un producto de precio libre no entra en ninguna, porque no tiene precio del cual descontar.
 - Uno por peso entra solo en una de precio (por kilo) o en una cruzada.
-- Una de todo un grupo de precio puede ser de precio o por cantidad, nada más.
+- Una de todo un grupo de precio puede ser de precio, por cantidad o escalera, nada más.
+- Una escalera tiene de 1 a 3 escalones: cantidades de 2 a 100.000, cada una mayor que la anterior, y precios mayores que
+  $0 y cada vez más bajos. Un producto por peso o de precio libre no entra. Un pack sí se guarda, pero en la caja sus
+  unidades no cuentan. «Menor al precio normal» se mira aparte (`ValidarContraPrecioNormal`): en el alta, en la edición sin
+  ventas, al simular y al activar, no en `Validar`, que también corre con ventas.
 
 ### Ofertas de grupo
 
@@ -100,6 +106,8 @@ nuevo que «no anda» puede ser un adaptador que no lo implementa.
 `grep '| ofertas |' docs/sistema/generado/tablas.md`. Los modelos de cartel que sube el Dueño (`modelo_cartel`) son de
 `catalogo`.
 
+Los escalones de una escalera van en `oferta_escalon` (hasta 3, desde 2 unidades, por unidad; migración 0148). Al editar una sin ventas se borran y se vuelven a insertar.
+
 El apagado bajo el costo vive en `oferta_apagada` (una fila por cada vez que se apagó, migración 0147) y en `oferta.bajo_piso_autorizada`, que marca la oferta guardada con PIN por debajo del piso.
 
 ## Rutas
@@ -139,6 +147,9 @@ tiene que poder leer las ofertas **sin internet y sin IA**.
   duplicar.
 - **Los borradores del asistente nunca pasan por debajo del piso**, ni con PIN.
 - **Una apagada sigue `ACTIVA`.** «Ya lo saqué» cierra el aviso del cartel; no la prende ni la apaga. Para prenderla hay que guardarla corregida.
+- **Con ventas, los escalones no se editan.** Igual que el precio: si hace falta otro, se termina y se hace una nueva. El escalón que alcanzó una venta no se guarda: se deduce de sus unidades (ADR 0154).
+- **«Cómo le fue» de una escalera** (`tickets_por_escalon`) cuenta las unidades marcadas o ajustadas por la oferta, menos lo devuelto. Si otra oferta ganó el precio de esa unidad, igual cuenta en la escalera (desvío aceptado en T-NUE-158; ver `docs/ideas.md`).
+- **Si un producto de la escalera pasa a pesable, precio libre o pack**, la caja deja de contarlo para la escalera (un pack nunca cuenta); lo ya cargado conserva su precio. La ficha no rechaza un pack: la escalera lo guarda.
 - **Terminar es definitivo** y no pide PIN.
 - **El PIN se comprueba antes de abrir la transacción**: es lento a propósito, y adentro frenaría a toda la base.
 - **El margen mínimo no se cambia desde Configuración**, y una oferta con ventas se queda con el que tenía.
@@ -151,6 +162,8 @@ En `backend/internal/ofertas/`: `ofertas/dominio/oferta_test.go`, `piso_test.go`
 
 En `backend/cmd/server/`: `ofertas_test.go`, `combos_test.go` y `asistente_oferta_test.go`. En `frontend/e2e/`:
 `ofertas.spec.ts`, `ofertas-kilo.spec.ts`, `combos.spec.ts`, `publicar.spec.ts` y `caja-ofertas.spec.ts`.
+
+La escalera (CP-133, CP-143, RN-18, RN-25, RN-30, RN-31): `ofertas/dominio/escalera_test.go`, `pos/dominio/ofertas_escalera_test.go` y `ofertas_escalera_disputa_test.go`, `margen_ajuste_test.go`; `cmd/server/ofertas_escalera_test.go`, `migrations/oferta_escalera_test.go` (0148) y `compras_ia/adaptadores/herramientas/escalera_test.go`. En la pantalla, `frontend/src/lib/ofertasEscalera.test.ts`, `celular/lib/noAplican.test.ts` y `frontend/e2e/oferta-escalera.spec.ts`.
 
 ## Dónde tocar
 
@@ -175,3 +188,5 @@ En `backend/cmd/server/`: `ofertas_test.go`, `combos_test.go` y `asistente_ofert
 ## Copia para el celular (T-AND2-01, ADR 0148)
 
 `GET /api/celular/copia/ofertas` (`ParaCopia` en `ofertas/servicio/caja.go`) da las ofertas vigentes con sus días y productos, sin margen ni quién la armó. El celular elige cuál rige con las mismas reglas que la caja (`frontend/src/celular/lib/copia.ts`). Las apagadas (RN-25) no van: `ParaCopia` las deja afuera.
+
+Las escaleras no van en `ofertas`: el celular no las aplica sin sistema. Van aparte, en `no_aplican` (RF-95), solo con id, título, vigencia y días, para avisar que no rigen. `noAplicanDe` (`frontend/src/celular/lib/copia.ts`) las junta y `Vender` las muestra debajo del ticket. La ficha del producto en el celular muestra la escalera que rige: la lee del consultor de la caja (`/api/caja/consultor/{codigo}`), no de la copia.

@@ -49,7 +49,7 @@ func (s *Servicio) partesDe(o Oferta, aj dominio.AjusteModelos) (dominio.PartesC
 		return p, err
 	}
 	p.Modelos = aj.Aplicar(p.Modelos)
-	if aj.Predeterminado != "" {
+	if aj.Predeterminado != "" && o.Tipo != dominio.TipoEscalera { // la escalera usa su propio cartel
 		p.ModeloPredeterminado = &aj.Predeterminado
 	}
 	return p, nil

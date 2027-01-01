@@ -1,7 +1,7 @@
 // Qué cartel sale desde el celular (RF-16, HU-09). Solo la impresora de la caja: la hoja A4 es un PDF y queda en la PC.
 import { ErrorApi } from '../../lib/api'
 import type { Cartel, ClienteCarteles, Partes } from '../../lib/cartelesApi'
-import { esEpson, galeria, mediosDisponibles, modeloInicial, modelosDe, type Almacen, type Medio, type OpcionModelo } from '../../lib/cartelesModelos'
+import { admiteSubidos, esEpson, galeria, mediosDisponibles, modeloInicial, modelosDe, type Almacen, type Medio, type OpcionModelo } from '../../lib/cartelesModelos'
 import { idSubido, subidoDe } from '../../lib/cartelModelo'
 import { diaMesDeFecha } from '../../lib/fechaAR'
 import { fechaEnAR } from '../../lib/periodo'
@@ -17,7 +17,7 @@ export function medioDe(p: Partes): Medio | null {
 export function opcionesDe(p: Partes, subidos: ReadonlyArray<{ id: number; nombre: string }>): OpcionModelo[] {
   const medio = medioDe(p)
   if (medio === null) return []
-  return [...galeria(p, medio), ...subidos.map((m) => ({ id: idSubido(m.id), nombre: m.nombre }))]
+  return [...galeria(p, medio), ...(admiteSubidos(p) ? subidos.map((m) => ({ id: idSubido(m.id), nombre: m.nombre })) : [])]
 }
 
 /** El elegido si le sirve a esa oferta; si no, el que le toca siempre (como en la PC). */
@@ -26,7 +26,7 @@ export function modeloPara(p: Partes, elegido: string | null, subidos: readonly 
   if (medio === null) return null
   if (elegido !== null) {
     const n = subidoDe(elegido)
-    if (n !== null ? subidos.includes(n) : modelosDe(p, medio).includes(elegido)) return elegido
+    if (n !== null ? admiteSubidos(p) && subidos.includes(n) :modelosDe(p, medio).includes(elegido)) return elegido
   }
   return modeloInicial(p, medio, almacen, subidos)
 }

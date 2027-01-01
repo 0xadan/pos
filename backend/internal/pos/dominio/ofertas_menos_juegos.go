@@ -68,7 +68,7 @@ func (t *tanteo) lineasDistintas(o OfertaTicket, siguen []OfertaTicket) [][]int 
 				continue
 			}
 			ids = binary.AppendVarint(ids, s.ID)
-			if s.Tipo != OfertaPrecio && !(s.Mezcla && s.Tipo == OfertaCantidad) {
+			if s.Tipo != OfertaPrecio && !(s.Mezcla && s.seMezcla()) {
 				c.producto = *l.ProductoID
 			}
 		}
@@ -89,7 +89,8 @@ func (t *tanteo) lineasDistintas(o OfertaTicket, siguen []OfertaTicket) [][]int 
 // una oferta de grupo.
 func (t *tanteo) repartos(o OfertaTicket, n int64, siguen []OfertaTicket, f func([]dinero.Milesimas) (bool, error)) error {
 	var clases [][]int
-	if n > 0 && o.Mezcla && o.Tipo == OfertaCantidad {
+	// En una escalera importa de qué línea sale cada unidad aunque sea de un solo producto: pueden estar a otro precio.
+	if n > 0 && (o.Mezcla && o.Tipo == OfertaCantidad || o.Tipo == OfertaEscalera) {
 		clases = t.lineasDistintas(o, siguen)
 	}
 	if len(clases) < 2 {
@@ -130,6 +131,9 @@ func (t *tanteo) repartos(o OfertaTicket, n int64, siguen []OfertaTicket, f func
 
 // posibles es cuántos juegos de la oferta entran en lo que queda libre.
 func (t *tanteo) posibles(o OfertaTicket) (int64, error) {
+	if o.Tipo == OfertaEscalera {
+		return t.unidadesEscalera(o), nil
+	}
 	if o.Tipo != OfertaCruzada {
 		n, _, err := t.juegosPosibles(o)
 		return n, err
@@ -178,6 +182,9 @@ func (b *busqueda) decidir(t *tanteo, paso int) (dinero.Centavos, error) {
 	mejor := eleccion{baja: -1}
 	siguen := slices.Concat(b.conJuegos[paso+1:], b.precios)
 	for n := posibles; n >= 0; n-- {
+		if o.Tipo == OfertaEscalera && n > 0 && n < o.primerEscalon() {
+			continue // no llega a ningún escalón
+		}
 		if b.quedan <= 0 && mejor.baja >= 0 {
 			break
 		}

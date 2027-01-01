@@ -97,6 +97,14 @@ func TestArmarCartel_PorTipo(t *testing.T) {
 				item("C", dominio.RolDisparador, 1000, n), item("Queso", dominio.RolComplemento, 1500, p)}},
 			"", dominio.Cartel{Titulo: "Tres", Productos: []string{"A", "B", "C", "1,5 kg de Queso"},
 				Destacado: "15 % menos", Detalle: "Llevando A, B y C: 15 % menos en 1,5 kg de Queso", Vigencia: cVig}},
+		// T-NUE-158 (hallazgo A3): los escalones van todos en el destacado, sin un precio de oferta suelto.
+		{"ESCALERA", dominio.Oferta{Titulo: "Leche por escalera", Tipo: dominio.TipoEscalera, VigenciaDesde: cDesde, VigenciaHasta: cHasta,
+			Escalones: []dominio.Escalon{{CantidadDesde: 2, PrecioCentavos: 175_000}, {CantidadDesde: 3, PrecioCentavos: 165_000},
+				{CantidadDesde: 6, PrecioCentavos: 149_000}},
+			Items: []dominio.ItemOferta{{Nombre: "Leche 1 L", Rol: dominio.RolItem, CantidadMilesimas: 1000, TipoProducto: n, PrecioNormalCentavos: 185_000}}},
+			"El Molino", dominio.Cartel{Comercio: "El Molino", Titulo: "Leche por escalera", Productos: []string{"Leche 1 L"},
+				Destacado: "2 o más a $1.750 c/u, 3 o más a $1.650 c/u, 6 o más a $1.490 c/u",
+				Detalle:   "Llevando 1: $1.850", Vigencia: cVig}},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

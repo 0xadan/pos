@@ -135,10 +135,11 @@ type tanteo struct {
 	topes map[int64]map[int64]dinero.Centavos
 }
 
-// puede es usable más lo de la apagada: por cantidad, combo y precio toma solo sus líneas o las que ya ajustaba. La
+// puede es usable más lo de la apagada (y la escalera terminada): por cantidad, combo y precio toma solo sus líneas o las que ya ajustaba. La
 // cruzada necesita los disparadores, que no ajusta: a ella la frena el tope.
 func (t *tanteo) puede(o OfertaTicket, l ItemVenta) bool {
-	if o.Apagada && o.Tipo != OfertaCruzada && (l.OfertaID == nil || *l.OfertaID != o.ID) && !t.puesta(o.ID, l.ID) {
+	conserva := o.Apagada && o.Tipo != OfertaCruzada || o.Tipo == OfertaEscalera && !o.Vigente
+	if conserva && (l.OfertaID == nil || *l.OfertaID != o.ID) && !t.puesta(o.ID, l.ID) {
 		return false
 	}
 	return usable(o, l)
@@ -147,10 +148,13 @@ func (t *tanteo) puede(o OfertaTicket, l ItemVenta) bool {
 // usable dice si la oferta puede tomar unidades de la línea: la de precio y la cruzada solo de líneas libres
 // (una línea con la oferta de precio puesta ya la tiene en el precio).
 func usable(o OfertaTicket, l ItemVenta) bool {
+	if o.Tipo == OfertaEscalera && l.Tipo != ItemProducto {
+		return false
+	}
 	if l.OfertaID == nil {
 		return true
 	}
-	return *l.OfertaID == o.ID && (o.Tipo == OfertaCantidad || o.Tipo == OfertaCombo)
+	return *l.OfertaID == o.ID && (o.Tipo == OfertaCantidad || o.Tipo == OfertaCombo || o.Tipo == OfertaEscalera)
 }
 
 func (t *tanteo) disponibles(o OfertaTicket, productoID int64) (total dinero.Milesimas, minimo dinero.Centavos) {
@@ -176,6 +180,8 @@ func (t *tanteo) alcanza(o OfertaTicket) bool {
 			pide = 1
 		case o.Tipo == OfertaCantidad:
 			pide = dinero.Milesimas(o.CantidadMinima * 1000)
+		case o.Tipo == OfertaEscalera:
+			pide = dinero.Milesimas(o.primerEscalon() * 1000)
 		}
 		total, _ := t.disponibles(o, it.ProductoID)
 		return total >= pide
@@ -255,6 +261,8 @@ func (t *tanteo) aplicar(o OfertaTicket, tope int64, reparto []dinero.Milesimas)
 		return t.juegos(o, tope, reparto)
 	case OfertaCruzada:
 		return t.cruzada(o, tope)
+	case OfertaEscalera:
+		return t.escalera(o, tope, reparto)
 	}
 	return nil
 }
@@ -295,6 +303,9 @@ func (t *tanteo) precio(o OfertaTicket) error {
 
 // porJuego es cuánto pide un juego de ese renglón.
 func (o OfertaTicket) porJuego(it ItemOfertaTicket) dinero.Milesimas {
+	if o.Tipo == OfertaEscalera { // en la búsqueda, un juego de la escalera es una unidad
+		return 1000
+	}
 	if o.Tipo == OfertaCantidad {
 		return dinero.Milesimas(o.CantidadMinima * 1000)
 	}
@@ -488,7 +499,7 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 	conserva := v.loQueConservan(grupo)
 	topes := map[int64]map[int64]dinero.Centavos{}
 	for _, o := range grupo {
-		if o.Apagada && (o.Tipo == OfertaPrecio || o.Tipo == OfertaCruzada) {
+		if o.Apagada && (o.Tipo == OfertaPrecio || o.Tipo == OfertaCruzada) || o.Tipo == OfertaEscalera && (!o.Vigente || o.Apagada) {
 			topes[o.ID] = v.puestoPorLinea(o.ID)
 		}
 	}

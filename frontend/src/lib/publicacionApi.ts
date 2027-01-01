@@ -5,7 +5,7 @@ import { fallarRespuesta as invalida, validadores } from './respuesta'
 
 const { objeto, texto, textoONulo, booleano, entero, enteroONulo } = validadores({ ausenteEsNulo: true })
 
-export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 
 export interface ItemPublicacion {
@@ -29,6 +29,8 @@ export interface Publicacion {
   descuentoPb: number | null
   precioNormalCentavos: number
   precioOfertaCentavos: number
+  /** Solo en una oferta por escalera; en las demás no viene. */
+  escalones?: { cantidadDesde: number; precioCentavos: number }[]
   /** Venta cruzada: qué hay que llevar, cuánto menos y en qué producto. Los totales no se publican. */
   cruzada?: { lleva: string; menos: string; en: string }
   /** Los 100 g de una oferta por kilo de fiambrería, con y sin oferta (propuesta 0130); ausentes en las demás. */
@@ -65,6 +67,18 @@ function item(v: unknown): ItemPublicacion {
   }
 }
 
+function escalones(v: unknown): Pick<Publicacion, 'escalones'> {
+  if (v === undefined || v === null) return {}
+  if (!Array.isArray(v)) invalida()
+  if (v.length === 0) return {}
+  return {
+    escalones: v.map((x) => {
+      const o = objeto(x)
+      return { cantidadDesde: entero(o.cantidad_desde), precioCentavos: entero(o.precio_centavos) }
+    }),
+  }
+}
+
 function cruzada(v: unknown): { lleva: string; menos: string; en: string } {
   const o = objeto(v)
   return { lleva: texto(o.lleva), menos: texto(o.menos), en: texto(o.en) }
@@ -76,7 +90,8 @@ export function mapearPublicacion(v: unknown): Publicacion {
   return {
     ofertaId: entero(o.oferta_id),
     titulo: texto(o.titulo),
-    tipo: uno(o.tipo, ['PRECIO', 'CANTIDAD', 'COMBO', 'CRUZADA'] as const),
+    tipo: uno(o.tipo, ['PRECIO', 'CANTIDAD', 'ESCALERA', 'COMBO', 'CRUZADA'] as const),
+    ...escalones(o.escalones),
     estado: uno(o.estado, ['BORRADOR', 'ACTIVA', 'FINALIZADA'] as const),
     vigente: booleano(o.vigente),
     precioCentavos: enteroONulo(o.precio_centavos),

@@ -68,6 +68,12 @@ const NOMBRES: Record<string, string> = {
   solo_hoy: 'Solo hoy',
   fiambreria: 'Fiambrería',
   condicion: 'Condición',
+  escalera: 'Escalera',
+}
+
+/** La escalera sale solo con su modelo: un cartel subido no dice los escalones. */
+export function admiteSubidos(p: Pick<Partes, 'tipo'>): boolean {
+  return p.tipo !== 'ESCALERA'
 }
 
 /** Nombre del modelo; el A4 `precio` se llama como el tipo de la oferta («Por cantidad», «Combo»). */
@@ -204,7 +210,7 @@ export function guardarUltimoModelo(medio: Medio, tipo: TipoOfertaCartel, modelo
 export function modeloInicial(p: Partes, medio: Medio, almacen: Almacen | null = almacenPorDefecto(), subidos: readonly number[] = []): string | null {
   const modelos = modelosDe(p, medio)
   const siempre = p.modelo_predeterminado ?? null
-  if (siempre !== null && (modelos.includes(siempre) || (esEpson(medio) && modelos.length > 0 && subidos.some((id) => siempre === `subido:${id}`)))) return siempre
+  if (siempre !== null && (modelos.includes(siempre) || (esEpson(medio) && modelos.length > 0 && admiteSubidos(p) && subidos.some((id) => siempre === `subido:${id}`)))) return siempre
   let guardado: string | null
   try {
     guardado = almacen?.getItem(claveUltimoModelo(medio, p.tipo)) ?? null

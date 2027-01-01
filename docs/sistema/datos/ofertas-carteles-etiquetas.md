@@ -17,9 +17,16 @@ erDiagram
 
 ## Ofertas
 
-- **`oferta`** tiene cuatro tipos: `PRECIO` (vale tanto), `CANTIDAD` (llevando N), `COMBO` (juntos valen tanto)
-  y `CRUZADA` (llevando A, descuento en B). Nace `ACTIVA` o, si se guarda así, `BORRADOR`. `FINALIZADA` es
-  final.
+- **`oferta`** tiene cinco tipos en uso: `PRECIO` (vale tanto), `CANTIDAD` (llevando N), `COMBO` (juntos valen tanto),
+  `CRUZADA` (llevando A, descuento en B) y `ESCALERA` (hasta 3 precios por cantidad, en `oferta_escalon`). Nace `ACTIVA`
+  o, si se guarda así, `BORRADOR`. `FINALIZADA` es final. El `CHECK` de `tipo` ya admite también `CATEGORIA` y `MONTO`
+  (migración 0148, que rehizo la tabla una sola vez); el dominio las sigue rechazando hasta su tarea.
+- **`oferta` de escalera** lleva `precio_centavos`, `descuento_centavos` y `descuento_pb` en NULL (un `CHECK` lo exige). Su
+  precio está en cada escalón.
+- **`oferta_escalon`** son los escalones de una escalera: `oferta_id`, `cantidad_desde` (de 2 a 100.000, en la clave
+  `(oferta_id, cantidad_desde)`) y `precio_centavos` (> 0). Un trigger no deja pasar más de 3 por oferta, ni en una que no
+  sea `ESCALERA`. Sin ventas, al editar se borran y se vuelven a insertar; con ventas no se tocan. El
+  escalón que alcanzó una venta no se guarda: se deduce de sus unidades (ADR 0154).
 - **`oferta_item`** son sus productos. El `rol` distingue los comunes (`ITEM`) del que dispara la cruzada
   (`DISPARADOR`) y del que recibe el descuento (`COMPLEMENTO`).
 - **`oferta_aviso`** es cuando la caja sugirió la oferta y si el cliente aceptó. Hay uno por venta y oferta.
@@ -39,7 +46,7 @@ también `vigencia_desde`, `vigencia_hasta` y `dias_semana`. Este último guarda
 por día con el lunes primero, y 0 es todos los días. `VigentesParaCaja`
 (`backend/internal/ofertas/servicio/caja.go`) ya lo hace.
 
-**Una oferta de grupo escribe sola.** Si `grupo_precio_id` está puesto, los productos de `oferta_item` los
+**Una oferta de grupo escribe sola.** Si `grupo_precio_id` está puesto (solo en PRECIO, CANTIDAD o ESCALERA), los productos de `oferta_item` los
 mantienen triggers sobre `producto` cuando alguien entra o sale del grupo ([detalle](productos-y-precios.md)).
 Finalizada, queda con los productos que tenía.
 

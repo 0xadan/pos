@@ -85,6 +85,28 @@ describe('ficha del Dueño', () => {
   })
 })
 
+// T-NUE-158 (hallazgo A1), RF-14 RF-30: la ficha del celular dice la escalera vigente.
+describe('la oferta por escalera en la ficha', () => {
+  const codigo = { codigo: '779', producto_id: 7, unidades_por_pack: 1, precio_pack_centavos: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }
+  const ficha = (extra: object) =>
+    armar('CAJERO', {
+      '/api/productos/7': producto({ nombre: 'Leche 1 L', tipo: 'NORMAL', precio_kg_centavos: null, precio_venta_centavos: 185_000 }),
+      '/api/productos/7/codigos': [codigo],
+      '/api/caja/consultor/779?origen=lector': {
+        producto: { producto_id: 7, nombre: 'Leche 1 L', precio_oferta_centavos: null, oferta_cantidad: null, ...extra },
+      },
+    }).catalogo.ficha(7)
+
+  it('dice desde cuántas y a cuánto cada una', async () => {
+    const f = await ficha({ oferta_escalera: { oferta_id: 4, cantidad_desde: 2, precio_centavos: 175_000 } })
+    expect(f.oferta).toBe('2 o más: $1.750,00 c/u')
+  })
+
+  it('sin escalera ni otra oferta, «Ninguna vigente»', async () => {
+    expect((await ficha({ oferta_escalera: null })).oferta).toBe('Ninguna vigente')
+  })
+})
+
 describe('el nombre por el código', () => {
   const EAN = '/api/catalogo/ean/7790040133402'
   const respuesta = (estado: string, nombre: string) => ({ estado, nombre, marca: '', cantidad: '', fuente: 'x', producto_id: null })

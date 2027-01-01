@@ -6,6 +6,8 @@
   import { ANCHO80, BLANCO, BORDE, L, P, R, T, W, badge, cabecera, con, ean, envolver, nombre, pie, precioLleno, tach, type El } from './dibujo'
   import { DIAS_CORTOS, TEXTOS_CARTEL, datosCartel, diasDeSemana, type DatosCartel } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
+  import { formatearPantalla } from '../../../lib/dinero'
+  import { fechaDMA4, textoDiasElegidos } from '../../../lib/fechaAR'
 
   interface Props {
     partes: Partes
@@ -191,9 +193,65 @@
     return barrasYPie(o, d, c.fin, TEXTOS_CARTEL.hastaAgotarMayus)
   }
 
+  /** Láminas P-Cartel-escalera (576 puntos de ancho: 8 por mm). Un renglón por escalón; con uno solo, el precio gigante. */
+  function escalera(d: DatosCartel, p: Partes): { h: number; els: El[] } {
+    const izq = 2.5
+    const der = VW - izq
+    const ancho = der - izq
+    const centrado = (y: number, txt: string, s: number, b = true) => T(medio, y, txt, s, { b, a: 'middle', maxw: ancho })
+    const escalones = p.escalones ?? []
+    const o: El[] = [T(medio, 7.4, d.banda, 5, { a: 'middle', ls: 0.5, maxw: ancho }), R(izq, 11, ancho, 0.5)]
+    let y = 13.75
+    for (const linea of envolver(d.nombre.toUpperCase(), 6.75, ancho)) {
+      o.push(centrado(y + 5.8, linea, 6.75))
+      y += 7.1
+    }
+    if (escalones.length === 1) {
+      const [e] = escalones
+      y += 1.75
+      o.push(centrado(y + 5.3, `LLEVANDO ${e.cantidad_desde} O MÁS`, 5.5))
+      y += 6.9
+      o.push(centrado(y + 15.9, formatearPantalla(e.precio_centavos), 18.75))
+      y += 18.75
+      o.push(centrado(y + 5.5, 'c/u', 6.75))
+      y += 6.75 + 1.75
+    } else {
+      y += 1.75
+      const xPrecio = der - W('c/u', 3.25) - 1.5
+      escalones.forEach((e, i) => {
+        if (i > 0) {
+          o.push(R(izq, y, ancho, 0.25))
+          y += 0.25
+        }
+        const base = y + 9.4
+        o.push(T(izq, base, `${e.cantidad_desde} o más`, 5), T(xPrecio, base, formatearPantalla(e.precio_centavos), 10.5, { a: 'end', maxw: 40 }), T(der, base, 'c/u', 3.25, { a: 'end' }))
+        y += 12
+      })
+      y += 1.5
+    }
+    if (p.productos.length > 0) {
+      o.push(centrado(y + 3.9, `Llevando 1: ${formatearPantalla(p.antes_centavos ?? p.productos[0].precio_normal_centavos)}`, 4))
+      y += 5
+    }
+    y += 2.25
+    o.push(R(izq, y, ancho, 0.5))
+    y += 2.75
+    const hasta = `${fechaDMA4(new Date(new Date(p.vigencia.hasta).getTime() - 1))}`
+    if (p.vigencia.dias_semana.length === 0) {
+      o.push(centrado(y + 3.9, `Hasta el ${hasta}`, 4))
+      y += 5
+    } else {
+      o.push(centrado(y + 3.9, textoDiasElegidos(p.vigencia.dias_semana), 4), centrado(y + 8, `hasta el ${hasta}`, 3.25, false))
+      y += 9.1
+    }
+    return { h: y + 3.5, els: o }
+  }
+
   const dibujo = $derived.by(() => {
     const d = datosCartel(partes)
     switch (modelo) {
+      case 'escalera':
+        return escalera(d, partes)
       case 'estrella':
         return estrella(d)
       case 'antes_ahora':

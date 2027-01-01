@@ -89,6 +89,11 @@ func (m *manejador) fallo(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
+		if e.Escalon != nil { // qué celda de la escalera está mal
+			servidor.ResponderJSON(w, estadoDe(e.Codigo), map[string]any{"error": map[string]any{
+				"codigo": e.Codigo, "mensaje": e.Mensaje, "escalon": *e.Escalon, "campo": e.Campo}})
+			return
+		}
 		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
 		return
 	}
@@ -100,6 +105,11 @@ type itemEntrada struct {
 	ProductoID        int64  `json:"producto_id"`
 	CantidadMilesimas int64  `json:"cantidad_milesimas"`
 	Rol               string `json:"rol"`
+}
+
+type escalonJSON struct {
+	CantidadDesde  int64 `json:"cantidad_desde"`
+	PrecioCentavos int64 `json:"precio_centavos"`
 }
 
 type ofertaEntrada struct {
@@ -116,6 +126,7 @@ type ofertaEntrada struct {
 	DiasSemana []int `json:"dias_semana"`
 	// OfertaID: solo al simular una oferta ya guardada, para que no avise que se pisa consigo misma.
 	OfertaID       int64            `json:"oferta_id"`
+	Escalones      []escalonJSON    `json:"escalones"` // solo en una ESCALERA
 	Items          []itemEntrada    `json:"items"`
 	GrupoPrecioID  int64            `json:"grupo_precio_id"` // la oferta es para todo el grupo; items no se mira
 	Estado         string           `json:"estado"`
@@ -158,6 +169,9 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)
 		p.MargenMinimoPB = &v
+	}
+	for _, x := range e.Escalones {
+		p.Escalones = append(p.Escalones, dominio.Escalon{CantidadDesde: x.CantidadDesde, PrecioCentavos: dinero.Centavos(x.PrecioCentavos)})
 	}
 	for _, it := range e.Items {
 		p.Items = append(p.Items, servicio.ItemPedido{ProductoID: it.ProductoID,

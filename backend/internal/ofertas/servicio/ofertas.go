@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,8 @@ type PedidoOferta struct {
 	DiasSemana        uint8 // 0 = todos los días
 	OfertaID          int64 // solo al simular: la oferta que se está editando
 	Items             []ItemPedido
+	// Escalones es de la oferta por escalera, de menor a mayor cantidad.
+	Escalones []dominio.Escalon
 	// GrupoPrecioID: la oferta es para todo ese grupo (propuesta 0144) y Items no se mira; 0 = sin grupo.
 	GrupoPrecioID  int64
 	Estado         Estado // "" = ACTIVA; solo en el alta
@@ -143,6 +146,7 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta, est
 		CantidadMinima: p.CantidadMinima, DescuentoCentavos: p.DescuentoCentavos, DescuentoPB: p.DescuentoPB,
 		MargenMinimoPB: margen, VigenciaDesde: p.VigenciaDesde.UTC().Truncate(time.Millisecond),
 		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items, Grupo: grupo,
+		Escalones: p.Escalones,
 	}
 	if o.PorKilo() {
 		o.Items[0].CantidadMilesimas = 1000 // el precio es por 1 kg, venga la cantidad que venga
@@ -161,6 +165,11 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta, est
 		vistos[it.ProductoID] = true
 		if o.Tipo == dominio.TipoCruzada && it.Rol != dominio.RolDisparador && it.Rol != dominio.RolComplemento {
 			return dominio.Oferta{}, dominio.DatosInvalidos("Una venta cruzada lleva al menos un disparador y un complemento.")
+		}
+	}
+	if estricto { // con ventas no: el precio normal puede haber cambiado desde que se armó
+		if err := o.ValidarContraPrecioNormal(); err != nil {
+			return dominio.Oferta{}, err
 		}
 	}
 	return o, nil
@@ -233,7 +242,9 @@ func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev domin
 			return nil, errBajoCosto(costo)
 		}
 		var cola string
-		if o.Tipo == dominio.TipoCruzada {
+		if o.Tipo == dominio.TipoEscalera {
+			return nil, errEscalonBajoPiso(ev)
+		} else if o.Tipo == dominio.TipoCruzada {
 			cola = "El descuento máximo seguro es " + dinero.FormatearPantalla(ev.DescuentoMaximoSeguroCentavos) + "."
 		} else {
 			cola = "El precio mínimo seguro es " + dinero.FormatearPantalla(ev.PrecioNormalCentavos-ev.DescuentoMaximoSeguroCentavos) + "."
@@ -245,6 +256,18 @@ func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev domin
 		return s.autorizarConPIN(ctx, f, msgBajoCosto(costo))
 	}
 	return s.autorizarConPIN(ctx, f, "Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.")
+}
+
+// errEscalonBajoPiso nombra el escalón más barato que no llega al margen mínimo.
+func errEscalonBajoPiso(ev dominio.Evaluacion) error {
+	var e dominio.EscalonEvaluado
+	for _, x := range ev.Escalones { // de más caro a más barato
+		if !x.CumplePiso {
+			e = x
+		}
+	}
+	return dominio.NuevoError(dominio.CodigoBajoPiso, "El escalón de "+strconv.FormatInt(e.CantidadDesde, 10)+
+		" o más pide al menos "+dinero.FormatearPantalla(e.PrecioMinimoCentavos)+".")
 }
 
 func msgBajoCosto(a dominio.Apagada) string {
@@ -282,17 +305,26 @@ func (s *Servicio) auditarPiso(ctx context.Context, tx db.Ejecutor, a *autorizac
 		return nil
 	}
 	aut := a.duenoID
+	detalle := map[string]any{
+		"oferta_id": id, "titulo": o.Titulo, "accion": accion,
+		"costo_total_centavos":      int64(ev.CostoTotalCentavos),
+		"margen_centavos":           int64(ev.MargenCentavos),
+		"margen_requerido_centavos": int64(ev.MargenRequeridoCentavos),
+		"margen_minimo_pb":          int64(o.MargenMinimoPB),
+		"costo_estimado":            ev.CostoEstimado,
+	}
+	if len(ev.Escalones) > 0 { // RN-31: cada escalón con lo que deja
+		escalones := make([]map[string]any, 0, len(ev.Escalones))
+		for _, e := range ev.Escalones {
+			escalones = append(escalones, map[string]any{"cantidad_desde": e.CantidadDesde,
+				"precio_centavos": int64(e.PrecioCentavos), "margen_centavos": int64(e.MargenCentavos), "cumple_piso": e.CumplePiso})
+		}
+		detalle["escalones"] = escalones
+	}
 	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 		UsuarioID: a.operadorID, AutorizadoPor: &aut, DispositivoID: a.dispositivoID,
 		Accion: AccionOfertaBajoPiso, Entidad: "oferta", EntidadID: &id,
-		Detalle: map[string]any{
-			"oferta_id": id, "titulo": o.Titulo, "accion": accion,
-			"costo_total_centavos":      int64(ev.CostoTotalCentavos),
-			"margen_centavos":           int64(ev.MargenCentavos),
-			"margen_requerido_centavos": int64(ev.MargenRequeridoCentavos),
-			"margen_minimo_pb":          int64(o.MargenMinimoPB),
-			"costo_estimado":            ev.CostoEstimado,
-		},
+		Detalle: detalle,
 	})
 	return err
 }
@@ -466,7 +498,8 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	errVentas := dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
 		o.DescuentoCentavos != g.DescuentoCentavos || o.DescuentoPB != g.DescuentoPB ||
-		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || o.Grupo.ID != g.Grupo.ID || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
+		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || o.Grupo.ID != g.Grupo.ID || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) ||
+		!slices.Equal(o.Escalones, g.Escalones) {
 		return Oferta{}, errVentas
 	}
 	ahora := s.ahora()
@@ -557,7 +590,7 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		if err := o.Validar(); err != nil {
 			return err
 		}
-		return nil
+		return o.ValidarContraPrecioNormal()
 	}); err != nil {
 		return Oferta{}, err
 	}

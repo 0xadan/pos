@@ -48,6 +48,11 @@ func (s *Servicio) RentabilidadOferta(ctx context.Context, ofertaID int64, dispa
 	return dominio.ArmarRentabilidadOferta(datos, dominio.FiltroOferta{OfertaID: ofertaID, Disparadores: disparadores, MargenMinimoPB: margenMinimoPB})
 }
 
+// UnidadesPorTicketDeOferta son las unidades que llevó con la oferta cada venta confirmada que la tiene (RF-93).
+func (s *Servicio) UnidadesPorTicketDeOferta(ctx context.Context, ofertaID int64) ([]int64, error) {
+	return s.repo.UnidadesPorTicketDeOferta(ctx, s.base.Lector(), ofertaID)
+}
+
 // VendidoPorOferta es lo vendido en las líneas de cada oferta (T-NUE-32).
 func (s *Servicio) VendidoPorOferta(ctx context.Context) (map[int64]dinero.Milesimas, error) {
 	return s.repo.VendidoPorOferta(ctx, s.base.Lector())

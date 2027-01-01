@@ -33,15 +33,17 @@ type FilaBusqueda struct {
 	PrecioKgCentavos    *dinero.Centavos
 	EnOferta            *PrecioOferta // nil = sin precio de oferta (propuesta 0130)
 	PorCantidad         *PorCantidad  // nil = sin oferta por cantidad (propuesta 0146)
-	CodigoGenerico      *string
-	PLU                 *int64
-	Referencia          *string
-	Codigo              *string
-	CodigoExacto        bool
-	UnidadesPorPack     int64
-	PrecioPackCentavos  *dinero.Centavos
-	RubroNombre         string
-	CategoriaNombre     string
+	// PorEscalera es el primer escalón que mejora el precio de hoy (RF-14); nil = no hay.
+	PorEscalera        *PorEscalera
+	CodigoGenerico     *string
+	PLU                *int64
+	Referencia         *string
+	Codigo             *string
+	CodigoExacto       bool
+	UnidadesPorPack    int64
+	PrecioPackCentavos *dinero.Centavos
+	RubroNombre        string
+	CategoriaNombre    string
 	// T-PC6-04 (RF-19): stock opcional. StockMilesimas vale solo si ControlaStockEfectivo.
 	ControlaStockEfectivo bool
 	StockMilesimas        dinero.Milesimas

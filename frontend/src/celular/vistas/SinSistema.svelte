@@ -9,7 +9,7 @@
   import type { Rol } from '../lib/apiCelular'
   import type { Avisar } from '../lib/avisos'
   import { cierraConAtras } from '../lib/atras'
-  import type { VendedorCopia } from '../lib/copia'
+  import { vigenciaNoAplica, type VendedorCopia } from '../lib/copia'
   import { plata, type Catalogo } from '../lib/fichaCelular'
   import type { ProductosCelular } from '../lib/productosCelular'
   import { SIN_SISTEMA } from '../lib/rutaSinSistema'
@@ -125,6 +125,16 @@
       </div>
     {:else}
       <div class="vacio"><Icono nombre="escanear" /><b>Escaneá o buscá un producto</b></div>
+    {/if}
+    {#if venta.noAplican.length > 0}
+      <h2 class="rotulo primero">Sin sistema no se aplican estas ofertas</h2>
+      <div class="panel" data-testid="no-aplican">
+        {#each venta.noAplican as o (o.id)}
+          <div class="renglon largo" data-testid="no-aplican-oferta">
+            <Icono nombre="oferta" /><span class="t"><b>{o.titulo}</b><small>{vigenciaNoAplica(o)}</small></span>
+          </div>
+        {/each}
+      </div>
     {/if}
   </main>
   <div class="pie-fijo-app">

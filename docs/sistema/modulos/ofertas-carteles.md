@@ -71,6 +71,11 @@ vigentes de la cola.
   ningún cartel.
 - **Subidos por el Dueño:** un SVG con marcas. Los guarda y controla `catalogo`; acá solo se pregunta si existen y cuánto
   miden.
+- **La escalera** tiene un solo modelo, `escalera` (vertical de 80 mm), que no sale de la lista de fijos: no se puede sacar,
+  ni se predetermina, ni admite uno subido (da «Esta oferta usa su propio cartel.»). Lleva un renglón por escalón, «2 o más
+  $1.750 c/u», y «Llevando 1: $X» (pregunta abierta en la [propuesta 0194](../../propuestas/0194-oferta-por-escalera-rn-25-rn-31-y-rf-95.md)).
+  La versión del cartel suma los escalones solo en este tipo. El texto de WhatsApp lista los escalones en orden, con el precio
+  entre `*` para la negrita.
 - **Predeterminado:** uno solo, que se usa siempre que le sirva a la oferta. Si no, la pantalla propone el último usado
   para ese tipo de oferta y ese lugar.
 

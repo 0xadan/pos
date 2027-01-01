@@ -292,3 +292,16 @@ describe('de quién es (RF-95, CP-105)', () => {
     expect(copia.datos).not.toBeNull()
   })
 })
+
+// RF-95 RN-31 T-NUE-158.
+describe('las ofertas que sin sistema no se aplican', () => {
+  it('se guardan en la copia aparte de las que sí', async () => {
+    const { copia, contesta, m } = armar()
+    const no = { id: 7, titulo: 'Escalera', vigencia_desde: '2026-12-01T03:00:00.000Z', vigencia_hasta: '2027-01-06T02:59:59.999Z', dias_semana: [] }
+    contesta.set('/api/celular/copia/ofertas', () => ({ ofertas: [], no_aplican: [no] }))
+    copia.entro('CAJERO')
+    await copia.actualizar()
+    expect(m.copia?.partes.no_aplican).toEqual([no])
+    expect(m.copia?.partes.ofertas).toEqual([])
+  })
+})

@@ -70,10 +70,17 @@ type OfertaDeProducto struct {
 	Titulo string
 	Tipo   string
 	// PrecioCentavos es el precio de la oferta (por CantidadMinima unidades en CANTIDAD, el del combo en
-	// COMBO); nil en una venta cruzada, que es un descuento.
+	// COMBO); nil en una venta cruzada, que es un descuento, y en una escalera, que lleva Escalones.
 	PrecioCentavos *dinero.Centavos
 	CantidadMinima int64
+	Escalones      []EscalonDeProducto
 	Hasta          time.Time
+}
+
+// EscalonDeProducto es un precio por unidad de una oferta por escalera.
+type EscalonDeProducto struct {
+	CantidadDesde  int64
+	PrecioCentavos dinero.Centavos
 }
 
 // OfertasVigentes es el puerto a las ofertas que rigen hoy.

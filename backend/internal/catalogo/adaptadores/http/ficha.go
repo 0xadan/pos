@@ -51,6 +51,10 @@ func (m *manejador) resumenFicha(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	type escalon struct {
+		CantidadDesde  int64 `json:"cantidad_desde"`
+		PrecioCentavos int64 `json:"precio_centavos"`
+	}
 	type oferta struct {
 		ID             int64  `json:"id"`
 		Titulo         string `json:"titulo"`
@@ -58,11 +62,16 @@ func (m *manejador) resumenFicha(w http.ResponseWriter, r *http.Request) {
 		PrecioCentavos *int64 `json:"precio_centavos"`
 		CantidadMinima int64  `json:"cantidad_minima"`
 		Hasta          string `json:"hasta"`
+		// Escalones es de una escalera; [] en las demás.
+		Escalones []escalon `json:"escalones"`
 	}
 	var o *oferta
 	if v := res.Oferta; v != nil {
 		o = &oferta{ID: v.ID, Titulo: v.Titulo, Tipo: v.Tipo, PrecioCentavos: plano(v.PrecioCentavos),
-			CantidadMinima: v.CantidadMinima, Hasta: fecha(v.Hasta)}
+			CantidadMinima: v.CantidadMinima, Hasta: fecha(v.Hasta), Escalones: []escalon{}}
+		for _, e := range v.Escalones {
+			o.Escalones = append(o.Escalones, escalon{CantidadDesde: e.CantidadDesde, PrecioCentavos: int64(e.PrecioCentavos)})
+		}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
 		"vendido_mes_milesimas": int64(res.VendidoMes), "vendido_7_dias_milesimas": int64(res.Vendido7Dias),

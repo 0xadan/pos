@@ -15,7 +15,7 @@
 
 <script lang="ts">
   // Productos de la ficha de oferta (lámina P-Oferta; T-PC5-01, T-CERO-05): buscador a la vista y tabla con «Sacar».
-  // PRECIO y CANTIDAD llevan un producto (buscar otro lo reemplaza); COMBO, varios con cantidad; CRUZADA, «Si lleva» y
+  // PRECIO, CANTIDAD y ESCALERA llevan un producto (buscar otro lo reemplaza); COMBO, varios con cantidad; CRUZADA, «Si lleva» y
   // «Se le ofrece». El precio y el costo salen del producto (no se calculan acá). La cantidad es de unidades enteras, o
   // gramos enteros si el producto es pesable. Con un producto agrupado, PRECIO y CANTIDAD ofrecen «Todo el grupo» (0144).
   import type { TipoOferta } from '../../lib/ofertasApi'
@@ -61,7 +61,7 @@
   const pesa = (it: ItemForm): boolean => it.tipoProducto === 'PESABLE'
   /** El grupo del producto elegido, si la oferta puede ser de todo el grupo. */
   const grupo = $derived.by(() => {
-    if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD') return null
+    if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA') return null
     if (form.grupo) return form.grupo
     const g = form.items[0] ? info[form.items[0].productoId]?.grupo : null
     return g && g.cantidadProductos > 1 ? g : null

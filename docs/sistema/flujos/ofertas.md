@@ -33,7 +33,7 @@ stateDiagram-v2
 **1. Armar.** Hay varias entradas, y todas terminan en la misma ficha (`FichaOferta.svelte`,
 `frontend/src/components/ofertas/`):
 
-- «Oferta nueva», a mano. En una de precio o por cantidad se puede elegir todo un **grupo de precio**: vale para todos sus
+- «Oferta nueva», a mano. En una de precio, por cantidad o escalera se puede elegir todo un **grupo de precio**: vale para todos sus
   productos, también para los que entren después.
 - «Ideas: se llevan juntos» (`CombosSugeridos.svelte`): combos sacados de las ventas. Aceptar una deja un borrador.
 - El [asistente](../modulos/compras_ia-asistente.md), que deja un borrador.
@@ -44,7 +44,8 @@ stateDiagram-v2
 **2. Ver si conviene.** Con los datos completos, la pantalla pide la cuenta al servidor un instante después de cada cambio
 (`Simulador.svelte`). Lo único que calcula ella es el margen que se ve al lado del precio
 (`frontend/src/lib/margenOferta.ts`). Muestra la ganancia, cuánto más hay que vender para ganar lo mismo y si otra
-oferta tiene el mismo producto.
+oferta tiene el mismo producto. En una escalera, el simulador tiene una fila por escalón (también la de 1 unidad), con lo
+que deja cada uno; la ficha simula solo con los escalones sin error.
 
 **3. Guardar.** El servidor vuelve a controlar todo. Si la oferta deja menos ganancia que el **margen mínimo**
 (`oferta_margen_minimo_pb`, en `config/features.json`), la rechaza y la ficha pide el PIN del Dueño ahí mismo, salvo
@@ -73,7 +74,7 @@ Para otro precio se termina y se hace una nueva.
 **8. Terminar.** A mano, con una confirmación y sin PIN, y no se puede deshacer. O deja de aplicarse sola al pasar su
 fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía un cartel, Hoy avisa que hay que sacarlo.
 
-**9. Cómo le fue.** La ficha muestra lo vendido y lo ganado con la oferta (`PanelResultado.svelte`), sacado de las ventas.
+**9. Cómo le fue.** La ficha muestra lo vendido y lo ganado con la oferta (`PanelResultado.svelte`), sacado de las ventas. En una escalera, además, cuántos tickets llevaron 1, 2, 3 o más unidades (`tickets_por_escalon`, con la fila de 1 aunque esté en 0).
 
 ## Qué pasa si falla acá
 
@@ -87,7 +88,7 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 | **Se repite el pedido** de terminar | El segundo se rechaza | «Esa oferta ya terminó.» |
 | **Se repite el pedido** de activar un borrador | El segundo se rechaza, y el mensaje confunde: dice que no se activó aunque ya esté activa ([HALLAZGOS.md](../HALLAZGOS.md)) | «Se guardó como borrador; no se activó.» |
 | El costo sube y deja la oferta con poca ganancia | Sigue activa y se sigue cobrando así | Un aviso en Ofertas, un número en el menú y un aviso al guardar la compra |
-| El costo pasa el precio de la oferta (RN-25) | Se apaga en la misma transacción del cambio de costo: la caja no la aplica a lo que se cargue después; lo ya puesto en un ticket no cambia | «Sacá el cartel» en Hoy y en Ofertas, y «Apagada sola: bajo el costo». Vuelve al guardar la corrección (con ventas, bajo el costo pide PIN) |
+| El costo pasa el precio de la oferta (RN-25) | Se apaga en la misma transacción del cambio de costo: la caja no la aplica a lo que se cargue después; lo ya puesto en un ticket no cambia | «Sacá el cartel» en Hoy y en Ofertas, y «Apagada sola: bajo el costo». Vuelve al guardar la corrección (con ventas, bajo el costo pide PIN). En una escalera, basta un escalón bajo el costo para apagar toda la escalera (propuesta 0194) |
 | La idea aceptada ya no sale de las ventas | No se crea nada | Que hay que actualizar las ideas |
 
 ## Dónde tocar

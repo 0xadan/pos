@@ -38,6 +38,7 @@
       falta === null ? '' : `Todavía no llega a compensar: faltan ${corta(falta)}${pesable ? '' : ' ventas'} por día.`,
     ].filter((t) => t !== '')
     return {
+      tickets: vista !== null && !('sinVentas' in vista && vista.sinVentas) && 'filas' in vista ? (vista.filas.find((x) => x.id === 'tickets') ?? null) : null,
       rotuloVendidas: r.dias === undefined ? (pesable ? 'Vendidos' : 'Vendidas') : `${pesable ? 'Vendidos' : 'Vendidas'} en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}`,
       vendidas: vendidas ?? '—',
       sinOferta: r.sinOfertaCentavos === undefined ? '—' : importeConSigno(r.sinOfertaCentavos),
@@ -63,6 +64,7 @@
     <p class="m-0 text-control text-tinta-suave" data-testid="res-vacio">Todavía no se vendió con esta oferta.</p>
   {:else if vista && !('sinVentas' in vista) && datos}
     <div class="shrink-0 overflow-hidden rounded-control border border-linea" data-testid="res-resumen">
+      {#if datos.tickets}{@render fila(datos.tickets.rotulo, datos.tickets.valor, 'res-fila-tickets')}{/if}
       {@render fila(datos.rotuloVendidas, datos.vendidas, 'res-fila-vendidas')}
       {@render fila('Antes de la oferta', datos.antes, 'res-fila-antes')}
       <div data-testid="res-cifra" data-bajo-piso={vista.bajoPiso ? 'true' : 'false'}>

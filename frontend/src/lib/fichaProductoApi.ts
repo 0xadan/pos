@@ -1,6 +1,7 @@
 // Datos de la ficha y de la lista de Productos que se suman al ABM (ADR 0086): «Para revisar», stock inicial del alta,
 // «Avisar con» (stock mínimo) y lo vendido en el mes. Cantidades en milésimas enteras; sin reintentos.
 import { type Api } from './api'
+import { mapearEscalon, type Escalon } from './ofertasApi'
 import { validadores } from './respuesta'
 
 const { invalido, entero } = validadores()
@@ -28,7 +29,7 @@ export interface PrecioCambiado {
 
 /** Lo vendido, la última compra y la oferta vigente, sin costos. */
 export interface VentasYOferta extends ResumenVentas {
-  oferta: { id: number; titulo: string; precioCentavos: number | null; hasta: string } | null
+  oferta: { id: number; titulo: string; precioCentavos: number | null; hasta: string; escalones?: Escalon[] } | null
 }
 
 export interface ClienteFichaProducto {
@@ -87,7 +88,13 @@ export function crearClienteFichaProducto(api: Api): ClienteFichaProducto {
         oferta:
           f == null
             ? null
-            : { id: entero(f.id), titulo: String(f.titulo), precioCentavos: f.precio_centavos == null ? null : entero(f.precio_centavos), hasta: String(f.hasta) },
+            : {
+                id: entero(f.id),
+                titulo: String(f.titulo),
+                precioCentavos: f.precio_centavos == null ? null : entero(f.precio_centavos),
+                hasta: String(f.hasta),
+                ...(Array.isArray(f.escalones) && f.escalones.length > 0 ? { escalones: f.escalones.map(mapearEscalon) } : {}),
+              },
       }
     },
     async marcas() {

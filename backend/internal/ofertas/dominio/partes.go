@@ -65,6 +65,12 @@ type Modelos struct {
 	A4         []string `json:"a4"`
 }
 
+// EscalonCartel es un renglón del cartel de una escalera: desde cuántas unidades y a cuánto cada una.
+type EscalonCartel struct {
+	CantidadDesde  int64 `json:"cantidad_desde"`
+	PrecioCentavos int64 `json:"precio_centavos"`
+}
+
 // PartesCartel es todo lo que dice un cartel de oferta, calculado al centavo (RF-16, CP-73).
 // Lo que no aplica va nil.
 type PartesCartel struct {
@@ -88,6 +94,8 @@ type PartesCartel struct {
 	PrecioUnidad      *PrecioUnidad    `json:"precio_unidad"`
 	Vigencia          VigenciaCartel   `json:"vigencia"`
 	Modelos           Modelos          `json:"modelos"`
+	// Escalones es solo de la escalera, de menor a mayor cantidad; en los demás tipos no va.
+	Escalones []EscalonCartel `json:"escalones,omitempty"`
 	// ModeloPredeterminado es el que se usa siempre (clave fija o "subido:<id>"); null = el último usado (ADR 0082).
 	ModeloPredeterminado *string `json:"modelo_predeterminado"`
 
@@ -160,6 +168,14 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 			pb := int64(o.DescuentoPB)
 			p.DescuentoPB = &pb
 		}
+	case TipoEscalera:
+		p.Banda = "OFERTA"
+		if normal := e.Oferta.menorPrecioNormal(); normal > 0 { // el de «Llevando 1»
+			p.AntesCentavos = entero(normal)
+		}
+		for _, esc := range o.Escalones {
+			p.Escalones = append(p.Escalones, EscalonCartel{CantidadDesde: esc.CantidadDesde, PrecioCentavos: int64(esc.PrecioCentavos)})
+		}
 	default:
 		return PartesCartel{}, fmt.Errorf("cartel: tipo de oferta desconocido %q", o.Tipo)
 	}
@@ -167,6 +183,10 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 	p.Version = Version(p)
 	return p, nil
 }
+
+// modeloEscalera es el cartel propio de la escalera. No está en ModelosFijos: no se elimina ni se predetermina, y un
+// modelo subido no la reemplaza.
+const modeloEscalera = "escalera"
 
 // Topes que acotan las multiplicaciones del cartel (los mismos de Validar y de la migración 0055).
 const (
@@ -304,6 +324,10 @@ func vigenciaPartes(o Oferta, zona *time.Location, vigente bool) VigenciaCartel 
 func modelosPartes(p PartesCartel, o Oferta) Modelos {
 	m := Modelos{Vertical: []string{}, Horizontal: []string{}, Tira: []string{}, A4: []string{}}
 	conAhorro := p.AhorroCentavos != nil && p.Porcentaje != nil
+	if o.Tipo == TipoEscalera { // un solo cartel, el de 80 mm vertical
+		m.Vertical = append(m.Vertical, modeloEscalera)
+		return m
+	}
 	if o.Tipo == TipoCruzada {
 		if p.DescuentoPB != nil {
 			m.A4 = append(m.A4, "porcentaje")
@@ -376,6 +400,9 @@ func Version(p PartesCartel) string {
 		if u.Destacar != nil { // solo por kilo: la versión de los demás no cambia
 			fmt.Fprintf(&b, "kilo:%s|%s\n", *u.Destacar, num(u.AntesPor100Centavos))
 		}
+	}
+	for _, esc := range p.Escalones { // solo la escalera: la versión de los demás no cambia
+		fmt.Fprintf(&b, "escalon:%d|%d\n", esc.CantidadDesde, esc.PrecioCentavos)
 	}
 	for _, pr := range p.Productos {
 		fmt.Fprintf(&b, "prod:%d|%q|%d|%t|%s|%s|%d|%d\n", pr.ProductoID, pr.Nombre, pr.CantidadMilesimas, pr.Pesable, txt(pr.Presentacion), txt(pr.CodigoBarras), pr.PrecioNormalCentavos, pr.ImporteCentavos)

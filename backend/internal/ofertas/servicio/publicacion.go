@@ -47,7 +47,9 @@ type Publicacion struct {
 	// Los 100 g de una oferta por kilo de fiambrería (propuesta 0130); 0 en las demás.
 	Precio100Centavos, Normal100Centavos dinero.Centavos
 	// Cruzada son los textos de una venta cruzada; nil en las demás.
-	Cruzada        *dominio.TextosCruzada
+	Cruzada *dominio.TextosCruzada
+	// Escalones es de una escalera, de menor a mayor cantidad; PrecioOfertaCentavos es el del primero.
+	Escalones      []dominio.Escalon
 	VigenciaDesde  time.Time
 	VigenciaHasta  time.Time
 	DiasSemana     uint8 // 0 = todos los días
@@ -71,7 +73,7 @@ func (s *Servicio) mensaje(ps ...Publicacion) string {
 	rs := make([]dominio.RenglonMensaje, len(ps))
 	for i, p := range ps {
 		r := dominio.RenglonMensaje{Nombre: p.Titulo, Varios: len(p.Items) != 1,
-			PrecioCentavos: p.PrecioOfertaCentavos, Precio100Centavos: p.Precio100Centavos, Hasta: p.VigenciaHasta, Dias: p.DiasSemana}
+			Escalones: p.Escalones, PrecioCentavos: p.PrecioOfertaCentavos, Precio100Centavos: p.Precio100Centavos, Hasta: p.VigenciaHasta, Dias: p.DiasSemana}
 		if len(p.Items) == 1 {
 			r.Nombre = p.Items[0].Nombre
 			r.PorKilo = p.Tipo == dominio.TipoPrecio && p.Items[0].TipoProducto == dominio.TipoProductoPesable
@@ -149,6 +151,10 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 			PrecioNormalCentavos: o.Evaluacion.PrecioNormalCentavos, PrecioOfertaCentavos: o.Evaluacion.PrecioOfertaCentavos,
 			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, o.DiasSemana, loc), PublicadaEn: publicada,
 			Items: items}
+		if o.Tipo == dominio.TipoEscalera && len(o.Escalones) > 0 {
+			// El precio que ve el cliente es el del primer escalón («2 o más»), no el más barato de la evaluación.
+			out.Escalones, out.PrecioOfertaCentavos = o.Escalones, o.Escalones[0].PrecioCentavos
+		}
 		if o.Tipo == dominio.TipoCruzada {
 			t := dominio.TextosDeCruzada(o.Oferta)
 			out.Cruzada = &t

@@ -119,6 +119,37 @@ func mejorAMano(ofertas []dominio.OfertaTicket, libres map[int64]int64, precio m
 		for n := int64(1); n*o.CantidadMinima <= libres[p]; n++ {
 			mejor = max(mejor, n*(o.CantidadMinima*precio[p]-int64(o.PrecioCentavos))+mejorAMano(resto, tomar(p, n*o.CantidadMinima), precio))
 		}
+	case dominio.OfertaEscalera: // cualquier cantidad de sus productos, toda al escalón que alcance
+		var juntar func(i int, m map[int64]int64, juntas int64)
+		juntar = func(i int, m map[int64]int64, juntas int64) {
+			if i == len(o.Items) {
+				var cada, baja int64
+				for _, e := range o.Escalones {
+					if juntas >= e.CantidadDesde {
+						cada = int64(e.PrecioCentavos)
+					}
+				}
+				if cada == 0 {
+					return
+				}
+				for _, it := range o.Items {
+					p := it.ProductoID
+					baja += (libres[p] - m[p]) * max(0, precio[p]-cada)
+				}
+				mejor = max(mejor, baja+mejorAMano(resto, m, precio))
+				return
+			}
+			p := o.Items[i].ProductoID
+			for q := int64(0); q <= libres[p]; q++ {
+				sig := map[int64]int64{}
+				for k, v := range m {
+					sig[k] = v
+				}
+				sig[p] -= q
+				juntar(i+1, sig, juntas+q)
+			}
+		}
+		juntar(0, libres, 0)
 	case dominio.OfertaCombo:
 		a, b := o.Items[0].ProductoID, o.Items[1].ProductoID
 		for n := int64(1); n <= libres[a] && n <= libres[b]; n++ {

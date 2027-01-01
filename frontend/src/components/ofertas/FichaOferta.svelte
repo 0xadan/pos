@@ -1,6 +1,7 @@
 <script lang="ts">
   // Ficha de una oferta: alta, edición, «con ventas» y terminada (láminas P-Oferta, P-Oferta-bajo-margen y
   // P-Oferta-con-ventas; T-PC5-01, T-CERO-05). HU-11, RF-14, RF-85, RN-25 (piso de margen), RN-15 (lector), CP-58, CP-60.
+  // La escalera (láminas P-Oferta-escalera-*, T-NUE-158) cambia el bloque del precio por la tabla de escalones.
   // El backend manda: acá solo se arma el cuerpo del contrato (lib/ofertasVista.cuerpoOferta) y se muestra lo que contesta.
   // Candado «en vuelo» (AD-1): mientras hay un pedido, ningún botón de guardar o terminar responde. Bajo el margen mínimo
   // se pide el PIN del Dueño en la misma ficha; cualquier edición borra el mensaje del 409 (AD-4). «Guardar y activar» de
@@ -30,6 +31,7 @@
     diaMesDeFecha,
     formNuevo,
     formRepetida,
+    MAX_ESCALONES,
     forzadoBajoPiso,
     forzadoEditar,
     forzadoInicial,
@@ -44,6 +46,11 @@
     altaYaGuardada,
     yaTermino,
     TEXTO_TIPO,
+    cantidadEscalon,
+    erroresEscalones,
+    MENSAJE_ESCALERA_PESABLE,
+    type ErrorEscalon,
+    type EscalonForm,
     type FormOferta,
     type ItemForm,
   } from '../../lib/ofertasVista'
@@ -62,6 +69,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import CampoPin from '../base/CampoPin.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import CampoFecha from '../base/CampoFecha.svelte'
@@ -69,6 +77,7 @@
   import Panel from '../base/Panel.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import CampoOferta from './CampoOferta.svelte'
+  import Escalones from './Escalones.svelte'
   import PanelResultado, { type EstadoPanel } from './PanelResultado.svelte'
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
@@ -246,6 +255,8 @@
     sePisa = []
     info = {}
     modoDescuentoElegido = null
+    errorServidor = null
+    intentoInvalido = false
     margenTexto = ''
     ultimoTocado = 'precio'
     avisoMargen = null
@@ -359,7 +370,11 @@
   let simSeq = 0
   $effect(() => {
     if (cargando || modo === 'terminada') return
-    const cuerpo = listoParaSimular(form) ? cuerpoOferta(form) : null
+    // En una escalera se simula con los escalones que están bien, así cada renglón correcto muestra lo que deja.
+    const buenos = esEscalera ? escalonesBuenos : null
+    const simulado = buenos === null ? form : { ...form, escalones: buenos.map((b) => b.escalon) }
+    // `noAdmitido` no se mira acá: depende de `errorSimular`, que este efecto escribe, y volvería a pedir sin fin.
+    const cuerpo = listoParaSimular(simulado) && !(buenos !== null && simulado.items[0]?.tipoProducto === 'PESABLE') ? cuerpoOferta(simulado) : null
     const mia = ++simSeq
     errorSimular = null
     if (cuerpo === null) {
@@ -379,6 +394,8 @@
           if (mia !== simSeq) return
           evaluacion = null
           errorSimular = mensajeError(e)
+          // El índice es el de lo que se mandó: vuelve al renglón de la ficha.
+          anotarErrorEscalon(e, (k) => buenos?.[k]?.indice)
         },
       )
     }, 300)
@@ -480,9 +497,9 @@
     if (t === form.tipo) return
     let items: ItemForm[] = form.items
     if ((form.tipo === 'CRUZADA') !== (t === 'CRUZADA')) items = []
-    else if (t === 'PRECIO' || t === 'CANTIDAD') items = items.slice(0, 1)
+    else if (t !== 'COMBO' && t !== 'CRUZADA') items = items.slice(0, 1)
     form.items = items
-    if (t !== 'PRECIO' && t !== 'CANTIDAD') form.grupo = undefined
+    if (t === 'COMBO' || t === 'CRUZADA') form.grupo = undefined
     form.tipo = t
   }
 
@@ -501,6 +518,65 @@
     form.items = form.items.filter((_, k) => k !== i)
     form.grupo = undefined
   }
+
+  // --- Escalera (RF-14, RN-31) ---
+  const esEscalera = $derived(form.tipo === 'ESCALERA')
+  /** «Menor al normal» depende del precio de hoy: con ventas o terminada ya no se mira. */
+  const normalEscalera = $derived(esEscalera && !congelado && form.items[0] ? (info[form.items[0].productoId]?.normalCentavos ?? null) : null)
+  /** Lo que contestó el servidor sobre una celda; se va al editar. */
+  let errorServidor = $state.raw<ErrorEscalon | null>(null)
+  let tabla = $state<ReturnType<typeof Escalones>>()
+  const erroresEsc = $derived(esEscalera && !congelado ? erroresEscalones(form.escalones, normalEscalera) : [])
+  /** Los que se muestran: lo vacío recién al querer guardar; por renglón, primero el de la cantidad. */
+  const erroresVisibles = $derived.by(() => {
+    const vacio = (e: ErrorEscalon): boolean =>
+      e.escalon === null || (e.campo === 'cantidad_desde' ? form.escalones[e.escalon].cantidad : form.escalones[e.escalon].precio).trim() === ''
+    const r = erroresEsc.filter((e) => intentoInvalido || !vacio(e))
+    const s = errorServidor
+    return s !== null && !r.some((e) => e.escalon === s.escalon) ? [...r, s] : r
+  })
+  const escalonesBuenos = $derived.by(() => {
+    const r: { escalon: EscalonForm; indice: number }[] = []
+    form.escalones.forEach((escalon, indice) => {
+      if (erroresEscalones([...r.map((x) => x.escalon), escalon], normalEscalera).length === 0) r.push({ escalon, indice })
+    })
+    return r
+  })
+  /** El producto elegido no puede ir en una escalera (la frase va bajo los productos y en «¿Conviene?»). */
+  const NO_ADMITIDOS = [MENSAJE_ESCALERA_PESABLE, 'Un producto de precio libre no puede ir en una oferta.', 'Una escalera lleva un solo producto o un grupo.']
+  const noAdmitido = $derived(
+    !esEscalera || congelado ? null : form.items[0]?.tipoProducto === 'PESABLE' ? MENSAJE_ESCALERA_PESABLE : errorSimular !== null && NO_ADMITIDOS.includes(errorSimular) ? errorSimular : null,
+  )
+  const motivoSinCalcular = $derived.by(() => {
+    if (!esEscalera || congelado) return null
+    if (noAdmitido !== null) return noAdmitido
+    if (erroresVisibles.some((e) => e.escalon !== null)) return 'Para ver cuánto ganás, corregí los escalones.'
+    // Falta un escalón entero: si además falta otra cosa, la frase de siempre las junta.
+    return faltaParaSimular(form).every((f) => f === 'los escalones') && !form.escalones.some((e) => cantidadEscalon(e.cantidad) !== null && e.precio.trim() !== '')
+      ? 'Para ver cuánto ganás, completá un escalón.'
+      : null
+  })
+  const vendidoEscalera = $derived.by(() => {
+    if (!esEscalera || resultado.tipo !== 'listo') return null
+    const r = resultado.resultado
+    if (r.ventasAsociadas === 0 || r.sinOfertaCentavos === undefined) return null
+    return { ganadoCentavos: r.conjunto.netaCentavos, sinOfertaCentavos: r.sinOfertaCentavos, porDia: r.vendidasPorDia ?? 0 }
+  })
+
+  /** true: el error era de una celda de la tabla y quedó anotado. */
+  function anotarErrorEscalon(e: unknown, indiceDe: (k: number) => number | undefined = (k) => k): boolean {
+    if (!(e instanceof ErrorApi)) return false
+    const { escalon, campo } = e.detalle
+    const i = typeof escalon === 'number' ? indiceDe(escalon) : undefined
+    if (i === undefined || (campo !== 'cantidad_desde' && campo !== 'precio_centavos')) return false
+    errorServidor = { escalon: i, campo, mensaje: e.message }
+    return true
+  }
+  // Cualquier cambio en la tabla o en los productos borra lo que había contestado el servidor.
+  $effect(() => {
+    void JSON.stringify([form.escalones, form.items, form.tipo])
+    untrack(() => (errorServidor = null))
+  })
 
   const diasElegidos = $derived((form.diasSemana ?? []).join(','))
   const opcionesDias = $derived(OPCIONES_DIAS.some((o) => o.id === diasElegidos) ? OPCIONES_DIAS : [...OPCIONES_DIAS, { id: diasElegidos, nombre: nombreDias(form.diasSemana ?? []) }])
@@ -586,7 +662,7 @@
         forzado = forzadoBajoPiso(forzado, e.message)
         jsonAlFallar = JSON.stringify(cuerpoOferta(form))
         // Apagada con ventas: el PIN aparece recién acá y queda con el foco.
-        if (prenderConVentas) void tick().then(() => campoPin?.focus())
+        if (prenderConVentas || esEscalera) void tick().then(() => campoPin?.focus())
         return
       }
       if (e.codigo === 'oferta_con_ventas') conVentas = true
@@ -600,16 +676,21 @@
       campoPin?.focus()
       return
     }
+    if (anotarErrorEscalon(e)) {
+      const s = errorServidor
+      void tick().then(() => tabla?.enfocar(s?.escalon ?? null, s?.campo ?? null))
+      return
+    }
     codigoError = e instanceof ErrorApi ? e.codigo : null
     errorGuardar = mensajeError(e)
   }
 
   // Un campo escrito que el backend no entendería no se omite en silencio: no se envía nada y se marca el campo.
   let intentoInvalido = $state(false)
-  const invalidos = $derived(intentoInvalido ? erroresOferta(form, modoDescuento) : [])
+  const invalidos = $derived(intentoInvalido ? erroresOferta(form, modoDescuento, normalEscalera) : [])
   const errorDe = (c: CampoError): string | null => invalidos.find((x) => x.campo === c)?.mensaje ?? null
   $effect(() => {
-    if (intentoInvalido && erroresOferta(form, modoDescuento).length === 0) intentoInvalido = false
+    if (intentoInvalido && erroresOferta(form, modoDescuento, normalEscalera).length === 0) intentoInvalido = false
   })
 
   /** Dónde se arregla cada error. */
@@ -619,6 +700,7 @@
     complemento: 'buscar-producto-complemento',
     cantidadItem: 'oferta-producto-cantidad',
     cantidadMinima: 'oferta-cantidad-minima',
+    escalones: 'escalon-agregar',
     precio: 'oferta-precio',
     descuentoPesos: 'oferta-descuento-pesos',
     descuentoPct: 'oferta-descuento-pct',
@@ -630,20 +712,26 @@
   /** Queda menos que el margen mínimo: se muestra el aviso y el campo del PIN. */
   const bajoMargen = $derived(
     prenderConVentas
-      ? forzado.mensaje !== null
-      : !congelado && (forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && (sucio || modo === 'nueva' || modo === 'borrador' || apagada !== null))),
+      ? forzado.mensaje !== null || (esEscalera && (evaluacion?.escalones?.some((e) => e.margenCentavos < 0) ?? false))
+      : !congelado && (forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && erroresEsc.length === 0 && (sucio || modo === 'nueva' || modo === 'borrador' || apagada !== null))),
+  )
+  /** El pedido de PIN de la escalera es un solo renglón, con su frase. */
+  const textoPinEscalera = $derived(
+    `${prenderConVentas ? 'Sigue por debajo del costo' : 'No llega a tu margen mínimo'}: ${sinPin ? 'se puede activar igual' : 'se activa con el PIN del Dueño'} y queda registrado.`,
   )
 
   async function guardar(destino: Destino): Promise<void> {
     if (enVuelo) return
-    const malos = erroresOferta(form, modoDescuento)
+    // Con ventas los escalones ya no se cambian: no se vuelven a mirar.
+    const malos = erroresOferta(form, modoDescuento, normalEscalera).filter((x) => !(congelado && x.campo === 'escalones'))
     if (malos.length > 0) {
       intentoInvalido = true
       ok = false
       codigoError = null
       errorGuardar = null
       await tick()
-      enFicha(TESTID_DE[malos[0].campo])?.focus()
+      if (malos[0].campo === 'escalones') tabla?.enfocar(erroresEsc[0]?.escalon ?? null, erroresEsc[0]?.campo ?? null)
+      else enFicha(TESTID_DE[malos[0].campo])?.focus()
       return
     }
     // Un borrador se guarda sin PIN; activar o guardar una activa bajo el margen lo manda si está escrito (AD-4).
@@ -775,6 +863,38 @@
   const SECCION = 'm-0 flex h-6 shrink-0 items-end border-b border-linea pb-1 text-detalle font-bold text-azul'
 </script>
 
+{#snippet margenMinimo()}
+  <CampoOferta class={esEscalera ? 'w-59' : 'w-32'} rotulo="Margen mínimo" unidad="%" inputmode="decimal" testid="oferta-margen-minimo" bind:valor={form.margenMinimo} error={errorDe('margenMinimo')} disabled={congelado} />
+{/snippet}
+
+{#snippet escalera()}
+  <h3 class="{SECCION} justify-between gap-3">
+    Precio de la oferta<span class="min-w-0 truncate text-right font-medium text-tinta-suave" title="Llevando 1 paga el precio normal · todas las unidades llevan el precio del escalón">Llevando 1 paga el precio normal · todas las unidades llevan el precio del escalón</span>
+  </h3>
+  <Escalones bind:this={tabla} bind:escalones={form.escalones} evaluados={evaluacion?.escalones ?? []} errores={erroresVisibles} deshabilitado={congelado} {terminada} />
+  <div class="flex shrink-0 flex-wrap items-start gap-2.5">
+    {@render margenMinimo()}
+    {#if !terminada}
+      <span class="mt-4.5 flex items-center gap-2">
+        <Boton variante="agregar" icono="mas" disabled={congelado || form.escalones.length >= MAX_ESCALONES} data-testid="escalon-agregar" onclick={() => ((intentoInvalido = false), void tabla?.agregar())}>Agregar un escalón</Boton>
+        <span class="whitespace-nowrap text-detalle font-medium text-tinta-suave" data-testid="escalones-contador">{form.escalones.length} de {MAX_ESCALONES}</span>
+      </span>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet pedirPinEscalera()}
+  <div class="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-linea bg-fondo px-2.5 py-2" data-testid="sim-bajo-piso">
+    <Icono nombre="candado" class="text-tinta-suave" />
+    <span class="min-w-0 flex-1 text-detalle text-tinta-suave">{textoPinEscalera}</span>
+    {#if !sinPin}
+      <CampoPin bind:elemento={campoPin} value={pin} data-testid="oferta-pin" oninput={(ev) => ((pin = pinDesdeTexto(ev.currentTarget.value)), (ev.currentTarget.value = pin), (errorPin = null))} onkeydown={alTeclearPin} />
+    {/if}
+    <!-- Sin PIN escrito, «Guardar y activar» contesta qué escalón pide más: va en el mismo lugar que el error del PIN. -->
+    {#if errorPin ?? forzado.mensaje}<ErrorCampo class="w-full justify-end" data-testid="oferta-pin-error">{errorPin ?? forzado.mensaje}</ErrorCampo>{/if}
+  </div>
+{/snippet}
+
 {#snippet precios()}
   <h3 class={SECCION}>Precio de la oferta</h3>
   <div class="flex shrink-0 flex-wrap items-start gap-2.5" data-testid={esDueno ? 'oferta-margen-bloque' : undefined}>
@@ -812,7 +932,7 @@
       <span class="mt-6 text-tinta-suave" aria-hidden="true"><Icono nombre="transferencia" /></span>
       <CampoOferta class="min-w-32 flex-1" rotulo="Margen que queda" unidad="%" inputmode="decimal" testid="oferta-margen" bind:valor={margenTexto} disabled={!margenActivo} alEscribir={() => (ultimoTocado = 'margen')} />
     {/if}
-    <CampoOferta class="w-32" rotulo="Margen mínimo" unidad="%" inputmode="decimal" testid="oferta-margen-minimo" bind:valor={form.margenMinimo} error={errorDe('margenMinimo')} disabled={congelado} />
+    {@render margenMinimo()}
   </div>
   {#if esDueno}
     {#if evaluacion !== null}
@@ -831,8 +951,8 @@
     <FilaBotones opciones={TIPOS} elegido={form.tipo} onElegir={cambiarTipo} etiqueta="Tipo de oferta" testid="oferta-tipo" estirar deshabilitado={congelado} />
   </div>
   <h3 class="{SECCION} gap-1">Productos{#if !soloLectura}<span class="text-error" title="Obligatorio" aria-hidden="true">*</span>{/if}</h3>
-  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} soloLectura={terminada} errorProductos={errorDe('productos') ?? errorDe('cantidadItem')} errorComplemento={errorDe('complemento')} />
-  {@render precios()}
+  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} soloLectura={terminada} errorProductos={noAdmitido ?? errorDe('productos') ?? errorDe('cantidadItem')} errorComplemento={errorDe('complemento')} />
+  {#if esEscalera}{@render escalera()}{:else}{@render precios()}{/if}
 {/snippet}
 
 {#snippet marcaObligatorio()}<span class="text-minimo font-bold text-error" title="Obligatorio" aria-hidden="true">*</span>{/snippet}
@@ -882,7 +1002,7 @@
 
       {#if modo === 'con-ventas'}
         <!-- Como en el lienzo: los controles se ven como siempre; el recuadro dice que no se pueden cambiar. -->
-        <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5 [&_[role=radio]:disabled]:opacity-100 [&_input:disabled]:bg-superficie! [&_input:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie">
+        <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5 [&_[role=radio]:disabled]:opacity-100 [&_input:disabled]:bg-superficie! [&_input:disabled]:text-tinta [&_span:not([role=cell]):has(>input:disabled)]:bg-superficie">
           {#if prenderConVentas}
             <span class="flex items-center gap-1.5 text-detalle font-bold text-tinta-suave"><Icono nombre="candado" tamano={14} />Solo lectura: ya tuvo ventas</span>
           {/if}
@@ -892,7 +1012,9 @@
         {@render tipoYProductos()}
       {/if}
 
-      {#if bajoMargen}
+      {#if bajoMargen && esEscalera}
+        {@render pedirPinEscalera()}
+      {:else if bajoMargen}
         <Aviso
           tipo="error"
           titulo={forzado.mensaje ?? `Queda por debajo de tu margen mínimo (${form.margenMinimo.trim() === '' ? 'el de la configuración' : `${form.margenMinimo.trim()} %`}).`}
@@ -932,9 +1054,9 @@
     </Panel>
 
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
-      <Simulador {evaluacion} {terminada} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
+      <Simulador {evaluacion} {terminada} motivo={motivoSinCalcular} vendido={vendidoEscalera} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
-        <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno && apagada === null ? cartelYWhatsApp : undefined} />
+        <PanelResultado estado={resultado} necesitaPorDia={esEscalera ? null : (ritmo?.necesitaPorDia ?? null)} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno && apagada === null ? cartelYWhatsApp : undefined} />
       {/if}
     </div>
   </div>

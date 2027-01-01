@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"pos/backend/internal/shared/dinero"
@@ -87,6 +88,12 @@ func TextoOfertaConsultor(o OfertaTicket, con string, loc *time.Location) string
 	switch o.Tipo {
 	case OfertaCantidad:
 		t = strconv.FormatInt(o.CantidadMinima, 10) + " × " + dinero.FormatearPantalla(o.PrecioCentavos)
+	case OfertaEscalera:
+		partes := make([]string, len(o.Escalones))
+		for i, e := range o.Escalones {
+			partes[i] = strconv.FormatInt(e.CantidadDesde, 10) + " o más: " + dinero.FormatearPantalla(e.PrecioCentavos) + " c/u"
+		}
+		t = strings.Join(partes, " · ")
 	case OfertaCombo:
 		t = "Combo a " + dinero.FormatearPantalla(o.PrecioCentavos)
 	case OfertaCruzada:

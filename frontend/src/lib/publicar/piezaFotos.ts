@@ -90,8 +90,16 @@ function textos(r: Renglon, conNombre: boolean, cx: number, y: number, ancho: nu
     const w = medir(a.texto, a.tam, 500)
     ops.push({ tipo: 'tachado', x: cx - w / 2, y: t.y - Math.round(a.tam * 0.32), ancho: w, color: col.suave })
   }
-  const p = unaLinea(r.precio, ancho, l.precio, Math.round(l.precio * 0.4), 900, medir)
-  poner(p.texto, p.tam, 900, col.precio)
+  if (r.escalones) {
+    // Escalera: un renglón por escalón en lugar del precio.
+    for (const e of r.escalones) {
+      const t = unaLinea(`${e.rotulo}: ${e.precio} c/u`, ancho, Math.round(l.precio * 0.45), Math.round(l.chica * 0.7), 900, medir)
+      poner(t.texto, t.tam, 900, col.precio)
+    }
+  } else {
+    const p = unaLinea(r.precio, ancho, l.precio, Math.round(l.precio * 0.4), 900, medir)
+    poner(p.texto, p.tam, 900, col.precio)
+  }
   if (r.kilo !== '') {
     const k = unaLinea(r.kilo, ancho, l.chica, Math.round(l.chica * 0.7), 600, medir)
     poner(k.texto, k.tam, 600, col.suave)

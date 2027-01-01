@@ -295,6 +295,30 @@ func (*Repositorio) VentasConOfertas(ctx context.Context, q db.Ejecutor, desde, 
 	return out, filas.Err()
 }
 
+// UnidadesPorTicketDeOferta suma, por venta confirmada, las unidades (sin lo devuelto) de las líneas que llevan la
+// oferta o que ajusta un AJUSTE suyo.
+func (*Repositorio) UnidadesPorTicketDeOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) ([]int64, error) {
+	filas, err := q.QueryContext(ctx, `SELECT SUM((l.cantidad_milesimas - l.devuelto_milesimas) * l.unidades_por_pack) / 1000
+		FROM (SELECT DISTINCT COALESCE(item_ajustado_id, id) AS linea FROM item_venta
+			WHERE oferta_id = ? AND cantidad_milesimas > 0) x
+		JOIN item_venta l ON l.id = x.linea AND l.tipo = 'PRODUCTO'
+		JOIN venta v ON v.id = l.venta_id AND v.estado IN ('Confirmada', 'DevueltaParcial')
+		GROUP BY l.venta_id HAVING SUM(l.cantidad_milesimas - l.devuelto_milesimas) > 0`, ofertaID)
+	if err != nil {
+		return nil, fmt.Errorf("unidades por ticket de la oferta %d: %w", ofertaID, err)
+	}
+	defer filas.Close()
+	var out []int64
+	for filas.Next() {
+		var n int64
+		if err := filas.Scan(&n); err != nil {
+			return nil, fmt.Errorf("unidades por ticket de la oferta %d: %w", ofertaID, err)
+		}
+		out = append(out, n)
+	}
+	return out, filas.Err()
+}
+
 // VendidoDeProducto suma lo vendido del producto en [desde, hasta), sin lo devuelto.
 func (*Repositorio) VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error) {
 	var n int64

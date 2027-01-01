@@ -21,7 +21,15 @@ export function crearClientePreviaAjuste(api: Api) {
         totalActualCentavos: entero(r.total_actual_centavos),
         ajusteCentavos: entero(r.ajuste_centavos),
         totalNuevoCentavos: entero(r.total_nuevo_centavos),
+        ofertaBajoMargen: Array.isArray(r.oferta_bajo_margen) ? r.oferta_bajo_margen.filter((n): n is string => typeof n === 'string') : [],
       }
     },
   }
+}
+
+/** RN-31: el aviso del descuento a mano. Solo nombres: el cajero no ve costos ni márgenes (RN-21). */
+export function textoBajoMargen(nombres: readonly string[]): { titulo: string; texto: string } | null {
+  if (nombres.length === 0) return null
+  const quienes = nombres.length === 1 ? nombres[0] : nombres.length === 2 ? `${nombres[0]} y ${nombres[1]}` : `${nombres[0]} y ${nombres.length - 1} más`
+  return { titulo: `${quienes} ya ${nombres.length === 1 ? 'está' : 'están'} en oferta.`, texto: 'Con este descuento queda por debajo del margen mínimo.' }
 }

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 22 · ofertas que sin sistema no se aplican · aprobada por delegación 2026-12-31)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ───────── Piezas propias de esta tanda ─────────
+   Todas vienen de las tandas 5 y 7 (04e y 04g), copiadas tal cual. Lo único nuevo son las cuatro reglas del final. */
+.buscador { flex: none; padding: 12px 16px 0; }
+.buscador .caja { display: flex; align-items: center; gap: 8px; min-height: var(--alto-campo); padding: 0 4px 0 14px; background: var(--sup-1); border: 1.5px solid var(--borde-ctl); border-radius: var(--r-ctl); }
+.buscador .caja > svg { color: var(--tinta-2); }
+.buscador input { flex: 1; min-width: 0; min-height: 52px; border: 0; outline: 0; background: none; font-size: var(--l-16); }
+.buscador input::placeholder { color: var(--tinta-2); }
+.renglon .t .sello { margin-top: 4px; }
+.renglon.largo { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.renglon.largo .t b { white-space: normal; }
+.dato.grande { align-items: baseline; }
+.dato.grande b { font-size: var(--l-22); font-weight: 800; letter-spacing: -0.02em; }
+.hecho { display: grid; place-items: center; padding: var(--e-2) 0 0; color: var(--listo); }
+.app .hecho svg { width: 48px; height: 48px; stroke-width: 1.6; }
+.pie-fijo-app.piso { border-top: 0; padding-top: 0; }
+.opciones .btn { min-width: 0; padding: 0 var(--e-2); }
+.app .vacio .btn svg { width: 20px; height: 20px; color: inherit; stroke-width: 2; }
+.sin-aprobar { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #5B3FA0; color: #fff; font-weight: 800; font-size: 13px; }
+.lamina .franja.aten .t { white-space: normal; }
+.fallo { display: flex; gap: 4px; align-items: flex-start; margin: 0; font-size: var(--l-14); font-weight: 600; color: var(--error); }
+.app .fallo svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+/* Nuevas, sin colores ni tamaños nuevos: */
+.renglon.largo .t small { white-space: normal; }                                  /* el motivo de una venta baja de renglón, no se corta */
+.renglon.tildado .n { text-decoration: line-through; color: var(--tinta-2); }    /* cargada por error: el importe tachado igual que el nombre */
+.opciones .btn.solo { grid-column: span 2; }                                      /* quinto medio: ocupa el renglón entero */
+.dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--e-2); }
+.dos input { min-width: 0; width: 100%; }
+.chips.baja { flex-wrap: wrap; overflow: visible; }                              /* marca y cuotas: todas a la vista, sin correr al costado */
+.chips.baja .chip { min-width: 48px; justify-content: center; }
+.chips .rot { align-self: center; font-size: var(--l-12); font-weight: 700; color: var(--tinta-2); }          /* lote y cupón, lado a lado */
+.renglon > b.num { flex: none; width: 24px; text-align: center; font-size: var(--l-16); font-weight: 800; color: var(--primario); }  /* número de paso, donde va el ícono */
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 22 · ofertas que sin sistema no se aplican</h1>
+  <p>Dibujadas el 2026-12-31. Aprobadas ese día por delegación del Dueño (T-NUE-158).</p>
+  <p>Lo que suma T-NUE-158 a «Vender» sin sistema (RF-95): la copia del celular no lleva las escaleras, así que la pantalla dice cuáles están vigentes y no se aplican. Mismas piezas que la tanda 8; no hay piezas nuevas.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: datos de muestra. De cada oferta se ve solo el título y hasta cuándo vale: ni precios, ni costos, ni ganancias. Con conexión esta lista no existe, porque cobra la caja.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="412x915" aria-pressed="false">412×915</button></fieldset>
+    <ul class="indice"><li><a href="#vender">Vender</a></li></ul>
+  </div>
+
+  <h2 id="vender">Vender sin sistema</h2>
+  <p>La lista va al final del cuerpo, debajo del ticket, y se desplaza con él. Los botones y el total no se mueven.</p>
+  <div class="fila" id="f-vender"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = () => `<div class="sis" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const franja = (clase, i, t) => `<div class="franja ${clase}" role="status">${ico(i)}<span class="t">${t}</span></div>`;
+const alDia = franja('', 'aldia', 'Al día · datos de hace 2 min');
+const sinRedDatos = franja('sin-red', 'sinred', 'Sin conexión · datos de hoy 08:10');
+const sinRed = franja('sin-red', 'sinred', 'Sin conexión · precios de hoy 08:10');
+const vieja = franja('aten', 'alerta', 'Sin conexión. Precios de ayer 08:10: pueden haber cambiado.');
+const volvio = franja('', 'aldia', 'Conectado · precios de hoy 08:10');
+const r = (i, t, s, n = '', ir = true) => `<button type="button" class="renglon">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}${ir ? ico('ir', 'ir') : ''}</button>`;
+const quieto = (i, t, s, n = '', clase = '') => `<div class="renglon ${clase}">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${n ? `<span class="n">${n}</span>` : ''}</div>`;
+const elegir = (t, s, puesto) => `<button type="button" class="renglon${puesto ? ' elegido' : ''}" role="radio" aria-checked="${puesto}"><span class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${puesto ? ico('tilde') : ''}</button>`;
+const sello = (c, i, t) => `<span class="sello ${c}">${ico(i)}${t}</span>`;
+const dato = (a, b, grande) => `<div class="dato${grande ? ' grande' : ''}"><span>${a}</span><b>${b}</b></div>`;
+const datos = (...xs) => `<div class="panel" style="padding:6px 14px">${xs.join('')}</div>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.importe ? 'importe' : ''} ${opt.mal ? 'mal' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}">${opt.ico ? ico(opt.ico) : ''}${opt.pre ? `<span class="u">${opt.pre}</span>` : ''}<input type="${opt.tipo || 'text'}" inputmode="${opt.modo || 'decimal'}" name="${opt.name}" autocomplete="off" value="${val}"${opt.hueco ? ` placeholder="${opt.hueco}"` : ''}>${opt.post ? `<span class="u">${opt.post}</span>` : ''}</span></label>`;
+const hoja = (id, titulo, cuerpo, pie = '') => `<div class="velo"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const dialogo = (id, titulo, texto, botones) => `<div class="velo"></div><div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="${id}"><h2 id="${id}">${titulo}</h2><p>${texto}</p><div class="acciones">${botones}</div></div>`;
+const aviso = (clase, i, titulo, texto = '') => `<div class="caja-aviso ${clase}" role="status"><b>${ico(i)}${titulo}</b>${texto}</div>`;
+const fallo = (t) => `<p class="fallo" role="alert">${ico('error')}${t}</p>`;
+const pie = (...xs) => `<div class="pie-fijo-app">${xs.join('')}</div>`;
+const principal = (t, apagado, i) => `<button type="button" class="btn lleno principal" style="flex:1"${apagado ? ' disabled' : ''}>${i ? ico(i) : ''}${t}</button>`;
+const lamina = (titulo, cuerpo, notas, clase = 'app') => `<article class="lamina"><h3>${titulo}</h3><div class="${clase}" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+const buscador = (val) => `<div class="buscador"><label class="caja">${ico('buscar')}<span class="sr">Buscar por nombre o código</span><input type="search" name="buscar" autocomplete="off" placeholder="Nombre o código" value="${val}"></label></div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+/* Vista simple (tanda 6). */
+const grande = (i, t, s = '') => `<button type="button" class="boton-grande">${ico(i)}<span class="t">${t}${s ? `<small>${s}</small>` : ''}</span>${ico('ir', 'ir')}</button>`;
+const piePersona = (nombre, rol) => `<div class="pie-simple persona"><span class="quien">${ico('persona')}<span>${nombre}<small>${rol}</small></span></span><button type="button" class="btn borde">Cambiar de persona</button></div>`;
+
+const TOTAL = '$15.676,50';
+const ALIAS = 'elmolino.mp';
+const CUENTA = 'Mercado Pago · Local';
+
+/* ───────── Piezas de la tanda 8 que se usan acá ───────── */
+const vendeQuien = (nombre, sinPin) => `<div class="panel"><div class="renglon">${ico('persona')}<span class="t"><b>Vende ${nombre}</b>${sinPin ? '<small>Sin PIN</small>' : ''}</span><button type="button" class="btn texto">Cambiar</button></div></div>`;
+const pieVender = (total, cuantos) => `<div class="pie-fijo-app"><button type="button" class="btn tonal" style="flex:1">${ico('escanear')}Escanear</button><button type="button" class="btn borde" style="flex:1">${ico('buscar')}Buscar</button></div>
+  <div class="pie-fijo-app piso"><span class="t">${cuantos ? `Total · ${cuantos}` : 'Total'}<b style="font-size:var(--l-22)">${total}</b></span><button type="button" class="btn lleno principal"${cuantos ? '' : ' disabled'}>Cobrar</button></div>`;
+const R_YERBA = r('', 'Yerba Playadito 1 kg', '1 u', '$4.850,00');
+const R_ACEITE = r('', 'Aceite Natura 900 ml', '2 u · $3.290,00 c/u', '$6.580,00');
+const R_JAMON = r('', 'Jamón cocido Paladini', '0,285 kg · $14.900,00 el kilo', '$4.246,50');
+const RENGLONES = R_YERBA + R_ACEITE + R_JAMON;
+
+/* ───────── Ofertas que sin sistema no se aplican (T-NUE-158) ───────── */
+const NO_APLICAN = [['Leche La Serenísima 1 L: llevá más, pagá menos', 'Hasta el 05/01'], ['Yogur Ser 190 g: llevá más, pagá menos', 'Martes y jueves · hasta el 31/01'], ['Galletitas Oreo 118 g: llevá más, pagá menos', 'Hasta el 10/01']];
+const noAplican = (xs) => `<h2 class="rotulo" style="padding-top:0">Sin sistema no se aplican estas ofertas</h2><div class="panel">${xs.map(([t, s]) => quieto('oferta', t, s, '', 'largo')).join('')}</div>`;
+const vender = (renglones, total, cuantos, ofertas, quien = 'Marta', al = '') => sis() + barra('Vender', true, cuantos ? accion('basura', 'Cancelar la venta') : '') + sinRed
+  + `<main class="cuerpo"${al}>${vendeQuien(quien, true)}${renglones}${noAplican(ofertas)}</main>` + pieVender(total, cuantos);
+const VACIO = `<div class="vacio">${ico('escanear')}<b>Escaneá o buscá un producto</b></div>`;
+const conTicket = vender(`<div class="panel">${RENGLONES}</div>`, TOTAL, '3 productos', NO_APLICAN.slice(0, 2));
+const sinTicket = vender(VACIO, '$0,00', '', NO_APLICAN.slice(0, 1), 'Raúl');
+const muchas = vender(`<div class="panel">${RENGLONES}</div>`, TOTAL, '3 productos', NO_APLICAN, 'Marta', ' data-al-fondo');
+pon('f-vender',
+  lamina('Vender · sin conexión, ofertas que no se aplican', conTicket, [['Cuándo', 'Sin conexión y con alguna escalera vigente hoy. Sin ninguna, no hay rótulo ni lista'], ['Cada renglón', 'El título de la oferta y hasta cuándo vale; con días elegidos, los nombra. No se toca'], ['Cuáles', 'Las que valen hoy: el celular las filtra por fecha y día'], ['Precio', 'Se cobra el normal: estas ofertas no bajan ningún renglón'], ['Copia vieja', 'Si la copia no trae la lista, no se muestra nada']])
+  + lamina('Vender · ticket vacío, ofertas que no se aplican', sinTicket, [['Dónde', 'Debajo de «Escaneá o buscá un producto», desde antes de cargar nada'], ['Una sola', 'El mismo rótulo, en plural']])
+  + lamina('Vender · varias ofertas, lista corrida', muchas, [['Dibujada', 'Con el cuerpo corrido hasta abajo'], ['Títulos largos', 'Bajan de renglón; no se cortan'], ['Orden', 'El de la copia']]));
+document.querySelectorAll('[data-al-fondo]').forEach((c) => { c.scrollTop = c.scrollHeight; });
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

@@ -38,7 +38,7 @@ Dar de baja un producto lo saca de su grupo de precio y, si es pesable, rehace e
 exige que su categoría esté activa y que nadie haya tomado su referencia o su PLU.
 
 La ficha suma datos de solo lectura: lo vendido en el mes y el día de la última compra (`ResumenVentasProducto`). La del
-Cajero agrega la oferta que rige hoy y no muestra costos (`ResumenFichaProducto`, en `ficha.go`).
+Cajero agrega la oferta que rige hoy y no muestra costos (`ResumenFichaProducto`, en `ficha.go`). Una escalera no tiene un precio solo: la oferta lleva sus escalones (`oferta_vigente.escalones`, de menor a mayor cantidad), y así no sale a $0.
 
 ## Códigos de barras
 

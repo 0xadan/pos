@@ -32,6 +32,8 @@ export interface PreviaAjuste {
   /** Con signo: negativo en un descuento. */
   ajusteCentavos: number
   totalNuevoCentavos: number
+  /** RN-31: productos en oferta que este descuento deja bajo el margen mínimo; vacío si no hay. */
+  ofertaBajoMargen: string[]
 }
 
 /** Con qué se abre la ventana de seña y envases. */

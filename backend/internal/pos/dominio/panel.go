@@ -21,12 +21,14 @@ type ProductoPanel struct {
 	PrecioKgCentavos    *dinero.Centavos
 	EnOferta            *PrecioOferta // nil = sin precio de oferta (propuesta 0130)
 	PorCantidad         *PorCantidad  // nil = sin oferta por cantidad (propuesta 0146)
-	CategoriaID         int64
-	CategoriaNombre     string
-	RubroID             int64
-	RubroNombre         string
-	Activo              bool
-	FotoURL             *string // foto opcional del botón (RF-56, RF-63)
+	// PorEscalera es el primer escalón que mejora el precio de hoy (RF-14); nil = no hay.
+	PorEscalera     *PorEscalera
+	CategoriaID     int64
+	CategoriaNombre string
+	RubroID         int64
+	RubroNombre     string
+	Activo          bool
+	FotoURL         *string // foto opcional del botón (RF-56, RF-63)
 	// SinBotonEnCaja: su rubro no tiene pestaña en el panel (RF-54, ADR 0086); sigue en Más usados.
 	SinBotonEnCaja bool
 }

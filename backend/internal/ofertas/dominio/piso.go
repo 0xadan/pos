@@ -32,12 +32,16 @@ type Evaluacion struct {
 	DescuentoMaximoSeguroCentavos dinero.Centavos
 	VentasExtraCada100            *int64
 	NoAlcanza                     bool
+	Escalones                     []EscalonEvaluado // solo en una escalera
 }
 
 // Evaluar calcula el piso y el simulador sobre el conjunto mínimo de la oferta:
 // 1 unidad (PRECIO), N (CANTIDAD), los ítems (COMBO) o disparadores y
-// complemento (CRUZADA). Un grupo de precio se evalúa como un producto. No valida la forma: eso es Validar.
+// complemento (CRUZADA); una ESCALERA, 1 unidad por escalón (ver escalera.go). Un grupo de precio se evalúa como un producto. No valida la forma: eso es Validar.
 func Evaluar(o Oferta) (Evaluacion, error) {
+	if o.Tipo == TipoEscalera {
+		return evaluarEscalera(o)
+	}
 	o = o.ComoUno()
 	var ev Evaluacion
 	var complemento dinero.Centavos
@@ -103,15 +107,20 @@ func Evaluar(o Oferta) (Evaluacion, error) {
 		ev.DescuentoMaximoSeguroCentavos = seguro
 	}
 
+	return ev, ev.ventasExtra()
+}
+
+// ventasExtra llena cuánto más hay que vender cada 100 para ganar lo mismo que sin la oferta.
+func (ev *Evaluacion) ventasExtra() error {
 	if ev.MargenCentavos <= 0 {
 		ev.NoAlcanza = true
-		return ev, nil
+		return nil
 	}
 	n, err := dinero.MultiplicarDividirHaciaArriba(100, int64(ev.MargenSinOfertaCentavos), int64(ev.MargenCentavos))
 	if err != nil {
-		return ev, err
+		return err
 	}
 	extra := n - 100
 	ev.VentasExtraCada100 = &extra
-	return ev, nil
+	return nil
 }

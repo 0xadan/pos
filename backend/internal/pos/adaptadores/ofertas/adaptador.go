@@ -38,7 +38,15 @@ func aOfertaTicket(o ofservicio.Oferta) dominio.OfertaTicket {
 		GrupoNombre:       o.Grupo.Nombre,
 		Items:             make([]dominio.ItemOfertaTicket, 0, len(o.Items)),
 	}
+	t.MargenMinimoPB = o.MargenMinimoPB
+	for _, e := range o.Escalones {
+		t.Escalones = append(t.Escalones, dominio.Escalon{CantidadDesde: e.CantidadDesde, PrecioCentavos: e.PrecioCentavos})
+	}
 	for _, it := range o.Items {
+		// La escalera solo toma productos NORMAL: el que dejó de serlo sale (lo ya cargado se conserva).
+		if o.Tipo == ofdominio.TipoEscalera && it.TipoProducto != ofdominio.TipoProductoNormal {
+			continue
+		}
 		t.Items = append(t.Items, dominio.ItemOfertaTicket{
 			ProductoID:           it.ProductoID,
 			Rol:                  dominio.RolOferta(it.Rol),

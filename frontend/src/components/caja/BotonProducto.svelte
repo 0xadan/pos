@@ -59,7 +59,13 @@
     {#if oferta !== null}
       <span data-testid="boton-oferta" class="flex items-baseline gap-x-1 text-minimo leading-none whitespace-nowrap text-tinta-suave tabular-nums"><b class="text-azul">Oferta</b> <s>{tachado}</s></span>
     {:else if lleva !== null}
-      <b data-testid="boton-por-cantidad" class="text-minimo leading-none whitespace-nowrap text-azul tabular-nums">{lleva}</b>
+      {#if producto.porCantidad}
+        <b data-testid="boton-por-cantidad" class="text-minimo leading-none whitespace-nowrap text-azul tabular-nums">{lleva}</b>
+      {:else}
+        <!-- La de escalera puede no entrar en un renglón: baja después de los dos puntos y el botón crece, sin cortarse. -->
+        {@const [desde, precio] = lleva.split(': ')}
+        <b data-testid="boton-por-cantidad" class="text-minimo leading-tight text-azul tabular-nums"><span class="whitespace-nowrap">{desde}:</span> <span class="whitespace-nowrap">{precio}</span></b>
+      {/if}
     {/if}
     <span class="flex items-baseline gap-x-0.5">
       <span data-testid={conFotos ? 'boton-pie' : undefined} class="min-w-0 text-detalle font-bold tabular-nums {pie === 'Sin precio por kilo' ? 'text-atencion' : 'text-azul'}">{#if partesPie}<span class="whitespace-nowrap">{partesPie[1]}</span> <span class="text-minimo font-medium whitespace-nowrap">{partesPie[2]}</span>{:else}{pie}{/if}</span>

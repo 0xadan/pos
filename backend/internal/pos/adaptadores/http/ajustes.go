@@ -89,10 +89,11 @@ func (m *manejador) previaAjuste(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]int64{
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
 		"total_actual_centavos": int64(pr.TotalActualCentavos),
 		"ajuste_centavos":       int64(pr.AjusteCentavos),
 		"total_nuevo_centavos":  int64(pr.TotalNuevoCentavos),
+		"oferta_bajo_margen":    pr.OfertaBajoMargen,
 	})
 }
 

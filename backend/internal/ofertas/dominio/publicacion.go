@@ -16,6 +16,8 @@ type RenglonMensaje struct {
 	Nombre string
 	// Frase reemplaza al nombre y al precio en una venta cruzada («Llevando A: $300 menos en B»).
 	Frase string
+	// Escalones es de una escalera: van después del nombre, en lugar del precio.
+	Escalones []Escalon
 	// Lote es cuántas unidades hay que llevar (0 = una sola cosa); Varios, que la oferta junta productos.
 	Lote           int64
 	Varios         bool
@@ -55,7 +57,9 @@ func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Loc
 		} else {
 			l += r.Nombre
 		}
-		if r.PrecioCentavos > 0 && r.Frase == "" && !terminaEnPrecio(r.Nombre, r.PrecioCentavos) {
+		if len(r.Escalones) > 0 {
+			l += ": " + textoEscalones(r.Escalones, "*")
+		} else if r.PrecioCentavos > 0 && r.Frase == "" && !terminaEnPrecio(r.Nombre, r.PrecioCentavos) {
 			prep := " a "
 			if r.Lote > 0 || r.Varios {
 				prep = " por "

@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-119 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
+120 tablas y 7 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -103,10 +103,11 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | nota_credito_cc | fiscal | solo agregado | nunca | nunca | 0103 | 0103 | 3 |
 | nota_credito_venta | fiscal | solo agregado | nunca | nunca | 0082 | 0082 | 3 |
 | nota_turno | contabilidad | no se borra | con límites | nunca | 0037 | 0040 | 3 |
-| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0147 | 5 |
+| oferta | ofertas | no se borra | con límites | nunca | 0039 | 0148 | 5 |
 | oferta_apagada | ofertas | no se borra | con límites | nunca | 0147 | 0147 | 5 |
 | oferta_aviso | ofertas | no se borra | con límites | nunca | 0039 | 0039 | 3 |
 | oferta_cartel | ofertas | no se borra | sí | nunca | 0114 | 0114 | 1 |
+| oferta_escalon | ofertas | - | sí | sí | 0148 | 0148 | 1 |
 | oferta_item | ofertas | - | sí | sí | 0039 | 0039 | 0 |
 | outbox | shared | no se borra | con límites | nunca | 0001 | 0001 | 4 |
 | pago | contabilidad | no se borra | con límites | nunca | 0007 | 0046 | 7 |
@@ -421,6 +422,7 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | oferta_aviso | oferta_aviso_sin_delete | BEFORE DELETE | impide siempre: oferta_aviso es de solo agregado |
 | oferta_aviso | oferta_aviso_sin_reemplazo | BEFORE INSERT | impide a veces: oferta_aviso es de solo agregado |
 | oferta_cartel | oferta_cartel_sin_delete | BEFORE DELETE | impide siempre: oferta_cartel no se borra |
+| oferta_escalon | oferta_escalon_valido | BEFORE INSERT | impide a veces: oferta_escalon: hasta 3 y solo en una escalera |
 | outbox | outbox_inmutable | BEFORE UPDATE | impide a veces: outbox: id, evento, payload y created_at no cambian |
 | outbox | outbox_procesado_final | BEFORE UPDATE | impide a veces: outbox: un evento PROCESADO no cambia |
 | outbox | outbox_sin_delete | BEFORE DELETE | impide siempre: outbox es de solo agregado |

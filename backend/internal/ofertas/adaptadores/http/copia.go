@@ -30,6 +30,15 @@ type ofertaCopiaSalida struct {
 	Items  []itemCopiaSalida `json:"items"`
 }
 
+// noAplicaSalida es una oferta que las ventas sin sistema no aplican (la escalera): solo título y vigencia.
+type noAplicaSalida struct {
+	ID            int64  `json:"id"`
+	Titulo        string `json:"titulo"`
+	VigenciaDesde string `json:"vigencia_desde"`
+	VigenciaHasta string `json:"vigencia_hasta"`
+	DiasSemana    []int  `json:"dias_semana"`
+}
+
 // copiaOfertas es lo que el celular guarda para consultar sin conexión (RF-24): sin margen ni quién la armó.
 func (m *manejador) copiaOfertas(w http.ResponseWriter, r *http.Request) {
 	l, err := m.svc.ParaCopia(r.Context())
@@ -38,7 +47,13 @@ func (m *manejador) copiaOfertas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]ofertaCopiaSalida, 0, len(l))
+	noAplican := []noAplicaSalida{}
 	for _, o := range l {
+		if o.Tipo == dominio.TipoEscalera {
+			noAplican = append(noAplican, noAplicaSalida{ID: o.ID, Titulo: o.Titulo, VigenciaDesde: db.Fecha(o.VigenciaDesde),
+				VigenciaHasta: db.Fecha(o.VigenciaHasta), DiasSemana: dominio.ListaDias(o.DiasSemana)})
+			continue
+		}
 		s := ofertaCopiaSalida{ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), PrecioCentavos: int64(o.PrecioCentavos),
 			CantidadMinima: o.CantidadMinima, DescuentoCentavos: int64(o.DescuentoCentavos), DescuentoPB: int64(o.DescuentoPB),
 			VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
@@ -48,5 +63,5 @@ func (m *manejador) copiaOfertas(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, s)
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ofertas": out})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ofertas": out, "no_aplican": noAplican})
 }

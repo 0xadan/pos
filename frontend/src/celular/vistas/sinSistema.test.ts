@@ -42,6 +42,7 @@ const store = (o: object = {}): SinSistema =>
     ocupado: false,
     conReceptor: new Set(),
     preciosDe: null,
+    noAplican: [],
     ...o,
   }) as unknown as SinSistema
 const pantalla = (o: object, partes: string[] = [], franja: 'conectado' | 'sin_red' = 'sin_red', hayCopia = true) =>
@@ -69,6 +70,26 @@ describe('vender', () => {
     const h = pantalla({ hecha: guardada('a', 'EFECTIVO', 1_567_650, { lote: { ...guardada('a', 'EFECTIVO', 1_567_650).lote, recibido_centavos: 2_000_000 } }) })
     for (const t of ['Venta guardada', '$20.000,00', '$4.323,50', 'Otra venta']) expect(h).toContain(t)
     expect(h).not.toContain('Imprimir')
+  })
+})
+
+// RF-95 RN-31 T-NUE-158 (04v, tanda 22).
+describe('ofertas que sin sistema no se aplican', () => {
+  const ROTULO = 'Sin sistema no se aplican estas ofertas'
+  const oferta = (id: number, titulo: string, hasta: string, dias: number[] = []) => ({ id, titulo, vigencia_desde: '2026-12-15T03:00:00.000Z', vigencia_hasta: hasta, dias_semana: dias })
+  const noAplican = [
+    oferta(1, 'Leche La Serenísima 1 L: llevá más, pagá menos', '2027-01-06T02:59:59.999Z'),
+    oferta(2, 'Yogur Ser 190 g: llevá más, pagá menos', '2027-02-01T02:59:59.999Z', [2, 4]),
+  ]
+  it('con ticket y con el ticket vacío: rótulo, título y hasta cuándo', () => {
+    for (const ticket of [null, { items: [item], totalFinalCentavos: 485_000 }]) {
+      const h = pantalla({ ticket, noAplican })
+      for (const t of [ROTULO, 'data-testid="no-aplican"', 'Leche La Serenísima 1 L: llevá más, pagá menos', 'Hasta el 05/01', 'Martes y jueves · hasta el 31/01']) expect(h).toContain(t)
+      expect(h.split('data-testid="no-aplican-oferta"')).toHaveLength(3)
+    }
+  })
+  it('sin ninguna, nada', () => {
+    expect(pantalla({})).not.toContain(ROTULO)
   })
 })
 

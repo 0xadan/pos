@@ -17,6 +17,7 @@ const (
 	TipoCantidad TipoOferta = "CANTIDAD"
 	TipoCombo    TipoOferta = "COMBO"
 	TipoCruzada  TipoOferta = "CRUZADA"
+	TipoEscalera TipoOferta = "ESCALERA"
 )
 
 // Rol de un producto dentro de la oferta.
@@ -82,6 +83,8 @@ type Oferta struct {
 	Items      []ItemOferta
 	// Grupo es el grupo de precio al que se aplica (propuesta 0144); en ese caso Items son sus productos.
 	Grupo GrupoOferta
+	// Escalones es de la oferta por escalera, ordenados; ahí PrecioCentavos, CantidadMinima y descuentos van en 0.
+	Escalones []Escalon
 }
 
 const (
@@ -95,7 +98,7 @@ func (o Oferta) Validar() error {
 		return datosInvalidos("Poné un título.")
 	}
 	switch o.Tipo {
-	case TipoPrecio, TipoCantidad, TipoCombo, TipoCruzada:
+	case TipoPrecio, TipoCantidad, TipoCombo, TipoCruzada, TipoEscalera:
 	default:
 		return datosInvalidos("Elegí un tipo de oferta válido.")
 	}
@@ -110,7 +113,7 @@ func (o Oferta) Validar() error {
 			return datosInvalidos("Un producto de precio libre no puede ir en una oferta.")
 		}
 	}
-	if o.Tipo != TipoCruzada && o.Tipo != TipoPrecio {
+	if o.Tipo != TipoCruzada && o.Tipo != TipoPrecio && o.Tipo != TipoEscalera {
 		for _, it := range o.Items {
 			if it.TipoProducto == TipoProductoPesable {
 				return datosInvalidos("Los productos por peso solo van en una oferta de precio o en una venta cruzada.")
@@ -118,14 +121,20 @@ func (o Oferta) Validar() error {
 		}
 	}
 	if o.DeGrupo() {
-		if o.Tipo != TipoPrecio && o.Tipo != TipoCantidad {
+		if o.Tipo != TipoPrecio && o.Tipo != TipoCantidad && o.Tipo != TipoEscalera {
 			return datosInvalidos("Todo el grupo solo va en una oferta de precio o por cantidad.")
 		}
 		for _, it := range o.Items {
-			if it.TipoProducto != TipoProductoNormal {
+			if it.TipoProducto != TipoProductoNormal && o.Tipo != TipoEscalera { // la escalera lo dice con sus palabras
 				return datosInvalidos("Los productos por peso no van en grupos de precio.")
 			}
 		}
+	}
+	if o.Tipo == TipoEscalera {
+		return o.validarEscalera()
+	}
+	if len(o.Escalones) != 0 {
+		return datosInvalidos("Los escalones solo van en una escalera.")
 	}
 	unidos := len(o.ComoUno().Items) // un grupo cuenta como un producto
 	if o.Tipo != TipoCruzada && (o.DescuentoCentavos != 0 || o.DescuentoPB != 0) {

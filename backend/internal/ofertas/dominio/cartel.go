@@ -33,6 +33,11 @@ func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error)
 		}
 	case TipoCantidad:
 		c.Destacado = fmt.Sprintf("%d x %s", o.CantidadMinima, dinero.FormatearPantalla(o.PrecioCentavos))
+	case TipoEscalera:
+		c.Destacado = textoEscalones(o.Escalones, "")
+		if len(o.Items) > 0 {
+			c.Detalle = "Llevando 1: " + dinero.FormatearPantalla(o.Items[0].PrecioNormalCentavos)
+		}
 	case TipoCruzada:
 		t := TextosDeCruzada(o)
 		c.Destacado, c.Detalle = t.Menos, t.Frase()

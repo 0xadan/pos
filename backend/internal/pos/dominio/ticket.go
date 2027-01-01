@@ -129,6 +129,8 @@ type ProductoTicket struct {
 	EnOferta *PrecioOferta
 	// PorCantidad es la oferta «2 por $3.500» que se muestra con el precio (propuesta 0146); nil = no hay.
 	PorCantidad *PorCantidad
+	// PorEscalera es el primer escalón que mejora el precio de hoy (RF-14); nil = no hay.
+	PorEscalera *PorEscalera
 
 	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
 	ImporteEtiquetaCentavos *dinero.Centavos

@@ -10,6 +10,9 @@ const CodigoSinPermiso = "sin_permiso"
 type Error struct {
 	Codigo  string
 	Mensaje string
+	// Escalon (desde 0) y Campo dicen qué celda de una escalera está mal; nil y "" si no es de un escalón.
+	Escalon *int
+	Campo   string
 }
 
 func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }

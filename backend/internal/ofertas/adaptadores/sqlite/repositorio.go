@@ -57,7 +57,10 @@ func (r *Repositorio) Insertar(ctx context.Context, q db.Ejecutor, g servicio.Gu
 	if err != nil {
 		return 0, err
 	}
-	return id, r.insertarItems(ctx, q, id, g.Items)
+	if err := r.insertarItems(ctx, q, id, g.Items); err != nil {
+		return 0, err
+	}
+	return id, r.insertarEscalones(ctx, q, id, g.Escalones)
 }
 
 func (r *Repositorio) insertarItems(ctx context.Context, q db.Ejecutor, id int64, items []dominio.ItemOferta) error {
@@ -68,6 +71,47 @@ func (r *Repositorio) insertarItems(ctx context.Context, q db.Ejecutor, id int64
 		}
 	}
 	return nil
+}
+
+func (r *Repositorio) insertarEscalones(ctx context.Context, q db.Ejecutor, id int64, escalones []dominio.Escalon) error {
+	for _, e := range escalones {
+		if _, err := q.ExecContext(ctx, `INSERT INTO oferta_escalon (oferta_id, cantidad_desde, precio_centavos)
+			VALUES (?, ?, ?)`, id, e.CantidadDesde, int64(e.PrecioCentavos)); err != nil {
+			return fmt.Errorf("insertar escalón de oferta: %w", err)
+		}
+	}
+	return nil
+}
+
+// cargarEscalones completa, con una sola consulta, los escalones de las escaleras de gs.
+func (r *Repositorio) cargarEscalones(ctx context.Context, q db.Ejecutor, gs []servicio.Guardada) error {
+	pos := map[int64]int{}
+	var args []any
+	for i, g := range gs {
+		if g.Tipo == dominio.TipoEscalera {
+			pos[g.ID] = i
+			args = append(args, g.ID)
+		}
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	marcas := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+	rows, err := q.QueryContext(ctx, `SELECT oferta_id, cantidad_desde, precio_centavos FROM oferta_escalon
+		WHERE oferta_id IN (`+marcas+`) ORDER BY oferta_id, cantidad_desde`, args...)
+	if err != nil {
+		return fmt.Errorf("leer escalones de oferta: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, desde, precio int64
+		if err := rows.Scan(&id, &desde, &precio); err != nil {
+			return fmt.Errorf("leer escalones de oferta: %w", err)
+		}
+		i := pos[id]
+		gs[i].Escalones = append(gs[i].Escalones, dominio.Escalon{CantidadDesde: desde, PrecioCentavos: dinero.Centavos(precio)})
+	}
+	return rows.Err()
 }
 
 // SolicitudDeClave busca la oferta que dejó esa clave de solicitud.
@@ -89,8 +133,12 @@ func (r *Repositorio) FijarSolicitud(ctx context.Context, q db.Ejecutor, id int6
 	return nil
 }
 
-// Actualizar reescribe los campos de la oferta y reemplaza sus ítems.
+// Actualizar reescribe los campos de la oferta y reemplaza sus ítems y escalones.
 func (r *Repositorio) Actualizar(ctx context.Context, q db.Ejecutor, g servicio.Guardada, ahora time.Time) error {
+	// Antes del UPDATE: la oferta puede dejar de ser una escalera.
+	if _, err := q.ExecContext(ctx, `DELETE FROM oferta_escalon WHERE oferta_id = ?`, g.ID); err != nil {
+		return fmt.Errorf("reemplazar escalones de oferta: %w", err)
+	}
 	res, err := q.ExecContext(ctx, `UPDATE oferta SET titulo = ?, tipo = ?, precio_centavos = ?, cantidad_minima = ?,
 		descuento_centavos = ?, descuento_pb = ?, margen_minimo_pb = ?, vigencia_desde = ?, vigencia_hasta = ?, updated_at = ?, dias_semana = ?,
 		grupo_precio_id = ?
@@ -107,7 +155,10 @@ func (r *Repositorio) Actualizar(ctx context.Context, q db.Ejecutor, g servicio.
 	if _, err := q.ExecContext(ctx, `DELETE FROM oferta_item WHERE oferta_id = ?`, g.ID); err != nil {
 		return fmt.Errorf("reemplazar ítems de oferta: %w", err)
 	}
-	return r.insertarItems(ctx, q, g.ID, g.Items)
+	if err := r.insertarItems(ctx, q, g.ID, g.Items); err != nil {
+		return err
+	}
+	return r.insertarEscalones(ctx, q, g.ID, g.Escalones)
 }
 
 // ActualizarTituloYHasta cambia solo el título y el fin de la vigencia.
@@ -210,6 +261,11 @@ func (r *Repositorio) Leer(ctx context.Context, q db.Ejecutor, id int64) (servic
 	if g.Items, err = r.items(ctx, q, id); err != nil {
 		return servicio.Guardada{}, false, err
 	}
+	una := []servicio.Guardada{g}
+	if err := r.cargarEscalones(ctx, q, una); err != nil {
+		return servicio.Guardada{}, false, err
+	}
+	g = una[0]
 	if g.Apagada, g.ApagadaSacada, err = r.apagadaAbierta(ctx, q, id); err != nil {
 		return servicio.Guardada{}, false, err
 	}
@@ -255,6 +311,9 @@ func (r *Repositorio) listar(ctx context.Context, q db.Ejecutor, consulta string
 	_ = rows.Close()
 	if len(out) == 0 {
 		return out, nil
+	}
+	if err := r.cargarEscalones(ctx, q, out); err != nil {
+		return nil, err
 	}
 	apagadas, err := r.apagadasAbiertas(ctx, q)
 	if err != nil {

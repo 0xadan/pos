@@ -8,7 +8,7 @@
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
   import { formatearPantalla, precioCada100g, precioElKilo } from '../lib/dinero'
   import { enOferta, textoPorCantidad } from '../lib/precioOferta'
-  import { consultarFichaExtra, renglonesFicha, type FichaExtraConsultor } from '../lib/consultorFichaApi'
+  import { consultarFichaExtra, renglonesFicha, tramosOferta, type FichaExtraConsultor } from '../lib/consultorFichaApi'
   import { consultorNombre } from '../stores/consultorNombre.svelte'
   import { api } from '../stores/sesion.svelte'
   import Boton from './base/Boton.svelte'
@@ -174,9 +174,12 @@
         {#if extra && renglonesFicha(extra).length > 0}
           <dl class="m-0 rounded-control border border-linea text-control">
             {#each renglonesFicha(extra) as [rotulo, valor] (rotulo)}
-              <div class="flex min-h-8.5 items-center gap-2 border-b border-linea-renglon px-3 last:border-b-0">
+              {@const tramos = rotulo === 'Oferta vigente' ? tramosOferta(valor) : [valor]}
+              <div class="flex min-h-8.5 gap-2 border-b border-linea-renglon px-3 last:border-b-0 {tramos.length > 1 ? 'items-start py-1.75' : 'items-center'}">
                 <dt class="flex-1">{rotulo}</dt>
-                <dd class="m-0 text-right font-bold tabular-nums">{valor}</dd>
+                <dd class="m-0 text-right font-bold tabular-nums">
+                  {#each tramos as t, k (k)}<span class="block leading-snug">{t}</span>{/each}
+                </dd>
               </div>
             {/each}
           </dl>

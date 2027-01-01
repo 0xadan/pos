@@ -220,6 +220,9 @@ func (s *Servicio) comprobarCartel(ctx context.Context, ofertaID, modeloID *int6
 	if string(o.Estado) != dominio.EstadoOfertaActiva || !s.ahora().Before(o.VigenciaHasta) || o.Apagada != nil {
 		return "", errNoImprimible()
 	}
+	if modeloID != nil && o.Tipo == dominio.TipoEscalera {
+		return "", dominio.DatosInvalidos("Esta oferta usa su propio cartel.")
+	}
 	p, err := s.partesDe(o, dominio.AjusteModelos{}) // solo se mira la versión
 	if err != nil {
 		return "", err

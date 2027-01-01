@@ -19,12 +19,20 @@ type dtoOferta struct {
 	PrecioCentavos int64  `json:"precio_centavos,omitempty"`
 	Precio         string `json:"precio,omitempty"`
 	// UnidadesMinimas es N de «llevando N pagás $X»: unidades enteras, no milésimas.
-	UnidadesMinimas   int64  `json:"unidades_minimas,omitempty"`
-	DescuentoCentavos int64  `json:"descuento_centavos,omitempty"`
-	Descuento         string `json:"descuento,omitempty"`
-	DescuentoPB       int64  `json:"descuento_pb,omitempty"`
-	VigenciaDesde     string `json:"vigencia_desde,omitempty"`
-	VigenciaHasta     string `json:"vigencia_hasta,omitempty"`
+	UnidadesMinimas   int64        `json:"unidades_minimas,omitempty"`
+	DescuentoCentavos int64        `json:"descuento_centavos,omitempty"`
+	Descuento         string       `json:"descuento,omitempty"`
+	DescuentoPB       int64        `json:"descuento_pb,omitempty"`
+	VigenciaDesde     string       `json:"vigencia_desde,omitempty"`
+	VigenciaHasta     string       `json:"vigencia_hasta,omitempty"`
+	Escalones         []dtoEscalon `json:"escalones,omitempty"`
+}
+
+// dtoEscalon es un precio por unidad de una oferta por escalera.
+type dtoEscalon struct {
+	UnidadesDesde  int64  `json:"unidades_desde"`
+	PrecioCentavos int64  `json:"precio_centavos"`
+	Precio         string `json:"precio"`
 }
 
 func ofertasVigentes(d Dependencias) dominio.Herramienta {
@@ -47,6 +55,10 @@ func ofertasVigentes(d Dependencias) dominio.Herramienta {
 				}
 				if o.DescuentoCentavos != 0 {
 					x.DescuentoCentavos, x.Descuento = int64(o.DescuentoCentavos), texto(o.DescuentoCentavos)
+				}
+				for _, e := range o.Escalones {
+					x.Escalones = append(x.Escalones, dtoEscalon{UnidadesDesde: e.CantidadDesde,
+						PrecioCentavos: int64(e.PrecioCentavos), Precio: texto(e.PrecioCentavos)})
 				}
 				out = append(out, x)
 			}

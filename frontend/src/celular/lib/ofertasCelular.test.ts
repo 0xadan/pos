@@ -71,6 +71,14 @@ describe('cómo se muestra', () => {
     expect(nombreOferta(t)).toBe('Promo verano')
     expect(fechasOferta(a)).toBe('Del 30/12 al 05/01')
   })
+  // T-NUE-158 (hallazgo A2), RN-30: un borrador de escalera llega sin precio; se muestra su título.
+  it('una escalera se muestra con su título, nunca a $0', async () => {
+    const escalera = { ...cruda, tipo: 'ESCALERA', precio_centavos: 0 }
+    const { c } = falso([{ ofertas: [escalera, { ...escalera, titulo: 'Yerba por escalera' }] }])
+    const [igualAlProducto, propio] = await c.listar()
+    expect(nombreOferta(igualAlProducto)).toBe('Yerba')
+    expect(nombreOferta(propio)).toBe('Yerba por escalera')
+  })
   it('por defecto desde hoy, por 7 días', () => {
     expect(porDefecto('2026-12-30')).toEqual({ desde: '2026-12-30', hasta: '2027-01-05' })
   })

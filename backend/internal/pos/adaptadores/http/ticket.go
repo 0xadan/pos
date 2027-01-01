@@ -290,6 +290,7 @@ type productoPanelSalida struct {
 	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
 	OfertaID             *int64             `json:"oferta_id"`
 	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
+	PorEscalera          *porEscaleraSalida `json:"oferta_escalera"`
 }
 
 type categoriaPanelSalida struct {
@@ -313,6 +314,20 @@ func textoONulo(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// porEscaleraSalida es el primer escalón que mejora el precio de hoy; null = no hay (RF-14).
+type porEscaleraSalida struct {
+	OfertaID       int64 `json:"oferta_id"`
+	CantidadDesde  int64 `json:"cantidad_desde"`
+	PrecioCentavos int64 `json:"precio_centavos"`
+}
+
+func salidaPorEscalera(o *dominio.PorEscalera) *porEscaleraSalida {
+	if o == nil {
+		return nil
+	}
+	return &porEscaleraSalida{OfertaID: o.OfertaID, CantidadDesde: o.CantidadDesde, PrecioCentavos: int64(o.PrecioCentavos)}
 }
 
 // porCantidadSalida es una oferta «2 por $3.500»; null = no hay (propuesta 0146).
@@ -356,6 +371,7 @@ func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
 		PrecioOfertaCentavos: precio,
 		OfertaID:             oferta,
 		PorCantidad:          salidaPorCantidad(p.PorCantidad),
+		PorEscalera:          salidaPorEscalera(p.PorEscalera),
 	}
 }
 
@@ -414,6 +430,7 @@ type codigoCajaSalida struct {
 	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
 	OfertaID             *int64             `json:"oferta_id"`
 	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
+	PorEscalera          *porEscaleraSalida `json:"oferta_escalera"`
 }
 
 type respuestaCodigoCaja struct {
@@ -445,6 +462,7 @@ func salidaCodigoCaja(prod dominio.ProductoTicket) codigoCajaSalida {
 		PrecioOfertaCentavos: precio,
 		OfertaID:             oferta,
 		PorCantidad:          salidaPorCantidad(prod.PorCantidad),
+		PorEscalera:          salidaPorEscalera(prod.PorEscalera),
 	}
 }
 

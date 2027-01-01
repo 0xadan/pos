@@ -18,6 +18,7 @@ const (
 	OfertaCantidad TipoOferta = "CANTIDAD"
 	OfertaCombo    TipoOferta = "COMBO"
 	OfertaCruzada  TipoOferta = "CRUZADA"
+	OfertaEscalera TipoOferta = "ESCALERA"
 )
 
 // RolOferta es el rol de un producto dentro de la oferta.
@@ -64,11 +65,15 @@ type OfertaTicket struct {
 	Mezcla      bool
 	GrupoNombre string
 	Items       []ItemOfertaTicket
+	// Escalones es de una escalera, ordenados por cantidad.
+	Escalones []Escalon
+	// MargenMinimoPB es el margen mínimo de la oferta, para avisar al descontar a mano (RN-31).
+	MargenMinimoPB dinero.PuntosBasicos
 }
 
-// delJuego son los renglones que hacen un juego: todos o, en una por cantidad de un grupo, uno que vale por cualquiera.
+// delJuego son los renglones que hacen un juego: todos o, en una por cantidad o escalera de un grupo, uno que vale por cualquiera.
 func (o OfertaTicket) delJuego() []ItemOfertaTicket {
-	if o.Mezcla && o.Tipo == OfertaCantidad && len(o.Items) > 1 {
+	if o.Mezcla && o.seMezcla() && len(o.Items) > 1 {
 		return o.Items[:1]
 	}
 	return o.Items
@@ -76,7 +81,7 @@ func (o OfertaTicket) delJuego() []ItemOfertaTicket {
 
 // sirve dice si el producto cuenta para el renglón pedido de la oferta.
 func (o OfertaTicket) sirve(pedido, productoID int64) bool {
-	return pedido == productoID || (o.Mezcla && o.Tipo == OfertaCantidad && nombra(o, productoID))
+	return pedido == productoID || (o.Mezcla && o.seMezcla() && nombra(o, productoID))
 }
 
 // DisparadorCruzada es un producto disparador de la venta cruzada propuesta.
@@ -107,7 +112,7 @@ func masReciente(a, b OfertaTicket) bool {
 	return a.ID > b.ID
 }
 
-// ConOferta devuelve p con la oferta PRECIO, CANTIDAD o COMBO que le toca y que
+// ConOferta devuelve p con la oferta PRECIO, CANTIDAD, COMBO o ESCALERA que le toca y que
 // conviene a nivel unidad (AD-1): la de VigenciaDesde mayor (empate: mayor ID).
 // En PRECIO además pone el precio de la oferta. Si ninguna conviene, vuelve igual.
 // Con dos o más ofertas para el mismo producto no pone ninguna: decide AplicarOfertas (ver ofertas_competencia.go).
@@ -259,6 +264,13 @@ func convieneUnidad(o OfertaTicket, p ProductoTicket) bool {
 	switch o.Tipo {
 	case OfertaPrecio:
 		return o.PrecioCentavos < *p.PrecioVentaCentavos
+	case OfertaEscalera:
+		// En una de grupo, la que ya está más barata que todos los escalones también junta unidades si alguno le sirve a
+		// otro producto del grupo; a ella nunca se le sube el precio.
+		return slices.ContainsFunc(o.Escalones, func(e Escalon) bool {
+			return e.PrecioCentavos < *p.PrecioVentaCentavos || o.Mezcla && slices.ContainsFunc(o.Items,
+				func(it ItemOfertaTicket) bool { return e.PrecioCentavos < it.PrecioNormalCentavos })
+		})
 	case OfertaCantidad:
 		normal, err := dinero.ImporteLinea(*p.PrecioVentaCentavos, dinero.Milesimas(o.CantidadMinima*1000))
 		return err == nil && o.PrecioCentavos < normal
@@ -589,11 +601,15 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 			d, err = v.deseadoCantidadCombo(o)
 		case OfertaCruzada:
 			d, err = v.deseadoCruzada(o)
+		case OfertaEscalera:
+			d, err = v.deseadoEscalera(o)
 		}
 		if err != nil {
 			return nil, err
 		}
 		switch {
+		case o.Tipo == OfertaEscalera && (!o.Vigente || o.Apagada): // conserva lo puesto, no toma nada nuevo
+			d = v.topeadoEnLoPuesto(o.ID, d)
 		case o.Tipo != OfertaCruzada:
 		case o.Apagada:
 			d = v.topeadoEnLoPuesto(o.ID, d)

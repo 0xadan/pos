@@ -23,6 +23,7 @@ import {
   type CuentaCopia,
   type FormatoBalanza,
   type OfertaCopia,
+  type OfertaNoAplica,
   type VendedorCopia,
 } from '../lib/copia'
 
@@ -99,14 +100,14 @@ export function crearCopia(op: { api: Pick<ApiCelular, 'pedir'>; almacen: Almace
     const conVenta = rol !== 'ENCARGADO'
     const [bajado, ofertas, cuentas, clientes, personas, caja] = await Promise.all([
       pedir<CatalogoBajado>(cursor === null ? CATALOGO : `${CATALOGO}?desde=${encodeURIComponent(cursor)}`),
-      pedir<{ ofertas: OfertaCopia[] }>('/api/celular/copia/ofertas'),
+      pedir<{ ofertas: OfertaCopia[]; no_aplican?: OfertaNoAplica[] }>('/api/celular/copia/ofertas'),
       conVenta ? pedir<{ cuentas: CuentaCopia[] }>('/api/celular/copia/cuentas') : { cuentas: [] },
       conVenta ? pedir<{ clientes: ClienteCopia[] }>('/api/celular/copia/clientes') : { clientes: [] },
       conVenta ? pedir<{ personas: Persona[] }>('/api/celular/personas') : { personas: [] },
       conVenta ? pedir<CajaJSON>('/api/celular/caja') : null,
     ])
     if (!vale()) return
-    const otras = { ofertas: ofertas.ofertas, cuentas: cuentas.cuentas, clientes: clientes.clientes, vendedores: vendedoresDe(personas.personas), comoVende: caja && comoVendeDe(caja) }
+    const otras = { ofertas: ofertas.ofertas, no_aplican: ofertas.no_aplican, cuentas: cuentas.cuentas, clientes: clientes.clientes, vendedores: vendedoresDe(personas.personas), comoVende: caja && comoVendeDe(caja) }
     let catalogo = bajado
     let nueva = aplicar(copia, catalogo, otras, rol, ahora().getTime())
     if (!catalogo.completa && !controlDa(nueva, catalogo.control)) {

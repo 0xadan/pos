@@ -82,6 +82,7 @@ export function estadoVisible(o: Oferta, ahora: Date): string {
 export const TEXTO_TIPO: Record<TipoOferta, string> = {
   PRECIO: 'Precio',
   CANTIDAD: 'Por cantidad',
+  ESCALERA: 'Escalera',
   COMBO: 'Combo',
   CRUZADA: 'Venta cruzada',
 }
@@ -185,6 +186,12 @@ export interface ItemForm {
   nombre?: string
 }
 
+/** Un escalón como se escribe en la ficha. */
+export interface EscalonForm {
+  cantidad: string
+  precio: string
+}
+
 export interface FormOferta {
   titulo: string
   tipo: TipoOferta
@@ -192,6 +199,8 @@ export interface FormOferta {
   precio: string
   descuentoPesos: string
   descuentoPct: string
+  /** Solo en una escalera (RF-14). */
+  escalones: EscalonForm[]
   margenMinimo: string
   /** Días que rige (1 = lunes); sin el campo, todos. */
   diasSemana?: number[]
@@ -213,6 +222,7 @@ export function formNuevo(margenPb: number | null, hoy: string): FormOferta {
     precio: '',
     descuentoPesos: '',
     descuentoPct: '',
+    escalones: [],
     margenMinimo: margenPb === null ? '' : porcentajeSinCeros(margenPb),
     desde: hoy,
     hasta: '',
@@ -237,6 +247,7 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     precio: o.precioCentavos === null ? '' : centavosAEntrada(o.precioCentavos),
     descuentoPesos: o.descuentoCentavos === null ? '' : centavosAEntrada(o.descuentoCentavos),
     descuentoPct: o.descuentoPb === null ? '' : porcentajeSinCeros(o.descuentoPb),
+    escalones: (o.escalones ?? []).map((e) => ({ cantidad: String(e.cantidadDesde), precio: centavosAEntrada(e.precioCentavos) })),
     margenMinimo: porcentajeSinCeros(o.margenMinimoPb),
     ...(o.diasSemana?.length ? { diasSemana: [...o.diasSemana] } : {}),
     desde,
@@ -285,7 +296,7 @@ export function textoCantidadCorta(milesimas: number, pesable = false): string {
 /** La casilla de la ficha: «Todo el grupo Coca-Cola 1,5 L (4 productos)»; por cantidad dice que se mezclan. */
 export function textoTodoElGrupo(g: GrupoOferta, tipo: TipoOferta): string {
   const cuantos = g.cantidadProductos === 1 ? '1 producto' : `${g.cantidadProductos} productos`
-  return `Todo el grupo${g.nombre === '' ? '' : ` ${g.nombre}`} (${cuantos})${tipo === 'CANTIDAD' ? ', se pueden mezclar' : ''}`
+  return `Todo el grupo${g.nombre === '' ? '' : ` ${g.nombre}`} (${cuantos})${tipo === 'CANTIDAD' || tipo === 'ESCALERA' ? ', se pueden mezclar' : ''}`
 }
 
 /** Unidades enteras (≥ 1) o gramos enteros del campo → milésimas; null si no sirve. */
@@ -293,6 +304,80 @@ export function milesimasDe(i: ItemForm): number | null {
   const n = parsearGramosEnteros(i.cantidad)
   if (n === null) return null
   return i.tipoProducto === 'PESABLE' ? n : n * 1000
+}
+
+// --- Escalera (RF-14, RN-31, T-NUE-158) ---
+
+export type CampoEscalon = 'cantidad_desde' | 'precio_centavos'
+/** Los mismos campos y textos que contesta el backend; `escalon` null = de toda la tabla. */
+export interface ErrorEscalon {
+  escalon: number | null
+  campo: CampoEscalon | null
+  mensaje: string
+}
+
+export const MAX_ESCALONES = 3
+export const MENSAJE_ESCALERA_PESABLE = 'Los productos por peso no van en una escalera.'
+
+/** Unidades enteras de un escalón; null si no se entiende. */
+export function cantidadEscalon(t: string): number | null {
+  return /^\s*\d{1,9}\s*$/.test(t) ? Number(t) : null
+}
+
+/** A lo sumo un error por celda. `normal` null: todavía no se sabe el precio normal (o ya no se puede cambiar). */
+export function erroresEscalones(escalones: readonly EscalonForm[], normal: number | null): ErrorEscalon[] {
+  if (escalones.length === 0) return [{ escalon: null, campo: null, mensaje: 'Agregá al menos un escalón.' }]
+  const r: ErrorEscalon[] = []
+  if (escalones.length > MAX_ESCALONES) r.push({ escalon: null, campo: null, mensaje: `Hasta ${MAX_ESCALONES} escalones.` })
+  let antes: number | null = null
+  let precioAntes: number | null = null
+  escalones.forEach((e, i) => {
+    const n = cantidadEscalon(e.cantidad)
+    let mal: string | null = null
+    if (n === null || n < 2) mal = 'Cada escalón va desde 2 unidades.'
+    else if (n > 100_000) mal = 'Esa cantidad es demasiado grande.'
+    else if (antes !== null && n <= antes) mal = 'Cada escalón tiene que pedir más unidades que el anterior.'
+    if (mal !== null) r.push({ escalon: i, campo: 'cantidad_desde', mensaje: mal })
+    if (n !== null && n >= 2) antes = n
+
+    const p = parsearCentavos(e.precio)
+    let malPrecio: string | null = null
+    if (e.precio.trim() === '') malPrecio = 'Poné el precio.'
+    else if (p === null) malPrecio = 'Revisá el precio: hasta 2 decimales.'
+    else if (p <= 0) malPrecio = 'El precio de la oferta tiene que ser mayor a $0.'
+    else if (normal !== null && p >= normal) malPrecio = `El precio de cada escalón tiene que ser menor al normal (${formatearPantalla(normal)}).`
+    else if (precioAntes !== null && p >= precioAntes) malPrecio = 'Cada escalón tiene que ser más barato que el anterior.'
+    if (malPrecio !== null) r.push({ escalon: i, campo: 'precio_centavos', mensaje: malPrecio })
+    if (p !== null && p > 0) precioAntes = p
+  })
+  return r
+}
+
+/** «o más» va solo en el último. */
+export function rotuloEscalon(cantidadDesde: number, ultimo: boolean): string {
+  return ultimo ? `${cantidadDesde} o más` : String(cantidadDesde)
+}
+
+/** 43 → «4,3 veces más», 50 → «5 veces más». */
+export function textoVeces(decimas: number | null): string {
+  if (decimas === null) return '—'
+  return `${Math.floor(decimas / 10)}${decimas % 10 === 0 ? '' : `,${decimas % 10}`} veces más`
+}
+
+/** Porcentaje a un decimal, siempre hacia abajo: nunca muestra más margen del que hay. */
+const pbTruncado = (pb: number): string => textoMargenPb(Math.floor(pb / 10) * 10)
+
+/** «$110 · 7,9 %». */
+export function textoGanasEscalon(margenCentavos: number, margenPb: number | null): string {
+  return margenPb === null ? formatearPantalla(margenCentavos) : `${formatearPantalla(margenCentavos)} · ${pbTruncado(margenPb)}`
+}
+
+/** «Ganás» de la lista: en una escalera, el del escalón que menos deja. */
+export function textoGanaLista(o: Oferta): string {
+  if (o.tipo !== 'ESCALERA') return textoMargenPb(o.evaluacion.margenPb)
+  const todos = (o.evaluacion.escalones ?? []).flatMap((e) => (e.margenPb === null ? [] : [e.margenPb]))
+  const pb = todos.length > 0 ? Math.min(...todos) : o.evaluacion.margenPb
+  return pb === null ? '—' : pbTruncado(pb)
 }
 
 export type CampoForm = 'cantidadMinima' | 'precio' | 'descuentoPesos' | 'descuentoPct' | 'margenMinimo' | 'cantidadItem'
@@ -310,20 +395,22 @@ export function camposInvalidos(f: FormOferta): CampoInvalido[] {
   if (f.tipo === 'CANTIDAD' && lleno(f.cantidadMinima) && !cantidadMinimaValida(f.cantidadMinima)) {
     r.push({ campo: 'cantidadMinima', mensaje: 'Revisá la cantidad: solo números enteros.' })
   }
-  if (f.tipo !== 'CRUZADA') {
+  if (f.tipo === 'ESCALERA') {
+    // Los escalones se miran aparte (`erroresEscalones`).
+  } else if (f.tipo !== 'CRUZADA') {
     if (lleno(f.precio) && parsearCentavos(f.precio) === null) r.push({ campo: 'precio', mensaje: 'Revisá el precio: hasta 2 decimales.' })
   } else {
     if (lleno(f.descuentoPesos) && parsearCentavos(f.descuentoPesos) === null) r.push({ campo: 'descuentoPesos', mensaje: 'Revisá el descuento en $: hasta 2 decimales.' })
     if (lleno(f.descuentoPct) && parsearPb(f.descuentoPct) === null) r.push({ campo: 'descuentoPct', mensaje: 'Revisá el descuento en %: hasta 2 decimales.' })
   }
   if (lleno(f.margenMinimo) && parsearPb(f.margenMinimo) === null) r.push({ campo: 'margenMinimo', mensaje: 'Revisá el margen mínimo: hasta 2 decimales.' })
-  const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD'
+  const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD' || f.tipo === 'ESCALERA'
   if (!unAlaVez && f.items.some((i) => milesimasDe(i) === null)) r.push({ campo: 'cantidadItem', mensaje: 'Revisá las cantidades: enteras y de 1 en adelante.' })
   return r
 }
 
 export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
-  const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD'
+  const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD' || f.tipo === 'ESCALERA'
   const items = f.items.map((i) => ({
     producto_id: i.productoId,
     // PRECIO y CANTIDAD llevan un ítem de 1 unidad; la cantidad de CANTIDAD es `cantidad_minima`.
@@ -343,7 +430,10 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
     const n = /^\s*\d{1,6}\s*$/.test(f.cantidadMinima) ? Number(f.cantidadMinima) : null
     if (n !== null) cuerpo.cantidad_minima = n
   }
-  if (f.tipo !== 'CRUZADA') {
+  if (f.tipo === 'ESCALERA') {
+    // Lo que no se entiende va en 0: no se envía (lo frena `erroresOferta`), pero cuenta como cambio.
+    cuerpo.escalones = f.escalones.map((e) => ({ cantidad_desde: cantidadEscalon(e.cantidad) ?? 0, precio_centavos: parsearCentavos(e.precio) ?? 0 }))
+  } else if (f.tipo !== 'CRUZADA') {
     const p = parsearCentavos(f.precio)
     if (p !== null) cuerpo.precio_centavos = p
   } else {
@@ -371,6 +461,8 @@ export function listoParaSimular(f: FormOferta): boolean {
       const n = /^\s*\d{1,6}\s*$/.test(f.cantidadMinima) ? Number(f.cantidadMinima) : 0
       return f.items.length === 1 && n >= 2 && (parsearCentavos(f.precio) ?? 0) > 0
     }
+    case 'ESCALERA':
+      return f.items.length === 1 && erroresEscalones(f.escalones, null).length === 0
     case 'COMBO':
       return f.items.length >= 2 && (parsearCentavos(f.precio) ?? 0) > 0
     case 'CRUZADA':
@@ -378,14 +470,14 @@ export function listoParaSimular(f: FormOferta): boolean {
   }
 }
 
-export type CampoError = CampoForm | 'titulo' | 'productos' | 'complemento' | 'desde' | 'hasta'
+export type CampoError = CampoForm | 'escalones' | 'titulo' | 'productos' | 'complemento' | 'desde' | 'hasta'
 export interface ErrorCampo {
   campo: CampoError
   mensaje: string
 }
 
 /** Todo lo que falta o está mal para guardar, junto y en el orden de la ficha. `modoDescuento`: el campo que se ve en una venta cruzada. */
-export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct'): ErrorCampo[] {
+export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct', normalEscalera: number | null = null): ErrorCampo[] {
   const malos = camposInvalidos(f)
   const r: ErrorCampo[] = []
   const falta = (campo: CampoError, mensaje: string) => r.push({ campo, mensaje })
@@ -399,6 +491,7 @@ export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct'): Er
   } else if (f.tipo === 'COMBO') {
     if (new Set(f.items.map((i) => i.productoId)).size < 2) falta('productos', 'Un combo lleva al menos dos productos distintos.')
   } else if (f.items.length !== 1) falta('productos', 'Elegí un producto.')
+  else if (f.tipo === 'ESCALERA' && f.items[0].tipoProducto === 'PESABLE') falta('productos', MENSAJE_ESCALERA_PESABLE)
   mal('cantidadItem')
 
   if (f.tipo === 'CANTIDAD') {
@@ -406,7 +499,9 @@ export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct'): Er
     const t = f.cantidadMinima.trim()
     if (t === '' || (cantidadMinimaValida(t) && Number(t) < 2)) falta('cantidadMinima', 'Poné cuántas unidades: 2 o más.')
   }
-  if (f.tipo !== 'CRUZADA') {
+  if (f.tipo === 'ESCALERA') {
+    for (const e of erroresEscalones(f.escalones, normalEscalera)) falta('escalones', e.mensaje)
+  } else if (f.tipo !== 'CRUZADA') {
     mal('precio')
     if (f.precio.trim() === '') falta('precio', 'Poné el precio.')
     else if (parsearCentavos(f.precio) === 0) falta('precio', 'El precio de la oferta tiene que ser mayor a $0.')
@@ -430,6 +525,7 @@ const NOMBRE_FALTANTE: Record<CampoError, string> = {
   complemento: 'el producto que se ofrece',
   cantidadItem: 'las cantidades',
   cantidadMinima: 'cuántas unidades',
+  escalones: 'los escalones',
   precio: 'el precio',
   descuentoPesos: 'el descuento',
   descuentoPct: 'el descuento',
@@ -538,7 +634,7 @@ export function textoVence(dias: number): string {
 /** U-132: antes de activar una oferta que pierde plata. El importe lo calcula el backend. */
 export function preguntaPerdida(e: EvaluacionOferta, tipo: TipoOferta, pesable: boolean): string | null {
   if (e.margenCentavos >= 0) return null
-  const porCada = tipo === 'PRECIO' ? (pesable ? ' por kilo' : ' por unidad') : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : ''
+  const porCada = tipo === 'PRECIO' ? (pesable ? ' por kilo' : ' por unidad') : tipo === 'ESCALERA' ? ' por unidad' : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : ''
   return `Con este precio perdés ${formatearPantalla(-e.margenCentavos)}${porCada}.`
 }
 

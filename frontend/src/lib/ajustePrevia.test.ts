@@ -14,7 +14,7 @@ describe('crearClientePreviaAjuste', () => {
     const { api, pedir } = apiFalsa({ total_actual_centavos: 2_320_000, ajuste_centavos: -232_000, total_nuevo_centavos: 2_088_000 })
     const r = await crearClientePreviaAjuste(api).previa({ tipo: 'DESCUENTO', alcance: 'TOTAL', modo: 'PORCENTAJE', valor: 1000, pin: '1234', descripcion: 'x' })
     expect(pedir).toHaveBeenCalledWith('POST', '/api/caja/ticket/ajustes/previa', { tipo: 'DESCUENTO', alcance: 'TOTAL', modo: 'PORCENTAJE', valor: 1000 })
-    expect(r).toEqual({ totalActualCentavos: 2_320_000, ajusteCentavos: -232_000, totalNuevoCentavos: 2_088_000 })
+    expect(r).toEqual({ totalActualCentavos: 2_320_000, ajusteCentavos: -232_000, totalNuevoCentavos: 2_088_000, ofertaBajoMargen: [] })
   })
 
   it('por ítem manda item_id', async () => {

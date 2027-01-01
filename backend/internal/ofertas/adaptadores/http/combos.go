@@ -149,7 +149,16 @@ func (m *manejador) resultado(w http.ResponseWriter, r *http.Request) {
 		v := int64(*res.SinOferta)
 		sinOferta = &v
 	}
+	type filaEscalon struct {
+		CantidadDesde int64 `json:"cantidad_desde"`
+		Tickets       int   `json:"tickets"`
+	}
+	porEscalon := make([]filaEscalon, 0, len(res.TicketsPorEscalon))
+	for _, f := range res.TicketsPorEscalon {
+		porEscalon = append(porEscalon, filaEscalon{f.CantidadDesde, f.Tickets})
+	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"tickets_por_escalon": porEscalon,
 		"sin_oferta_centavos": sinOferta,
 		"oferta_id":           res.OfertaID, "titulo": res.Titulo, "tipo": string(res.Tipo), "estado": string(res.Estado),
 		"vigencia_desde": db.Fecha(res.VigenciaDesde), "vigencia_hasta": db.Fecha(res.VigenciaHasta), "final": res.Final,

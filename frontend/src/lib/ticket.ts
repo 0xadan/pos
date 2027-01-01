@@ -11,7 +11,7 @@ export type { MedioPago } from './cobro'
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
 
-export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
 
 export interface ItemTicket {
   id: number

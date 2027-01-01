@@ -84,6 +84,7 @@ const precioDe = (p: Producto): number | null => (p.tipo === 'PESABLE' ? p.preci
 interface OfertaConsultor {
   precio_oferta_centavos?: number | null
   oferta_cantidad?: { cantidad: number; precio_centavos: number } | null
+  oferta_escalera?: { cantidad_desde: number; precio_centavos: number } | null
 }
 
 export function crearCatalogo(api: Api, rol: Rol) {
@@ -173,9 +174,11 @@ export function crearCatalogo(api: Api, rol: Rol) {
         ? null
         : o.oferta_cantidad
           ? `${o.oferta_cantidad.cantidad} × ${plata(o.oferta_cantidad.precio_centavos)}`
-          : o.precio_oferta_centavos != null
-            ? plata(o.precio_oferta_centavos)
-            : 'Ninguna vigente'
+          : o.oferta_escalera
+            ? `${o.oferta_escalera.cantidad_desde} o más: ${plata(o.oferta_escalera.precio_centavos)} c/u`
+            : o.precio_oferta_centavos != null
+              ? plata(o.precio_oferta_centavos)
+              : 'Ninguna vigente'
       const pesable = p.tipo === 'PESABLE'
       const marca = anotados?.find((f) => f.productoId === id)
       let stock: string | null = null

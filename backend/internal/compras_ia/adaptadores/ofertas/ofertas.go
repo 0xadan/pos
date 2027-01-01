@@ -41,7 +41,10 @@ func (a adaptador) OfertasParaTexto(ctx context.Context, ids []int64) ([]dominio
 		}
 		t := dominio.OfertaParaTexto{Titulo: c.Titulo, Productos: c.Productos, Oferta: c.Destacado, Detalle: c.Detalle, Vigencia: c.Vigencia}
 		if p.Tipo != ofdominio.TipoCruzada {
-			t.PrecioNormal, t.PrecioOferta = dinero.FormatearPantalla(p.PrecioNormalCentavos), dinero.FormatearPantalla(p.PrecioOfertaCentavos)
+			t.PrecioNormal = dinero.FormatearPantalla(p.PrecioNormalCentavos)
+			if p.Tipo != ofdominio.TipoEscalera { // la escalera no tiene un precio solo: van todos en Oferta
+				t.PrecioOferta = dinero.FormatearPantalla(p.PrecioOfertaCentavos)
+			}
 		}
 		out = append(out, t)
 	}

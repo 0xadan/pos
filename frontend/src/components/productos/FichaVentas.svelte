@@ -46,7 +46,7 @@
   const filas = $derived([
     { rotulo: 'Vendido este mes', valor: resumen === null ? '—' : textoCantidadVendida(resumen.vendidoMesMilesimas, pesable) },
     { rotulo: 'Última compra', valor: resumen === null || resumen.ultimaCompra === null ? '—' : diaMes(resumen.ultimaCompra) },
-    ...(oferta === null ? [] : [{ rotulo: 'Oferta vigente', valor: `${oferta.precioCentavos === null ? oferta.titulo : formatearPantalla(oferta.precioCentavos)} hasta el ${dia(oferta.hasta)}` }]),
+    ...(oferta === null ? [] : [{ rotulo: 'Oferta vigente', valor: `${oferta.escalones ? oferta.escalones.map((e) => `${e.cantidadDesde} o más: ${formatearPantalla(e.precioCentavos)} c/u`).join(' · ') : oferta.precioCentavos === null ? oferta.titulo : formatearPantalla(oferta.precioCentavos)} hasta el ${dia(oferta.hasta)}` }]),
   ])
 </script>
 

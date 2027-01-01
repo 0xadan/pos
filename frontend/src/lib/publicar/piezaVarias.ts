@@ -46,6 +46,8 @@ export interface Renglon {
   kilo: string
   /** Lo que hay que llevar en una venta cruzada; va en chico, sin tachar. */
   condicion?: string
+  /** Escalera: un renglón por escalón, sin tachado; `precio` es el del primero. */
+  escalones?: { rotulo: string; precio: string }[]
 }
 
 /** El renglón de una oferta: con un producto, su nombre; con varios, el título de la oferta. */
@@ -56,6 +58,10 @@ export function renglonDe(p: Publicacion): Renglon {
     const cien = (c: number): string => `${formatearPantalla(c)}/100 g`
     const normal = p.normal100gCentavos ?? 0
     return { nombre: uno?.nombre ?? p.titulo, antes: normal > p.precio100gCentavos ? cien(normal) : '', precio: cien(p.precio100gCentavos), kilo: `${formatearPantalla(p.precioOfertaCentavos)} el kilo` }
+  }
+  if (p.escalones) {
+    const escalones = p.escalones.map((e) => ({ rotulo: `${e.cantidadDesde} o más`, precio: formatearPantalla(e.precioCentavos) }))
+    return { nombre: uno?.nombre ?? p.titulo, antes: '', precio: escalones[0].precio, kilo: '', escalones }
   }
   const porKg = p.tipo === 'PRECIO' && uno?.tipoProducto === 'PESABLE' ? '/kg' : ''
   const lote = p.tipo === 'CANTIDAD' && p.cantidadMinima !== null ? `${p.cantidadMinima} × ` : ''
@@ -72,22 +78,56 @@ export function hastaDe(ofertas: readonly Publicacion[]): string {
   return `Hasta el ${dos(t.getUTCDate())}/${dos(t.getUTCMonth() + 1)}`
 }
 
+const ALTO_NOMBRE = 66
+const ALTO_ESCALON = 97
+
+/** El nombre y un renglón por escalón (lámina P-WhatsApp-escalera). `amarillo`: el primer precio, si es la primera. */
+function deEscalera(r: Renglon, arriba: number, factor: number, amarillo: boolean, medir: Medir): Operacion[] {
+  const t = (v: number) => Math.round(v * factor)
+  const util = ANCHO - 2 * MARGEN
+  const tamNombre = t(50)
+  const nombre = medir(r.nombre, tamNombre, 800) <= util ? r.nombre : cortarConPuntos(r.nombre, util, tamNombre, medir)
+  const ops: Operacion[] = [{ tipo: 'texto', texto: nombre, x: MARGEN, y: arriba + t(56), tam: tamNombre, color: BLANCO, peso: 800, alinear: 'start' }]
+  const chica = t(46)
+  const xPrecio = ANCHO - MARGEN - medir('c/u', chica, 500) - t(20)
+  r.escalones!.forEach((e, k) => {
+    const y = arriba + t(ALTO_NOMBRE + (k + 1) * ALTO_ESCALON - 16)
+    ops.push(
+      { tipo: 'texto', texto: e.rotulo, x: MARGEN, y, tam: chica, color: SUAVE, peso: 500, alinear: 'start' },
+      { tipo: 'texto', texto: e.precio, x: xPrecio, y, tam: t(68), color: amarillo && k === 0 ? AMARILLO : BLANCO, peso: 900, alinear: 'end' },
+      { tipo: 'texto', texto: 'c/u', x: ANCHO - MARGEN, y, tam: chica, color: SUAVE, peso: 500, alinear: 'end' },
+    )
+  })
+  return ops
+}
+
 export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: string, formato: Formato, medir: Medir): Pieza {
   const alto = formato === 'estado' ? 1920 : 1080
   const ops: Operacion[] = [{ tipo: 'rect', x: 0, y: 0, ancho: ANCHO, alto, color: FONDO }]
   const n = Math.max(ofertas.length, 1)
   const paso = Math.min(Math.floor(690 / n), 190)
-  const bloque = 150 + n * paso + 90
+  const renglones = ofertas.map(renglonDe)
+  // Una escalera ocupa lo que piden sus escalones; si no entra todo, cada renglón se achica en la misma proporción.
+  const naturales = renglones.map((r) => (r.escalones ? ALTO_NOMBRE + r.escalones.length * ALTO_ESCALON + 16 : paso))
+  const total = naturales.reduce((a, b) => a + b, 0)
+  const tope = renglones.some((r) => r.escalones) ? alto - 300 : 690
+  const factor = total > tope ? tope / total : 1
+  const altos = naturales.map((a) => Math.floor(a * factor))
+  const bloque = 150 + (ofertas.length === 0 ? paso : altos.reduce((a, b) => a + b, 0)) + 90
   const arriba = Math.floor((alto - bloque) / 2)
   const sello = 'OFERTAS DE LA SEMANA'
   const anchoSello = Math.min(medir(sello, 50, 900) + 80, ANCHO - 2 * MARGEN)
   ops.push({ tipo: 'rect', x: (ANCHO - anchoSello) / 2, y: arriba, ancho: anchoSello, alto: 96, color: BLANCO, radio: 16 })
   ops.push({ tipo: 'texto', texto: sello, x: ANCHO / 2, y: arriba + 66, tam: 50, color: '#0E2647', peso: 900, alinear: 'middle' })
   const tamNombre = Math.min(50, Math.floor(paso * 0.3))
-  ofertas.forEach((o, i) => {
-    const r = renglonDe(o)
-    const y = arriba + 140 + i * paso
+  let y = arriba + 140
+  renglones.forEach((r, i) => {
     ops.push({ tipo: 'rect', x: MARGEN, y, ancho: ANCHO - 2 * MARGEN, alto: 3, color: LINEA })
+    if (r.escalones) {
+      ops.push(...deEscalera(r, y, factor, i === 0, medir))
+      y += altos[i]
+      return
+    }
     // El precio se achica (hasta 56) antes de cortar el nombre.
     let tamPrecio = Math.min(i === 0 ? 96 : 70, Math.floor(paso * (i === 0 ? 0.55 : 0.42)))
     while (tamPrecio > 56 && medir(r.nombre, tamNombre, 800) > ANCHO - 2 * MARGEN - medir(r.precio, tamPrecio, 900) - 30) tamPrecio -= 4
@@ -103,9 +143,10 @@ export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: stri
       ops.push({ tipo: 'texto', texto: r.antes, x: MARGEN, y: base, tam, color: SUAVE, peso: 500, alinear: 'start' })
       ops.push({ tipo: 'tachado', x: MARGEN, y: base - Math.round(tam * 0.32), ancho: medir(r.antes, tam, 500), color: SUAVE })
     }
+    y += altos[i]
   })
   const pie = [hastaDe(ofertas), comercio].filter((t) => t !== '').join(' · ')
-  ops.push({ tipo: 'texto', texto: pie, x: ANCHO / 2, y: arriba + bloque - 20, tam: 40, color: SUAVE, peso: 600, alinear: 'middle' })
+  ops.push({ tipo: 'texto', texto: pie, x: ANCHO / 2, y: arriba + bloque - 20, tam: 40, color: SUAVE, peso: renglones.some((r) => r.escalones) ? 400 : 600, alinear: 'middle' })
   return { ancho: ANCHO, alto, operaciones: ops }
 }
 

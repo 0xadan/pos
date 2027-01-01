@@ -7,7 +7,7 @@ import { ErrorApi } from '../../lib/api'
 import type { ItemTicket, OrigenCodigo } from '../../lib/ticket'
 import type { ApiCelular, Operador } from '../lib/apiCelular'
 import { textoFallo } from '../lib/avisos'
-import type { ClienteCopia, Copia, VendedorCopia } from '../lib/copia'
+import { noAplicanDe, type ClienteCopia, type Copia, type OfertaNoAplica, type VendedorCopia } from '../lib/copia'
 import { ErrorTicket, quitarRenglon, restarUno, sumarProducto, sumarUno, type Datos, type Pedido, type Renglon, type Ticket } from '../lib/ofertas'
 import { textoPinDueno } from '../lib/textoPin'
 import {
@@ -480,6 +480,10 @@ export function crearSinSistema(op: {
     },
     get vendedores(): VendedorCopia[] {
       return op.copia.datos?.partes.vendedores ?? []
+    },
+    /** Las ofertas de hoy que acá no descuentan (RN-31). */
+    get noAplican(): OfertaNoAplica[] {
+      return op.copia.datos === null ? [] : noAplicanDe(op.copia.datos, ahora())
     },
     /** Quien está adentro ya puso su PIN. */
     fijarOperador(o: Operador | null): void {

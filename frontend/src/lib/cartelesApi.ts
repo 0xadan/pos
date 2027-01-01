@@ -45,7 +45,12 @@ export interface ModelosCartel {
   a4: string[]
 }
 
-export type TipoOfertaCartel = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+export type TipoOfertaCartel = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
+
+export interface EscalonCartel {
+  cantidad_desde: number
+  precio_centavos: number
+}
 
 export interface Partes {
   oferta_id: number
@@ -57,6 +62,8 @@ export interface Partes {
   banda: string
   comercio: string
   productos: ProductoCartel[]
+  /** Solo en una oferta por escalera, de menor a mayor cantidad (RF-14). */
+  escalones?: EscalonCartel[]
   precio_centavos: number | null
   antes_centavos: number | null
   ahorro_centavos: number | null

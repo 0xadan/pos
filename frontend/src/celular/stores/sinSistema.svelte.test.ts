@@ -486,3 +486,21 @@ describe('avisarle a la PC (RN-28.9)', () => {
     expect(avisos().at(-1)!.ventas).toEqual([])
   })
 })
+
+// RF-95 RN-31 T-NUE-158: la escalera no se aplica sin sistema; el celular la avisa.
+describe('ofertas que sin sistema no se aplican', () => {
+  const noAplica = (id: number, dias: number[]) => ({ id, titulo: `Escalera ${id}`, vigencia_desde: '2026-12-01T03:00:00.000Z', vigencia_hasta: '2027-01-06T02:59:59.999Z', dias_semana: dias })
+  const con = (partes: Copia['partes']) => crearSinSistema({ api: { pedir: sinRed } as unknown as Pick<ApiCelular, 'pedir'>, copia: { datos: { ...COPIA, partes } }, almacen: memoria().almacen, nuevaClave: () => 'k', ahora: () => HORA })
+  it('muestra las de hoy (miércoles) y no descuentan nada', async () => {
+    const s = con({ ...COPIA.partes, no_aplican: [noAplica(1, []), noAplica(2, [4])] })
+    expect(s.noAplican.map((o) => o.id)).toEqual([1])
+    s.elegirVendedor(COPIA.partes.vendedores[1])
+    await s.agregar(1)
+    await s.agregar(1)
+    expect(s.ticket?.totalFinalCentavos).toBe(970_000)
+    expect(s.ticket?.items.filter((i) => i.tipo === 'AJUSTE')).toEqual([])
+  })
+  it('una copia vieja, sin el campo, no muestra nada', () => {
+    expect(con(COPIA.partes).noAplican).toEqual([])
+  })
+})

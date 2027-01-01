@@ -6,7 +6,7 @@ import { validadores } from './respuesta'
 
 const { invalido, objeto: obj, entero, enteroONulo, texto, booleano, lista } = validadores({ ausenteEsNulo: true })
 
-export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'ESCALERA' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
 export type RolItemOferta = 'ITEM' | 'DISPARADOR' | 'COMPLEMENTO'
 
@@ -20,6 +20,21 @@ export interface Apagada {
   precioCentavos: number
   porKilo: boolean
   cartelSacado: boolean
+}
+
+/** RF-14: un escalón de la escalera; desde esa cantidad, cada unidad vale `precioCentavos`. */
+export interface Escalon {
+  cantidadDesde: number
+  precioCentavos: number
+}
+
+/** RN-31: lo que deja cada escalón, por unidad. `vecesDecimas` 43 = «4,3 veces más»; null si no deja ganancia. */
+export interface EscalonEvaluado extends Escalon {
+  margenCentavos: number
+  margenPb: number | null
+  cumplePiso: boolean
+  precioMinimoCentavos: number
+  vecesDecimas: number | null
 }
 
 export interface EvaluacionOferta {
@@ -40,6 +55,8 @@ export interface EvaluacionOferta {
   noAlcanza: boolean
   /** Ausente en una respuesta que no lo manda. */
   bajoCosto?: boolean
+  /** Solo en una escalera. */
+  escalones?: EscalonEvaluado[]
 }
 
 export interface ItemOferta {
@@ -69,6 +86,8 @@ export interface Oferta {
   armadaPor?: string
   precioCentavos: number | null
   cantidadMinima: number | null
+  /** De menor a mayor cantidad; vacío en los demás tipos (así llega de la API). */
+  escalones?: Escalon[]
   descuentoCentavos: number | null
   descuentoPb: number | null
   margenMinimoPb: number
@@ -166,6 +185,24 @@ export function mapearEvaluacion(v: unknown): EvaluacionOferta {
     ventasExtraCada100: enteroONulo(o.ventas_extra_cada_100),
     noAlcanza: booleano(o.no_alcanza),
     ...(o.bajo_costo === undefined ? {} : { bajoCosto: booleano(o.bajo_costo) }),
+    ...(Array.isArray(o.escalones) && o.escalones.length > 0 ? { escalones: o.escalones.map(mapearEscalonEvaluado) } : {}),
+  }
+}
+
+export function mapearEscalon(v: unknown): Escalon {
+  const o = obj(v)
+  return { cantidadDesde: entero(o.cantidad_desde), precioCentavos: entero(o.precio_centavos) }
+}
+
+function mapearEscalonEvaluado(v: unknown): EscalonEvaluado {
+  const o = obj(v)
+  return {
+    ...mapearEscalon(v),
+    margenCentavos: entero(o.margen_centavos),
+    margenPb: enteroONulo(o.margen_pb),
+    cumplePiso: booleano(o.cumple_piso),
+    precioMinimoCentavos: entero(o.precio_minimo_centavos),
+    vecesDecimas: enteroONulo(o.veces_decimas),
   }
 }
 
@@ -214,7 +251,7 @@ export function mapearOferta(v: unknown): Oferta {
   const o = obj(v)
   const tipo = texto(o.tipo)
   const estado = texto(o.estado)
-  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'COMBO' && tipo !== 'CRUZADA') throw invalido()
+  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'ESCALERA' && tipo !== 'COMBO' && tipo !== 'CRUZADA') throw invalido()
   if (estado !== 'BORRADOR' && estado !== 'ACTIVA' && estado !== 'FINALIZADA') throw invalido()
   return {
     id: entero(o.id),
@@ -226,6 +263,7 @@ export function mapearOferta(v: unknown): Oferta {
     asistentePasoId: enteroONulo(o.asistente_paso_id ?? null),
     precioCentavos: enteroONulo(o.precio_centavos),
     cantidadMinima: enteroONulo(o.cantidad_minima),
+    escalones: lista(o.escalones ?? []).map(mapearEscalon),
     descuentoCentavos: enteroONulo(o.descuento_centavos),
     descuentoPb: enteroONulo(o.descuento_pb),
     margenMinimoPb: entero(o.margen_minimo_pb),

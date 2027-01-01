@@ -46,6 +46,26 @@ type evaluacionSalida struct {
 	CostoCompraFecha *string `json:"costo_compra_fecha"`
 	// BajoCosto solo va al simular (RN-25).
 	BajoCosto *bool `json:"bajo_costo,omitempty"`
+	// Escalones es el piso de cada escalón; [] si no es una escalera.
+	Escalones []escalonEvaluadoSalida `json:"escalones"`
+}
+
+type escalonEvaluadoSalida struct {
+	CantidadDesde        int64  `json:"cantidad_desde"`
+	PrecioCentavos       int64  `json:"precio_centavos"`
+	MargenCentavos       int64  `json:"margen_centavos"`
+	MargenPB             *int64 `json:"margen_pb"`
+	CumplePiso           bool   `json:"cumple_piso"`
+	PrecioMinimoCentavos int64  `json:"precio_minimo_centavos"`
+	VecesDecimas         *int64 `json:"veces_decimas"`
+}
+
+func aEscalones(es []dominio.Escalon) []escalonJSON {
+	out := make([]escalonJSON, 0, len(es))
+	for _, e := range es {
+		out = append(out, escalonJSON{CantidadDesde: e.CantidadDesde, PrecioCentavos: int64(e.PrecioCentavos)})
+	}
+	return out
 }
 
 // apagadaSalida son los datos de una oferta apagada bajo el costo (RN-25).
@@ -86,6 +106,7 @@ type ofertaSalida struct {
 	VigenciaHasta     string           `json:"vigencia_hasta"`
 	DiasSemana        []int            `json:"dias_semana"`
 	Vigente           bool             `json:"vigente"`
+	Escalones         []escalonJSON    `json:"escalones"` // [] si no es una escalera
 	Items             []itemSalida     `json:"items"`
 	Grupo             *grupoSalida     `json:"grupo"` // null = no es de un grupo
 	Evaluacion        evaluacionSalida `json:"evaluacion"`
@@ -161,6 +182,17 @@ func aEvaluacion(e dominio.Evaluacion) evaluacionSalida {
 		v := int64(*e.MargenPB)
 		s.MargenPB = &v
 	}
+	s.Escalones = make([]escalonEvaluadoSalida, 0, len(e.Escalones))
+	for _, x := range e.Escalones {
+		y := escalonEvaluadoSalida{CantidadDesde: x.CantidadDesde, PrecioCentavos: int64(x.PrecioCentavos),
+			MargenCentavos: int64(x.MargenCentavos), CumplePiso: x.CumplePiso,
+			PrecioMinimoCentavos: int64(x.PrecioMinimoCentavos), VecesDecimas: x.VecesDecimas}
+		if x.MargenPB != nil {
+			v := int64(*x.MargenPB)
+			y.MargenPB = &v
+		}
+		s.Escalones = append(s.Escalones, y)
+	}
 	return s
 }
 
@@ -175,7 +207,7 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		PrecioCentavos: nulable(int64(o.PrecioCentavos)), CantidadMinima: nulable(o.CantidadMinima),
 		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
-		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Grupo: aGrupo(o.Oferta), Evaluacion: aEvaluacion(o.Evaluacion),
+		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Escalones: aEscalones(o.Escalones), Grupo: aGrupo(o.Oferta), Evaluacion: aEvaluacion(o.Evaluacion),
 		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt), ArmadaPor: texto(o.ArmadaPor),
 		Apagada: aApagada(o.Apagada, o.DeGrupo(), o.CartelSacado),
 	}

@@ -2,6 +2,7 @@
 // controlar que haya quedado igual que en la PC, sacar lo que no puede ver otra persona, buscar y armar la ficha.
 // Los importes son los que mandó el servidor. Lo único que se calcula es el precio sugerido, con lib/dinero.
 import { MAX_IMPORTE_CENTAVOS, precioDesdeCosto } from '../../lib/dinero'
+import { diaMesDeFecha, textoDiasElegidos } from '../../lib/fechaAR'
 import { fechaEnAR } from '../../lib/periodo'
 import type { Rol } from './apiCelular'
 import { plata, precioVisible, type Ficha, type Renglon } from './fichaCelular'
@@ -45,6 +46,16 @@ export interface OfertaCopia {
   /** De un grupo de precio: por cantidad, sus productos se suman entre sí. Una copia vieja no lo trae. */
   mezcla?: boolean
   items: { producto_id: number; cantidad_milesimas: number; rol: string }[]
+}
+
+/** Una oferta que sin sistema no se aplica (la escalera, RN-31): solo para avisarla. */
+export interface OfertaNoAplica {
+  id: number
+  titulo: string
+  vigencia_desde: string
+  vigencia_hasta: string
+  /** 1 = lunes … 7 = domingo; vacío = todos. */
+  dias_semana: number[]
 }
 
 export interface CuentaCopia {
@@ -99,6 +110,8 @@ export interface Partes {
   categorias: (ConNombre & { rubro_id: number; margen_pb?: number })[]
   proveedores: ConNombre[]
   ofertas: OfertaCopia[]
+  /** Una copia vieja no lo trae. */
+  no_aplican?: OfertaNoAplica[]
   cuentas: CuentaCopia[]
   clientes: ClienteCopia[]
   vendedores: VendedorCopia[]
@@ -251,7 +264,15 @@ export function porCodigo(c: Copia, codigos: string[], origen: 'lector' | 'tecla
   return null
 }
 
-export function rigeEn(o: OfertaCopia, ahora: Date): boolean {
+export const noAplicanDe = (c: Copia, ahora: Date): OfertaNoAplica[] => (c.partes.no_aplican ?? []).filter((o) => rigeEn(o, ahora))
+
+/** «Hasta el 05/01»; con días elegidos, «Martes y jueves · hasta el 31/01». */
+export function vigenciaNoAplica(o: OfertaNoAplica): string {
+  const hasta = `hasta el ${diaMesDeFecha(fechaEnAR(new Date(o.vigencia_hasta)))}`
+  return o.dias_semana.length === 0 ? `H${hasta.slice(1)}` : `${textoDiasElegidos(o.dias_semana)} · ${hasta}`
+}
+
+export function rigeEn(o: Pick<OfertaCopia, 'vigencia_desde' | 'vigencia_hasta' | 'dias_semana'>, ahora: Date): boolean {
   if (ahora < new Date(o.vigencia_desde) || ahora > new Date(o.vigencia_hasta)) return false
   if (o.dias_semana.length === 0) return true
   // El día de la semana de la fecha en Buenos Aires, sin depender de la zona del teléfono.

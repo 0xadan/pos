@@ -22,7 +22,7 @@
     textoCantidadCorta,
     TEXTO_TIPO,
     textoFechas,
-    textoMargenPb,
+    textoGanaLista,
     textoPrecioKilo,
     textoVence,
     vencePronto,
@@ -95,11 +95,11 @@
 
   const TODAS: readonly ColumnaTabla[] = [
     { id: 'oferta', titulo: 'Oferta' },
-    { id: 'tipo', titulo: 'Tipo', ancho: 110 },
+    { id: 'tipo', titulo: 'Tipo', ancho: 120 },
     { id: 'estado', titulo: 'Estado', ancho: 200 },
-    { id: 'fechas', titulo: 'Fechas', ancho: 110 },
+    { id: 'fechas', titulo: 'Fechas', ancho: 120 },
     { id: 'gana', titulo: 'Ganás', ancho: 70, derecha: true },
-    { id: 'ventas', titulo: 'Vendido', ancho: 90, derecha: true },
+    { id: 'ventas', titulo: 'Vendido', ancho: 80, derecha: true },
     { id: 'acciones', titulo: 'Acciones', ancho: 170, derecha: true, tituloOculto: true },
   ]
   let ancho = $state(1920)
@@ -286,7 +286,7 @@
         </div>
       {/if}
       <div class="flex flex-1 flex-col {apagadas.length > 0 ? 'min-h-48' : 'min-h-0'}" onkeydowncapture={alTeclear}>
-        <Tabla altoFila={40} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
+        <Tabla altoFila={42} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}
             {@const kilo = textoPrecioKilo(o)}
@@ -308,7 +308,7 @@
               <span class="num font-normal">{textoFechas(o)}</span>
             {:else if col.id === 'gana'}
               <span class="num {m === 'bajo-piso' ? 'font-bold text-error' : ''}" data-testid={m === 'bajo-piso' ? 'oferta-marca' : undefined} data-marca={m === 'bajo-piso' ? m : undefined}
-                ><span data-testid="oferta-margen">{textoMargenPb(o.evaluacion.margenPb)}</span></span
+                ><span data-testid="oferta-margen">{textoGanaLista(o)}</span></span
               >
             {:else if col.id === 'ventas'}
               <span class="num font-normal" data-testid="oferta-vendido">{vendido(o)}</span>

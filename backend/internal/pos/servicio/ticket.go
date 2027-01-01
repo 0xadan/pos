@@ -346,6 +346,7 @@ func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, erro
 				p := &lista[i]
 				p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, false)
 				p.PorCantidad = dominio.MejorPorCantidad(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, false)
+				p.PorEscalera = dominio.MejorEscalon(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, false)
 			}
 		}
 		out = dominio.ArmarPanelLateral(turnoID, masUsados, productos)

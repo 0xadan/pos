@@ -7,7 +7,7 @@
   import { onMount, untrack } from 'svelte'
   import { api } from '../stores/sesion.svelte'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClientePreviaAjuste } from '../lib/ajustePrevia'
+  import { crearClientePreviaAjuste, textoBajoMargen } from '../lib/ajustePrevia'
   import { formatearPantalla, parsearCentavos, parsearPuntosBasicos } from '../lib/dinero'
   import { formatearPorcentajeEntrada, type PreviaAjuste } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
@@ -16,6 +16,7 @@
   import { operador } from '../stores/operador.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { esErrorDePin, pasoPinAlConfirmar, pinDesdeTexto, sinPinPara } from '../lib/ventanaPin'
+  import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import CampoPin from './base/CampoPin.svelte'
@@ -67,6 +68,7 @@
   let valor = $state('')
   let errorLocal = $state<string | null>(null)
   let previa = $state<PreviaAjuste | null>(null)
+  const bajoMargen = $derived(textoBajoMargen(previa?.ofertaBajoMargen ?? []))
   let montado = true
 
   const esDescuento = $derived(tipo === 'DESCUENTO')
@@ -278,6 +280,10 @@
   {#if alcance === 'TOTAL' && modo === 'PORCENTAJE'}
     <!-- Queda fijo en pesos aunque después se agreguen productos (auditoría U-107). -->
     <p class="m-0 text-detalle text-tinta-suave">No se aplica a lo que agregues después.</p>
+  {/if}
+  {#if bajoMargen !== null}
+    <!-- RN-31: avisa y no frena. -->
+    <Aviso tipo="atencion" titulo={bajoMargen.titulo} texto={bajoMargen.texto} testid="ajuste-oferta-bajo-margen" class="shrink-0" />
   {/if}
   {#if pidePin}
     <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">

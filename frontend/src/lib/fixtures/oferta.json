@@ -15,11 +15,13 @@
     "vigencia_desde": "2026-12-12T03:00:00.000Z",
     "vigencia_hasta": "2027-01-01T02:59:59.999Z",
     "vigente": true,
+    "escalones": [],
     "items": [
       { "producto_id": 3, "nombre": "Hamburguesa", "tipo_producto": "NORMAL", "cantidad_milesimas": 1000, "rol": "DISPARADOR" },
       { "producto_id": 4, "nombre": "Pan", "tipo_producto": "NORMAL", "cantidad_milesimas": 1000, "rol": "COMPLEMENTO" }
     ],
     "evaluacion": {
+      "escalones": [],
       "precio_normal_centavos": 272000,
       "precio_oferta_centavos": 230000,
       "descuento_centavos": 42000,
@@ -45,6 +47,7 @@
         "oferta_id": 12,
         "titulo": "Hamburguesa + pan: $420 menos",
         "evaluacion": {
+          "escalones": [],
           "precio_normal_centavos": 272000,
           "precio_oferta_centavos": 230000,
           "descuento_centavos": 42000,

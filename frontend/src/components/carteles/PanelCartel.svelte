@@ -11,6 +11,7 @@
   import { instalarLetrasPagina } from '../../lib/cartelesLetras'
   import { cargaConError, cartelesDelLote, clasificarErrorImprimir, MENSAJE_EN_COLA, mensajeLoteParcial, PIE_VACIO, textoImprimirLote, type PieCartelEstado } from '../../lib/cartelesModal'
   import {
+    admiteSubidos,
     esEpson,
     galeria,
     guardarUltimoModelo,
@@ -99,7 +100,7 @@
     if (elegido !== null) {
       const n = subidoDe(elegido)
       if (n !== null) {
-        if (vanEnMedio(medio) && modelosDe(p, medio).length > 0 && idsSubidos.includes(n)) return elegido
+        if (admiteSubidos(p) && vanEnMedio(medio) && modelosDe(p, medio).length > 0 && idsSubidos.includes(n)) return elegido
       } else if (modelosDe(p, medio).includes(elegido)) return elegido
     }
     return modeloInicial(p, medio, undefined, idsSubidos)
@@ -114,7 +115,7 @@
   const opciones = $derived(
     vista === undefined
       ? []
-      : [...galeria(vista, medio), ...(vanEnMedio(medio) && modelosDe(vista, medio).length > 0 ? subidos.map((m) => ({ id: idSubido(m.id), nombre: m.nombre })) : [])],
+      : [...galeria(vista, medio), ...(admiteSubidos(vista) && vanEnMedio(medio) && modelosDe(vista, medio).length > 0 ? subidos.map((m) => ({ id: idSubido(m.id), nombre: m.nombre })) : [])],
   )
 
   const tildadas = $derived(ids.map((id) => porId[id]).filter((p): p is Partes => p !== undefined))

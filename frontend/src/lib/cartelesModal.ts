@@ -7,6 +7,7 @@ import { subidoDe, vanEnMedio } from './cartelModelo'
 import {
   mediosDisponibles,
   medioInicial,
+  admiteSubidos,
   modeloInicial,
   modelosDe,
   opcionesDestacar,
@@ -138,7 +139,7 @@ export function elegirMedio(s: Seleccion, p: Partes, medio: Medio, almacen?: Alm
 /** El modelo sirve en el medio: uno fijo de `Partes.modelos` o uno subido por el Dueño (T-DIS-14) en la Epson. */
 function sirve(p: Partes, medio: Medio, modelo: string, subidos: readonly number[]): boolean {
   const n = subidoDe(modelo)
-  if (n !== null) return vanEnMedio(medio) && mediosDisponibles(p).includes(medio) && subidos.includes(n)
+  if (n !== null) return admiteSubidos(p) && vanEnMedio(medio) && mediosDisponibles(p).includes(medio) && subidos.includes(n)
   return modelosDe(p, medio).includes(modelo)
 }
 

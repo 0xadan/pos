@@ -151,3 +151,10 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 - (T-NUE-157) Una oferta apagada que además termina con el ticket abierto se porta como cualquier terminada: la unidad nueva se junta con el renglón (ya pasaba con las terminadas).
 - (T-NUE-157) Si falla la lectura de avisos, Ofertas no muestra error (Hoy sí).
 - (T-NUE-157) Al abrir la caja, la lectura del turno se pide dos veces (al montar y al conectar el WebSocket) y la primera respuesta se descarta: durante unos milisegundos más `Z` no hace nada (`frontend/src/stores/turno.svelte.ts`). Aplicar la respuesta más nueva que la última aplicada. Salió de una prueba e2e que apretaba `Z` demasiado pronto (`cierre-cobros.spec.ts`, ya corregida con una espera).
+
+## Pendientes de T-NUE-158, oferta por escalera (2026-12-31)
+- (T-NUE-158) El botón rápido de la caja con una escalera no tiene prueba e2e: «Más usados» sale del historial al abrir el turno y no se pudo armar el caso (`C-Busqueda-escalera`, `caja-ofertas`).
+- (T-NUE-158) Escalera de un grupo con precios distintos: la línea más barata que todos los escalones queda marcada por la escalera, así que una venta cruzada que empieza con el ticket abierto no la toma como complemento (A $2.000 + B $1.700, «2 o más a $1.750», 50 % en B llevando C: cobra $3.450 + C en vez de $2.850 + C). Pasa lo mismo con cualquier línea ya marcada por otra oferta.
+- (T-NUE-158) Sin lámina: la pieza de WhatsApp y el cartel con foto del celular. La letra de la vista previa del cartel (Arial 700 contra Inter 800/900) es la de todos los carteles, anterior a la tarea.
+- (T-NUE-158) La lámina de la escalera del celular todavía no está en el lienzo «POS en el celular» de Claude Design (`docs/diseno/android/04v-pantallas.html`).
+- (T-NUE-158) `tickets_por_escalon` cuenta una unidad marcada por la escalera aunque otra oferta haya ganado su precio (desvío aceptado). Ver si «Cómo le fue» debe contar solo las que gana la escalera.

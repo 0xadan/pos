@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,6 +108,7 @@ func (s *Servicio) conPrecioDeOferta(ctx context.Context, q db.Ejecutor, p *domi
 	}
 	p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
 	p.PorCantidad = dominio.MejorPorCantidad(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
+	p.PorEscalera = dominio.MejorEscalon(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
 	return nil
 }
 
@@ -124,6 +126,7 @@ func (s *Servicio) buscarConOferta(ctx context.Context, q db.Ejecutor, f dominio
 		p := &r.Filas[i]
 		p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
 		p.PorCantidad = dominio.MejorPorCantidad(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
+		p.PorEscalera = dominio.MejorEscalon(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
 	}
 	return r, nil
 }
@@ -165,6 +168,25 @@ func (s *Servicio) aplicarOfertas(ctx context.Context, tx db.Ejecutor, v *domini
 		v.Items[base+i].ID, v.Items[base+i].VentaID = id, v.ID
 	}
 	return s.repo.ActualizarTotalesVenta(ctx, tx, *v)
+}
+
+// ofertasBajoMargen nombra, para la previa de un descuento a mano, los renglones con oferta que quedarían bajo el
+// margen (RN-31). copia ya lleva el descuento y antes no. Es un aviso: si falla, queda en el registro y no frena el ajuste.
+func (s *Servicio) ofertasBajoMargen(ctx context.Context, q db.Ejecutor, antes, copia *dominio.Venta) ([]string, error) {
+	ofertas, err := s.ofertasDelTicket(ctx, q, copia)
+	if err != nil {
+		return nil, err
+	}
+	margenes := make(map[int64]dinero.PuntosBasicos, len(ofertas))
+	for _, o := range ofertas {
+		margenes[o.ID] = o.MargenMinimoPB
+	}
+	nombres, err := copia.OfertasBajoMargen(antes, margenes)
+	if err != nil {
+		slog.Error("pos: no se pudo comparar el descuento con el margen de las ofertas", "venta_id", copia.ID, "error", err)
+		return nil, nil
+	}
+	return nombres, nil
 }
 
 // controlarDevolucionConOferta aplica AD-2: una devolución parcial que toca una oferta con

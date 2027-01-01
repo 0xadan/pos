@@ -19,6 +19,7 @@ type filaBusquedaSalida struct {
 	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
 	OfertaID             *int64             `json:"oferta_id"`
 	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
+	PorEscalera          *porEscaleraSalida `json:"oferta_escalera"`
 	CodigoGenerico       *string            `json:"codigo_generico"`
 	PLU                  *int64             `json:"plu"`
 	Referencia           *string            `json:"referencia"`
@@ -85,6 +86,7 @@ func salidaBusqueda(res dominio.ResultadoBusqueda) respuestaBusqueda {
 			PrecioOfertaCentavos:  precio,
 			OfertaID:              oferta,
 			PorCantidad:           salidaPorCantidad(f.PorCantidad),
+			PorEscalera:           salidaPorEscalera(f.PorEscalera),
 			CodigoGenerico:        f.CodigoGenerico,
 			PLU:                   f.PLU,
 			Referencia:            f.Referencia,
