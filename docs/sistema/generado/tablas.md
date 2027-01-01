@@ -1,7 +1,7 @@
 # Tablas, triggers e índices únicos
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-122 tablas y 8 vistas, tal como quedan con todas las migraciones aplicadas.
+130 tablas y 8 vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplo: `grep '| pago |' docs/sistema/generado/tablas.md` da la tabla, sus triggers y sus índices únicos.
 El módulo dueño sale de `backend/internal/cruces_tablas_test.go` (`duenoDeTabla`).
 «Solo agregado» y «no se borra» se deducen de los triggers que lo impiden siempre. «Con límites» es que un trigger
@@ -133,6 +133,14 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | secreto | shared | - | sí | sí | 0004 | 0004 | 0 |
 | sinonimo | catalogo | - | sí | sí | 0042 | 0088 | 0 |
 | solicitud_celular | catalogo | solo agregado | nunca | nunca | 0134 | 0134 | 3 |
+| sorteo | ofertas | no se borra | con límites | nunca | 0151 | 0151 | 5 |
+| sorteo_anulacion | ofertas | solo agregado | nunca | nunca | 0151 | 0151 | 3 |
+| sorteo_cupon | ofertas | solo agregado | nunca | nunca | 0151 | 0151 | 3 |
+| sorteo_impresion | ofertas | no se borra | con límites | nunca | 0151 | 0151 | 3 |
+| sorteo_numero | ofertas | solo agregado | nunca | nunca | 0151 | 0151 | 4 |
+| sorteo_premio | ofertas | - | con límites | con límites | 0151 | 0151 | 3 |
+| sorteo_resultado | ofertas | solo agregado | nunca | nunca | 0151 | 0151 | 4 |
+| sorteo_retiro | ofertas | solo agregado | nunca | nunca | 0151 | 0151 | 4 |
 | tope_monotributo | fiscal | - | sí | sí | 0029 | 0029 | 0 |
 | transferencia_a_elegir | pagos | no se borra | con límites | nunca | 0068 | 0068 | 3 |
 | usuario | shared | - | sí | sí | 0001 | 0142 | 0 |
@@ -509,6 +517,35 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | solicitud_celular | solicitud_celular_alta | BEFORE INSERT | impide a veces: solicitud_celular es de solo agregado |
 | solicitud_celular | solicitud_celular_sin_delete | BEFORE DELETE | impide siempre: solicitud_celular es de solo agregado |
 | solicitud_celular | solicitud_celular_sin_update | BEFORE UPDATE | impide siempre: solicitud_celular es de solo agregado |
+| sorteo | sorteo_condiciones_fijas | BEFORE UPDATE | impide a veces: el sorteo ya entregó números |
+| sorteo | sorteo_sin_delete | BEFORE DELETE | impide siempre: sorteo no se borra |
+| sorteo | sorteo_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo no se reemplaza |
+| sorteo | sorteo_sin_superposicion_alta | BEFORE INSERT | impide a veces: ya hay un sorteo activo en esas fechas |
+| sorteo | sorteo_sin_superposicion_cambio | BEFORE UPDATE OF estado, compras_desde, compras_hasta | impide a veces: ya hay un sorteo activo en esas fechas |
+| sorteo_anulacion | sorteo_anulacion_sin_delete | BEFORE DELETE | impide siempre: sorteo_anulacion es de solo agregado |
+| sorteo_anulacion | sorteo_anulacion_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo_anulacion es de solo agregado |
+| sorteo_anulacion | sorteo_anulacion_sin_update | BEFORE UPDATE | impide siempre: sorteo_anulacion es de solo agregado |
+| sorteo_cupon | sorteo_cupon_sin_delete | BEFORE DELETE | impide siempre: sorteo_cupon es de solo agregado |
+| sorteo_cupon | sorteo_cupon_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo_cupon es de solo agregado |
+| sorteo_cupon | sorteo_cupon_sin_update | BEFORE UPDATE | impide siempre: sorteo_cupon es de solo agregado |
+| sorteo_impresion | sorteo_impresion_inmutable | BEFORE UPDATE | impide a veces: en sorteo_impresion solo se marca impreso_en, una vez |
+| sorteo_impresion | sorteo_impresion_sin_delete | BEFORE DELETE | impide siempre: sorteo_impresion es de solo agregado |
+| sorteo_impresion | sorteo_impresion_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo_impresion es de solo agregado |
+| sorteo_numero | sorteo_numero_de_su_cupon | BEFORE INSERT | impide a veces: el número no es de ese cupón |
+| sorteo_numero | sorteo_numero_sin_delete | BEFORE DELETE | impide siempre: sorteo_numero es de solo agregado |
+| sorteo_numero | sorteo_numero_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo_numero es de solo agregado |
+| sorteo_numero | sorteo_numero_sin_update | BEFORE UPDATE | impide siempre: sorteo_numero es de solo agregado |
+| sorteo_premio | sorteo_premio_fijo_alta | BEFORE INSERT | impide a veces: el premio no se puede cambiar |
+| sorteo_premio | sorteo_premio_fijo_baja | BEFORE DELETE | impide a veces: el premio no se puede cambiar |
+| sorteo_premio | sorteo_premio_fijo_cambio | BEFORE UPDATE | impide a veces: el premio no se puede cambiar |
+| sorteo_resultado | sorteo_resultado_sin_delete | BEFORE DELETE | impide siempre: sorteo_resultado es de solo agregado |
+| sorteo_resultado | sorteo_resultado_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo_resultado es de solo agregado |
+| sorteo_resultado | sorteo_resultado_sin_retiro_previo | BEFORE INSERT | impide a veces: no se puede elegir ese ganador |
+| sorteo_resultado | sorteo_resultado_sin_update | BEFORE UPDATE | impide siempre: sorteo_resultado es de solo agregado |
+| sorteo_retiro | sorteo_retiro_del_vigente | BEFORE INSERT | impide a veces: ese premio no se puede retirar |
+| sorteo_retiro | sorteo_retiro_sin_delete | BEFORE DELETE | impide siempre: sorteo_retiro es de solo agregado |
+| sorteo_retiro | sorteo_retiro_sin_reemplazo | BEFORE INSERT | impide a veces: sorteo_retiro es de solo agregado |
+| sorteo_retiro | sorteo_retiro_sin_update | BEFORE UPDATE | impide siempre: sorteo_retiro es de solo agregado |
 | transferencia_a_elegir | transferencia_a_elegir_alta | BEFORE INSERT | impide a veces: transferencia_a_elegir es de solo agregado |
 | transferencia_a_elegir | transferencia_a_elegir_cambio | BEFORE UPDATE | impide a veces: transferencia_a_elegir: solo se resuelve una vez |
 | transferencia_a_elegir | transferencia_a_elegir_sin_delete | BEFORE DELETE | impide siempre: transferencia_a_elegir es de solo agregado |
@@ -631,6 +668,18 @@ lo impide en algunos casos: el detalle está en la segunda lista. «Creada en» 
 | rubro | nombre | deleted_at IS NULL | rubro_nombre_activo |
 | sinonimo | termino, tipo, (expresión), (expresión) | deleted_at IS NULL | sinonimo_unico |
 | solicitud_celular | clave_solicitud | - | en la tabla |
+| sorteo | clave_solicitud | - | en la tabla |
+| sorteo_anulacion | sorteo_numero_id | - | en la tabla |
+| sorteo_cupon | clave_solicitud | - | en la tabla |
+| sorteo_cupon | venta_id | - | en la tabla |
+| sorteo_impresion | clave_solicitud | - | en la tabla |
+| sorteo_numero | sorteo_id, numero | - | en la tabla |
+| sorteo_premio | sorteo_id, producto_id | - | en la tabla |
+| sorteo_resultado | clave_solicitud | - | en la tabla |
+| sorteo_resultado | sorteo_id, orden | - | en la tabla |
+| sorteo_resultado | sorteo_numero_id | - | en la tabla |
+| sorteo_retiro | clave_solicitud | - | en la tabla |
+| sorteo_retiro | sorteo_resultado_id | - | en la tabla |
 | tope_monotributo | categoria, vigencia_desde | - | en la tabla |
 | venta | clave_contingencia | clave_contingencia IS NOT NULL | venta_clave_contingencia |
 | venta | dispositivo_id | estado = 'EnCurso' | venta_en_curso_dispositivo |

@@ -95,6 +95,13 @@ func (r *Repartidor) Manejar(_ context.Context, ev outbox.Evento) (outbox.Result
 			r.log.Warn("ticket vencido: no se imprime", "evento_id", ev.ID, "venta_id", p.VentaID, "numero_ticket", p.NumeroTicket)
 		}
 	}
+	// Cupón del sorteo (fila 50): después del ticket, se imprima o no, y sin vencimiento.
+	if p.ImpresionSorteoID != 0 {
+		derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {
+			_, err := r.pub.Publicar(ctx, tx, EventoCuponSorteoImpresionPedida, payloadCuponSorteo{p.ImpresionSorteoID})
+			return err
+		})
+	}
 	if len(derivados) == 0 {
 		return outbox.Resultado{}, nil
 	}

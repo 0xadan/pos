@@ -1,7 +1,7 @@
 # Columnas
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-1118 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
+1183 columnas de tablas y vistas, tal como quedan con todas las migraciones aplicadas.
 Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `grep '| pago.id |' docs/sistema/generado/columnas.md`
 (quién la referencia). Los valores permitidos (`CHECK`) están en las migraciones: `tablas.md` dice cuáles.
 
@@ -1060,6 +1060,71 @@ Ejemplos: `grep '^| pago\.' docs/sistema/generado/columnas.md` (una tabla) y `gr
 | solicitud_celular.usuario_id | INTEGER | obligatoria | usuario.id |
 | solicitud_celular.dispositivo_id | INTEGER | obligatoria | dispositivo.id |
 | solicitud_celular.created_at | TEXT | obligatoria | - |
+| sorteo.id | INTEGER | clave primaria | - |
+| sorteo.nombre | TEXT | obligatoria | - |
+| sorteo.estado | TEXT | obligatoria | - |
+| sorteo.compras_desde | TEXT | - | - |
+| sorteo.compras_hasta | TEXT | - | - |
+| sorteo.fecha_sorteo | TEXT | - | - |
+| sorteo.monto_por_numero_centavos | INTEGER | - | - |
+| sorteo.tope_numeros_por_compra | INTEGER | - | - |
+| sorteo.plazo_retiro_dias | INTEGER | - | - |
+| sorteo.enlace_grupo | TEXT | - | - |
+| sorteo.motivo_suspension | TEXT | - | - |
+| sorteo.suspendido_en | TEXT | - | - |
+| sorteo.creado_en | TEXT | obligatoria | - |
+| sorteo.clave_solicitud | TEXT | - | - |
+| sorteo_anulacion.id | INTEGER | clave primaria | - |
+| sorteo_anulacion.sorteo_numero_id | INTEGER | obligatoria | sorteo_numero.id |
+| sorteo_anulacion.devolucion_id | INTEGER | - | devolucion.id |
+| sorteo_anulacion.motivo | TEXT | obligatoria | - |
+| sorteo_anulacion.creado_en | TEXT | obligatoria | - |
+| sorteo_cupon.id | INTEGER | clave primaria | - |
+| sorteo_cupon.sorteo_id | INTEGER | obligatoria | sorteo.id |
+| sorteo_cupon.venta_id | INTEGER | - | venta.id |
+| sorteo_cupon.base_centavos | INTEGER | obligatoria | - |
+| sorteo_cupon.fiado_centavos | INTEGER | obligatoria | - |
+| sorteo_cupon.tope_aplicado | INTEGER | obligatoria | - |
+| sorteo_cupon.usuario_id | INTEGER | obligatoria | usuario.id |
+| sorteo_cupon.autorizado_por | INTEGER | - | usuario.id |
+| sorteo_cupon.clave_solicitud | TEXT | - | - |
+| sorteo_cupon.creado_en | TEXT | obligatoria | - |
+| sorteo_impresion.id | INTEGER | clave primaria | - |
+| sorteo_impresion.cupon_id | INTEGER | obligatoria | sorteo_cupon.id |
+| sorteo_impresion.reimpresion | INTEGER | obligatoria | - |
+| sorteo_impresion.clave_solicitud | TEXT | - | - |
+| sorteo_impresion.usuario_id | INTEGER | obligatoria | usuario.id |
+| sorteo_impresion.autorizado_por | INTEGER | - | usuario.id |
+| sorteo_impresion.pedido_en | TEXT | obligatoria | - |
+| sorteo_impresion.impreso_en | TEXT | - | - |
+| sorteo_numero.id | INTEGER | clave primaria | - |
+| sorteo_numero.sorteo_id | INTEGER | obligatoria | sorteo.id |
+| sorteo_numero.numero | INTEGER | obligatoria | - |
+| sorteo_numero.venta_id | INTEGER | - | venta.id |
+| sorteo_numero.cupon_id | INTEGER | obligatoria | sorteo_cupon.id |
+| sorteo_premio.sorteo_id | INTEGER | obligatoria | sorteo.id |
+| sorteo_premio.producto_id | INTEGER | obligatoria | producto.id |
+| sorteo_premio.cantidad_milesimas | INTEGER | obligatoria | - |
+| sorteo_premio.costo_centavos | INTEGER | obligatoria | - |
+| sorteo_resultado.id | INTEGER | clave primaria | - |
+| sorteo_resultado.sorteo_id | INTEGER | obligatoria | sorteo.id |
+| sorteo_resultado.sorteo_numero_id | INTEGER | obligatoria | sorteo_numero.id |
+| sorteo_resultado.orden | INTEGER | obligatoria | - |
+| sorteo_resultado.elegido_en | TEXT | obligatoria | - |
+| sorteo_resultado.retira_hasta | TEXT | obligatoria | - |
+| sorteo_resultado.usuario_id | INTEGER | obligatoria | usuario.id |
+| sorteo_resultado.autorizado_por | INTEGER | obligatoria | usuario.id |
+| sorteo_resultado.clave_solicitud | TEXT | obligatoria | - |
+| sorteo_resultado.en_juego | INTEGER | obligatoria | - |
+| sorteo_resultado.gratis | INTEGER | obligatoria | - |
+| sorteo_resultado.anulados | INTEGER | obligatoria | - |
+| sorteo_resultado.indice | INTEGER | obligatoria | - |
+| sorteo_resultado.lista_sha256 | TEXT | obligatoria | - |
+| sorteo_retiro.id | INTEGER | clave primaria | - |
+| sorteo_retiro.sorteo_resultado_id | INTEGER | obligatoria | sorteo_resultado.id |
+| sorteo_retiro.retirado_en | TEXT | obligatoria | - |
+| sorteo_retiro.usuario_id | INTEGER | obligatoria | usuario.id |
+| sorteo_retiro.clave_solicitud | TEXT | obligatoria | - |
 | tope_monotributo.id | INTEGER | clave primaria | - |
 | tope_monotributo.categoria | TEXT | obligatoria | - |
 | tope_monotributo.tope_anual_centavos | INTEGER | obligatoria | - |

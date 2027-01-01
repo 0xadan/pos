@@ -1,7 +1,7 @@
 # Eventos del outbox y avisos por WebSocket
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-9 eventos. Ejemplo: `grep VentaConfirmada docs/sistema/generado/eventos.md`.
+10 eventos. Ejemplo: `grep VentaConfirmada docs/sistema/generado/eventos.md`.
 El outbox es la cola de efectos que se guarda en la misma transacción que el dato; los carriles y los reintentos se
 explican en `docs/sistema/arquitectura/segundo-plano.md`. «Intentos» es el nombre de la constante del tope.
 Los avisos son mensajes a la pantalla: no se guardan y, si nadie escucha, se pierden. Falta en la lista `hola`, el
@@ -17,6 +17,7 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 | CobroCCFacturacionPedida | backend/internal/fiscal/servicio/facturacion.go ManejadorFacturacion | caja | SinTope |
 | CobroRecibidoFacturacionPedida | backend/internal/fiscal/servicio/facturacion.go ManejadorFacturacion | fiscal | SinTope |
 | ComprobanteEmisionPedida | backend/internal/fiscal/servicio/manejador.go ManejadorEmision | fiscal | SinTope |
+| CuponSorteoImpresionPedida | backend/internal/hardware/servicio/cupon_sorteo.go CuponSorteo | caja | SinTope |
 | PLUBalanzaExportacionPedida | backend/internal/catalogo/servicio/balanza.go ManejadorPLU | caja | SinTope |
 | TicketImpresionPedida | backend/internal/hardware/servicio/manejadores.go Ticket | caja | MaxIntentosImpresora |
 | VentaConfirmada | backend/internal/pos/servicio/repartidor.go NuevoRepartidor | caja | MaxIntentosPorDefecto |
@@ -49,6 +50,9 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 | ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_cuenta.go FacturarDeNuevoVenta |
 | ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_cuenta.go NotaCreditoCuenta |
 | ComprobanteEmisionPedida | fiscal | backend/internal/fiscal/servicio/nota_credito_venta.go NotaCreditoVenta |
+| CuponSorteoImpresionPedida | ofertas | backend/internal/ofertas/servicio/sorteo_cupones.go CuponGratis |
+| CuponSorteoImpresionPedida | ofertas | backend/internal/ofertas/servicio/sorteo_cupones.go Reimprimir |
+| CuponSorteoImpresionPedida | pos | backend/internal/pos/servicio/repartidor.go Manejar |
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/balanza.go PedirExportacionPLU |
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go BajaProducto |
 | PLUBalanzaExportacionPedida | catalogo | backend/internal/catalogo/servicio/productos.go ReactivarProducto |

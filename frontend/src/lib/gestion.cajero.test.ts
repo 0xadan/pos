@@ -9,8 +9,9 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GESTION, navGestionPara, pantallaPermitida } from './gestion'
 
 describe('navGestionPara', () => {
-  it('Cajero: sin Hoy, Ofertas, Compras, Asistente ni Configuración (vedadas, RN-21), y el resto en el mismo orden', () => {
-    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'etiquetas', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'informes'])
+  // T-NUE-161 (fila 65): el Cajero suma «Ofertas», donde solo ve Sorteos.
+  it('Cajero: sin Hoy, Compras, Asistente ni Configuración (vedadas, RN-21), y el resto en el mismo orden', () => {
+    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'ofertas', 'etiquetas', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'informes'])
   })
   it('Dueño y sin cargar: la barra completa', () => {
     expect(navGestionPara('DUENO')).toEqual(NAV_GESTION)
@@ -25,12 +26,12 @@ describe('pantallaPermitida', () => {
     expect(pantallaPermitida('informes', 'CAJERO')).toBe(true)
   })
 
-  // T-PC5-01, RN-21, AD-12: GET /api/ofertas es vedada al Cajero (403): la ruta vuelve a la caja.
-  it('el Cajero no entra a ofertas (ni a #/ofertas/nueva ni #/ofertas/<id>); el Dueño y el estado sin cargar sí', () => {
-    expect(pantallaPermitida('ofertas', 'CAJERO')).toBe(false)
+  // T-NUE-161, RN-21: el Cajero entra a «Ofertas» por Sorteos; las ofertas siguen vedadas en la vista (Ofertas.svelte
+  // devuelve sus subrutas a la caja sin pedir /api/ofertas; lo cubren las e2e).
+  it('el Cajero entra a ofertas por Sorteos; el Dueño y el estado sin cargar también', () => {
+    expect(pantallaPermitida('ofertas', 'CAJERO')).toBe(true)
     expect(pantallaPermitida('ofertas', 'DUENO')).toBe(true)
     expect(pantallaPermitida('ofertas', null)).toBe(true)
-    expect(navGestionPara('CAJERO').some((i) => i.id === 'ofertas')).toBe(false)
   })
 
   it('el Cajero no entra a compras (ni a #/compras/…) y sí al resto', () => {

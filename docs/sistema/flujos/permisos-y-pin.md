@@ -24,6 +24,8 @@ acción**. No existe un «PIN aceptado» que la pantalla pueda guardar o inventa
 | **Un Cajero** | El PIN del Dueño, **cada vez** | Que lo hizo el Cajero y lo autorizó el Dueño |
 | **Un Cajero con permiso** | Nada, en las tres acciones que se le pueden habilitar | Que lo hizo el Cajero, por permiso |
 
+Con sorteos, **elegir el ganador** pide el PIN del Dueño aunque esté verificado, y **reimprimir un cupón que ya salió** también (T-NUE-161, ADR 0157). Ese PIN vale solo para esa acción y no deja verificado al Dueño. El cupón gratis pide PIN solo pasado el tope diario. Detalle en [ofertas: sorteo](../modulos/ofertas-sorteos.md).
+
 **Dueño verificado** vale hasta que toca «Salir», pasa la caja a un Cajero o se reinicia el programa. Emparejar también
 lo deja verificado. Vive en la memoria del servidor: un reinicio lo borra a propósito.
 

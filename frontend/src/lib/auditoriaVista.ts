@@ -57,6 +57,12 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   DEUDA_INICIAL_CORREGIDA: 'Deuda inicial corregida',
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
   OFERTA_PRODUCTO_ACEPTADO: 'Producto sumado a una oferta',
+  // Sorteo con cupones (RF-100).
+  SORTEO_CAMBIADO: 'Sorteo cambiado',
+  SORTEO_CUPON_GRATIS: 'Cupón gratis de sorteo',
+  SORTEO_CUPON_REIMPRESO: 'Cupón de sorteo reimpreso',
+  SORTEO_GANADOR: 'Ganador de un sorteo',
+  SORTEO_PREMIO_RETIRADO: 'Premio de sorteo retirado',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
   PIN_DUENO_CAMBIADO: 'Cambio de PIN del Dueño',
   PIN_DUENO_RESTABLECIDO: 'PIN del Dueño restablecido con la contraseña de las copias',
@@ -140,7 +146,7 @@ const GRUPOS_ACCION: readonly (readonly [string, RegExp])[] = [
   ['Cobros y clientes', /^(COBRO|PAGO_QR|PAGO_CC|VINCULO|CUENTA_COBRO|CUOTAS|LOTE_|FIADO|LIMITE_FIADO|DEUDA|PARTE_COBRO|FACTURACION_COBROS)/],
   ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_|VENTAS_)/],
   ['Caja y turno', /^(CAJON|RETIRO|INGRESO|PAGO_PROVEEDOR|PAGO_PENDIENTE|TURNO|CIERRE)/],
-  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|CONTEO_STOCK|OFERTA|PEDIDO|RUBRO)/],
+  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|CONTEO_STOCK|OFERTA|SORTEO|PEDIDO|RUBRO)/],
   ['Usuarios y PIN', /^(USUARIO|PIN_|DISPOSITIVO)/],
   ['Sistema y copias', /^(CONFIGURACION|BACKUP|RESTAURAR|ACTUALIZACION|VOLVER)/],
 ]

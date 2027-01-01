@@ -15,6 +15,15 @@ erDiagram
   producto ||--o{ cola_etiqueta : "por imprimir"
 ```
 
+## Sorteos (T-NUE-161, ADR 0157)
+
+Ocho tablas, en `backend/migrations/0151_sorteo.sql`: `sorteo` (con `estado`: `BORRADOR`, `ACTIVO` o `SUSPENDIDO`),
+`sorteo_premio`, `sorteo_cupon` (una venta, como mucho), `sorteo_numero` (`UNIQUE(sorteo_id, numero)`),
+`sorteo_anulacion` (la devolución que anuló), `sorteo_impresion` (cambia solo `impreso_en`, una vez), `sorteo_resultado`
+(el ganador, con la prueba de la elección) y `sorteo_retiro`. Las de registro son de solo agregado. Dos no están en la
+7.2 del maestro (`sorteo_cupon` y `sorteo_impresion`; propuesta 0197). Qué significa cada columna y cada trigger, en
+[ofertas: sorteo](../modulos/ofertas-sorteos.md).
+
 ## Ofertas
 
 - **`oferta`** tiene seis tipos en uso: `PRECIO` (vale tanto), `CANTIDAD` (llevando N), `COMBO` (juntos valen tanto),

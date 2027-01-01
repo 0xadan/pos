@@ -68,6 +68,33 @@ func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (d
 	return out, err
 }
 
+// RegistrarConsumoTx anota un consumo interno en la transacción del llamador, al costo de este momento (premio de un
+// sorteo, RF-51, RN-32). A diferencia de RegistrarMerma, un producto inactivo o sin stock no la traba: el premio ya
+// se entregó.
+func (s *Servicio) RegistrarConsumoTx(ctx context.Context, tx db.Ejecutor, productoID int64, cantidad dinero.Milesimas, motivo string) error {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return ErrSinDispositivo
+	}
+	prod, err := s.repo.ProductoParaMerma(ctx, tx, productoID)
+	if err != nil {
+		return err
+	}
+	usuario, err := s.usuarioDeNota(ctx, tx)
+	if err != nil {
+		return err
+	}
+	id, err := s.repo.InsertarMerma(ctx, tx, dominio.MermaConsumo{
+		ProductoID: prod.ID, UsuarioID: usuario, Tipo: dominio.TipoConsumoInterno, Cantidad: cantidad,
+		CostoUnitario: prod.Costo, CostoReal: prod.CostoReal, Motivo: motivo,
+		FechaHora: s.reloj.Ahora().UTC().Truncate(time.Millisecond),
+	}, disp.ID)
+	if err != nil || s.descontarMerma == nil {
+		return err
+	}
+	return s.descontarMerma(ctx, tx, id, prod.ID, dominio.TipoConsumoInterno, cantidad)
+}
+
 // ConStockGlobal conecta el interruptor general de stock; sin él la vista previa no informa stock.
 func (s *Servicio) ConStockGlobal(f func() bool) { s.stockGlobal = f }
 

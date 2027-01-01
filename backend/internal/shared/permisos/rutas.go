@@ -4,6 +4,15 @@ package permisos
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
 	"GET /api/dispositivos":                                      true, // RF-23, T-AND1-01: vincular y dar de baja celulares, solo el Dueño
+	"GET /api/sorteos":                                           true, // RF-100: el Cajero solo ve en-marcha, cupones, gratis y reimprimir
+	"POST /api/sorteos":                                          true,
+	"GET /api/sorteos/{id}":                                      true,
+	"PUT /api/sorteos/{id}":                                      true,
+	"POST /api/sorteos/simular":                                  true,
+	"POST /api/sorteos/{id}/suspender":                           true,
+	"POST /api/sorteos/{id}/reanudar":                            true,
+	"POST /api/sorteos/{id}/ganador":                             true,
+	"POST /api/sorteos/{id}/retiro":                              true,
 	"POST /api/dispositivos/codigo":                              true,
 	"POST /api/dispositivos/codigo/anular":                       true,
 	"POST /api/dispositivos/{id}/baja":                           true,
@@ -231,6 +240,12 @@ var Vedadas = map[string]bool{
 // patrones del servidor y falla si alguno no está en Vedadas ni acá: una ruta nueva
 // obliga a decidir (el filtro de costos igual actúa sobre las permitidas).
 var Permitidas = map[string]bool{
+	// RF-100, fila 46: lo del sorteo que ve el Cajero (sin costos; el alcance lo controla el servicio).
+	"GET /api/sorteos/en-marcha":                true,
+	"GET /api/sorteos/{id}/cupones":             true,
+	"POST /api/sorteos/{id}/cupones-gratis":     true,
+	"POST /api/sorteos/cupones/{id}/reimprimir": true,
+
 	// T-AND1-01: la entrada de celulares. Allí rige Celular (celular.go); la caja no registra estas rutas.
 	"GET /sw.js":                       true,
 	"GET /celular/{archivo}":           true,

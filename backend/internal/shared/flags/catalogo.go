@@ -58,6 +58,8 @@ var catalogo = []Flag{
 	{Clave: "oferta_margen_minimo_pb", Etapa: "PC-5"},
 	{Clave: "oferta_monto_aviso_pb", Etapa: "PC-5"},
 	{"fuentes_codigos", "PC-1", true, AplicaInstante},
+	{Clave: "sorteos", Etapa: "PC-6"},
+	{Clave: "sorteo_gratis_por_dia", Etapa: "PC-6"},
 }
 
 // Catalogo devuelve una entrada por clave de Features, en orden (copia).

@@ -75,6 +75,8 @@ type payloadVentaConfirmada struct {
 	// TopeCentavos es el tope de RN-09 congelado al abrir el cobro (T-PC3-05, dec. 12): ausente = evento viejo
 	// (se factura 99/"0"/5); 0 = tope apagado.
 	TopeCentavos *int64 `json:"tope_centavos,omitempty"`
+	// ImpresionSorteoID es el cupón que el repartidor pide imprimir después del ticket (0 = no participa).
+	ImpresionSorteoID int64 `json:"impresion_sorteo_id,omitempty"`
 }
 
 type detalleFiadoSobreLimite struct {
@@ -571,6 +573,10 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err := s.descontarStock(ctx, tx, v); err != nil {
 			return err
 		}
+		cupon, err := s.entregarNumeros(ctx, tx, v, res.FiadoCentavos)
+		if err != nil {
+			return err
+		}
 		if _, err := s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 			VentaID:        v.ID,
 			NumeroTicket:   v.NumeroTicket,
@@ -583,6 +589,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			Politica:       s.clavePolitica,
 			CuitFactura:    cuitFactura,
 			TopeCentavos:   tope,
+
+			ImpresionSorteoID: cupon,
 		}); err != nil {
 			return err
 		}

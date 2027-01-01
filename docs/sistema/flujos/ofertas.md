@@ -109,6 +109,12 @@ fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía 
 
 Detalle y contrato: [oferta por monto](../modulos/ofertas-monto.md).
 
+## Sorteo con cupones
+
+El sorteo no es un tipo de oferta: vive aparte, en la pestaña «Sorteos» de Ofertas, y no cambia el precio de nada.
+Sus números, su cupón y su ganador están en [ofertas: sorteo](../modulos/ofertas-sorteos.md) y su flujo en
+[sorteo con cupones](sorteo.md).
+
 ## Dónde tocar
 
 | Cambio | Dónde |

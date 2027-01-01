@@ -5,6 +5,7 @@ package usuarios
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
@@ -26,15 +27,22 @@ func (a *Adaptador) DuenoVerificado(ctx context.Context) bool { return a.svc.Exe
 // VerificarDueno valida el PIN del Dueño fuera de toda transacción. Con el Dueño
 // ya verificado va vacío (propuesta 0142). Un bloqueo por intentos se devuelve sin traducir para que llegue al manejador.
 func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error) {
-	aut, err := a.svc.RequierePIN(ctx, sharedusuarios.Solicitud{
+	return a.verificar(ctx, sharedusuarios.Solicitud{
 		Accion: accion, OperadorID: operadorID, DispositivoID: dispositivoID, PIN: pin,
 	})
+}
+
+// verificar pide la autorización y traduce los errores a los del módulo.
+func (a *Adaptador) verificar(ctx context.Context, sol sharedusuarios.Solicitud) (int64, error) {
+	aut, err := a.svc.RequierePIN(ctx, sol)
 	if err != nil {
 		// El PIN incorrecto conserva el texto del módulo; el vacío y el mal formado salen de shared (y el mal formado
 		// queda auditado, como en los demás).
 		switch {
 		case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
-			return 0, dominio.NuevoError(dominio.CodigoPINIncorrecto, "PIN incorrecto.")
+			// Lleva también el error de shared: la ruta del sorteo lo usa para decir cuántos intentos quedan.
+			return 0, fmt.Errorf("%w: %w", dominio.NuevoError(dominio.CodigoPINIncorrecto, "PIN incorrecto."),
+				sharedusuarios.ErrPINIncorrecto)
 		case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 			return 0, dominio.NuevoError(dominio.CodigoFaltaDueno, "Falta configurar el PIN del Dueño.")
 		}

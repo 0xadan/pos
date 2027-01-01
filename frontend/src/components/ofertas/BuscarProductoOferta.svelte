@@ -12,12 +12,16 @@
 
   interface Props {
     productosApi: Pick<ClienteProductos, 'listar'>
-    onElegir: (p: Producto) => void
+    /** Con `false` el producto no se sumó: queda escrito su nombre, con el error a la vista. */
+    onElegir: (p: Producto) => void | boolean
     etiqueta?: string
     testid?: string
     deshabilitado?: boolean
+    invalido?: boolean
+    /** Se escribió o se leyó otra cosa: el error del campo ya no vale. */
+    onBuscar?: () => void
   }
-  let { productosApi, onElegir, etiqueta = 'Escaneá o buscá un producto para sumarlo', testid = 'buscar-producto-oferta', deshabilitado = false }: Props = $props()
+  let { productosApi, onElegir, etiqueta = 'Escaneá o buscá un producto para sumarlo', testid = 'buscar-producto-oferta', deshabilitado = false, invalido = false, onBuscar }: Props = $props()
 
   const ESPERA_MS = 250
 
@@ -60,7 +64,7 @@
 
   function elegir(p: Producto): void {
     limpiar()
-    onElegir(p)
+    if (onElegir(p) === false) texto = p.nombre
   }
 
   function limpiar(): void {
@@ -74,6 +78,7 @@
 
   function alEscribir(ev: Event & { currentTarget: HTMLInputElement }): void {
     texto = ev.currentTarget.value
+    onBuscar?.()
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(() => void buscar(false), ESPERA_MS)
   }
@@ -83,6 +88,7 @@
     campo?.focus()
     if (timer !== null) clearTimeout(timer)
     texto = codigo
+    onBuscar?.()
     void buscar(true)
   }
 
@@ -111,7 +117,7 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5" data-testid="buscador-oferta">
-  <Buscador value={texto} bind:elemento={campo} {etiqueta} data-testid={testid} disabled={deshabilitado} oninput={alEscribir} onkeydown={alTeclear} />
+  <Buscador value={texto} bind:elemento={campo} {etiqueta} data-testid={testid} disabled={deshabilitado} {invalido} oninput={alEscribir} onkeydown={alTeclear} />
   {#if error}<Aviso tipo="error" titulo={error} rol="alert" />{/if}
   {#if resultados.length > 0}
     <ul bind:this={lista} class="m-0 flex max-h-40 shrink-0 list-none flex-col overflow-y-auto rounded-control border border-linea bg-superficie p-0" aria-label="Productos encontrados">

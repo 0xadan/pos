@@ -394,7 +394,7 @@ test('carteles: errores del backend en el pie y al abrir, y el tope de 10 copias
   }
 })
 
-// RN-21: el Cajero no entra a Ofertas ni a las pestañas de carteles y modelos: solo ve «Etiquetas».
+// RN-21: el Cajero no ve las ofertas ni las pestañas de carteles y modelos. En «Ofertas» solo tiene Sorteos (T-NUE-161).
 test('carteles: RN-21 el Cajero no ve carteles', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Cajero')
@@ -412,8 +412,9 @@ test('carteles: RN-21 el Cajero no ve carteles', async ({ page }) => {
     await esperarLetra(page)
     for (const ruta of ['#/ofertas', `#/ofertas/${o.id}`]) {
       await page.goto(`/${ruta}`)
-      await expect(tituloCaja(page)).toBeVisible()
-      for (const t of ['oferta-cartel', 'oferta-publicar-ficha', 'oferta-casilla', 'lista-de-ofertas', 'imprimir-carteles']) await expect(page.getByTestId(t)).toHaveCount(0)
+      if (ruta === '#/ofertas') await expect(page.getByTestId('sorteos-pestana')).toBeVisible()
+      else await expect(tituloCaja(page)).toBeVisible()
+      for (const t of ['ofertas-pestana', 'ofertas-combos', 'oferta-cartel', 'oferta-publicar-ficha', 'oferta-casilla', 'lista-de-ofertas', 'imprimir-carteles']) await expect(page.getByTestId(t)).toHaveCount(0)
     }
     for (const ruta of ['#/etiquetas', '#/etiquetas/modelos']) {
       await page.goto(`/${ruta}`)

@@ -10,6 +10,7 @@ se controla o se termina una oferta. Cómo entra el descuento en el ticket **no 
 | Quiero cambiar | Documento |
 | :--- | :--- |
 | Crear, editar, activar o terminar; el margen mínimo; las ideas de combos; el texto para WhatsApp | Este |
+| El sorteo con cupones (pestaña «Sorteos»): números, cupón, ganador y retiro | [ofertas: sorteo](ofertas-sorteos.md) |
 | Los carteles: qué dicen, la cola, los modelos, el aviso de sacarlos | [Carteles](ofertas-carteles.md) |
 | Cuánto se descuenta en un ticket | [pos: el ticket](pos-ticket.md) |
 | La oferta por categoría: quién participa, cuándo sale, «Sumarlo» | [Oferta por categoría](ofertas-categoria.md) |

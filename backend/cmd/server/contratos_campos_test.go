@@ -32,6 +32,8 @@ var (
 	emiteFactCobro      = tipoDeEvento{"pagos/servicio", "eventoFacturacionCobro"}
 	emiteConfirmada     = tipoDeEvento{"pos/servicio", "payloadVentaConfirmada"}
 	emiteEmision        = tipoDeEvento{"fiscal/servicio", "payloadEmision"}
+	emiteCuponVenta     = tipoDeEvento{"pos/servicio", "payloadCuponSorteo"}
+	emiteCuponSorteo    = tipoDeEvento{"ofertas/servicio", "PayloadCuponSorteo"}
 
 	leeImpresora  = tipoDeEvento{"hardware/servicio", "pedido"}
 	leeFactVenta  = tipoDeEvento{"fiscal/servicio", "pedidoVentaFacturacion"}
@@ -50,6 +52,7 @@ var emisoresDeEvento = map[string][]tipoDeEvento{
 	"CobroCCFacturacionPedida":       {emiteFactCC},
 	"CobroRecibidoFacturacionPedida": {emiteFactCobro},
 	"ComprobanteEmisionPedida":       {emiteEmision},
+	"CuponSorteoImpresionPedida":     {emiteCuponVenta, emiteCuponSorteo},
 }
 
 // lecturas: qué campos usa cada lector de lo que manda cada emisor.
@@ -69,6 +72,9 @@ var lecturas = []struct {
 	{emiteFactCobro, leeFactCobro, "cobro_recibido_id manual tope_centavos"},
 	{emiteFactCobro, leePendientes, "cobro_recibido_id manual tope_centavos"},
 	{emiteEmision, emiteEmision, "comprobante_id"},
+	// hardware lo lee con una estructura sin nombre: acá se cruzan los dos emisores, que tienen que mandar lo mismo.
+	{emiteCuponVenta, emiteCuponSorteo, "impresion_sorteo_id"},
+	{emiteCuponSorteo, emiteCuponVenta, "impresion_sorteo_id"},
 }
 
 // camposEnSQL: qué campos saca con json_extract(payload_json, …) o ->> cada archivo, y de qué evento. La clave es la

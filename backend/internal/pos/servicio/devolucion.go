@@ -361,6 +361,9 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		if err := s.reponerStock(ctx, tx, devID, v, res.Items); err != nil {
 			return err
 		}
+		if err := s.anularNumeros(ctx, tx, v, devID); err != nil {
+			return err
+		}
 
 		if err := s.devoluciones.RegistrarDevolucion(ctx, tx, RegistroDevolucion{
 			DevolucionID:  devID,

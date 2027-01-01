@@ -111,6 +111,12 @@ func volcar(b []byte) string {
 					i += 3
 					continue
 				}
+			case 0x42: // T-NUE-161: GS B (texto invertido)
+				if a, ok := arg(i+2, 1); ok {
+					fmt.Fprintf(&sb, "[GS B %d]", a[0])
+					i += 3
+					continue
+				}
 			case 0x56:
 				if a, ok := arg(i+2, 2); ok && a[0] == 66 {
 					fmt.Fprintf(&sb, "[GS V 66 %d]", a[1])

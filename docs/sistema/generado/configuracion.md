@@ -327,6 +327,8 @@ Si falta un archivo o una clave, vale lo que diga el código que lo lee.
 | features.json | efectivo_aviso_retiro_centavos | 0 |
 | features.json | oferta_margen_minimo_pb | 1500 |
 | features.json | oferta_monto_aviso_pb | 9000 |
+| features.json | sorteos | true |
+| features.json | sorteo_gratis_por_dia | 10 |
 | features.json | fuentes_codigos.openfoodfacts | true |
 | features.json | fuentes_codigos.preciosclaros | true |
 | features.json | fuentes_codigos.supermercados | true |

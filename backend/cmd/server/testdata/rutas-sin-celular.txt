@@ -121,6 +121,10 @@ GET /api/rubros/resumen
 GET /api/rubros/{id}
 GET /api/sesion
 GET /api/sinonimos
+GET /api/sorteos
+GET /api/sorteos/en-marcha
+GET /api/sorteos/{id}
+GET /api/sorteos/{id}/cupones
 GET /api/transferencias-a-elegir
 GET /api/usuarios
 GET /api/usuarios/{id}/permisos
@@ -307,6 +311,14 @@ POST /api/sesion/emparejar
 POST /api/sinonimos
 POST /api/sinonimos/{id}/activar
 POST /api/sinonimos/{id}/desactivar
+POST /api/sorteos
+POST /api/sorteos/cupones/{id}/reimprimir
+POST /api/sorteos/simular
+POST /api/sorteos/{id}/cupones-gratis
+POST /api/sorteos/{id}/ganador
+POST /api/sorteos/{id}/reanudar
+POST /api/sorteos/{id}/retiro
+POST /api/sorteos/{id}/suspender
 POST /api/transferencias-a-elegir/{pago}
 POST /api/usuarios
 POST /api/usuarios/{id}/baja
@@ -354,6 +366,7 @@ PUT /api/proveedores/{id}/impuestos
 PUT /api/proveedores/{id}/pedido-minimo
 PUT /api/rubros/{id}
 PUT /api/rubros/{id}/ajustes
+PUT /api/sorteos/{id}
 PUT /api/usuarios/{id}/permisos
 PUT /api/usuarios/{id}/vista-simple
 PUT /api/ventas/{id}/nota

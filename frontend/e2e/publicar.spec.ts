@@ -357,7 +357,7 @@ test('publicar: abre desde la ficha y el lector se ignora con error en la ficha 
   }
 })
 
-// RN-21: el Cajero no ve Ofertas ni, por lo tanto, «Publicar».
+// RN-21: el Cajero entra a Ofertas solo para ver Sorteos (T-NUE-161); no ve las ofertas ni, por lo tanto, «Publicar».
 test('publicar: RN-21 el Cajero no ve Publicar', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await yogures(page, 'Cajero')
@@ -375,7 +375,8 @@ test('publicar: RN-21 el Cajero no ve Publicar', async ({ page }) => {
     await esperarLetra(page)
     for (const ruta of ['#/ofertas', `#/ofertas/${o.id}`]) {
       await page.goto(`/${ruta}`)
-      await expect(tituloCaja(page)).toBeVisible()
+      if (ruta === '#/ofertas') await expect(page.getByTestId('sorteos-pestana')).toBeVisible()
+      else await expect(tituloCaja(page)).toBeVisible()
       await expect(page.getByTestId('oferta-fila-whatsapp')).toHaveCount(0)
       await expect(page.getByTestId('oferta-publicar-ficha')).toHaveCount(0)
       await expect(page.getByTestId('modal-publicar')).toHaveCount(0)

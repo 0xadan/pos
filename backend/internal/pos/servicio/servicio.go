@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -429,6 +430,8 @@ type Repositorio interface {
 	InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor, devolucionID int64, items []dominio.ItemADevolver, creado time.Time) error
 	// ActualizarDevueltoItem actualiza devuelto_milesimas de un ítem (antes de anular la venta).
 	ActualizarDevueltoItem(ctx context.Context, tx db.Ejecutor, ventaID, itemID int64, devueltoMilesimas dinero.Milesimas) error
+	// DevueltoPorItem es el importe devuelto hasta ahora de cada renglón de la venta.
+	DevueltoPorItem(ctx context.Context, q db.Ejecutor, ventaID int64) (map[int64]dinero.Centavos, error)
 	// DevolucionPorClave devuelve la devolución registrada con esa clave de solicitud, o nil.
 	DevolucionPorClave(ctx context.Context, q db.Ejecutor, clave string) (*DevolucionGuardada, error)
 	// InsertarDevolucion inserta una fila en devolucion (solo agregado) y devuelve su id.
@@ -492,6 +495,9 @@ type Servicio struct {
 	cfgMapa    dominio.ConfigRentabilidad
 	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
 	notas NotasCredito
+	// T-NUE-161: sorteo con cupones (nil = sin sorteos).
+	sorteos    Sorteos
+	logSorteos *slog.Logger
 	// T-DIS-04: impresión del informe de ventas a pedido (nil = sin impresora).
 	impInforme ImpresoraInforme
 

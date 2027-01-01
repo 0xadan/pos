@@ -31,6 +31,11 @@ type payloadFacturacionPedida struct {
 	TopeCentavos *int64 `json:"tope_centavos,omitempty"`
 }
 
+// payloadCuponSorteo es CuponSorteoImpresionPedida: solo el id, los datos se leen al imprimir.
+type payloadCuponSorteo struct {
+	ImpresionID int64 `json:"impresion_sorteo_id"`
+}
+
 // payloadCajon es CajonAperturaPedida.
 type payloadCajon struct {
 	VentaID       int64     `json:"venta_id"`

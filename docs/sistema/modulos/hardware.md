@@ -88,6 +88,13 @@ De ahí salen dos cuidados:
 - Un envío largo frena al cajón. Por eso los carteles y las etiquetas van de a uno: entre dos copias puede entrar un
   ticket.
 
+### El cupón del sorteo
+
+El cupón de un sorteo (`hardware/servicio/cupon_sorteo.go`) sale por el outbox, después del ticket, y no vence: con la
+impresora apagada queda «Sin imprimir» y reintenta hasta que sale, con una espera que crece hasta 10 minutos. Su
+QR y el texto invertido de «REIMPRESIÓN» usan `Linea.QRModulo` e `Linea.Invertido` de `escpos.go`. Quién, cuándo y por
+qué está en [ofertas: sorteo](ofertas-sorteos.md).
+
 ## Puertos y adaptadores
 
 | Puerto | Para qué | Adaptador real | Falso |

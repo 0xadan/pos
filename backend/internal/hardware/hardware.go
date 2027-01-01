@@ -39,4 +39,7 @@ func (m *Modulo) Registrar(o *outbox.Outbox) {
 	o.Registrar(servicio.EventoCajonAperturaPedida, m.man.Cajon(), pol)
 	o.Registrar(servicio.EventoTicketImpresionPedida, m.man.Ticket(), pol)
 	o.Registrar(servicio.EventoCajaImpresionPedida, m.man.Caja(), pol)
+	if m.man.CuponSorteo() != nil { // sin vencimiento: se reintenta hasta que sale
+		o.Registrar(servicio.EventoCuponSorteoImpresionPedida, m.man.CuponSorteo(), outbox.Politica{MaxIntentos: outbox.SinTope})
+	}
 }

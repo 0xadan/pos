@@ -106,6 +106,8 @@ type Features struct {
 	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"`        // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
 	OfertaMontoAvisoPB              int                  `json:"oferta_monto_aviso_pb"`          // desde qué parte del monto sale «Le faltan…», 0 a 10000 (RF-84); si falta vale 9000
 	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`                // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
+	Sorteos                         bool                 `json:"sorteos"`                        // sorteo con cupones (RF-100); apagado no entrega números; si falta, prendido
+	SorteoGratisPorDia              int                  `json:"sorteo_gratis_por_dia"`          // cupones gratis por día sin PIN, 0 a 1000 (RN-32); si falta vale 10
 }
 
 const (
@@ -129,6 +131,10 @@ const (
 
 	claveOfertaMontoAvisoPB      = "oferta_monto_aviso_pb"
 	ofertaMontoAvisoPBPorDefecto = 9000
+
+	claveSorteos              = "sorteos"
+	claveSorteoGratisPorDia   = "sorteo_gratis_por_dia"
+	sorteoGratisPorDiaDefecto = 10
 )
 
 // Cargar lee y valida el archivo de flags en ruta (ver Decodificar). Si
@@ -198,6 +204,15 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if f.OfertaMontoAvisoPB > 10_000 {
 		return Features{}, fmt.Errorf("%s tiene que estar entre 0 y 10000 (es %d)", claveOfertaMontoAvisoPB, f.OfertaMontoAvisoPB)
+	}
+	if _, hay := crudo[claveSorteos]; !hay {
+		f.Sorteos = true
+	}
+	if _, hay := crudo[claveSorteoGratisPorDia]; !hay {
+		f.SorteoGratisPorDia = sorteoGratisPorDiaDefecto
+	}
+	if f.SorteoGratisPorDia < 0 || f.SorteoGratisPorDia > 1000 {
+		return Features{}, fmt.Errorf("%s tiene que estar entre 0 y 1000 (es %d)", claveSorteoGratisPorDia, f.SorteoGratisPorDia)
 	}
 	if f.PrecioDesactualizadoDias < 1 || f.PrecioDesactualizadoDias > 365 {
 		return Features{}, fmt.Errorf("precio_desactualizado_dias tiene que estar entre 1 y 365 (es %d)", f.PrecioDesactualizadoDias)
@@ -272,7 +287,7 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveOfertaMontoAvisoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == claveControlarLotes || clave == ClaveEfectivoAvisoRetiro) {
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveOfertaMontoAvisoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == claveControlarLotes || clave == ClaveEfectivoAvisoRetiro || clave == claveSorteos || clave == claveSorteoGratisPorDia) {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false, 0 y las dos fuentes prendidas
 		}
 		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {

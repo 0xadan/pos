@@ -54,6 +54,8 @@ const features105 = `{
   "efectivo_aviso_retiro_centavos": 0,
   "oferta_margen_minimo_pb": 1500,
   "oferta_monto_aviso_pb": 9000,
+  "sorteos": true,
+  "sorteo_gratis_por_dia": 10,
   "fuentes_codigos": { "openfoodfacts": true, "preciosclaros": true }
 }`
 
@@ -94,6 +96,8 @@ var esperado105 = flags.Features{
 	CertArcaAlertaDias:              30,
 	EfectivoAvisoRetiroCentavos:     0,
 	OfertaMargenMinimoPB:            1500,
+	Sorteos:                         true,
+	SorteoGratisPorDia:              10,
 	OfertaMontoAvisoPB:              9000,
 	// 10.5 no trae «supermercados»: si falta, vale prendida (ADR 0135, punto 6).
 	FuentesCodigos: flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true, Supermercados: true},

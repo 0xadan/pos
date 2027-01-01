@@ -76,6 +76,8 @@ export function hrefGestion(pantalla: PantallaGestion, ...partes: Array<string |
 
 /** Adónde vuelve «Esc»: de una subpantalla a su lista; de la lista (o de Configuración) a la caja. */
 export function hashAlVolver(pantalla: PantallaGestion, partes: readonly string[]): string {
+  // De un sorteo (o del formulario) se vuelve a la lista de sorteos.
+  if (pantalla === 'ofertas' && partes[0] === 'sorteos' && partes.length > 1) return hrefGestion(pantalla, 'sorteos')
   if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && pantalla !== 'informes' && partes.length > 0) return hrefGestion(pantalla)
   return '#/'
 }
@@ -219,7 +221,7 @@ export type RolGestion = 'DUENO' | 'CAJERO' | null
 
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, y los lotes de tarjeta, RN-22, son solo del Dueño): sus rutas dan 403.
  * «Configuración» también es solo del Dueño: escribir la dirección lo devuelve a la caja (ADR 0141). */
-const VEDADAS_AL_CAJERO: readonly PantallaGestion[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente', 'configuracion']
+const VEDADAS_AL_CAJERO: readonly PantallaGestion[] = ['hoy', 'compras', 'conciliacion', 'lotes-tarjeta', 'asistente', 'configuracion']
 const vedada = new Set<string>(VEDADAS_AL_CAJERO)
 
 /** El menú del Cajero (SISTEMA): sin las vedadas. */

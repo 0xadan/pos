@@ -1,12 +1,14 @@
 // F-105: una sola lista de pantallas. Toda pantalla de Gestión tiene vista y permiso, y el hash lleva a la de siempre.
 import { describe, expect, it } from 'vitest'
 import app from '../App.svelte?raw'
+import vistaOfertas from '../views/Ofertas.svelte?raw'
 import { NAV_GESTION, esPantallaGestion, hashControlRedirigido, pantallaPermitida } from '../lib/gestion'
 import { rutaDe } from './ruta.svelte'
 
 const GESTION = ['hoy', 'clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'lotes-tarjeta', 'informes', 'asistente']
 const OTRAS = ['primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente']
-const VEDADAS = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente', 'configuracion']
+// T-NUE-161, RF-100 (fila 65): «ofertas» deja de estar vedada, por Sorteos. Sus subrutas de ofertas las devuelve a la caja la vista.
+const VEDADAS = ['hoy', 'compras', 'conciliacion', 'lotes-tarjeta', 'asistente', 'configuracion']
 
 describe('rutaDe', () => {
   it.each([...GESTION, ...OTRAS])('#/%s es su pantalla, también con subruta', (p) => {
@@ -40,5 +42,9 @@ describe('pantallas de Gestión', () => {
       expect(pantallaPermitida(p, 'DUENO'), p).toBe(true)
       expect(pantallaPermitida(p, null), p).toBe(true)
     }
+  })
+  // La subruta no la decide pantallaPermitida: la veda está en la vista (y la cubren las e2e).
+  it('#/ofertas/nueva y #/ofertas/<id> siguen vedadas al Cajero: la vista lo devuelve a la caja (RN-21)', () => {
+    expect(vistaOfertas).toMatch(/esCajero && ruta\.partes\[0\] !== undefined && ruta\.partes\[0\] !== 'sorteos'\) location\.replace\('#\/'\)/)
   })
 })

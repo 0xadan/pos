@@ -78,6 +78,10 @@ venta usa el viejo. Un comprobante de ARCA se arma con esos datos guardados, no 
 `AptitudCobro` (`GET /api/caja/ticket/aptitud-cobro`) hace las mismas preguntas en solo lectura para que la ventana
 de cobro marque de entrada qué cuenta sirve y si hace falta documento.
 
+## Sorteo en la confirmación (T-NUE-161)
+
+Al confirmar, los caminos de cobro llaman a `EntregarTx` del sorteo dentro de un savepoint, antes de publicar la venta. Si el sorteo falla, la venta se cobra igual, sin números, y queda en el registro técnico. La factura, el Cierre Z y el cobro no cambian. Detalle en [ofertas: sorteo](ofertas-sorteos.md).
+
 ## Puertos y adaptadores
 
 `Pagos` y `PagosQR` (cuentas e intentos), `RegistradorCobros` (guardar los pagos), `CuitsFacturables` (rubros),

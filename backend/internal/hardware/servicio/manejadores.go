@@ -46,7 +46,9 @@ type Dependencias struct {
 	Facturas FuenteFacturas
 	Entrega  RegistroEntrega
 	// Cobros da los datos del comprobante de un cobro de cuenta (T-NUE-43); nil = ese impreso se descarta.
-	Cobros   FuenteCobroCC
+	Cobros FuenteCobroCC
+	// Sorteos da los cupones de un sorteo (T-NUE-161); nil = no hay manejador de cupones.
+	Sorteos  FuenteCuponSorteo
 	Avisador Avisador
 	Comercio dominio.Comercio
 	Config   dominio.ConfigImpresora
@@ -96,6 +98,7 @@ type Manejadores struct {
 	cajon  *manejador
 	ticket *manejador
 	caja   *manejador
+	cupon  *manejadorCupon
 	// muAvisos protege avisos: cada objeto avisa con su propio cerrojo tomado.
 	muAvisos sync.Mutex
 	avisos   map[claveAviso]avisoDado
@@ -117,6 +120,7 @@ func NuevosManejadores(d Dependencias) (*Manejadores, error) {
 	m.cajon = &manejador{m: m, objeto: ObjetoCajon, estado: nuevoEstado()}
 	m.ticket = &manejador{m: m, objeto: ObjetoTicket, estado: nuevoEstado()}
 	m.caja = &manejador{m: m, objeto: ObjetoCaja, estado: nuevoEstado()}
+	m.cupon = &manejadorCupon{m: m, enviados: map[int64]bool{}}
 	return m, nil
 }
 

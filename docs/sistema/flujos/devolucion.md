@@ -103,6 +103,13 @@ Si la venta tuvo una oferta por monto, el importe lo calcula el servidor, no la 
    de confirmar. El total no cambia con el reparto.
 5. El tope de PIN (más de la mitad de la venta) se mide con lo mayor entre lo que sale y lo pagado por lo que se trae.
 
+## Con sorteo
+
+Si la venta dio números de un sorteo, la devolución los recalcula dentro de su misma transacción, sin savepoint: lo que
+queda sigue con su parte y los números que sobran se anulan, del último al primero. Si la anulación falla, la devolución
+no queda hecha y se repite con su clave. Los recargos, las señas y los envases no cuentan. Detalle en
+[ofertas: sorteo](../modulos/ofertas-sorteos.md) y en el [flujo del sorteo](sorteo.md).
+
 ## Dónde tocar
 
 | Cambio | Dónde |

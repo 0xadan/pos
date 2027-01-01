@@ -387,6 +387,16 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 	if err := s.descontarStock(ctx, tx, v); err != nil {
 		return err
 	}
+	var fiado dinero.Centavos
+	for _, t := range tramos {
+		if t.Medio == dominio.MedioFiado {
+			fiado += t.MontoCentavos
+		}
+	}
+	cupon, err := s.entregarNumeros(ctx, tx, v, fiado)
+	if err != nil {
+		return err
+	}
 	_, err = s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 		VentaID:        v.ID,
 		NumeroTicket:   v.NumeroTicket,
@@ -398,6 +408,8 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		Politica:       s.clavePolitica,
 		CuitFactura:    cuitFactura,
 		TopeCentavos:   tope,
+
+		ImpresionSorteoID: cupon,
 	})
 	return err
 }

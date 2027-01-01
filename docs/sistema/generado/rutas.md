@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-504 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+517 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 «Celular» sale de `backend/internal/shared/permisos/celular.go`: qué se le pide a un celular; con «-» no se le atiende.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
@@ -480,6 +480,19 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/sinonimos/{id} | DELETE | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/sinonimos.go quitarSinonimo |
 | /api/sinonimos/{id}/activar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/sinonimos.go fijarSinonimo |
 | /api/sinonimos/{id}/desactivar | POST | solo Dueño | - | catalogo | backend/internal/catalogo/adaptadores/http/sinonimos.go fijarSinonimo |
+| /api/sorteos | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go listarSorteos |
+| /api/sorteos | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go crearSorteo |
+| /api/sorteos/cupones/{id}/reimprimir | POST | Cajero y Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go reimprimir |
+| /api/sorteos/en-marcha | GET | Cajero y Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go enMarcha |
+| /api/sorteos/simular | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go simularSorteo |
+| /api/sorteos/{id} | GET | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go verSorteo |
+| /api/sorteos/{id} | PUT | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go modificarSorteo |
+| /api/sorteos/{id}/cupones | GET | Cajero y Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go cupones |
+| /api/sorteos/{id}/cupones-gratis | POST | Cajero y Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go cuponGratis |
+| /api/sorteos/{id}/ganador | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go ganador |
+| /api/sorteos/{id}/reanudar | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go reanudar |
+| /api/sorteos/{id}/retiro | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go retiro |
+| /api/sorteos/{id}/suspender | POST | solo Dueño | - | ofertas | backend/internal/ofertas/adaptadores/http/sorteos.go suspender |
 | /api/transferencias-a-elegir | GET | Cajero y Dueño | - | pagos | backend/internal/pagos/adaptadores/http/transferencia_a_elegir.go transferenciasAElegir |
 | /api/transferencias-a-elegir/{pago} | POST | solo Dueño | - | pagos | backend/internal/pagos/adaptadores/http/transferencia_a_elegir.go elegirTransferencia |
 | /api/usuarios | GET | Cajero y Dueño | - | shared | backend/internal/shared/usuarios/http.go listar |

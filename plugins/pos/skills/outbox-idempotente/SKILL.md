@@ -34,7 +34,7 @@ pasada (al arrancar, cada tick de 1 s o con Despertar()):
   si se cancela el contexto (apagado): queda EN_PROCESO; RecuperarHuerfanos lo arregla al arrancar
 ```
 - Espera: `min(2 s × 2^(n-1), 10 min)` tras la falla número `n` (2, 4, …, 512 s y después 600 s). **Sin azar**: hay un único worker por carril (ADR 0074): `CarrilCaja` por defecto y `CarrilFiscal` para lo que sale a la red: la emisión en ARCA y `CobroRecibidoFacturacionPedida`, que antes le pregunta a Mercado Pago (ADR 0114). Reloj inyectado.
-- Tope: 10 intentos por defecto (unos 17 min); cada tipo puede fijar el suyo con `Politica{MaxIntentos}`; la facturación va con `SinTope`. Un corte por apagado ya cuenta como intento (se contó en la toma).
+- Tope: 10 intentos por defecto (unos 17 min); cada tipo puede fijar el suyo con `Politica{MaxIntentos}`; la facturación y el cupón del sorteo (`CuponSorteoImpresionPedida`, ADR 0157) van con `SinTope`. Un corte por apagado ya cuenta como intento (se contó en la toma).
 - Cada cambio de estado es `WHERE id=? AND estado=?` y exige una fila (si no, `ErrEstadoCambiado`).
 - `ultimo_error` se redacta (`registro.RedactarTexto`) y después se recorta a 1000 bytes sin partir caracteres. `Publicar` **rechaza** un payload con claves sensibles (también anidadas): en el payload van ids, nunca secretos. `RedactarTexto` es una heurística: no poner secretos en mensajes de texto libre.
 - `Publicar(ctx, tx, tipo, payload)` va en la transacción de quien llama y devuelve el id. No llama a `Despertar`: quien llama lo hace después del commit.
@@ -51,7 +51,7 @@ El mismo evento puede llegar dos veces (murió entre el efecto y marcar `PROCESA
   - ARCA: guardar el número antes de `FECAESolicitar`; antes de reintentar, `FECompConsultar`.
   - Mercado Pago: `X-Idempotency-Key` = UUID del `INTENTO_COBRO`; `external_reference = venta-{id}-{intento}` (en una deuda, `INTENTO_COBRO_CC` y `cuenta-{id}`, ADR 0128). Estas órdenes no van por el outbox: las siguen los pollers por cuenta (ADR 0031) y la clave se lee del intento.
   - Terminal: `Consultar(id_intento)` antes de reintentar.
-  - Impresora: no es idempotente por naturaleza. El pulso del cajón se reintenta solo si no salió ningún byte, hasta 60 s desde la confirmación. El ticket se reintenta con cualquier error hasta 120 s, aunque pueda salir uno de más. Después se descartan y el ticket se reimprime con `Alt+P` o `Alt+T`, auditado (ADR 0018).
+  - Impresora: no es idempotente por naturaleza. El pulso del cajón se reintenta solo si no salió ningún byte, hasta 60 s desde la confirmación. El ticket se reintenta con cualquier error hasta 120 s, aunque pueda salir uno de más. Después se descartan y el ticket se reimprime con `Alt+P` o `Alt+T`, auditado (ADR 0018). El cupón del sorteo es la excepción: no vence y reintenta sin tope (ADR 0157).
 
 ## Prueba de aceptación de T-PC1-03
 Implementada en `outbox/reinicio_test.go` (`TestReinicio_AlMenosUnaVezEfectoUnaVez`). Pasos:

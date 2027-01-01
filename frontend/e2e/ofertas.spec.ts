@@ -347,8 +347,9 @@ async function restaurarDueno(page: Page): Promise<void> {
   await page.request.post('/api/operador/salir', con({}))
 }
 
-// RN-21, AD-12: el Cajero no ve «Ofertas» y las tres rutas lo devuelven a la caja sin pedir /api/ofertas, /simular ni /resultado.
-test('ofertas: RN-21 AD-12 el Cajero no ve Ofertas y sus rutas vuelven a la caja sin pedir la API de ofertas', async ({ page }) => {
+// RN-21, AD-12 (T-NUE-161): en «Ofertas» el Cajero ve solo Sorteos; las rutas de ofertas lo devuelven a la caja y nunca
+// pide /api/ofertas, /simular ni /resultado.
+test('ofertas: RN-21 AD-12 el Cajero solo ve Sorteos en Ofertas y no pide la API de ofertas', async ({ page }) => {
   await abrirEmparejada(page)
   const cajero = await crearCajero(page)
   try {
@@ -364,17 +365,21 @@ test('ofertas: RN-21 AD-12 el Cajero no ve Ofertas y sus rutas vuelven a la caja
     })
 
     await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
-    await expect(page.getByTestId('nav-gestion-ofertas')).toHaveCount(0)
+    await expect(page.getByTestId('nav-gestion-ofertas')).toBeVisible()
     await page.goto('/#/productos')
     await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
-    await expect(page.getByTestId('nav-gestion-ofertas')).toHaveCount(0)
+    await expect(page.getByTestId('nav-gestion-ofertas')).toBeVisible()
     await expect(page.getByTestId('contador-nav-ofertas')).toHaveCount(0)
 
-    for (const ruta of ['#/ofertas', '#/ofertas/nueva', '#/ofertas/1']) {
+    const ausentes = ['ofertas-pestana', 'ofertas-combos', 'nueva-oferta', 'oferta-titulo', 'tabla-ofertas']
+    await page.goto('/#/ofertas')
+    await expect(page.getByTestId('sorteos-pestana')).toBeVisible()
+    for (const t of ausentes) await expect(page.getByTestId(t)).toHaveCount(0)
+
+    for (const ruta of ['#/ofertas/nueva', '#/ofertas/1']) {
       await page.goto(`/${ruta}`)
       await expect(tituloCaja(page)).toBeVisible()
-      await expect(page.getByTestId('oferta-titulo')).toHaveCount(0)
-      await expect(page.getByTestId('tabla-ofertas')).toHaveCount(0)
+      for (const t of ausentes) await expect(page.getByTestId(t)).toHaveCount(0)
     }
     expect(pedidos, 'el Cajero no pide la API de ofertas (alertas, lista, simular ni resultado)').toEqual([])
   } finally {

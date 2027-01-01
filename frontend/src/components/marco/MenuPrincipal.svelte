@@ -67,7 +67,8 @@
     const valores: Record<ContadorNav, AvisoMenu> = {
       cobros: { valor: contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas), tipo: 'numero' },
       facturacion: { valor: facturacionPendiente.alertas, tipo: 'icono' },
-      ofertas: { valor: ofertasAlertas.cantidad, tipo: 'icono' },
+      // El Cajero entra a «Ofertas» solo por Sorteos: sin avisos de márgenes (RN-21).
+      ofertas: { valor: operador.estado.rol === 'CAJERO' ? 0 : ofertasAlertas.cantidad, tipo: 'icono' },
       pagos: { valor: pagosAvisos.cantidad, tipo: 'icono' },
     }
     return Object.fromEntries(navGestionPara(operador.estado.rol).flatMap((i) => (i.contador ? [[i.id, valores[i.contador]]] : [])))

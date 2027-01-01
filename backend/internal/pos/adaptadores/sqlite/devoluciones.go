@@ -275,6 +275,25 @@ func (*Repositorio) InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor,
 	return nil
 }
 
+// DevueltoPorItem suma lo devuelto de cada renglón en todas las devoluciones de la venta.
+func (*Repositorio) DevueltoPorItem(ctx context.Context, q db.Ejecutor, ventaID int64) (map[int64]dinero.Centavos, error) {
+	filas, err := q.QueryContext(ctx, `SELECT i.item_venta_id, SUM(i.monto_centavos) FROM devolucion_item i
+		JOIN devolucion d ON d.id = i.devolucion_id WHERE d.venta_id = ? GROUP BY i.item_venta_id`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("sumar lo devuelto de la venta %d: %w", ventaID, err)
+	}
+	defer filas.Close()
+	out := map[int64]dinero.Centavos{}
+	for filas.Next() {
+		var item, monto int64
+		if err := filas.Scan(&item, &monto); err != nil {
+			return nil, fmt.Errorf("sumar lo devuelto de la venta %d: %w", ventaID, err)
+		}
+		out[item] = dinero.Centavos(monto)
+	}
+	return out, filas.Err()
+}
+
 // DevolucionPorClave devuelve la devolución con esa clave, sus líneas y lo que salió por cada medio; nil si no hay.
 func (*Repositorio) DevolucionPorClave(ctx context.Context, q db.Ejecutor, clave string) (*servicio.DevolucionGuardada, error) {
 	var (

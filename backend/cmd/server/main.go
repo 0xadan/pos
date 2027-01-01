@@ -56,9 +56,11 @@ import (
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	hwfiscal "pos/backend/internal/hardware/adaptadores/fiscal"
 	hardwarehttp "pos/backend/internal/hardware/adaptadores/http"
+	hwofertas "pos/backend/internal/hardware/adaptadores/ofertas"
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	ofertasazar "pos/backend/internal/ofertas/adaptadores/azar"
 	ofertascatalogo "pos/backend/internal/ofertas/adaptadores/catalogo"
 	ofertashttp "pos/backend/internal/ofertas/adaptadores/http"
 	ofertasimp "pos/backend/internal/ofertas/adaptadores/impresora"
@@ -148,6 +150,13 @@ const (
 
 // txtUso es la ayuda de los subcomandos.
 const txtUso = "Uso: pos-server [version | dueno-pin [restablecer] | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | firma-clave nueva | firmar-paquete <paquete> | verificar-paquete <paquete> <firma> | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
+
+// relojSorteo y azarSorteo son el reloj y el azar del sorteo (RN-32); las pruebas los cambian por falsos. Una venta
+// participa por su hora de confirmación, no por relojSorteo.
+var (
+	relojSorteo reloj.Reloj  = reloj.Sistema{}
+	azarSorteo  ofertas.Azar = ofertasazar.Sistema{}
+)
 
 // alCerrarBase es solo para las pruebas: se llama justo antes de cerrar la base.
 var alCerrarBase func()
@@ -568,6 +577,17 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcOfertas.ConPublicacion(ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo)) // T-PC5-02: imagen de la oferta
 	svcOfertas.ConDisenos(ofertassqlite.NuevoRepositorio(base))                                         // ADR 0089: diseños de la pieza
 	svcOfertas.ConRedondeoPrecio(redondeoVigente)                                                       // RF-40: «Armar oferta con estos»
+	// Sorteo con cupones (T-NUE-161, RF-100, RN-32): llaves vigentes; el premio sale como consumo interno.
+	svcSorteos := ofertas.NuevoSorteos(ofertas.DepsSorteos{
+		Base: base, Repo: ofertassqlite.RepositorioSorteos{}, Cat: ofertascatalogo.Nuevo(svcCatalogo), Reloj: relojSorteo,
+		Aud: ini.auditoria, PIN: ofertasusuarios.Nuevo(ini.usuarios), Azar: azarSorteo, Cola: cola,
+		Consumo: svcContabilidad, Ventas: ofertasventas.Nuevo(svcPOS),
+		Config: func() ofertas.ConfigSorteos {
+			f := vigentes.Actual()
+			return ofertas.ConfigSorteos{Prendido: f.Sorteos, GratisPorDia: f.SorteoGratisPorDia}
+		},
+	})
+	svcPOS.ConSorteos(posofertas.NuevoSorteos(svcSorteos), logger) // los números van en la transacción de la venta
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion
@@ -713,6 +733,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		Facturas:   fuenteFacturas,
 		Entrega:    fuenteFacturas,
 		Cobros:     hwcobrocc.Nueva(svcContabilidad, fuenteFacturas),
+		Sorteos:    hwofertas.Nueva(svcSorteos),
 		Avisador:   hwtiemporeal.NuevoAvisador(difusor),
 		Comercio:   comercio,
 		Config:     cfgImpresora,
@@ -847,6 +868,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		rutasPOS,
 		rutasOfertas,
+		ofertashttp.RutasSorteos(svcSorteos, ini.usuarios, logger), // solo la caja: ninguna ruta del sorteo se abre al celular
 		rutasHardware,
 		atajos.Rutas(func() (atajos.Mapa, int) { return *teclasVigentes.Load(), vigentes.Actual().LectorUmbralMs }, logger),
 		flags.Rutas(vigentes, logger),

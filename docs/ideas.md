@@ -169,3 +169,8 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 ## Pendientes de T-NUE-160, descuento por monto (2027-01-01)
 - (T-NUE-160) `/resultado` tarda unos 5 s con 50.000 ventas que tienen descuento, por `RentabilidadOferta`. Es común a todos los tipos de oferta y anterior a esta tarea: revisar la consulta de rentabilidad antes de sumar más tipos.
 - (T-NUE-160) El «aceptado» del aviso «Le faltan…» no se recuerda si se recarga la pantalla antes de aplicar el descuento: el aviso puede volver a salir en ese ticket.
+
+## Pendientes de T-NUE-161, sorteo con cupones (2027-01-01)
+- (T-NUE-161) Con la impresora sin papel y muchos cupones pendientes, un ticket que ya falló una vez queda detrás de los cupones viejos que no fallaron. La cola de la caja (`ordenCaja` en `shared/outbox/outbox.go`, orden `(intentos > 0), id`) lo manda al final. Revisar si un ticket que ya falló debe pasar antes, o si conviene un carril propio para los cupones.
+- (T-NUE-161) En la e2e del sorteo, elegir ganador y retirar van con rutas simuladas y `page.clock`, porque el reloj del servidor de e2e no se puede fijar. Falta una prueba de punta a punta con reloj real de servidor, para que el camino completo quede cubierto.
+- (T-NUE-161) `TestCategoria_TicketEnormeEsRapido` (ya anotada en T-NUE-159) volvió a fallar con 101 ms contra 100 ms, bajo carga, durante la tanda de sorteos. Bajar el ritmo de la prueba o medir con un reloj falso.

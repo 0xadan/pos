@@ -76,6 +76,10 @@ sale solo si corresponde abrirlo y el ticket solo si se pidió imprimir.
 `VentaFacturacionPedida` no habla con ARCA: decide qué facturas corresponden y las crea pendientes. La que
 sale a la red es `ComprobanteEmisionPedida`.
 
+Un cupón de sorteo (`CuponSorteoImpresionPedida`) sale después del ticket, en la misma transacción que la venta. A
+diferencia del ticket, no vence a los 120 s: reintenta hasta que la impresora lo saca. Ver
+[ofertas: sorteo](../modulos/ofertas-sorteos.md).
+
 ## Los pollers
 
 Todos consultan a Mercado Pago, porque Mercado Pago no puede avisarle a una PC que escucha solo en su

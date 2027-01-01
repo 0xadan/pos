@@ -26,7 +26,8 @@ const AccionOfertaBajoPiso = "OFERTA_BAJO_PISO"
 
 // Acciones devuelve las acciones de auditoría que usa el módulo.
 func Acciones() []string {
-	return []string{AccionOfertaBajoPiso, AccionOfertaBorrador, AccionOfertaProductoAceptado}
+	return []string{AccionOfertaBajoPiso, AccionOfertaBorrador, AccionOfertaProductoAceptado,
+		AccionSorteoCambiado, AccionSorteoCuponGratis, AccionSorteoCuponReimpreso, AccionSorteoGanador, AccionSorteoPremioRetirado}
 }
 
 // ErrSinDispositivo: el pedido no vino de un dispositivo emparejado.
