@@ -81,8 +81,8 @@ T-NUE-161: sorteo con cupones
 ```
 
 ## Pedidos al Dueño
-1. **Láminas.** `docs/tareas/T-NUE-161/laminas.md`: las 21 nuevas no están aprobadas (ofertas las aprueba solo él). Las
-   preguntas son las de «Para que mire el Dueño» de ese archivo. Las diez aprobadas no se tocaron.
+1. **Láminas.** `docs/tareas/T-NUE-161/laminas.md`: el Dueño aprobó las 21 el 2027-01-01; sus respuestas están en
+   ese archivo. Queda sin preguntar la banda negra de «REIMPRESIÓN».
 2. **Propuesta 0197.** Nueve preguntas al final del archivo: estado del sorteo y sus transiciones, tablas fuera de la 7.2 y
    columnas que no coinciden, auditoría (incluido el fallo del sorteo en una venta), suspensión hasta tener ganador, edición
    con números entregados, confirmación al retirar, reimpresión con PIN, topes (100 números, 365 días) y textos nuevos.

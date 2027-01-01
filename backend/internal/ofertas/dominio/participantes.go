@@ -176,7 +176,7 @@ type Resumen struct {
 	UltimaSalidaID int64
 	MenosDejan     []ProductoEvaluado // hasta 5
 	MasDeja        *ProductoEvaluado
-	Afuera         []Afuera // salidos del último al primero, después por motivo y al final los que se pueden sumar
+	Afuera         []Afuera // salidos del último al primero, después por motivo y al final los que se pueden sumar (por monto, ver SumarPrimero)
 	ParaSumar      int      // los que esperan «Sumarlo»
 	PorMotivo      map[Motivo]int
 }
@@ -250,4 +250,19 @@ func Resumir(evaluados []ProductoEvaluado, vigentes map[int64]FilaParticipante) 
 		return 0
 	})
 	return r
+}
+
+// SumarPrimero sube los que esperan «Sumarlo» sin cambiar el orden del resto. Es para la oferta por monto, que mira
+// todo el catálogo; la de categoría los deja al final.
+func SumarPrimero(afuera []Afuera) {
+	slices.SortStableFunc(afuera, func(a, b Afuera) int {
+		return cmp.Compare(ordenSumar(a), ordenSumar(b))
+	})
+}
+
+func ordenSumar(a Afuera) int {
+	if a.Situacion != SituacionNoCumple {
+		return 0
+	}
+	return 1
 }

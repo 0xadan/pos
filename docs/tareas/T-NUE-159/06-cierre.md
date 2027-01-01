@@ -45,7 +45,7 @@ Las reglas las cambia el Dueño; esta tarea no toca `.claude/`. Se pide:
 1. Aprobar o cambiar la propuesta 0195 (RN-31: comisión más alta y cero productos; RN-31: línea con precio menor; RN-31: truncado por unidad y orden de motivos; 7.2: columnas de `OFERTA_PARTICIPANTE` y `salidas_vistas_id`; respuestas de la API).
 2. Preguntas de la propuesta 0195:
    - Rótulos de «Cómo le fue» (fila 57): ¿los de la lámina o los de las demás ofertas?
-   - Cartel A4 «de a 2 por hoja» apaisado (fila 58): sin lámina aprobada; `P-Cartel-categoria-A4-de-a-2` está pendiente de que lo mire.
+   - Cartel A4 «de a 2 por hoja» apaisado (fila 58): `P-Cartel-categoria-A4-de-a-2`, aprobada por el Dueño el 2027-01-01.
    - Orden de los motivos (fila 51).
    - Botón «Publicar en WhatsApp» y texto de la pieza (hueco 15).
    - Límite conocido de la búsqueda del ticket (fila 60): ¿se acepta para esta etapa?

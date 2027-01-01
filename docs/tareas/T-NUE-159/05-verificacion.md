@@ -16,4 +16,4 @@ Hecha por el orquestador el 2027-01-01, con el árbol final (después de las dos
 
 Definición de terminado: escenarios cumplidos y pruebas en verde; centavos sin `float`; «Sumarlo» idempotente y auditado (`OFERTA_PRODUCTO_ACEPTADO`), sin PIN según la tabla de RN-21; funciona sin internet (no consulta nada afuera); sin teclas nuevas; CHANGELOG y `docs/sistema/` actualizados; cambios al maestro solo como propuesta 0195.
 
-Pendiente del Dueño: propuesta 0195, lámina `P-Cartel-categoria-A4-de-a-2`, preguntas de `laminas.md` y el pedido sobre `.claude/rules/dinero.md` (`06-cierre.md`).
+Pendiente del Dueño: propuesta 0195, preguntas de `laminas.md` y el pedido sobre `.claude/rules/dinero.md` (`06-cierre.md`). La lámina `P-Cartel-categoria-A4-de-a-2` la aprobó el 2027-01-01.

@@ -1,6 +1,6 @@
 # Láminas nuevas y textos — T-NUE-161
 
-Dibujadas por `disenador` el 2027-01-01. **Falta que las mire el Dueño** (ofertas las aprueba solo él). Generador: `docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofertas/gen_sorteo.py`; están en `project/` de esa carpeta (`.dc.html`). Base, sin tocar: las diez aprobadas (`P-Sorteos-1920`, `P-Sorteos-vacio-1920`, `P-Sorteo-{nuevo,en-marcha,elegir-ganador,ganador,suspender}-1920`, `P-Cupon-sorteo-{80mm,gratis-80mm,reimpresion-80mm}`). Piezas: las de esas láminas, el candado y el error de campo de la oferta por categoría y el PIN fallado de la escalera. No hay piezas nuevas ni datos de ningún participante.
+Dibujadas por `disenador` el 2027-01-01. **Aprobadas por el Dueño el 2027-01-01** (las 21). Generador: `docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofertas/gen_sorteo.py`; están en `project/` de esa carpeta (`.dc.html`). Base, sin tocar: las diez aprobadas (`P-Sorteos-1920`, `P-Sorteos-vacio-1920`, `P-Sorteo-{nuevo,en-marcha,elegir-ganador,ganador,suspender}-1920`, `P-Cupon-sorteo-{80mm,gratis-80mm,reimpresion-80mm}`). Piezas: las de esas láminas, el candado y el error de campo de la oferta por categoría y el PIN fallado de la escalera. No hay piezas nuevas ni datos de ningún participante.
 
 Archivos (21): `P-Sorteo-cajero-1920`, `P-Sorteo-cajero-sin-sorteo-1920`, `P-Sorteo-cajero-cupon-gratis-pin-1920`, `P-Sorteo-{programado,suspendido,reanudar,retirar,retirado,plazo-vencido,ganador-anulado,elegir-otro,otro-ganador}-1920`, `P-Sorteo-elegir-ganador-pin-incorrecto-1920`, `P-Sorteo-reimprimir-pin-1920`, `P-Sorteo-editar-con-numeros-1920`, `P-Sorteo-nuevo-{errores,otro-en-marcha,sin-margen}-1920`, `P-Sorteos-error-1920`, `P-Sorteo-lista-larga-1920`, `P-Cupon-sorteo-cinco-sin-qr-80mm`.
 
@@ -43,11 +43,13 @@ Ver: `make lienzo LIENZO=docs/diseno/desde-cero/propuestas-2026-12-31-sorteo-ofe
 - **Error de carga.** La aprobada decía «No se pudieron cargar los sorteos. Probá de nuevo.»; se usa la pieza de la app (`ErrorCarga`), que lleva el botón «Reintentar» en lugar de la segunda frase.
 - **Retiro.** La ventana de confirmación no estaba en el plan (la acción no pide PIN, pero no se puede deshacer).
 
-## Para que mire el Dueño
-- Las 21 láminas de arriba: ninguna está aprobada.
-- ¿Está bien el botón «Editar» en el sorteo, para cambiar nombre y enlace?
-- El Cajero ve las cuatro tarjetas y el premio con las fechas, sin plata. ¿Le alcanza o le sobra?
-- «Marcar el premio como retirado» ahora pregunta antes, mostrando número y ticket. ¿Lo querés así?
+## Respuestas del Dueño (2027-01-01)
+- Las 21 láminas: aprobadas.
+- Botón «Editar», para cambiar nombre y enlace: queda así.
+- Lo que ve el Cajero: queda así.
+- Preguntar antes de marcar el premio como retirado: queda así.
+- Con un canal de WhatsApp, el cupón dice «canal»: hecho en `efb67479` (FIX-20270101-sorteo-detalles).
+
+## Sin preguntar todavía
 - En el papel, «REIMPRESIÓN» en banda negra: ¿se programa el texto invertido o alcanza con negrita?
-- Con un canal de WhatsApp (no un grupo) el cupón igual dice «Entrá al grupo de WhatsApp». ¿Cambia a «canal»?
 - Los cuatro textos de error propuestos y «Se paga con · Todavía no se puede calcular.».

@@ -3,13 +3,13 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | cerrada |
-| Próximo paso | Ninguno. Commit `T-NUE-160: descuento por monto` (sin push). Pendiente del Dueño: mirar las láminas nuevas y decidir la propuesta 0196 |
+| Próximo paso | Ninguno. Commit `T-NUE-160: descuento por monto` (sin push). Láminas aprobadas por el Dueño (2027-01-01). Sin preguntar: el aviso «Le faltan…» en el celular (propuesta 0196) |
 | Plan aprobado | sí, por delegación del Dueño (`docs/tareas/DELEGADO-20261231.md` fila 63) |
 | Commit base | c123461e (T-NUE-159) |
 | Etapa | POST (adelantada por orden del Dueño, 2026-12-31) |
 | Marcas | ninguna |
 | Riesgo | alto |
-| Diseño | base aprobada (Dueño, 2026-12-31): `P-Oferta-monto-1920`, `C-Venta-descuento-por-monto-1920`, `C-Venta-falta-para-descuento-1920`. Las 22 láminas nuevas: aprobadas por delegación (fila 64), pero `laminas.md` dice que falta que las mire el Dueño; se pide confirmar (ver `06-cierre.md`) |
+| Diseño | base aprobada (Dueño, 2026-12-31): `P-Oferta-monto-1920`, `C-Venta-descuento-por-monto-1920`, `C-Venta-falta-para-descuento-1920`. Las 22 láminas nuevas: aprobadas por el Dueño el 2027-01-01 (`laminas.md`) |
 | Documentación | `CHANGELOG.md`, `docs/sistema/` (módulo `ofertas-monto.md` y enlaces), ADR 0156, propuesta 0196, `docs/ideas.md`: escritos (F6) |
 
 Corrida delegada: decisiones en `docs/tareas/DELEGADO-20261231.md` (filas 31–37, 63, 64, 73–76). Sin push.

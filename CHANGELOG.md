@@ -67,6 +67,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **En la oferta por monto, los productos que podés sumar van arriba.** En «Quedan afuera solos», los que tienen «Sumarlo» aparecen primero, sin tener que bajar hasta el final de la lista. No cambia quién participa ni ningún precio. En la oferta por categoría siguen al final (FIX-20270101-sumar-arriba).
 - **«REIMPRESIÓN» solo aparece desde la segunda vez que sale el mismo ticket.** El primero, el del cobro, sale limpio, también en el celular; si lo sacás con `P` o `Alt+P` la primera vez, tampoco lleva la marca. Cada reimpresión queda registrada.
 - **Las flechas ← y → cambian de medio en el cobro**, como ↑ y ↓. Si estás escribiendo un importe o un texto, mueven el cursor, y cambian de medio solo al llegar a la punta. Lo mismo vale para las demás filas de botones de la PC: con el foco fuera de un campo, ← y → eligen la opción vecina.
 - **`P` vuelve a reimprimir el último ticket** cuando estás en Escaneo, además de `Alt+P`. Dentro del cobro, `P` sigue confirmando e imprimiendo. Si `P` es de otra acción en el mapa de atajos, gana esa.

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 )
@@ -325,6 +326,43 @@ func TestMonto_SalidasYSumarlo(t *testing.T) {
 	if n := consultar(t, c.dir, "SELECT count(*) FROM log_auditoria WHERE accion = 'OFERTA_PRODUCTO_ACEPTADO' AND entidad_id = ?", id); n != 2 {
 		t.Errorf("auditorías = %d; quiero 2", n)
 	}
+}
+
+// RF-14 RN-31: por monto, los que esperan «Sumarlo» van primero; después los salidos (el último primero) y el resto.
+func TestMonto_LosQueSePuedenSumarVanPrimero(t *testing.T) {
+	c := arrancarOfertas(t)
+	vuelve := c.producto("Yerba", "NORMAL", 750_000, 400_000, mtCodYerba, 0)
+	sale1 := c.producto("Aceite", "NORMAL", 450_000, 200_000, mtCodAceite, 0)
+	sale2 := c.producto("Arroz", "NORMAL", 450_000, 200_000, "7796000000045", 0)
+	id := c.crearMonto(3_000_000, 500, nil)
+	prov := c.proveedor()
+	c.comprar("yerba-sube", prov, costoDe{vuelve, 700_000})
+	c.comprar("aceite-sube", prov, costoDe{sale1, 440_000})
+	c.comprar("arroz-sube", prov, costoDe{sale2, 440_000})
+	c.comprar("yerba-baja", prov, costoDe{vuelve, 400_000})
+	nuevo := c.producto("Nuevo", "NORMAL", 100_000, 50_000, mtCodPan, 0)
+
+	exigir := func(donde string, p *mtParticipantes, sumar []int64) {
+		t.Helper()
+		var orden []int64
+		for _, a := range p.Afuera {
+			orden = append(orden, a.ProductoID)
+		}
+		n := len(sumar)
+		if len(orden) <= n+2 { // la base trae productos de precio libre: el resto nunca está vacío
+			t.Fatalf("%s: afuera = %v", donde, orden)
+		}
+		primeros := slices.Sorted(slices.Values(orden[:n]))
+		if !slices.Equal(primeros, slices.Sorted(slices.Values(sumar))) || !slices.Equal(orden[n:n+2], []int64{sale2, sale1}) {
+			t.Fatalf("%s: afuera = %v; quiero %v, después %d y %d, y el resto", donde, orden, sumar, sale2, sale1)
+		}
+	}
+	exigir("ficha", c.leerMonto(id).Participantes, []int64{vuelve, nuevo})
+	s, b := c.aceptar(id, vuelve)
+	if s != http.StatusOK {
+		t.Fatalf("sumar = %d %s", s, b)
+	}
+	exigir("tras sumar uno", c.leerMonto(id).Participantes, []int64{nuevo})
 }
 
 // mtTicketDeLaLamina carga los productos de C-Venta-descuento-por-monto-1920 (con la Coca en oferta) y devuelve cómo

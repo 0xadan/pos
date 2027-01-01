@@ -328,6 +328,16 @@ func TestResumir_OrdenYExtremos_RN31(t *testing.T) {
 	if !slices.Equal(menos, []int64{21, 20, 22}) || r.MasDeja == nil || r.MasDeja.ProductoID != 22 {
 		t.Errorf("menos dejan %v, más deja %+v", menos, r.MasDeja)
 	}
+
+	// Por monto: los mismos, con los que se pueden sumar arriba y el resto en su orden.
+	dominio.SumarPrimero(r.Afuera)
+	orden = orden[:0]
+	for _, a := range r.Afuera {
+		orden = append(orden, a.ProductoID)
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(orden[:2])), []int64{10, 11}) || !slices.Equal(orden[2:], []int64{2, 1, 4, 3, 5}) {
+		t.Errorf("por monto: afuera %v; quiero 10 y 11, y después 2 1 4 3 5", orden)
+	}
 }
 
 // RN-31: «menos dejan» muestra hasta 5.

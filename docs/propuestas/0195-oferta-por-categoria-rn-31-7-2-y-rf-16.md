@@ -1,6 +1,6 @@
 # Propuesta 0195 — Oferta por categoría: RN-31, 7.2 y RF-14
 
-- Estado: en parte: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; queda pendiente la lámina del cartel A4 de a 2
+- Estado: aprobada (2027-01-01, por delegación del Dueño) y aplicada en v3.67; la lámina del cartel A4 de a 2, aprobada por el Dueño el 2027-01-01
 - Detectada en: T-NUE-159 (análisis `docs/tareas/T-NUE-159/01-analisis.md`, huecos 1 a 16; decisiones en el plan).
 - Sección del documento maestro: RN-31 (oferta por categoría), RF-14, 7.2 (entidad `OFERTA` y `OFERTA_PARTICIPANTE`),
   RN-18 (grupos en disputa) y RN-21 (auditoría).
@@ -14,7 +14,7 @@ Cada punto se comprobó contra el código. Donde el texto propuesto no coincidí
 - Corregido el 4: se compara con el precio **normal** de hoy, no con el de la oferta.
 - Corregido el 8: `costo_centavos` vale 0 sin costo real (no `NULL`), y existe el motivo `PRECIO_LIBRE` (descuento por monto).
 - Las preguntas 1, 3, 4 y 5 quedan como funciona hoy.
-- **Queda para el Dueño:** ¿aprobás la lámina del cartel A4 de a 2 por hoja, apaisado (`P-Cartel-categoria-A4-de-a-2`)?
+- El Dueño aprobó la lámina del cartel A4 de a 2 por hoja, apaisado (`P-Cartel-categoria-A4-de-a-2`), el 2027-01-01.
 
 ## Motivo
 El maestro ya tiene la oferta por categoría en RN-31, la entidad `OFERTA_PARTICIPANTE` en 7.2 y la acción

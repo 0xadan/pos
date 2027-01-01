@@ -59,9 +59,8 @@ T-NUE-160: descuento por monto
 ```
 
 ## Pedidos al Dueño
-1. **Láminas.** `docs/tareas/T-NUE-160/laminas.md` pide que las mire el Dueño (ofertas y caja las aprueba solo él, según
-   `CLAUDE.md`). La fila 64 del registro delegado ya las marca como aprobadas. Hay que confirmar cuál vale. Las preguntas
-   son las de `laminas.md`, «Para que mire el Dueño».
+1. **Láminas.** Hecho: el Dueño aprobó las 22 el 2027-01-01. Sus respuestas están en `laminas.md`; queda sin preguntar el
+   aviso «Le faltan…» en el celular.
 2. **Propuesta 0196.** Aprobar o corregir cada punto. Puntos que más importan: el texto del renglón con el importe mínimo; el
    aviso con ahorro neto desde el 90 %; que el pesable por importe tecleado no reciba el descuento (D1, difiere del análisis);
    que el producto nuevo espere «Sumarlo» (D5, agrega «antes de Sumarlo»); devolución con efectivo primero; y el tope de PIN
@@ -76,7 +75,7 @@ T-NUE-160: descuento por monto
 5. **Orden de los medios en la devolución** con dos pagos (efectivo primero): confirmar, o pedir otro orden.
 
 ## Pasos [Persona]
-- Mirar las láminas y decir si valen (punto 1 de «Pedidos»). Sin eso no se aprueba el diseño de ofertas y caja.
+- Mirar las láminas: hecho, aprobadas el 2027-01-01 (punto 1 de «Pedidos»).
 - Decidir la propuesta 0196 (punto 2). Si se aprueba, pasarla al maestro es otra tarea; esta no toca `docs/analisis-funcional.md`.
 - Decidir las reglas de `.claude/rules/` (puntos 3 y 4): las cambia el Dueño.
 - Pasar la lámina del celular al lienzo «POS en el celular» de Claude Design (`docs/diseno/android/04w-pantallas.html`).

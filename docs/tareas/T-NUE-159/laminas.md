@@ -4,7 +4,7 @@ Dibujadas por `disenador` el 2026-12-31, por delegación del Dueño (falta que l
 
 Archivos (25): `P-Oferta-categoria-{nueva,selector-abierto,borrador,errores,sin-productos,ninguno-cumple,ninguno-afuera,sin-participantes,lista-larga,con-ventas,terminada,se-pisa,sumarlo,sumarlo-error,sin-comision}-1920`, `P-Ofertas-categoria-avisos-1920`, `I-Hoy-oferta-categoria-1920`, `C-Venta-oferta-categoria-1920`, `C-Busqueda-oferta-categoria-1920`, `C-Consultor-oferta-categoria-1920`, `P-Cartel-categoria-nombre-largo-80mm`, `P-Cartel-categoria-A4`, `P-Cartel-categoria-A4-de-a-2`, `P-Lista-ofertas-categoria-80mm`, `P-WhatsApp-categoria-1920`.
 
-**Después de programar (2027-01-01, ronda 1 de la revisión):** `P-Cartel-categoria-A4-de-a-2` es nueva, dibujada después de programar; pendiente de que la vea el Dueño. `C-Venta-oferta-categoria-1920` se corrigió: el renglón de descuento pasa a ser el renglón de oferta que ya muestra la caja (punto 8).
+**Después de programar (2027-01-01, ronda 1 de la revisión):** `P-Cartel-categoria-A4-de-a-2` es nueva, dibujada después de programar; **aprobada por el Dueño el 2027-01-01**. `C-Venta-oferta-categoria-1920` se corrigió: el renglón de descuento pasa a ser el renglón de oferta que ya muestra la caja (punto 8).
 
 **Ronda 2 (2027-01-01):** se corrigieron tres láminas para que digan lo que hace la app. `C-Consultor-oferta-categoria-1920`: el amarillo es lo que paga el cliente (punto 8). `P-Oferta-categoria-terminada-1920`: ofrece «Repetir la oferta» (punto 6). `P-Oferta-categoria-lista-larga-1920`: la nota nombra el orden entre los que nunca entraron (punto 3); los renglones no cambian. Las demás fichas ya respetaban ese orden.
 
@@ -28,10 +28,9 @@ Archivos (25): `P-Oferta-categoria-{nueva,selector-abierto,borrador,errores,sin-
 - El `AJUSTE` del ticket lleva de descripción el título de la oferta. Tras un `409 no_cumple` de «Sumarlo», la pantalla vuelve a leer la ficha.
 
 ## Para que mire el Dueño
-- `P-Cartel-categoria-A4-de-a-2`: dibujada después de programar, todavía no la vio.
 - El orden de los motivos (arriba).
 - La lámina aprobada muestra 212 u. vendidas con los campos libres; por la fila 29 va el candado (`con-ventas`).
-- ¿Los que se pueden sumar van al final de la lista, como en la lámina aprobada, o primero cuando la lista es larga?
+- Los que se pueden sumar: siguen al final, como en la lámina aprobada. Van arriba solo en la oferta por monto (Dueño, 2027-01-01).
 - ¿«Sin productos» en ámbar y fuera de la cuenta de «Vigentes»? ¿Está bien «Comisión de las cuotas: la cubre tu recargo»?
 - Una oferta sin productos con un cartel impreso muestra en Ofertas, a la vez, la franja roja «Sacá el cartel de…» y la ámbar «… productos salieron solos de su oferta.» (así está en `P-Ofertas-categoria-avisos-1920`, pero con dos ofertas distintas). ¿Van las dos cuando son de la misma oferta, o alcanza con la roja?
 - «Sin productos» se dibujó con otra oferta («Galletitas 10 % menos», 5 productos): es más creíble que 24 lácteos saliendo juntos.

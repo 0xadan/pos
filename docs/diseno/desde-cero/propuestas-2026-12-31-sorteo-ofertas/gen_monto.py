@@ -9,7 +9,7 @@ Ver: make lienzo LIENZO=<esta carpeta> SALIDA=<carpeta temporal> PANTALLAS="…"
 No hay piezas nuevas. Van los siete tipos y no va la pestaña «Sorteos» (llega con su tarea).
 Los importes se calculan acá, en centavos. Con margen mínimo 10 % el motivo «No cubre la comisión» no puede salir
 (la comisión más alta es 6,3 %): aparece solo con un margen mínimo más bajo que la comisión.
-Orden de «Quedan afuera solos»: los que salieron (el último primero), los más vendidos en 30 días y, al final, los que se pueden sumar.
+Orden de «Quedan afuera solos»: los que se pueden sumar (Dueño, 2027-01-01), los que salieron (el último primero) y los más vendidos en 30 días.
 El celular va aparte: docs/diseno/android/04w-pantallas.html.
 """
 import os, sys
@@ -203,21 +203,21 @@ OREO = A("Galletitas Oreo 118 g", 199000, 150000, M_NUEVO_M, acc=SUMAR, error="A
 
 
 def sumarlo(_):
-    filas = [ARROZ, FIDEOS, ALFAJOR, OREO]
+    filas = [FIDEOS, ALFAJOR, OREO, ARROZ, AZUCAR]
     return lam("Por monto · «Sumarlo», en curso y con error",
-               izquierda_m("vigente", lista=afuera_m(filas, barra=(91, 9)), cuenta="67 de 1.315 · 42 no llegan a tu margen · 19 sin costo cargado · 4 de precio libre · 2 para sumar",
+               izquierda_m("vigente", lista=afuera_m(filas, barra=(0, 9)), cuenta="68 de 1.315 · 42 no llegan a tu margen · 19 sin costo cargado · 4 de precio libre · 3 para sumar",
                            nota_="Un producto nuevo espera «Sumarlo» con «Producto nuevo»; el que salió y hoy cumple, con «Vuelve a cumplir». Mientras se suma, el botón queda apagado (Alfajor). "
                                  "El error va en su renglón: si dejó de cumplir, pasa a su motivo y pierde el botón (Arroz); si fue otra falla, el botón se prende de nuevo (Oreo). "
-                                 "Lo ya cargado en un ticket antes de sumarlo no recibe el descuento. Acá la lista está corrida hasta el final.")
+                                 "Lo ya cargado en un ticket antes de sumarlo no recibe el descuento. Los que se pueden sumar van arriba.")
                + derecha(conviene_m(), le_fue_m()))
 
 
 def lista_larga(_):
     harina = A("Harina Pureza 1 kg", 120000, 111000, M_MARGEN, det="subió el 12/12")
-    filas = [AZUCAR, harina, libre("Fiambres, importe libre"), ACEITE, PAN, HUEVOS]
+    filas = [FIDEOS, dict(OREO, error=None), AZUCAR, harina, libre("Fiambres, importe libre"), ACEITE]
     return lam("Por monto · lista larga", izquierda_m("vigente", lista=afuera_m(filas, barra=(0, 9)), cuenta="67 de 1.315 · 42 no llegan a tu margen · 19 sin costo cargado · 4 de precio libre · 2 para sumar",
-                                                      nota_="Desplazamiento propio, con el encabezado fijo. Orden: los que salieron, del último al primero; después los más vendidos en 30 días, "
-                                                            "y al final los que se pueden sumar (la cuenta avisa: «2 para sumar»). El de precio libre lleva su motivo y rayas: suma para llegar al monto y no recibe el descuento. "
+                                                      nota_="Desplazamiento propio, con el encabezado fijo. Orden: arriba los que se pueden sumar; después los que salieron, del último al primero, "
+                                                            "y los más vendidos en 30 días. El de precio libre lleva su motivo y rayas: suma para llegar al monto y no recibe el descuento. "
                                                             "Si la cuenta no entra en el renglón, los motivos bajan a un segundo renglón, a la derecha.")
                + derecha(conviene_m(), le_fue_m()))
 

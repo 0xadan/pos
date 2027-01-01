@@ -34,7 +34,8 @@ renglón, con la regla de la venta. Al cliente le sale **un solo renglón** («D
 
 El universo son todos los productos activos: `ParticipaEnMonto` (`ofertas/servicio/monto.go`) mira **un** producto, con
 su fila vigente, costo y comisión de hoy. Los motivos de afuera son los de categoría, más «De precio libre» y «Producto
-nuevo» (un producto nuevo no participa hasta que el Dueño lo acepta con «Sumarlo»).
+nuevo» (no participa hasta que el Dueño lo acepta con «Sumarlo»). La lista (`ordenarPorVentas`) pone arriba los que esperan
+«Sumarlo» (en categoría van al final), después los salidos, el último primero, y el resto por lo vendido en 30 días.
 
 La marca se fija **al cargar** el producto en el ticket (decisión 34). `marcarMonto` (`pos/servicio/ofertas.go`) se llama
 desde cada camino que carga un producto (escaneo, botón o búsqueda, pesable, `+` y alta rápida). Con una sola oferta

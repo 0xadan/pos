@@ -102,11 +102,15 @@ func (s *Servicio) ParticipaEnMonto(ctx context.Context, q db.Ejecutor, producto
 	return out, err
 }
 
-// ordenarPorVentas deja los que quedan afuera de la de monto así: los salidos, después los más vendidos en DiasRitmo días
-// y al final los que esperan «Sumarlo».
+// ordenarPorVentas deja los que quedan afuera de la de monto así: los que esperan «Sumarlo» (pedido del Dueño,
+// 2027-01-01), los salidos y después los más vendidos en DiasRitmo días.
 func (s *Servicio) ordenarPorVentas(ctx context.Context, tipo dominio.TipoOferta, p *Participantes) error {
+	if tipo != dominio.TipoMonto || p == nil {
+		return nil
+	}
+	dominio.SumarPrimero(p.Afuera)
 	d, ok := s.ventas.(VentasPorUnidad)
-	if !ok || tipo != dominio.TipoMonto || p == nil {
+	if !ok {
 		return nil
 	}
 	ids := make([]int64, 0, len(p.Afuera))
@@ -118,7 +122,7 @@ func (s *Servicio) ordenarPorVentas(ctx context.Context, tipo dominio.TipoOferta
 	if err != nil {
 		return err
 	}
-	// Resumir ya dejó tres tramos: salidos, resto y «Sumarlo». Solo se ordena el del medio.
+	// Ya hay tres tramos: «Sumarlo», salidos y resto. Solo se ordena el último.
 	resto := func(a dominio.Afuera) bool { return a.Situacion == dominio.SituacionNoCumple && a.SalioEn == nil }
 	desde := slices.IndexFunc(p.Afuera, resto)
 	if desde < 0 {
