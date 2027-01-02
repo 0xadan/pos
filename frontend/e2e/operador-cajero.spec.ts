@@ -24,6 +24,7 @@ import {
   LABEL_CUANTO,
   LABEL_PAGA_AHORA,
   LABEL_PRECIO,
+  MS_HUMANO,
   NOMBRE_COBRAR_CC,
   ORIGEN,
   PIN_E2E,
@@ -241,6 +242,8 @@ test('operador-cajero: RN-21 un Cajero con permiso hace D y G sin PIN; si se lo 
     // Se lo sacan con la caja abierta: G muestra la ventana del PIN y no abre el cajón hasta que se pone.
     await permitir(false)
     desde = leerImpresoraFalsa().length
+    // Dos teclas a menos de 50 ms son una ráfaga del lector (RN-15) y la segunda G no se ejecuta.
+    await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press('g')
     await expect(linea(page)).toHaveText('Abrir el cajón')
     expect(pulsoDesde(desde)).toBe(-1)
